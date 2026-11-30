@@ -25,6 +25,44 @@ The C++ runtime API examples are part of the main Meson build. Running
 `./scripts/build.sh` builds them with the repository's normal dependencies and
 stages their binaries into `tools/` beside `opk-menu`.
 
+## Keyword spotting from a WAV file
+
+The [model descriptor](keyword-spotting/model.json) pins the ONNX file used by
+the example. The [OpChain](keyword-spotting/opchain.json) maps its output scores
+to words. OPK runs inference on each complete one-second window of mono 16 kHz audio.
+
+From the repository root in the built OPK development container, download the
+model into a temporary directory and run it on a PCM WAV file.
+
+```sh
+run_dir=$(mktemp -d)
+mkdir "$run_dir/profile"
+cp development/examples/keyword-spotting/*.json "$run_dir/profile/"
+python3 scripts/download-models.py --models-dir "$run_dir/profile" &&
+  test -s "$run_dir/profile/model.onnx" &&
+  gst-launch-1.0 -q filesrc location=/absolute/path/to/input.wav ! wavparse ! audioconvert ! \
+    opkinfer name=keywords opchain-path="$run_dir/profile/opchain.json" ! \
+    opkcomm method=file file-name="$run_dir/results.ndjson" ! fakesink sync=true
+```
+
+The output packets carry a `Classifications` candidate when a word has the
+highest softmax score and reaches 0.5. A winning unknown or silence class
+produces no candidate. Base64-decode the `frame_results_packet_b64` field in
+each NDJSON record and pass the bytes to the
+[perception SDK](../../docs/public/how-to/use-perception-sdk.md). The file
+writer can drop queued packets at end of stream. To capture results for every
+buffer, use [synchronous serialization](../../docs/arch/elements/opkcomm.md#pulling-a-frame-and-its-results).
+When finished, delete the temporary run directory to remove the downloaded
+model and results.
+
+For another classifier, use a Float32 input of shape `[1,N]` for `N` samples of
+mono 16 kHz PCM and a Float32 output of shape `[1,C]` for `C` classes.
+Copy its ONNX file to `$run_dir/profile/model.onnx` instead of running the
+downloader. In the copied `model.json`, remove
+`hfDownload` and set the model's `name` and tensor shapes. In `opchain.json`,
+set `labels` in output order and choose a `labelSet` for that vocabulary.
+Use `softmax` for logits or `none` for probabilities.
+
 ## Available Examples
 
 - `opchain-exec`: command-line image input proof of concept that loads an image
