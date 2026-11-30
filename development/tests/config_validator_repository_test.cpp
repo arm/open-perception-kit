@@ -16,11 +16,13 @@
  */
 
 #include "RepositoryValidatorInternal.h"
+#include "ValidatorInternal.h"
 #include "config_validator_test_support.h"
 
 #include <gtest/gtest.h>
 #include <nlohmann/json.hpp>
 
+#include <algorithm>
 #include <filesystem>
 #include <fstream>
 #include <sstream>
@@ -164,6 +166,36 @@ TEST(ConfigValidator, CheckedInRepositoryIsValidAndCanonicalRoundTrips) {
             }
         }
     }
+}
+
+TEST(ConfigValidator, KeywordSpottingExampleMatchesOutputShapeAndLabelOrder) {
+    const auto directory =
+        std::filesystem::path(OPK_REPOSITORY_ROOT) / "development/examples/keyword-spotting";
+    const auto chainPath = directory / "opchain.json";
+    const auto chainText = opk::config::detail::readText(chainPath);
+    ASSERT_TRUE(chainText) << chainPath << '\n' << chainText.error();
+    const auto chain = opk::config::validateOpChainJson(*chainText, chainPath.string());
+    ASSERT_TRUE(chain) << chain.error().toText();
+    using Op = opk::op::OpChainDescriptor::Op;
+    const auto inference = std::ranges::find(chain->ops, "opk-onnx-ops/Inference", &Op::id);
+    const auto postprocess =
+        std::ranges::find(chain->ops, "opk-std-ops/GenericPostprocess", &Op::id);
+    ASSERT_NE(inference, chain->ops.end());
+    ASSERT_NE(postprocess, chain->ops.end());
+    const auto modelPath = directory / inference->attributes.getString("modelDescriptor");
+    const auto modelText = opk::config::detail::readText(modelPath);
+    ASSERT_TRUE(modelText) << modelPath << '\n' << modelText.error();
+    const auto model = opk::config::validateModelJson(*modelText, modelPath.string());
+    ASSERT_TRUE(model) << model.error().toText();
+    const auto &parser = postprocess->attributes;
+    const auto outputIndex = static_cast<size_t>(parser.getInt("outputTensorIndex"));
+    ASSERT_LT(outputIndex, model->outputTensors.size()) << modelPath;
+    const auto &labels = parser.getArray("labels");
+    EXPECT_EQ(model->outputTensors[outputIndex].shape,
+              opk::Shape(1, static_cast<int>(labels.size())));
+    const auto expectedLabels = nlohmann::json::array(
+        {"yes", "no", "up", "down", "left", "right", "on", "off", "stop", "go", nullptr, nullptr});
+    EXPECT_EQ(nlohmann::json(labels), expectedLabels);
 }
 
 } // namespace

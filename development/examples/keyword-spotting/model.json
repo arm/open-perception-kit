@@ -1,0 +1,18 @@
+{
+  "version": "2.0.0",
+  "name": "wav2vec2-base-superb-ks",
+  "modelFile": "model.onnx",
+  "hfDownload": {
+    "repo_id": "Xenova/wav2vec2-base-superb-ks",
+    "revision": "8909d78f936d073e2c132e5ffc5c15f84d9b8a6f",
+    "filename": "onnx/model.onnx",
+    "sha256": "9831891d040b4372824b0ca155322d1e6749913905c648e280dc61840062d1ca"
+  },
+  "dynamicOutput": false,
+  "inputTensors": [
+    {"shape": [1, 16000], "dataKind": "AudioPcm", "valueType": "Float32"}
+  ],
+  "outputTensors": [
+    {"shape": [1, 12], "dataKind": "RawTensorData", "valueType": "Float32"}
+  ]
+}
