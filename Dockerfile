@@ -90,8 +90,9 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
   update-ca-certificates
 
 # Meson is shared with native builds; ONNX Runtime archives have version-specific SHA-256 locks.
-COPY requirements/build.json requirements/meson.txt /opt/opk-deps/requirements/
-RUN python3 -m pip install --no-cache-dir -r /opt/opk-deps/requirements/meson.txt
+COPY requirements/build.json requirements/meson.txt requirements/common.txt /opt/opk-deps/requirements/
+RUN python3 -m pip install --no-cache-dir \
+  -r /opt/opk-deps/requirements/meson.txt -r /opt/opk-deps/requirements/common.txt
 
 # SDK generator/runtime versions and NumPy wheels must match their checksums and Python ABI.
 COPY tools/perception/sdk.json /tmp/perception-sdk.json

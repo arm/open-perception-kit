@@ -1183,6 +1183,70 @@ class ReleaseToolTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "non-regular entry"):
                 release_tool.validate_schema_tree(schema_root)
 
+    def test_standalone_package_rejects_missing_referenced_schema(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            package_root = Path(temporary)
+            schemas = package_root / "share/opk/schemas/json"
+            shutil.copytree(REPO_ROOT / "config/schemas", schemas)
+            release_tool.validate_release_payload(package_root, None)
+            for relative in ("v2/opchain/common.schema.json", "v2/opchain/ops/generic-postprocess.schema.json"):
+                with self.subTest(missing=relative):
+                    missing = schemas / relative
+                    contents = missing.read_bytes()
+                    missing.unlink()
+                    with self.assertRaisesRegex(RuntimeError, "Unresolved"):
+                        release_tool.validate_release_payload(package_root, None)
+                    missing.write_bytes(contents)
+
+    def test_packaged_schema_references_resolve_offline_with_fragments_and_scopes(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            add_release_models(root)
+            schemas = root / "config/schemas"
+            entry = schemas / "v2/opchain.schema.json"
+            common = schemas / "v2/common.schema.json"
+            release_tool.write_json(common, {
+                "$id": "urn:test:common",
+                "$defs": {"value": {"$anchor": "value", "type": "string"}},
+                "$ref": "#/$defs/value",
+            })
+            for ref in ("common.schema.json#/$defs/value", "urn:test:common#value"):
+                with self.subTest(ref=ref):
+                    release_tool.write_json(entry, {"$ref": ref})
+                    release_tool.validate_schema_tree(schemas)
+            # Local fragments use an embedded resource's own ID scope. A reference
+            # cycle is valid and must not make the dependency check recurse forever.
+            release_tool.write_json(entry, {
+                "$id": "urn:test:entry",
+                "$defs": {"embedded": {"$id": "urn:test:embedded", "$ref": "urn:test:entry"}},
+                "$ref": "urn:test:embedded",
+                "examples": [{"$ref": "not-a-schema-reference"}],
+                "default": {"$ref": "also-instance-data"},
+            })
+            release_tool.validate_schema_tree(schemas)
+            release_tool.write_json(entry, {
+                "$defs": {"embedded": {"$id": "urn:test:embedded", "$defs": {"value": False},
+                                       "$ref": "#/$defs/value"}},
+            })
+            release_tool.validate_schema_tree(schemas)
+
+            release_tool.write_json(entry, {"$defs": {"a/b~c": False}, "$ref": "#/$defs/a~1b~0c"})
+            release_tool.validate_schema_tree(schemas)
+            release_tool.write_json(entry, {"$defs": {"node": {"$dynamicAnchor": "node"}}, "$dynamicRef": "#node"})
+            release_tool.validate_schema_tree(schemas)
+            release_tool.write_json(entry, {"$dynamicRef": "#missing"})
+            with self.assertRaisesRegex(RuntimeError, "Unresolved.*dynamicRef"):
+                release_tool.validate_schema_tree(schemas)
+
+            outside = root / "outside.schema.json"
+            release_tool.write_json(outside, {})
+            for ref in ("urn:test:missing", "urn:test:common#/$defs/missing", "urn:test:common#missing",
+                        "common.schema.json#/$defs/missing", "https://example.invalid/schema", outside.as_uri()):
+                with self.subTest(ref=ref):
+                    release_tool.write_json(entry, {"$ref": ref})
+                    with self.assertRaisesRegex(RuntimeError, "Unresolved"):
+                        release_tool.validate_schema_tree(schemas)
+
     def test_validates_perception_sdk_triplet(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
