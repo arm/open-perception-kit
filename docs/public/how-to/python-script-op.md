@@ -56,6 +56,10 @@ locked interpreter. A Python-hosted GStreamer application instead causes the
 component to acquire the GIL and attach its bridge modules to the existing
 interpreter; it does not reinitialize or take ownership of that interpreter.
 
+For object selection before downstream inference, see the
+[detection filtering example](../../../development/examples/detection-filter/README.md).
+It shows a live-editable callback for an inference controller or tracker.
+
 ## Configure the Op
 
 Add the operation at the required position in an OpChain:

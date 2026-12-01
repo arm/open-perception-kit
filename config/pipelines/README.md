@@ -96,7 +96,7 @@ ONNX selection presets:
 Focused detector and cascade presets:
 
 - [retinaface-gaze-onnx](retinaface-gaze-onnx.json) — switch between RetinaFace/Gaze combinations in the web UI; enable one detector and one gaze model at a time.
-- [retinaface-1080x1080-gaze-resnet34](retinaface-1080x1080-gaze-resnet34.json) — 1080×1080 RetinaFace with Gaze ResNet34.
+- [retinaface-1080x1080-gaze-resnet34](retinaface-1080x1080-gaze-resnet34.json) — 1080×1080 RetinaFace with Gaze ResNet34 on the highest-confidence face. See the [filter example](../../development/examples/detection-filter/README.md).
 - [retinaface-1080x1080-gaze-resnet50](retinaface-1080x1080-gaze-resnet50.json) — 1080×1080 RetinaFace with Gaze ResNet50.
 - [retinaface-1920x1080-gaze-resnet34](retinaface-1920x1080-gaze-resnet34.json) — 1920×1080 RetinaFace with Gaze ResNet34.
 - [retinaface-1920x1080-gaze-resnet50](retinaface-1920x1080-gaze-resnet50.json) — 1920×1080 RetinaFace with Gaze ResNet50.
