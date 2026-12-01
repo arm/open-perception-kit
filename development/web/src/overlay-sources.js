@@ -15,7 +15,7 @@
  * limitations under the License.
  */
 
-import {trackKey} from './tracking-data.js';
+import {State, trackKey} from './tracking-data.js';
 export {trackKey};
 
 const SOURCE_FIELDS = [
@@ -130,7 +130,7 @@ function append(index, key, value) {
 
 // Build once when a metadata frame arrives. Candidate arrays preserve ambiguity;
 // plugins must not pick an arbitrary first object or trajectory.
-export function indexFrame(frame) {
+export function indexFrame(frame, showExcluded = false) {
     const outputs = collectOutputs(frame);
     const index = {frame, outputs, byPayload: new Map(), byProducer: new Map(), objects: new Map(), byTrack: new Map()};
     for (const output of outputs.values()) {
@@ -147,5 +147,46 @@ export function indexFrame(frame) {
             }
         }
     }
+    if (frame?.exclusions?.length) applyExclusions(index, frame.exclusions, showExcluded);
     return index;
+}
+
+function applyExclusions(index, exclusions, showExcluded) {
+    const hidden = new Set();
+    for (const {source, payloadType, ids} of exclusions) {
+        for (const id of ids) {
+            for (const item of index.objects.get(id) || []) {
+                if (item.source.producerInstanceId === source &&
+                    payloadType === 'open_perception_kit.metadata.' + item.source.payloadType) hidden.add(item);
+            }
+        }
+    }
+    function hiddenSubject(id, types) {
+        const matches = (index.objects.get(id) || []).filter(item => types.includes(item.source.payloadType));
+        return matches.length === 1 && hidden.has(matches[0]);
+    }
+    for (const output of index.byPayload.get('ObjectTracks') || []) {
+        for (const item of output.items) {
+            if (item.data.trackingValid && item.data.sample.state === State.Observed &&
+                hiddenSubject(item.data.sourceId, ['BoxDetections'])) hidden.add(item);
+        }
+    }
+    for (const output of index.outputs.values()) {
+        for (const item of output.items) {
+            const subjectCanBeDetection = !['Classification', 'PersonClassification'].includes(item.type)
+                || item.data.subject?.type === 'Rect';
+            if (item.data.subjectUuid != null && subjectCanBeDetection &&
+                hiddenSubject(item.data.subjectUuid, ['BoxDetections', 'ObjectTracks']))
+                hidden.add(item);
+            if (item.type === 'TrackTrace') {
+                const tracks = (index.byTrack.get(trackKey(item.data.identity)) || [])
+                    .filter(link => link.source.payloadType === 'ObjectTracks');
+                if (tracks.length === 1 && hidden.has(tracks[0])) hidden.add(item);
+            }
+        }
+        if (!showExcluded) output.items = output.items.filter(item => !hidden.has(item));
+    }
+    if (showExcluded) {
+        for (const item of hidden) item.data = {...item.data, excluded: true};
+    }
 }

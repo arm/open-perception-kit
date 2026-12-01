@@ -17,7 +17,7 @@
 
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {parseControlMessage, sendConnected} from '../src/control-messages.js';
+import {encodeControlText, parseControlMessage, sendConnected} from '../src/control-messages.js';
 
 test('typed prompt replies and legacy status coexist without assuming pipeline_state on every message', () => {
     const legacy = {pipeline_state: {playing: true}, models: []};
@@ -70,4 +70,14 @@ test('binary prompt send frames bounded JSON and raw bytes without queuing', asy
     socket.readyState = 1;
     assert.equal(sendConnected(socket, {...command, target: 'x'.repeat(1025), binaryPayload}, 1), false);
     assert.equal(sent.length, 1);
+});
+
+test('text control limit counts serialized UTF-8 bytes', () => {
+    const limit = 1024 * 1024;
+    const command = {type: 'set_detection_filter', params: {label: ''}};
+    const available = limit - new Blob([JSON.stringify(command)]).size;
+    command.params.label = 'é'.repeat(Math.floor(available / 2)) + 'x'.repeat(available % 2);
+    assert.equal(new Blob([encodeControlText(command)]).size, limit);
+    command.params.label += 'x';
+    assert.throws(() => encodeControlText(command), /1 MiB/);
 });

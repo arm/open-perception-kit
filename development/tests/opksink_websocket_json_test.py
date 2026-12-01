@@ -739,11 +739,52 @@ def check_model_registration(session, pipeline, gst):
         websocket.close(1000, "done")
 
 
+def check_filter_target_replacement(session, pipeline, gst):
+    sink = pipeline.get_by_name("sink")
+    client = connect_websocket(session, sink.get_property("ctrl-port"))
+    targets = []
+    replies = []
+
+    def receive(_, kind, data):
+        message = json.loads(data.get_data())
+        targets.extend(t for t in message.get("inputFilterTargets", []) if t["element"] == "chosen")
+        if message.get("type") == "set_detection_filter":
+            replies.append(message)
+
+    client.connect("message", receive)
+
+    def disable_filter(target):
+        replies.clear()
+        client.send_text(json.dumps({"type": "set_detection_filter", "targetId": target["targetId"],
+                                     "memberId": "input", "script": "", "params": {}}))
+        wait_for(lambda: replies, "filter reply")
+        return replies[0]
+
+    try:
+        original = gst.ElementFactory.make("opktracker", "chosen")
+        pipeline.add(original)
+        assert pipeline.get_by_name("chosen") == original
+        wait_for(lambda: targets, "original tracker")
+        old_target = targets[-1]
+        pipeline.remove(original)
+        assert pipeline.get_by_name("chosen") is None
+        replacement = gst.ElementFactory.make("opktracker", "chosen")
+        pipeline.add(replacement)
+        assert pipeline.get_by_name("chosen") == replacement
+        assert "no longer available" in disable_filter(old_target)["error"]
+        wait_for(lambda: targets[-1]["targetId"] != old_target["targetId"], "replacement tracker")
+        assert targets[-1]["path"] == old_target["path"]
+        assert targets[-1]["memberIds"] == old_target["memberIds"] == ["input"]
+        assert "error" not in disable_filter(targets[-1])
+    finally:
+        client.close(1000, "done")
+
+
 def check_messages():
     gi.require_version("Soup", "3.0")
     from gi.repository import Soup
 
-    plugin, endpoint, inference_plugin, test_op = sys.argv[1:]
+    plugin, endpoint, inference_plugin, test_op, *extra_plugins = sys.argv[1:]
     if endpoint == "runtime-logs-empty":
         os.environ["OPK_LOG_LEVEL"] = "0"
         os.environ["OPK_LOG_TARGETS"] = "none"
@@ -751,7 +792,7 @@ def check_messages():
         os.environ["OPK_LOG_LEVEL"] = "5"
         os.environ["OPK_LOG_TARGETS"] = "none"
         ctypes.CDLL(test_op)
-    gst = load_gstreamer_plugins([Path(plugin), Path(inference_plugin)])
+    gst = load_gstreamer_plugins([Path(path) for path in (plugin, inference_plugin, *extra_plugins)])
     port_properties = PORT_PROPERTIES
     with ExitStack() as reservations:
         ports, _ = reserve_ports(reservations, len(port_properties))
@@ -777,6 +818,8 @@ def check_messages():
         if endpoint == "control":
             check_model_registration(session, pipeline, gst)
             check_control(session, pipeline, gst)
+        elif endpoint == "filter-targets":
+            check_filter_target_replacement(session, pipeline, gst)
         elif endpoint == "runtime-logs":
             check_runtime_logs(session, pipeline, gst)
         elif endpoint == "runtime-logs-empty":

@@ -72,6 +72,7 @@ struct GstOpkPrivate {
 
     std::unique_ptr<ModelManager> modelManager;
     std::unique_ptr<PipelineStateReporter> pipeline_state_reporter;
+    std::atomic_bool filterTargetsChanged{true};
     bool initialized = false;
     guint resolved_metadata_port = 8002;
     std::string resolved_metadata_endpoint = "/ws";

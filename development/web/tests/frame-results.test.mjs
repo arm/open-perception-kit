@@ -22,6 +22,7 @@ import {Builder, ByteBuffer} from 'flatbuffers';
 import {Envelope, OPEN_PERCEPTION_KIT_NAME, OPEN_PERCEPTION_KIT_VERSION, external_key} from '../../../generated/open_perception_kit/ts/dist/open_perception_kit/index.js';
 import {WireEnvelope, WireEnvelopeT} from '../../../generated/open_perception_kit/ts/dist/open_perception_kit/fb/open-perception-kit/internalfb/wire-envelope.js';
 import {BitmapDataT, BoundingBoxT, LayerInfoT, ObjectMetaT, ProducerInfoT} from '../../../generated/open_perception_kit/ts/dist/open_perception_kit/fb/open-perception-kit/metadata.js';
+import {FilteredDetectionsT} from '../../../generated/open_perception_kit/ts/dist/open_perception_kit/fb/open-perception-kit/metadata/filtered-detections.js';
 import {BoxDetectionT} from '../../../generated/open_perception_kit/ts/dist/open_perception_kit/fb/open-perception-kit/metadata/box-detection.js';
 import {BoxDetectionsT} from '../../../generated/open_perception_kit/ts/dist/open_perception_kit/fb/open-perception-kit/metadata/box-detections.js';
 import {ClassificationCandidateT} from '../../../generated/open_perception_kit/ts/dist/open_perception_kit/fb/open-perception-kit/metadata/classification-candidate.js';
@@ -383,6 +384,28 @@ test('decodes typed FrameResults into the established WebUI view model', () => {
     assert.equal(gaze.detections[0].data.parentUuid, '999');
     assert.equal(findVideoFrame(decoded.frame_results).originalHeight, 480);
     assert.equal(indexFrame(decoded.frame_results).objects.get('20')[0].data.text, 'face');
+
+    const packet = new Envelope(Buffer.from(encodedFixture(), 'base64'));
+    packet.add(new FrameIdentityT(1, 0, 0n));
+    packet.add(new FilteredDetectionsT(1, 0, null, 'infer/parser',
+        'open_perception_kit.metadata.BoxDetections', [20n], 1n));
+    const sharedId = 20n;
+    packet.add(new AudioWindowsT(1, 0, layer(), [Object.assign(new AudioWindowT(), {object: new ObjectMetaT(sharedId)})]));
+    packet.add(new ClassificationsT(1, 0, layer(), [Object.assign(new ClassificationT(), {subjectId: sharedId})]));
+    const filtered = decodeFrameResultsMessage({
+        frame_results_encoding: FRAME_RESULTS_ENCODING,
+        frame_results_packet_b64: Buffer.from(packet.serialize()).toString('base64'),
+    }).frame_results;
+    assert.equal(filtered.frame_id, '0');
+    assert.equal(filtered.unsupportedPayloadCount, decoded.frame_results.unsupportedPayloadCount);
+    const hidden = indexFrame(filtered);
+    const visible = indexFrame(filtered, true);
+    assert.equal(hidden.byPayload.get('BoxDetections')[0].items.length, 0);
+    assert.equal(hidden.byPayload.get('GazeMeasurements')[0].items.length, 0);
+    assert.equal(hidden.byPayload.get('Classifications')[0].items.length, 1);
+    assert.equal(visible.byPayload.get('Classifications')[0].items[0].data.excluded, undefined);
+    assert.equal(visible.byPayload.get('BoxDetections')[0].items[0].data.excluded, true);
+    assert.equal(visible.byPayload.get('GazeMeasurements')[0].items[0].data.subjectUuid, '20');
 });
 
 test('classifications resolve independent audio subjects without coupling candidate validation', () => {
@@ -920,6 +943,16 @@ test('OCR projects normalized ROI subjects without parent frames and preserves a
     assert.deepEqual(resolved.regions[0].box, {x: 150, y: 62.5, width: 100, height: 50});
     assert.equal(resolved.regions[0].text, 'ROI 東京');
     assert.equal(resolved.regions[0].recognitionScore, null);
+    envelope.add(new AudioWindowsT(1, 0, layer(), [
+        Object.assign(new AudioWindowT(), {object: new ObjectMetaT(subject)}),
+    ]));
+    envelope.add(new FilteredDetectionsT(1, 0, null, 'infer/parser',
+        'open_perception_kit.metadata.BoxDetections', [subject], 1n));
+    const collision = decodeFrameResultsMessage({frame_results_encoding: FRAME_RESULTS_ENCODING,
+        frame_results_packet_b64: Buffer.from(envelope.serialize()).toString('base64')}).frame_results;
+    const ambiguous = resolveOverlay(indexFrame(collision), createOverlay('ocr', outputSource(reader)));
+    assert.equal(ambiguous.state, 'ambiguous');
+    assert.deepEqual(ambiguous.regions, []);
 });
 
 test('audio roots preserve unavailable values, zero PTS and false decisions without role guessing', () => {

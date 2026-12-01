@@ -20,7 +20,7 @@
 
 #include <atomic>
 #include <functional>
-#include <glib.h>
+#include <gst/gst.h>
 #include <memory>
 #include <mutex>
 #include <nlohmann/json.hpp>
@@ -69,6 +69,8 @@ class CtrlWebSocket {
     std::shared_ptr<GThreadPool> prompt_queue;
     std::shared_ptr<PromptControl> prompt_control;
     std::shared_ptr<CtrlPromptState> prompt_state;
+    std::shared_ptr<GSignalGroup> graphSignals;
+    nlohmann::json cachedFilterTargets;
 
     void setup_prompt_control();
     void enqueue_prompt(const std::string &id,
