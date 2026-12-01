@@ -17,6 +17,8 @@
 
 #pragma once
 
+#include "opk/DetectionFilter.h"
+
 #include "TrackState.h"
 #include "opk/FrameResults.h"
 
@@ -60,6 +62,7 @@ inline constexpr AssociationMode associationMode = AssociationMode::Hybrid;
 } // namespace Defaults
 
 struct Config {
+    opk::FiltersSnapshot runtimeFilterUpdates{};
     std::vector<std::string> inputProducers;
     float iouThreshold = Defaults::iouThreshold;
     int maxMissedFrames = Defaults::maxMissedFrames;
@@ -171,7 +174,8 @@ struct AssociationResult {
 
 class Tracker {
   public:
-    Tracker();
+    /// Uses the startup filter until the input receives a runtime filter update.
+    explicit Tracker(opk::DetectionFilter startupFilter = {});
     /**
      * @brief Resets tracker runtime state.
      */
@@ -184,12 +188,14 @@ class Tracker {
      * @param frameResults Generated metadata for the current frame.
      * @param config Tracker runtime configuration.
      * @param runningTimeMs Frame running time in milliseconds, or nullopt when unavailable.
+     * @return A filter error if selection fails before tracking, otherwise success.
      */
-    void process(open_perception_kit::FrameResults &frameResults,
-                 const Config &config,
-                 std::optional<uint64_t> runningTimeMs);
+    opk::Result<void> process(open_perception_kit::FrameResults &frameResults,
+                              const Config &config,
+                              std::optional<uint64_t> runningTimeMs);
 
   private:
+    const opk::DetectionFilter configuredFilter;
     // Keep Kalman state and trace history in one pixel basis until reset.
     std::unique_ptr<open_perception_kit::metadata::ImageSpaceT> imageSpace;
     ActiveTrackMap activeTracks;

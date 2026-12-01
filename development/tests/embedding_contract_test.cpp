@@ -215,7 +215,7 @@ uint64_t step(opk::tracker::Tracker &tracker,
     auto value = embedding(space);
     value.subject_id = subject;
     addEmbedding(result, value);
-    tracker.process(result, config, subject * 100);
+    EXPECT_TRUE(tracker.process(result, config, subject * 100));
     uint64_t trackId = 0;
     result.for_each<ObjectTracksT>([&](const auto &tracks) {
         for (const auto &track : tracks.tracks)
