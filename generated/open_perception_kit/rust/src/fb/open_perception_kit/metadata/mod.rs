@@ -51,6 +51,8 @@ mod embedding_metric_generated;
 pub use self::embedding_metric_generated::*;
 mod embedding_space_generated;
 pub use self::embedding_space_generated::*;
+mod filtered_detections_generated;
+pub use self::filtered_detections_generated::*;
 mod frame_context_generated;
 pub use self::frame_context_generated::*;
 mod frame_rate_generated;

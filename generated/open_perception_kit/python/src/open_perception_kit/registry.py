@@ -48,6 +48,14 @@ _TYPE_REGISTRY = {
         'qualified_root_type': 'open_perception_kit.metadata.Classifications',
         'file_identifier': 'CLSF',
     },
+    7405118185953829734: {
+        'name': 'open_perception_kit::metadata::FilteredDetections',
+        'module': 'open_perception_kit.fb.open_perception_kit.metadata.FilteredDetections',
+        'root_type': 'FilteredDetections',
+        'native_type': 'FilteredDetectionsT',
+        'qualified_root_type': 'open_perception_kit.metadata.FilteredDetections',
+        'file_identifier': 'FDET',
+    },
     5246681475592864076: {
         'name': 'open_perception_kit::metadata::FrameContext',
         'module': 'open_perception_kit.fb.open_perception_kit.metadata.FrameContext',
