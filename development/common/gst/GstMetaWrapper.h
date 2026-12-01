@@ -94,9 +94,10 @@ template <class Traits, class ReadCache = void> class Meta {
     }
 
     static const GstMetaInfo *info() {
+        static gsize once = 0;
         static const GstMetaInfo *mi = nullptr;
 
-        if (g_once_init_enter_pointer(&mi)) {
+        if (g_once_init_enter(&once)) {
             const char *name = Traits::meta_name().data();
 
             const GstMetaInfo *i = gst_meta_get_info(name);
@@ -115,7 +116,8 @@ template <class Traits, class ReadCache = void> class Meta {
                 g_error("Failed to register GstMetaInfo '%s'", name);
             }
 
-            g_once_init_leave_pointer(&mi, const_cast<GstMetaInfo *>(i));
+            mi = i;
+            g_once_init_leave(&once, 1);
         }
 
         return mi;
