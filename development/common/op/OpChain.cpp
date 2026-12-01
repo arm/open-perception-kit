@@ -156,6 +156,18 @@ OpChain::validateInputBindings(const std::vector<opk::InputBinding> &bindings) c
     return {};
 }
 
+std::vector<std::string> OpChain::membersSupportingDetectionFilter() const {
+    std::vector<std::string> memberIds;
+    for (const auto *op : opPtrs) {
+        const auto *consumer = op->as<OpInterfaceResultConsumer>();
+        if (op->libName == "opk-std-ops" && op->opName == "InferenceController" && consumer &&
+            !consumer->getRequiredInputs().empty()) {
+            memberIds.push_back(op->instanceId);
+        }
+    }
+    return memberIds;
+}
+
 opk::Result<size_t> OpChain::getRequiredAudioSamples() const {
     size_t required = 0;
     for (size_t index = 0; index < opPtrs.size(); ++index) {

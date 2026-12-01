@@ -233,6 +233,31 @@ TEST_F(PaddleOcrPreprocess, DetectionBoxesFeedRecognitionWithTheSameSourceImageB
     EXPECT_EQ(image.height, crop.height);
     EXPECT_EQ(context.inferenceInfo.parentId, subjectId);
     EXPECT_EQ(results.count<FrameContextT>(), 1U);
+
+    regions.instanceId = "recognition-input";
+    auto filters = std::make_shared<opk::MemberFilters>();
+    (*filters)[regions.instanceId].filter =
+        [&](auto &, const std::vector<opk::DetectionInfo> &detectionsInFilteringScope) {
+            EXPECT_EQ(detectionsInFilteringScope.size(), 1U);
+            EXPECT_EQ(detectionsInFilteringScope.at(0).m_objectId, subjectId);
+            return std::vector<bool>(detectionsInFilteringScope.size(), false);
+        };
+    context.detectionFilters = filters;
+    ASSERT_TRUE(regions.process(context));
+    EXPECT_TRUE(context.inferenceImageCrops.empty());
+    EXPECT_TRUE(context.inferenceImageCropIds.empty());
+
+    context.detectionFilters.reset();
+    ASSERT_TRUE(regions.process(context));
+    EXPECT_TRUE(context.inferenceImageCrops.empty());
+    ASSERT_EQ(results.count<FilteredDetectionsT>(), 1U);
+    results.for_each<FilteredDetectionsT>([](const auto &record) {
+        ASSERT_TRUE(record.layer && record.layer->producer);
+        EXPECT_EQ(record.layer->producer->instance_id, "ocr-demo/recognition-input");
+        EXPECT_TRUE(record.layer->producer->component.empty());
+        EXPECT_TRUE(record.layer->producer->implementation.empty());
+    });
+    EXPECT_EQ(results.count<BoxDetectionsT>(), 1U);
 }
 
 TEST_F(PaddleOcrPreprocess, DetectionUsesBgrPlanesAndCenteredNormalizedZeroPadding) {

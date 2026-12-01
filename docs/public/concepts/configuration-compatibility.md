@@ -216,6 +216,13 @@ validated when the pipeline starts.
 
 ## Migrating existing configurations
 
+### OpChain format 2.5.0
+
+Box-driven inference controllers can declare an optional `attributes.filter` with
+a local Python `script` and an optional JSON `params` object. Relative script paths
+resolve from the OpChain file. Use version `2.5.0` when adding this attribute.
+Existing controllers keep their input behavior.
+
 ### Model and OpChain format 2.0.0
 
 The current Model and OpChain readers require major **2**. Pipeline presets remain

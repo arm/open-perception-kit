@@ -25,10 +25,26 @@
 #include <cmath>
 #include <cstring>
 #include <format>
+#include <glib.h>
 #include <limits>
 #include <utility>
 
 namespace open_perception_kit {
+
+std::set<uint64_t> duplicateObjectIds(const FrameResults &results, const std::string &producerId) {
+    std::set<uint64_t> seen;
+    std::set<uint64_t> duplicates;
+    forEachBoxDetectionFromProducer(results, producerId, [&](const auto &detection) {
+        const auto objectId = detection.object->id;
+        if (objectId && !seen.insert(objectId).second && duplicates.insert(objectId).second) {
+            g_warning("Ignoring duplicate object ID %" G_GUINT64_FORMAT
+                      " in BoxDetections from producer %s in this frame",
+                      objectId,
+                      producerId.c_str());
+        }
+    });
+    return duplicates;
+}
 
 std::unique_ptr<metadata::ObjectMetaT>
 makeObjectMeta(uint64_t id, uint64_t parentId, uint64_t creationTsNs) {

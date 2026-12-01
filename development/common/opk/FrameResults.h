@@ -25,6 +25,7 @@
 #include <cstdint>
 #include <memory>
 #include <optional>
+#include <set>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -99,6 +100,9 @@ std::optional<std::array<double, 4>> projectBitmap(const metadata::BitmapDataT &
 // Display-only rows; numeric consumers read PerformanceMeasurements directly.
 std::vector<std::pair<std::string, std::string>>
 formatPerformanceRows(const metadata::PerformanceMeasurementsT &measurements);
+
+// Warn once per repeated nonzero object ID among this producer's BoxDetections in the frame.
+std::set<uint64_t> duplicateObjectIds(const FrameResults &results, const std::string &producerId);
 
 template <typename Fn>
 void forEachBoxDetectionFromProducer(const FrameResults &frameResults,

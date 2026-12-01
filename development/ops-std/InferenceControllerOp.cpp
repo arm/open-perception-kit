@@ -39,13 +39,28 @@ opk::Result<void> InferenceControllerOp::bind(size_t index, const std::vector<op
 
 opk::Result<void> InferenceControllerOp::configure(const opk::AttributeMap &attributes) {
     for (const auto &[key, value] : attributes.raw())
-        if (key != "sourceOp" && key != "sourceProducer")
+        if (key != "sourceOp" && key != "sourceProducer" && key != "filter")
             return tl::unexpected(OPK_ERROR(opk::ErrorFlag::InvalidOpChain,
                                             "Unknown InferenceController attribute: " + key));
     if (attributes.contains("sourceOp") && attributes.contains("sourceProducer"))
         return tl::unexpected(OPK_ERROR(opk::ErrorFlag::InvalidOpChain,
                                         "Choose sourceOp or sourceProducer, not both"));
     useBoxes = attributes.contains("sourceOp") || attributes.contains("sourceProducer");
+    if (attributes.contains("filter")) {
+        const auto filter = attributes.getObjectOrNull("filter");
+        if (!useBoxes || !filter || !filter->contains("script"))
+            return tl::unexpected(OPK_ERROR(opk::ErrorFlag::InvalidOpChain,
+                                            "A filter requires a box input and script"));
+        const auto parameters = filter->getObjectOrNull("params");
+        if (filter->contains("params") && !parameters)
+            return tl::unexpected(
+                OPK_ERROR(opk::ErrorFlag::InvalidOpChain, "Filter params must be an object"));
+        auto loaded = opk::loadDetectionFilter(
+            filter->getString("script"), parameters ? nlohmann::json(*parameters).dump() : "{}");
+        if (!loaded)
+            return tl::unexpected(loaded.error());
+        configuredFilter = std::move(*loaded);
+    }
     input = {"input",
              opk::outputCapability<open_perception_kit::metadata::BoxDetectionsT>().payloadType,
              attributes.getStringOrDefault("sourceProducer", ""),
@@ -90,17 +105,20 @@ InferenceControllerOp::process(opk::op::OpChainContext &opChainContext) {
         opChainContext.inferenceImageCropIds.push_back(frameId);
     } else {
         const auto producerId = opChainContext.inputProducerId(instanceId, input);
-        std::map<uint64_t, size_t> identities;
-        open_perception_kit::forEachBoxDetectionFromProducer(
-            *opChainContext.frameResults, producerId, [&](const auto &item) {
-                if (item.object && item.object->id != 0)
-                    ++identities[item.object->id];
-            });
+        const auto previouslyFilteredObjectIds = opk::previouslyFilteredObjectIds(
+            *opChainContext.frameResults, producerId, input.payloadType);
+        const auto duplicateObjectIds =
+            open_perception_kit::duplicateObjectIds(*opChainContext.frameResults, producerId);
         open_perception_kit::forEachBoxDetectionFromProducer(
             *opChainContext.frameResults,
             producerId,
-            [&opChainContext, pipelineVideoFrame, &identities](const auto &r) {
-                if (!r.box || !r.object || r.object->id == 0 || identities[r.object->id] != 1) {
+            [&opChainContext,
+             pipelineVideoFrame,
+             &duplicateObjectIds,
+             &previouslyFilteredObjectIds](const auto &r) {
+                if (!r.box || !r.object || r.object->id == 0 ||
+                    duplicateObjectIds.contains(r.object->id) ||
+                    previouslyFilteredObjectIds.contains(r.object->id)) {
                     return;
                 }
 
@@ -129,7 +147,31 @@ InferenceControllerOp::process(opk::op::OpChainContext &opChainContext) {
                 opChainContext.inferenceImageCrops.push_back(rect);
                 opChainContext.inferenceImageCropIds.push_back(r.object->id);
             });
+        if (auto result = filterCrops(opChainContext, producerId); !result)
+            return tl::unexpected(result.error());
     }
 
     return opk::op::OpSignal::Continue;
+}
+
+opk::Result<void> InferenceControllerOp::filterCrops(opk::op::OpChainContext &context,
+                                                     const std::string &producerId) const {
+    const auto *activeFilter = &configuredFilter;
+    if (const auto &overrides = context.detectionFilters;
+        overrides && overrides->contains(instanceId))
+        activeFilter = &overrides->at(instanceId);
+    if (activeFilter->filter && !context.inferenceImageCropIds.empty()) {
+        std::vector<opk::DetectionInfo> detectionsInFilteringScope;
+        for (const auto id : context.inferenceImageCropIds) {
+            detectionsInFilteringScope.emplace_back(producerId, id);
+        }
+        const auto filteringMemberId =
+            opk::producerInstanceId(context.inferenceInfo.inferElementId, instanceId);
+        const auto detectionKeepMask = opk::filterDetections(
+            *context.frameResults, detectionsInFilteringScope, *activeFilter, filteringMemberId);
+        if (!detectionKeepMask)
+            return tl::unexpected(detectionKeepMask.error());
+        context.keepImageCrops(*detectionKeepMask);
+    }
+    return {};
 }

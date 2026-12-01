@@ -42,6 +42,7 @@
 #include "op/OpChain.h"
 #include "op/OpChainContext.h"
 
+#include "gst/DetectionFilterControl.h"
 #include "gst/FrameResultsMeta.h"
 #include "gst/PropertyGuard.h"
 #include "gst/ResultRequirementEvent.h"
@@ -72,6 +73,7 @@ struct GstOpkInferMembers {
     }
 
     opk::op::OpChain opChain;
+    opk::FiltersSnapshot detectionFilters;
     std::map<std::string, std::vector<opk::OutputReference>> upstreamOutputs;
     std::optional<bool> inputIsLive;
 
@@ -742,7 +744,11 @@ gst_opkinfer_process_video_frame(GstOpkInfer *self,
     // Execute the op-chain with the provided context. The chain can read and mutate the
     // frame results and read the video frame, but not mutate the frame.
     opk::op::OpChainContext opChainContext;
-    opChainContext.inputBindings = gst_opkinfer_input_bindings(self);
+    {
+        g_autoptr(GMutexLocker) lock = g_mutex_locker_new(GST_OBJECT_GET_LOCK(self));
+        opChainContext.inputBindings = self->inputBindings;
+        opChainContext.detectionFilters = self->runtimeMembers->detectionFilters;
+    }
     opChainContext.inferenceInfo.inferElementId =
         std::string(gst_opkinfer_get_effective_inferId(self));
 
@@ -1177,11 +1183,41 @@ static void gst_opkinfer_finalize(GObject *selfInParentType) {
     G_OBJECT_CLASS(gst_opkinfer_parent_class)->finalize(selfInParentType);
 }
 
+static GStrv gst_opkinfer_list_members_supporting_detection_filter(GstOpkInfer *self) {
+    const auto members = gst_opkinfer_get_members(self);
+    g_autoptr(GStrvBuilder) memberIds = g_strv_builder_new();
+    if (members) {
+        for (const auto &id : members->opChain.membersSupportingDetectionFilter()) {
+            g_strv_builder_add(memberIds, id.c_str());
+        }
+    }
+    return g_strv_builder_end(memberIds);
+}
+
+static gchar *gst_opkinfer_set_detection_filter(GstOpkInfer *self,
+                                                const gchar *memberId,
+                                                const gchar *filterScript,
+                                                const gchar *parameters) {
+    const auto members = gst_opkinfer_get_members(self);
+    if (!members || !memberId ||
+        !std::ranges::any_of(members->opChain.membersSupportingDetectionFilter(),
+                             [memberId](const auto &id) { return id == memberId; }))
+        return g_strdup("Choose a box-consuming controller in the active OpChain");
+    return opk::setDetectionFilter(
+        GST_OBJECT(self), members->detectionFilters, memberId, filterScript, parameters, [&] {
+            return self->runtimeMembers == members;
+        });
+}
+
 static void gst_opkinfer_class_init(GstOpkInferClass *inferClass) {
     GObjectClass *objectClass = G_OBJECT_CLASS(inferClass);
     GstElementClass *elementClass = GST_ELEMENT_CLASS(inferClass);
     GstBaseTransformClass *baseTransformClass = GST_BASE_TRANSFORM_CLASS(inferClass);
 
+    opk::registerDetectionFilterRelatedCallbacks(
+        objectClass,
+        G_CALLBACK(gst_opkinfer_set_detection_filter),
+        G_CALLBACK(gst_opkinfer_list_members_supporting_detection_filter));
     objectClass->set_property = gst_opkinfer_set_property;
     objectClass->get_property = gst_opkinfer_get_property;
     objectClass->finalize = gst_opkinfer_finalize;

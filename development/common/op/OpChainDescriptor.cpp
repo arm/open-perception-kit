@@ -83,6 +83,12 @@ opk::Result<void> resolveDescriptorPaths(OpChainDescriptor &descriptor,
             op.attributes.getStringOrDefault("parser", "") == "PaddleOcrRecognitionParser") {
             resolvePathAttribute(op, "dictionaryFile", descriptorDirectory);
         }
+        if (op.id == "opk-std-ops/InferenceController") {
+            if (auto filter = op.attributes.getObjectOrNull("filter");
+                filter && filter->contains("script"))
+                filter->set("script",
+                            resolvePath(descriptorDirectory, filter->getString("script")).string());
+        }
         if (!isInferenceOpId(op.id))
             continue;
         resolvePathAttribute(op, "modelDescriptor", descriptorDirectory);

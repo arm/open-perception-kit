@@ -27,9 +27,46 @@
             "type": "string",
             "maxLength": 1024,
             "pattern": "^[^\\u0000-\\u001f\\u007f]*$"
+          },
+          "filter": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "script"
+            ],
+            "properties": {
+              "script": {
+                "type": "string",
+                "minLength": 1
+              },
+              "params": {
+                "type": "object"
+              }
+            }
           }
         },
-        "not": {"required": ["sourceOp", "sourceProducer"]}
+        "not": {
+          "required": [
+            "sourceOp",
+            "sourceProducer"
+          ]
+        },
+        "dependentSchemas": {
+          "filter": {
+            "anyOf": [
+              {
+                "required": [
+                  "sourceOp"
+                ]
+              },
+              {
+                "required": [
+                  "sourceProducer"
+                ]
+              }
+            ]
+          }
+        }
       }
     }
   }

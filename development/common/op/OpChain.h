@@ -48,6 +48,7 @@ class OpChain {
 
   public:
     OpChain();
+    std::vector<std::string> membersSupportingDetectionFilter() const;
     /// Releases shared allocations before unloading any operation library.
     ~OpChain();
 

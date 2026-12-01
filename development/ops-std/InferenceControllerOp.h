@@ -80,6 +80,9 @@ class InferenceControllerOp : public opk::op::Op, public opk::op::OpInterfaceRes
     std::vector<opk::InputReference> getRequiredInputs() const override;
 
   private:
+    opk::Result<void> filterCrops(opk::op::OpChainContext &context,
+                                  const std::string &producerId) const;
+    opk::DetectionFilter configuredFilter;
     bool useBoxes = false;
     opk::InputReference input;
 };

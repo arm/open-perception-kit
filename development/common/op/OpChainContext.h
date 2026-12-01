@@ -17,6 +17,7 @@
 
 #pragma once
 
+#include "opk/DetectionFilter.h"
 #include "opk/OutputCapability.h"
 
 #include "mediaio/VideoFrame.h"
@@ -43,6 +44,8 @@ namespace opk::op {
  * process() return signals rather than by mutable context flags.
  */
 struct OpChainContext {
+
+    opk::FiltersSnapshot detectionFilters;
 
     /// Per-frame snapshot of explicit external input connections.
     std::vector<opk::InputBinding> inputBindings;
@@ -123,6 +126,7 @@ struct OpChainContext {
      * @brief Object IDs corresponding to each image crop for traceability.
      */
     std::vector<uint64_t> inferenceImageCropIds;
+    void keepImageCrops(const std::vector<bool> &kept);
 
     /**
      * @brief Number of output tensors produced by the last inference.

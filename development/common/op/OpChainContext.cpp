@@ -70,3 +70,15 @@ const opk::mediaio::VideoFrame *OpChainContext::getReadableVideoFrame(const std:
     }
     return mapped && readable(*mapped) ? mapped.get() : nullptr;
 }
+
+void opk::op::OpChainContext::keepImageCrops(const std::vector<bool> &kept) {
+    size_t next = 0;
+    for (size_t index = 0; index < kept.size(); ++index) {
+        if (kept[index]) {
+            inferenceImageCrops[next] = inferenceImageCrops[index];
+            inferenceImageCropIds[next++] = inferenceImageCropIds[index];
+        }
+    }
+    inferenceImageCrops.resize(next);
+    inferenceImageCropIds.resize(next);
+}
