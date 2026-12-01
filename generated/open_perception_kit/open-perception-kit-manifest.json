@@ -24,6 +24,11 @@
       "size": 4271
     },
     {
+      "path": "cpp/fb/audio_windows_generated.h",
+      "sha256": "f8cf09650320da26fe1f12b8a6752de90cfd9cb1c6b964724fae32fc9e8d5ae3",
+      "size": 26676
+    },
+    {
       "path": "cpp/fb/box_detections_generated.h",
       "sha256": "b0d0d24a8fa247889fc22e31fe62237652b5fa86afa6d2d2293923d20a743c8f",
       "size": 21427
@@ -35,8 +40,8 @@
     },
     {
       "path": "cpp/fb/classifications_generated.h",
-      "sha256": "df4a2759ca29c73031e9ebab17ec86cb4ff4ed6b1cd7e745b88c639c1f59aa43",
-      "size": 44362
+      "sha256": "ef43820170f8cd2b13a779e2defbca5bc3435e2f44d121f02fa748940aa08c24",
+      "size": 31336
     },
     {
       "path": "cpp/fb/common_generated.h",
@@ -130,13 +135,13 @@
     },
     {
       "path": "cpp/open_perception_kit.h",
-      "sha256": "1ca6984053c020a87df9977608ce43cb8734e7c643b256119dcd2073e6301d8e",
-      "size": 37922
+      "sha256": "253787bd84f410a21c2b229e14b61be20fd22c2d3b9f744b1c5954cb9218b80f",
+      "size": 38692
     },
     {
       "path": "cpp/python_bridge/open_perception_kit_python_bridge.cpp",
-      "sha256": "2530a38ca8de132c6d6bd099685f84d04a44fdcb8fa3456035fd209d9cf006fd",
-      "size": 481770
+      "sha256": "7ddf5c9d7edbe3f5c525a07ab87f65dddc9b468e5239b65abfb306e813ad6d1c",
+      "size": 494035
     },
     {
       "path": "cpp/python_bridge/open_perception_kit_python_bridge.h",
@@ -160,7 +165,7 @@
     },
     {
       "path": "python/src/open_perception_kit/__init__.py",
-      "sha256": "278171b51711a14be8d19685ca15d6fef1074ca358a0009375dc039f9b6918e2",
+      "sha256": "3f2adba12d6efabce6e3068cebe9eca5414d65336fc679da1bfa40f0f0ec28bf",
       "size": 1166
     },
     {
@@ -180,8 +185,13 @@
     },
     {
       "path": "python/src/open_perception_kit/fb/open_perception_kit/metadata/AudioWindow.py",
-      "sha256": "fd5b5e70273cce9008deb95cb3cd2270d981d2b6cf8ec4c9aef4715dc5e67b86",
-      "size": 9108
+      "sha256": "2ee106e897d7a7653248416b495b96a10dc7a09bc56bf45213673874733d3406",
+      "size": 10327
+    },
+    {
+      "path": "python/src/open_perception_kit/fb/open_perception_kit/metadata/AudioWindows.py",
+      "sha256": "c31e95305b65352a67f9a0f82b0d32be9c2f89d210dacc8f2bdf674212f9d562",
+      "size": 7747
     },
     {
       "path": "python/src/open_perception_kit/fb/open_perception_kit/metadata/BitmapData.py",
@@ -225,8 +235,8 @@
     },
     {
       "path": "python/src/open_perception_kit/fb/open_perception_kit/metadata/Classification.py",
-      "sha256": "669f8b0353d4b3cd296a8ca7ca4e0f504f2f94a6c8b329e5d0d598e7ad141c8e",
-      "size": 10129
+      "sha256": "9843ea53fe03f59f0770099ed0101a8b886806e1df01b78e5286ace40fd76e68",
+      "size": 8785
     },
     {
       "path": "python/src/open_perception_kit/fb/open_perception_kit/metadata/ClassificationCandidate.py",
@@ -505,12 +515,12 @@
     },
     {
       "path": "python/src/open_perception_kit/registry.py",
-      "sha256": "7f2720b1abfb0272c88ff7c2aa264d30e684b96d54684f22e8f54727f13a2bb0",
-      "size": 7089
+      "sha256": "19768ffc6c30f53cffb0ca80b64873c0ec81480278715088317bbe978c2d29a6",
+      "size": 7460
     },
     {
       "path": "python/src/open_perception_kit/sdk.py",
-      "sha256": "83d6bb94e56d6b4d50c4488667ebbd40b2fce73f0d328e85d810dbdd14fb96b2",
+      "sha256": "d6a14e1956db1a06f2e4d41484283f503d112d59b428d45369deb773d39524a5",
       "size": 15484
     },
     {
@@ -545,8 +555,13 @@
     },
     {
       "path": "rust/src/fb/open_perception_kit/metadata/audio_window_generated.rs",
-      "sha256": "c9ef2a7d49c940a41edcb410b2f9d09cac7d5b37bd954b38a3a968c7eb2e9261",
-      "size": 14271
+      "sha256": "0ee0423525d4f54b8c9d30a2268c14ddb3833a27c572411e023ffde7e4dd4554",
+      "size": 15602
+    },
+    {
+      "path": "rust/src/fb/open_perception_kit/metadata/audio_windows_generated.rs",
+      "sha256": "117f29693d3c1fa129085da565fff9428ce17056f6f9ec5306a6564e25d48af6",
+      "size": 12722
     },
     {
       "path": "rust/src/fb/open_perception_kit/metadata/bitmap_data_generated.rs",
@@ -595,8 +610,8 @@
     },
     {
       "path": "rust/src/fb/open_perception_kit/metadata/classification_generated.rs",
-      "sha256": "799cd6205437ee992de54d1d0281cf623b8e08f4dc8699e5965623a7dd13cf64",
-      "size": 12276
+      "sha256": "b1dab8462e67dc0ffa4352cbfdddbeb792d1de84cd290a87966c78941a36078b",
+      "size": 10709
     },
     {
       "path": "rust/src/fb/open_perception_kit/metadata/classification_kind_generated.rs",
@@ -670,8 +685,8 @@
     },
     {
       "path": "rust/src/fb/open_perception_kit/metadata/mod.rs",
-      "sha256": "b674efa6811bdf9c0d7e4733146a983b6bc1c0d1ddb3f13b5dd6f2c540f5f755",
-      "size": 5219
+      "sha256": "38294d4874695d7d70f36fc7059c568d065c32dc5f2877ac1f5ad328c19de65d",
+      "size": 5290
     },
     {
       "path": "rust/src/fb/open_perception_kit/metadata/object_embedding_generated.rs",
@@ -860,12 +875,12 @@
     },
     {
       "path": "rust/src/lib.rs",
-      "sha256": "a6b5e901169f1f9fa19e1ee181b5cc4ef52537c6cc6ccacefb8d107a536b4c3a",
-      "size": 60740
+      "sha256": "8c9c395bb9963cc571a19d64981b976db47bc3f919525dcaccc59631943b5dbb",
+      "size": 62818
     },
     {
       "path": "rust/tests/fixtures/opk-box-detections.hex",
-      "sha256": "331f010ece3aefc918b215a5e4f241cdde372593745aabcc1bc54700c36c3a5a",
+      "sha256": "047bc8b835017895e35c901c7c0908c03ffecf1f5c71517a658d5ebd241db2e0",
       "size": 1057
     },
     {
@@ -885,12 +900,12 @@
     },
     {
       "path": "ts/dist/open_perception_kit/envelope.d.ts",
-      "sha256": "984b31d0c86b7c82840d816b7865fcba252312c88725bc82fd42399b8e1241a1",
+      "sha256": "d196c6287f8d14d1d9233fff42deb67be5c945e13883fe158dfa716c64db50c7",
       "size": 2868
     },
     {
       "path": "ts/dist/open_perception_kit/envelope.js",
-      "sha256": "ce39d19f578da590f09cb6223cb75033f9bb18d46b2306e7942ba740c02fe41c",
+      "sha256": "a25cd4823b8d100dd7829236cd4f32540ffe21e5b0ca1c14d22fb6b1f2a8ff89",
       "size": 14047
     },
     {
@@ -935,13 +950,23 @@
     },
     {
       "path": "ts/dist/open_perception_kit/fb/open-perception-kit/metadata/audio-window.d.ts",
-      "sha256": "843c8cfa0a119b69734b3cddb8b04e55c999bd685e76fd3529da4cdc101c0e47",
-      "size": 3783
+      "sha256": "4fc38396a683b4e96027c275f8c5fe3bc0d40a6d035fa84f7616c1fe539d11d9",
+      "size": 4112
     },
     {
       "path": "ts/dist/open_perception_kit/fb/open-perception-kit/metadata/audio-window.js",
-      "sha256": "ab953f684910fe9ce47e1a493c64030fbd0f656de4a495c3a3cc6460cab99fa4",
-      "size": 7006
+      "sha256": "a7e7acb174721db7d0ca904a347d0853c734315b19757b96d1c86284c60cf95d",
+      "size": 7725
+    },
+    {
+      "path": "ts/dist/open_perception_kit/fb/open-perception-kit/metadata/audio-windows.d.ts",
+      "sha256": "3eb2e59ceb864432c412528a20c3d66d4b22cebf12bb24b3bd7dff79005ec478",
+      "size": 3046
+    },
+    {
+      "path": "ts/dist/open_perception_kit/fb/open-perception-kit/metadata/audio-windows.js",
+      "sha256": "3d284f175d5fac0bd82dc44b40140df1ec5c5f9c91cc612b3325408b25b51492",
+      "size": 5129
     },
     {
       "path": "ts/dist/open_perception_kit/fb/open-perception-kit/metadata/bitmap-data.d.ts",
@@ -1045,13 +1070,13 @@
     },
     {
       "path": "ts/dist/open_perception_kit/fb/open-perception-kit/metadata/classification.d.ts",
-      "sha256": "e3841f105822bfab997a2ec8ce93c4b7794e548e8a328f2466ae7757dae183fb",
-      "size": 3648
+      "sha256": "42678f35a812f75e93594a4bca16e5a4e15a928ce5093da66c5a47abb71531a2",
+      "size": 3564
     },
     {
       "path": "ts/dist/open_perception_kit/fb/open-perception-kit/metadata/classification.js",
-      "sha256": "137962c269627790ee3692a42192db8bc0981787c6fc66345dd2754b7b86e748",
-      "size": 6428
+      "sha256": "44762542432169d1989a7f7ab1cf4e1adda9a53bb993e15826c346897e61cdae",
+      "size": 5882
     },
     {
       "path": "ts/dist/open_perception_kit/fb/open-perception-kit/metadata/classifications.d.ts",
@@ -1515,12 +1540,12 @@
     },
     {
       "path": "ts/dist/open_perception_kit/index.d.ts",
-      "sha256": "0f628a521434e32a38fae0c4264fc85187f3b4fff8f21501cdef94948a349962",
+      "sha256": "ee8ba7149a39f41c4fcad99aea8e01104693591fc9d190aa736d5a69e15c2206",
       "size": 1235
     },
     {
       "path": "ts/dist/open_perception_kit/index.js",
-      "sha256": "c21f8203ae22dc5be5bace4c9e4d238b9c1d14a1df2c7849c26debc71883e4e8",
+      "sha256": "9c0e1fe3e798c5ec5ffeefba41ea366288160078577e3c9816ce008bfcdf55ad",
       "size": 1203
     },
     {
@@ -1530,8 +1555,8 @@
     },
     {
       "path": "ts/dist/open_perception_kit/registry.js",
-      "sha256": "222c682f6dd2eefa0894b23ef50c647239624238453a872a9669b745d181d451",
-      "size": 15273
+      "sha256": "8f0e5db0b2f1eaf930015552d1d37de65ed8f5e3b5bf25012c2f0b7259d39762",
+      "size": 16116
     },
     {
       "path": "ts/package.json",
@@ -1540,7 +1565,7 @@
     },
     {
       "path": "ts/src/open_perception_kit/envelope.ts",
-      "sha256": "a72ac982e81296b3c072867e7603263f6ad4392ece1cd2a246db7a8623e74d81",
+      "sha256": "34b2ee56c45b1cb05b59da456340f1ab03810fcc799e479d0f1afce6268485db",
       "size": 12726
     },
     {
@@ -1565,8 +1590,13 @@
     },
     {
       "path": "ts/src/open_perception_kit/fb/open-perception-kit/metadata/audio-window.ts",
-      "sha256": "dabad8341d27cefbda37d4c1b8fe3f694bd83370bc500e6c0273d38f280a6da7",
-      "size": 7406
+      "sha256": "87ed383369235af1899752c5e5a5de31e1dc9c39e7ee43dd150838abaebb553d",
+      "size": 8185
+    },
+    {
+      "path": "ts/src/open_perception_kit/fb/open-perception-kit/metadata/audio-windows.ts",
+      "sha256": "5c1f0bf3ff2d7a8aa9876e918c58cbf4f64af3ed2e08a6c9e2b470e2801fd797",
+      "size": 5541
     },
     {
       "path": "ts/src/open_perception_kit/fb/open-perception-kit/metadata/bitmap-data.ts",
@@ -1620,8 +1650,8 @@
     },
     {
       "path": "ts/src/open_perception_kit/fb/open-perception-kit/metadata/classification.ts",
-      "sha256": "9faf05083c558348f27b7d5fecdd3d3875b0d6d9cc275bf685812baafa0909e1",
-      "size": 7082
+      "sha256": "b1fbd2e1f5c758a61c11f97a3b72c61d9fd5cf8f81a5c8ab5791fb6693a80e66",
+      "size": 6640
     },
     {
       "path": "ts/src/open_perception_kit/fb/open-perception-kit/metadata/classifications.ts",
@@ -1855,13 +1885,13 @@
     },
     {
       "path": "ts/src/open_perception_kit/index.ts",
-      "sha256": "280403e96722052826dedea66a94a792fe4dc4cfd91a224ec7c4ee83581b5a52",
+      "sha256": "dfe2e7c42483a5941c490780a69a09f5023951f856ab277f9ead769aa4f43efb",
       "size": 1216
     },
     {
       "path": "ts/src/open_perception_kit/registry.ts",
-      "sha256": "fac8f3f7911ddaf6226089f0c8144eb9891ca88b092d5a990f84b73627c68172",
-      "size": 15335
+      "sha256": "c70fb31723c4e6b92aa32900618a786af08000192174887c040d2e49a7095ce5",
+      "size": 16162
     },
     {
       "path": "ts/tsconfig.json",
@@ -2189,6 +2219,11 @@
           "size": 3541
         },
         {
+          "path": "fb/audio_windows_generated.h",
+          "sha256": "e91473004cdabaa3fcd2dd428a75e48c9d54427d4b829ef2b27392352e1d1bcd",
+          "size": 22948
+        },
+        {
           "path": "fb/box_detections_generated.h",
           "sha256": "2001aaaa3f315f46aad8994661c04dda3620c6eb1f2a055440c21d388ab3b5d3",
           "size": 19000
@@ -2200,8 +2235,8 @@
         },
         {
           "path": "fb/classifications_generated.h",
-          "sha256": "038430b834603456505b362f87ba0c487df68c3afdcb865fd276e020069dafd2",
-          "size": 38674
+          "sha256": "c3f6a47fb1a40a9ab54fd62992cb5e473b9bc5648ce52f01497b2a6f2b6b0596",
+          "size": 27701
         },
         {
           "path": "fb/common_generated.h",
@@ -2295,13 +2330,13 @@
         },
         {
           "path": "open_perception_kit.h",
-          "sha256": "dff83f51f5a8667817d4040714629772b83affe9bee965d52f371df7b833a35e",
-          "size": 36497
+          "sha256": "1fd5a0e36b90ac512d4e98009a3793b1cdbc9b16567c723ffc1fb6cf62b493c7",
+          "size": 37233
         },
         {
           "path": "python_bridge/open_perception_kit_python_bridge.cpp",
-          "sha256": "f1e7a985775507dcb6dc35f6a92cdf4313164ae3264847a19b60c948463c2da0",
-          "size": 457935
+          "sha256": "5123b458afd3637cf32100de2140c294d0d91ebf0e78a7d13a021b6e4cc6ca2c",
+          "size": 469392
         },
         {
           "path": "python_bridge/open_perception_kit_python_bridge.h",
@@ -2339,6 +2374,12 @@
         "sdk": "cpp"
       },
       "payloads": [
+        {
+          "file_identifier": "AWIN",
+          "payload_id": "0x6e87e06b373c1974",
+          "qualified_root_type": "open_perception_kit.metadata.AudioWindows",
+          "schema": "audio_windows.fbs"
+        },
         {
           "file_identifier": "BDET",
           "payload_id": "0x2d1395bb212c11d8",
@@ -2447,6 +2488,11 @@
       },
       "schema_files": [
         {
+          "path": "audio_windows.fbs",
+          "sha256": "1116113bdc45c343bd940d51d4ec81963eacb7e104d53952355bd11732da8619",
+          "size": 1278
+        },
+        {
           "path": "box_detections.fbs",
           "sha256": "938b0f830282c4ddaf870b81a0c5b7084b95360917a22d3dcd13df0bac87ff35",
           "size": 564
@@ -2458,8 +2504,8 @@
         },
         {
           "path": "classifications.fbs",
-          "sha256": "6493c8f4ad295969b72ccc72cd64684882d3b9a92582debc7c64000e0182e414",
-          "size": 2670
+          "sha256": "a0172d65e44c106f82fa7a931de22b7d4c8fee22acf0effc2a8fbfe21d1c1406",
+          "size": 1425
         },
         {
           "path": "common.fbs",
@@ -2537,7 +2583,7 @@
           "size": 1082
         }
       ],
-      "schema_set_sha256": "e8e09c578ddfc238f2417cc22ca0d8eae635a259674dd50c15b4b725f9397536",
+      "schema_set_sha256": "1e57f74e21d07ac09615e74d4ac24fc7c36d9efd0c3a272b06d96844c1625b87",
       "sdk": {
         "name": "open_perception_kit",
         "version": "1.2.0"
@@ -2552,7 +2598,7 @@
         },
         {
           "path": "src/open_perception_kit/__init__.py",
-          "sha256": "da9201bff21280bc9aa8aa04afee91f3912087c3120062ea21b1974d8d41c80c",
+          "sha256": "9e61b46a8b5bf6d1502af1d348d5321c6943d6ac07f83e5625c2c2916e3ced11",
           "size": 506
         },
         {
@@ -2572,8 +2618,13 @@
         },
         {
           "path": "src/open_perception_kit/fb/open_perception_kit/metadata/AudioWindow.py",
-          "sha256": "600bb73cb43c71457e60b51b561c2badbc38e067eeafe84dfc39c0e8654467ec",
-          "size": 8439
+          "sha256": "e1249e35ae9c9f10a1a46ea934cfec02bc82da57fe3e1a1f889f37be36028740",
+          "size": 9634
+        },
+        {
+          "path": "src/open_perception_kit/fb/open_perception_kit/metadata/AudioWindows.py",
+          "sha256": "d89d217f1dea42f0bd00a2d7590de07db1a2c534fd1a6302a8ea92162d94f5d5",
+          "size": 7027
         },
         {
           "path": "src/open_perception_kit/fb/open_perception_kit/metadata/BitmapData.py",
@@ -2617,8 +2668,8 @@
         },
         {
           "path": "src/open_perception_kit/fb/open_perception_kit/metadata/Classification.py",
-          "sha256": "c4f3e85b4dc7846f65a6c930622be3f33eed862a348f440f93a266537833f1ed",
-          "size": 9378
+          "sha256": "2904fa63f17460fe8d43f8a609516e379a376250a7eaa4997d1403fbdab3520e",
+          "size": 8058
         },
         {
           "path": "src/open_perception_kit/fb/open_perception_kit/metadata/ClassificationCandidate.py",
@@ -2897,12 +2948,12 @@
         },
         {
           "path": "src/open_perception_kit/registry.py",
-          "sha256": "2ba93fd58493eedb2dcd0b4d1b2f65baa55af66f0019c446cdb66b0851af0198",
-          "size": 6428
+          "sha256": "c5c517e364254ff788db4f448e6e067c45e801eab02019df0a8b81aa86ee73b2",
+          "size": 6799
         },
         {
           "path": "src/open_perception_kit/sdk.py",
-          "sha256": "7edb57298161d6891b2ef405b1cfcc5904493d7d96ed1e32f0c66654e0f916d2",
+          "sha256": "ef812a3ad625ab0ed17b830dd6eb5bc7de52df3ef95960c6715640214b52006d",
           "size": 14823
         }
       ],
@@ -2928,6 +2979,12 @@
         "sdk": "python"
       },
       "payloads": [
+        {
+          "file_identifier": "AWIN",
+          "payload_id": "0x6e87e06b373c1974",
+          "qualified_root_type": "open_perception_kit.metadata.AudioWindows",
+          "schema": "audio_windows.fbs"
+        },
         {
           "file_identifier": "BDET",
           "payload_id": "0x2d1395bb212c11d8",
@@ -3042,6 +3099,11 @@
       },
       "schema_files": [
         {
+          "path": "audio_windows.fbs",
+          "sha256": "1116113bdc45c343bd940d51d4ec81963eacb7e104d53952355bd11732da8619",
+          "size": 1278
+        },
+        {
           "path": "box_detections.fbs",
           "sha256": "938b0f830282c4ddaf870b81a0c5b7084b95360917a22d3dcd13df0bac87ff35",
           "size": 564
@@ -3053,8 +3115,8 @@
         },
         {
           "path": "classifications.fbs",
-          "sha256": "6493c8f4ad295969b72ccc72cd64684882d3b9a92582debc7c64000e0182e414",
-          "size": 2670
+          "sha256": "a0172d65e44c106f82fa7a931de22b7d4c8fee22acf0effc2a8fbfe21d1c1406",
+          "size": 1425
         },
         {
           "path": "common.fbs",
@@ -3132,7 +3194,7 @@
           "size": 1082
         }
       ],
-      "schema_set_sha256": "e8e09c578ddfc238f2417cc22ca0d8eae635a259674dd50c15b4b725f9397536",
+      "schema_set_sha256": "1e57f74e21d07ac09615e74d4ac24fc7c36d9efd0c3a272b06d96844c1625b87",
       "sdk": {
         "name": "open_perception_kit",
         "version": "1.2.0"
@@ -3157,8 +3219,13 @@
         },
         {
           "path": "src/fb/open_perception_kit/metadata/audio_window_generated.rs",
-          "sha256": "81522c76b5f89d3aa205e7b3f30cbb410fff41e04a1af9e51f958b886ab4de88",
-          "size": 13590
+          "sha256": "cb01819056754c7c77ff185f7411572509f2d43ab94b041d56be8259700b9ce5",
+          "size": 14921
+        },
+        {
+          "path": "src/fb/open_perception_kit/metadata/audio_windows_generated.rs",
+          "sha256": "5b4bdc8a57a2955994affa6acd6f8dddbb6c066271d6fcf5340c3b9e7201cc9b",
+          "size": 12041
         },
         {
           "path": "src/fb/open_perception_kit/metadata/bitmap_data_generated.rs",
@@ -3207,8 +3274,8 @@
         },
         {
           "path": "src/fb/open_perception_kit/metadata/classification_generated.rs",
-          "sha256": "f798807ff12933b143593105436517000bcd8a4bddf7d7722b9a1ae7824ee2ff",
-          "size": 11595
+          "sha256": "64e9b3acb84c7e2b3256c10d05f6bea3b7092d115a5b340b50f7b88ae627b3b4",
+          "size": 10028
         },
         {
           "path": "src/fb/open_perception_kit/metadata/classification_kind_generated.rs",
@@ -3282,8 +3349,8 @@
         },
         {
           "path": "src/fb/open_perception_kit/metadata/mod.rs",
-          "sha256": "59feeb42be7b7129aa571dac8603deec990a9cb051dd10ba114d52f407b70155",
-          "size": 4538
+          "sha256": "52d918ef0a29b414830a1800476aa3a7c14646c2f75a65850445ea7b43b90fd0",
+          "size": 4609
         },
         {
           "path": "src/fb/open_perception_kit/metadata/object_embedding_generated.rs",
@@ -3472,8 +3539,8 @@
         },
         {
           "path": "src/lib.rs",
-          "sha256": "99b51c787d0c9dc27d89855a1d13d5cc0759a7e882739e7e9eb976a5a87a5544",
-          "size": 60059
+          "sha256": "b95752aee31570637cb0bd662529348714a621f8c947c66f2ef4bdc68149c39f",
+          "size": 62137
         }
       ],
       "flatbuffers_runtimes": [
@@ -3498,6 +3565,12 @@
         "sdk": "rust"
       },
       "payloads": [
+        {
+          "file_identifier": "AWIN",
+          "payload_id": "0x6e87e06b373c1974",
+          "qualified_root_type": "open_perception_kit.metadata.AudioWindows",
+          "schema": "audio_windows.fbs"
+        },
         {
           "file_identifier": "BDET",
           "payload_id": "0x2d1395bb212c11d8",
@@ -3597,6 +3670,11 @@
       ],
       "schema_files": [
         {
+          "path": "audio_windows.fbs",
+          "sha256": "1116113bdc45c343bd940d51d4ec81963eacb7e104d53952355bd11732da8619",
+          "size": 1278
+        },
+        {
           "path": "box_detections.fbs",
           "sha256": "938b0f830282c4ddaf870b81a0c5b7084b95360917a22d3dcd13df0bac87ff35",
           "size": 564
@@ -3608,8 +3686,8 @@
         },
         {
           "path": "classifications.fbs",
-          "sha256": "6493c8f4ad295969b72ccc72cd64684882d3b9a92582debc7c64000e0182e414",
-          "size": 2670
+          "sha256": "a0172d65e44c106f82fa7a931de22b7d4c8fee22acf0effc2a8fbfe21d1c1406",
+          "size": 1425
         },
         {
           "path": "common.fbs",
@@ -3687,7 +3765,7 @@
           "size": 1082
         }
       ],
-      "schema_set_sha256": "e8e09c578ddfc238f2417cc22ca0d8eae635a259674dd50c15b4b725f9397536",
+      "schema_set_sha256": "1e57f74e21d07ac09615e74d4ac24fc7c36d9efd0c3a272b06d96844c1625b87",
       "sdk": {
         "name": "open_perception_kit",
         "version": "1.2.0"
@@ -3702,7 +3780,7 @@
         },
         {
           "path": "src/open_perception_kit/envelope.ts",
-          "sha256": "f3d5d8098461d5433e876ddb5f22a14c2e1aadfdc62aaf14eb178d11b71affd6",
+          "sha256": "d1c30b6dc67e7e1bdab03939a9f31536845ce0a6e96a6636b265b4026ecc5f60",
           "size": 12045
         },
         {
@@ -3732,8 +3810,13 @@
         },
         {
           "path": "src/open_perception_kit/fb/open-perception-kit/metadata/audio-window.ts",
-          "sha256": "c57ee56225eeaa0ea1d45a1068365655700a614b6e59f9c82e6710f71b81c568",
-          "size": 6725
+          "sha256": "efd3c4cd8e76da3f29344faa764c27d1fcd98261ed4c36a26d30c2a52ea3728c",
+          "size": 7504
+        },
+        {
+          "path": "src/open_perception_kit/fb/open-perception-kit/metadata/audio-windows.ts",
+          "sha256": "10adbf0d6fd2ed58b22c08eb058e821bf07624bb01cfa5bb20c3c89e87833c5c",
+          "size": 4860
         },
         {
           "path": "src/open_perception_kit/fb/open-perception-kit/metadata/bitmap-data.ts",
@@ -3787,8 +3870,8 @@
         },
         {
           "path": "src/open_perception_kit/fb/open-perception-kit/metadata/classification.ts",
-          "sha256": "e437f6abe0dcc4aab2a6e25bf51a50ccb2b4a70cf59bfff397681a473ceb926d",
-          "size": 6401
+          "sha256": "579f0ba5abc5bd62785e223969781a317f0e5a25d0fb8f28cea6cb5afa7ac936",
+          "size": 5959
         },
         {
           "path": "src/open_perception_kit/fb/open-perception-kit/metadata/classifications.ts",
@@ -4017,13 +4100,13 @@
         },
         {
           "path": "src/open_perception_kit/index.ts",
-          "sha256": "c03230ed6f87dc4cac9621a173604088802900df24e31cd83c1c990a48ebbe4c",
+          "sha256": "db04927fc8cb61803e9f7afb7de671615e6d74da07cc2e927b6d084769680aff",
           "size": 535
         },
         {
           "path": "src/open_perception_kit/registry.ts",
-          "sha256": "5402e1c89395d4f5bfc78ac5fd4a3b4999540ebb640a356baed02896b7199a76",
-          "size": 14654
+          "sha256": "7a9e05d9b19769b65892008727695f31f9183c525ef69d6de35a8780bb6c9211",
+          "size": 15481
         },
         {
           "path": "tsconfig.json",
@@ -4053,6 +4136,12 @@
         "sdk": "ts"
       },
       "payloads": [
+        {
+          "file_identifier": "AWIN",
+          "payload_id": "0x6e87e06b373c1974",
+          "qualified_root_type": "open_perception_kit.metadata.AudioWindows",
+          "schema": "audio_windows.fbs"
+        },
         {
           "file_identifier": "BDET",
           "payload_id": "0x2d1395bb212c11d8",
@@ -4152,6 +4241,11 @@
       ],
       "schema_files": [
         {
+          "path": "audio_windows.fbs",
+          "sha256": "1116113bdc45c343bd940d51d4ec81963eacb7e104d53952355bd11732da8619",
+          "size": 1278
+        },
+        {
           "path": "box_detections.fbs",
           "sha256": "938b0f830282c4ddaf870b81a0c5b7084b95360917a22d3dcd13df0bac87ff35",
           "size": 564
@@ -4163,8 +4257,8 @@
         },
         {
           "path": "classifications.fbs",
-          "sha256": "6493c8f4ad295969b72ccc72cd64684882d3b9a92582debc7c64000e0182e414",
-          "size": 2670
+          "sha256": "a0172d65e44c106f82fa7a931de22b7d4c8fee22acf0effc2a8fbfe21d1c1406",
+          "size": 1425
         },
         {
           "path": "common.fbs",
@@ -4242,7 +4336,7 @@
           "size": 1082
         }
       ],
-      "schema_set_sha256": "e8e09c578ddfc238f2417cc22ca0d8eae635a259674dd50c15b4b725f9397536",
+      "schema_set_sha256": "1e57f74e21d07ac09615e74d4ac24fc7c36d9efd0c3a272b06d96844c1625b87",
       "sdk": {
         "name": "open_perception_kit",
         "version": "1.2.0"

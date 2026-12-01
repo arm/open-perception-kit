@@ -25,7 +25,8 @@ function validWindowBounds(data) {
 }
 
 export function validAudioWindow(window) {
-    return window != null && typeof window.sourceId === 'string' && window.sourceId.length > 0
+    return window != null && unsigned(window.uuid) && BigInt(window.uuid) > 0n
+        && typeof window.sourceId === 'string' && window.sourceId.length > 0
         && typeof window.sessionId === 'string' && window.sessionId.length > 0
         && unsigned(window.segmentIndex) && BigInt(window.segmentIndex) > 0n
         && Number.isInteger(window.sampleRateHz) && window.sampleRateHz > 0 && window.sampleRateHz <= 0xffffffff

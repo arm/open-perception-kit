@@ -91,14 +91,19 @@ TEST(MetadataTextDisplay, ClassificationShowsTheAnalyzedAudioWindowWithoutAnInpu
     audio.windowStartTimestampNs = 0;
     audio.windowEndTimestampNs = 32000000;
     audio.discontinuity = true;
-    value->audio_window = opk::audio_results::makeWindow(audio);
-    ASSERT_TRUE(value->audio_window);
+    auto window = opk::audio_results::makeWindow(audio);
+    ASSERT_TRUE(window);
+    value->subject_id = window->object->id;
+    const auto expectedSubject = std::to_string(window->object->id);
+    open_perception_kit::metadata::AudioWindowsT windows;
+    windows.windows.push_back(std::move(window));
     payload.classifications.push_back(std::move(value));
-    const auto text = TextDisplay::formatText(payload);
+    const auto text = TextDisplay::formatText(payload) + TextDisplay::formatText(windows);
     EXPECT_NE(text.find("candidates=0"), std::string::npos);
     EXPECT_NE(text.find("source=audio/pcm session=run segment=2 rate_hz=16000 samples=[0,512)"),
               std::string::npos);
     EXPECT_NE(text.find("pts=[0,32000000) discontinuity=true valid=true"), std::string::npos);
-    payload.classifications[0]->subject_id = 1;
-    EXPECT_NE(TextDisplay::formatText(payload).find("valid=false"), std::string::npos);
+    EXPECT_NE(text.find("subject=" + expectedSubject), std::string::npos);
+    windows.windows[0]->sample_rate_hz = 0;
+    EXPECT_NE(TextDisplay::formatText(windows).find("valid=false"), std::string::npos);
 }

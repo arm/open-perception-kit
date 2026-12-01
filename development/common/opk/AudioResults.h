@@ -16,6 +16,7 @@
  */
 #pragma once
 #include "open_perception_kit.h"
+#include "opk/FrameResults.h"
 #include "opk/Types.h"
 #include <cmath>
 #include <memory>
@@ -29,13 +30,15 @@ template <typename Result> bool validWindow(const Result &value) noexcept {
     return value.window_end_ts_ns && *value.window_end_ts_ns > *value.window_start_ts_ns;
 }
 inline bool valid(const open_perception_kit::metadata::AudioWindowT &value) noexcept {
-    return !value.source_id.empty() && !value.session_id.empty() && value.segment_index > 0 &&
-           value.sample_rate_hz > 0 && validWindow(value);
+    return value.object && value.object->id != 0 && !value.source_id.empty() &&
+           !value.session_id.empty() && value.segment_index > 0 && value.sample_rate_hz > 0 &&
+           validWindow(value);
 }
 
 inline std::unique_ptr<open_perception_kit::metadata::AudioWindowT>
 makeWindow(const opk::AudioInferenceMetadata &audio) {
     auto window = std::make_unique<open_perception_kit::metadata::AudioWindowT>();
+    window->object = open_perception_kit::makeObjectMeta();
     window->source_id = audio.sourceId;
     window->session_id = audio.sessionId;
     window->segment_index = audio.segmentIndex;
@@ -50,9 +53,36 @@ makeWindow(const opk::AudioInferenceMetadata &audio) {
     return window;
 }
 
-inline bool
-validClassificationContext(const open_perception_kit::metadata::ClassificationT &value) noexcept {
-    return !value.audio_window || (!value.subject_id && valid(*value.audio_window));
+inline const open_perception_kit::metadata::AudioWindowT *
+findWindow(const open_perception_kit::FrameResults &results, const uint64_t id) {
+    const open_perception_kit::metadata::AudioWindowT *found = nullptr;
+    size_t matches = 0;
+    if (id == 0)
+        return nullptr;
+    results.for_each<open_perception_kit::metadata::AudioWindowsT>([&](const auto &payload) {
+        for (const auto &window : payload.windows) {
+            if (window && window->object && window->object->id == id) {
+                found = window.get();
+                ++matches;
+            }
+        }
+    });
+    const auto count = [&](const auto &items) {
+        for (const auto &item : items)
+            if (item && item->object && item->object->id == id)
+                ++matches;
+    };
+    results.for_each<open_perception_kit::metadata::BoxDetectionsT>(
+        [&](const auto &payload) { count(payload.detections); });
+    results.for_each<open_perception_kit::metadata::ObjectTracksT>(
+        [&](const auto &payload) { count(payload.tracks); });
+    results.for_each<open_perception_kit::metadata::FrameContextT>([&](const auto &payload) {
+        if (payload.video && payload.video->object && payload.video->object->id == id)
+            ++matches;
+        if (payload.audio && payload.audio->object && payload.audio->object->id == id)
+            ++matches;
+    });
+    return matches == 1 && found && valid(*found) ? found : nullptr;
 }
 inline bool valid(const open_perception_kit::metadata::VoiceActivityDetectionT &value) noexcept {
     return validWindow(value) && value.speech_active.has_value() && value.speech_probability &&

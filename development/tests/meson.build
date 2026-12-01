@@ -1042,6 +1042,7 @@ voice_pipeline_output_tests = executable(
   'voice_pipeline_output_test.cpp',
   include_directories: [common_include, include_directories('../examples/voice-pipeline')],
   dependencies: [gtest_main_dep, gtest_dep, fmt_dep, open_perception_kit_dep],
+  link_with: [common],
 )
 test('voice_pipeline_output_tests', voice_pipeline_output_tests)
 

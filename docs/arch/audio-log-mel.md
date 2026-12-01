@@ -174,8 +174,9 @@ all classes. If the winning label is null, retain an empty assessment; do not se
 runner-up. `none` accepts finite scores in [0,1]. Accept one winner when its
 score is >= the configured threshold, compared in the Float32 score domain;
 ties select the first index. Publish `Classifications` with `kind=Categorical`,
-the configured label-set identity, producer/model identity and the scheduler's
-self-contained `audio_window`, rather than an inferred spatial subject. A valid
+the configured label-set identity and producer/model identity. Its `subject_id`
+references a scheduler-derived observation in the `AudioWindows` payload in the
+same packet; it does not invent a spatial subject or reuse an input buffer. A valid
 window with no accepted keyword still publishes one classification with empty
 candidates. Invalid timing or tensors fail without an empty-success substitute.
 See [audio classification windows](perception.md#audio-classification-windows)

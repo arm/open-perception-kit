@@ -34,6 +34,7 @@
 #include <variant>
 #include <vector>
 
+#include "fb/audio_windows_generated.h"
 #include "fb/box_detections_generated.h"
 #include "fb/camera_contacts_generated.h"
 #include "fb/classifications_generated.h"
@@ -58,7 +59,7 @@ namespace open_perception_kit {
 inline constexpr std::string_view OPEN_PERCEPTION_KIT_VERSION = "1.2.0";
 inline constexpr std::string_view OPEN_PERCEPTION_KIT_NAME = "open_perception_kit";
 inline constexpr std::string_view OPEN_PERCEPTION_KIT_SCHEMA_SET_SHA256 =
-    "e8e09c578ddfc238f2417cc22ca0d8eae635a259674dd50c15b4b725f9397536";
+    "1e57f74e21d07ac09615e74d4ac24fc7c36d9efd0c3a272b06d96844c1625b87";
 inline constexpr std::string_view OPEN_PERCEPTION_KIT_FLATBUFFERS_VERSION_REQUIREMENT =
     "==25.12.19";
 
@@ -67,6 +68,23 @@ namespace detail {
 using id_t = std::uint64_t;
 
 template <typename T> struct native_traits;
+
+template <> struct native_traits<open_perception_kit::metadata::AudioWindowsT> {
+    using table_type = open_perception_kit::metadata::AudioWindows;
+    using native_type = open_perception_kit::metadata::AudioWindowsT;
+
+    static constexpr id_t id = 7964581217120819572ULL;
+    static constexpr std::string_view qualified_root_type =
+        "open_perception_kit.metadata.AudioWindows";
+
+    static constexpr const char *file_identifier() {
+        return "AWIN";
+    }
+
+    static auto pack(flatbuffers::FlatBufferBuilder &builder, const native_type *obj) {
+        return open_perception_kit::metadata::CreateAudioWindows(builder, obj);
+    }
+};
 
 template <> struct native_traits<open_perception_kit::metadata::BoxDetectionsT> {
     using table_type = open_perception_kit::metadata::BoxDetections;
@@ -345,6 +363,7 @@ struct encoded_payload {
 };
 
 using payload_data = std::variant<encoded_payload,
+                                  open_perception_kit::metadata::AudioWindowsT,
                                   open_perception_kit::metadata::BoxDetectionsT,
                                   open_perception_kit::metadata::CameraContactsT,
                                   open_perception_kit::metadata::ClassificationsT,

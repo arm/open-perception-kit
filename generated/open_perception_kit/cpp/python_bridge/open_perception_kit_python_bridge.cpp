@@ -157,6 +157,26 @@ template <typename T> PyObject *py_long_from_enum(T value) {
 }
 
 PyTypeObject &
+pytype_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e417564696f57696e646f77() {
+    static PyTypeObject type = make_py_type_object();
+    return type;
+}
+PyObject *
+make_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e417564696f57696e646f77_proxy(
+    const open_perception_kit::metadata::AudioWindowT *value,
+    std::shared_ptr<const native_proxy_anchor> anchor);
+
+PyTypeObject &
+pytype_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e417564696f57696e646f7773() {
+    static PyTypeObject type = make_py_type_object();
+    return type;
+}
+PyObject *
+make_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e417564696f57696e646f7773_proxy(
+    const open_perception_kit::metadata::AudioWindowsT *value,
+    std::shared_ptr<const native_proxy_anchor> anchor);
+
+PyTypeObject &
 pytype_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e426f78446574656374696f6e() {
     static PyTypeObject type = make_py_type_object();
     return type;
@@ -204,16 +224,6 @@ pytype_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e43616d65726143
 PyObject *
 make_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e43616d657261436f6e7461637473_proxy(
     const open_perception_kit::metadata::CameraContactsT *value,
-    std::shared_ptr<const native_proxy_anchor> anchor);
-
-PyTypeObject &
-pytype_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e417564696f57696e646f77() {
-    static PyTypeObject type = make_py_type_object();
-    return type;
-}
-PyObject *
-make_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e417564696f57696e646f77_proxy(
-    const open_perception_kit::metadata::AudioWindowT *value,
     std::shared_ptr<const native_proxy_anchor> anchor);
 
 PyTypeObject &
@@ -655,6 +665,17 @@ make_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e566f696365416374
     std::shared_ptr<const native_proxy_anchor> anchor);
 
 PySequenceMethods &
+seq_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e417564696f57696e646f77732e77696e646f77732e766563746f72() {
+    static PySequenceMethods methods = {};
+    return methods;
+}
+PyTypeObject &
+pytype_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e417564696f57696e646f77732e77696e646f77732e766563746f72() {
+    static PyTypeObject type = make_py_type_object();
+    return type;
+}
+
+PySequenceMethods &
 seq_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e426f78446574656374696f6e732e646574656374696f6e732e766563746f72() {
     static PySequenceMethods methods = {};
     return methods;
@@ -1060,6 +1081,7 @@ PyObject *bytes_from_span(std::span<const std::uint8_t> bytes) {
 }
 
 enum class known_payload_kind {
+    kind_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e417564696f57696e646f7773,
     kind_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e426f78446574656374696f6e73,
     kind_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e43616d657261436f6e7461637473,
     kind_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e436c617373696669636174696f6e73,
@@ -1171,6 +1193,12 @@ std::optional<known_payload_kind> known_payload_kind_from_type(PyObject *type_ob
     }
 
     if (py_type_matches(type_object,
+                        "open_perception_kit.fb.open_perception_kit.metadata.AudioWindows",
+                        "AudioWindowsT")) {
+        return known_payload_kind::
+            kind_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e417564696f57696e646f7773;
+    }
+    if (py_type_matches(type_object,
                         "open_perception_kit.fb.open_perception_kit.metadata.BoxDetections",
                         "BoxDetectionsT")) {
         return known_payload_kind::
@@ -1278,6 +1306,12 @@ std::optional<known_payload_kind> known_payload_kind_from_type(PyObject *type_ob
 }
 
 std::optional<known_payload_kind> known_payload_kind_from_value(PyObject *value) {
+    if (py_object_type_matches(value,
+                               "open_perception_kit.fb.open_perception_kit.metadata.AudioWindows",
+                               "AudioWindowsT")) {
+        return known_payload_kind::
+            kind_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e417564696f57696e646f7773;
+    }
     if (py_object_type_matches(value,
                                "open_perception_kit.fb.open_perception_kit.metadata.BoxDetections",
                                "BoxDetectionsT")) {
@@ -1549,6 +1583,10 @@ PyObject *live_envelope_count(PyObject *self, PyObject *args) {
 
     switch (*kind) {
     case known_payload_kind::
+        kind_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e417564696f57696e646f7773:
+        return PyLong_FromSize_t(
+            live->envelope->count<open_perception_kit::metadata::AudioWindowsT>());
+    case known_payload_kind::
         kind_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e426f78446574656374696f6e73:
         return PyLong_FromSize_t(
             live->envelope->count<open_perception_kit::metadata::BoxDetectionsT>());
@@ -1645,6 +1683,12 @@ PyObject *live_envelope_contains(PyObject *self, PyObject *args) {
     }
 
     switch (*kind) {
+    case known_payload_kind::
+        kind_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e417564696f57696e646f7773:
+        if (live->envelope->contains<open_perception_kit::metadata::AudioWindowsT>()) {
+            Py_RETURN_TRUE;
+        }
+        Py_RETURN_FALSE;
     case known_payload_kind::
         kind_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e426f78446574656374696f6e73:
         if (live->envelope->contains<open_perception_kit::metadata::BoxDetectionsT>()) {
@@ -1782,6 +1826,12 @@ PyObject *live_envelope_get(PyObject *self, PyObject *args, PyObject *kwargs) {
     }
 
     switch (*kind) {
+    case known_payload_kind::
+        kind_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e417564696f57696e646f7773:
+        return get_known_payload<open_perception_kit::metadata::AudioWindowsT>(
+            *live->envelope,
+            pytype_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e417564696f57696e646f7773(),
+            index);
     case known_payload_kind::
         kind_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e426f78446574656374696f6e73:
         return get_known_payload<open_perception_kit::metadata::BoxDetectionsT>(
@@ -1933,6 +1983,11 @@ PyObject *live_envelope_for_each(PyObject *self, PyObject *args) {
 
     switch (*kind) {
     case known_payload_kind::
+        kind_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e417564696f57696e646f7773:
+        return list_known_payloads<open_perception_kit::metadata::AudioWindowsT>(
+            *live->envelope,
+            pytype_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e417564696f57696e646f7773());
+    case known_payload_kind::
         kind_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e426f78446574656374696f6e73:
         return list_known_payloads<open_perception_kit::metadata::BoxDetectionsT>(
             *live->envelope,
@@ -2076,6 +2131,10 @@ PyObject *live_envelope_add(PyObject *self, PyObject *args) {
 
     switch (*kind) {
     case known_payload_kind::
+        kind_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e417564696f57696e646f7773:
+        return add_known_payload<open_perception_kit::metadata::AudioWindowsT>(
+            *live->envelope, value, "AWIN");
+    case known_payload_kind::
         kind_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e426f78446574656374696f6e73:
         return add_known_payload<open_perception_kit::metadata::BoxDetectionsT>(
             *live->envelope, value, "BDET");
@@ -2142,6 +2201,74 @@ PyObject *live_envelope_add(PyObject *self, PyObject *args) {
     }
 
     Py_UNREACHABLE();
+}
+
+Py_ssize_t
+len_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e417564696f57696e646f77732e77696e646f77732e766563746f72(
+    PyObject *self) {
+    const auto *proxy = reinterpret_cast<const native_proxy_object<
+        std::vector<std::unique_ptr<open_perception_kit::metadata::AudioWindowT>>> *>(self);
+    const auto *vector = proxy->value;
+    if (vector == nullptr) {
+        return 0;
+    }
+    return static_cast<Py_ssize_t>(vector->size());
+}
+
+PyObject *
+item_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e417564696f57696e646f77732e77696e646f77732e766563746f72(
+    PyObject *self, Py_ssize_t index) {
+    const auto *proxy = reinterpret_cast<const native_proxy_object<
+        std::vector<std::unique_ptr<open_perception_kit::metadata::AudioWindowT>>> *>(self);
+    const auto *vector = proxy->value;
+    if (vector == nullptr) {
+        PyErr_SetString(PyExc_RuntimeError, "open_perception_kit vector proxy is invalid");
+        return nullptr;
+    }
+    if (index < 0 || static_cast<std::size_t>(index) >= vector->size()) {
+        PyErr_SetString(PyExc_IndexError, "open_perception_kit vector proxy index out of range");
+        return nullptr;
+    }
+    const auto &item = (*vector)[static_cast<std::size_t>(index)];
+    if (!item) {
+        Py_RETURN_NONE;
+    }
+    return make_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e417564696f57696e646f77_proxy(
+        item.get(),
+        proxy_anchor<std::vector<std::unique_ptr<open_perception_kit::metadata::AudioWindowT>>>(
+            self));
+}
+
+bool ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e417564696f57696e646f77732e77696e646f77732e766563746f72_type() {
+    auto &type =
+        pytype_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e417564696f57696e646f77732e77696e646f77732e766563746f72();
+    auto &sequence =
+        seq_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e417564696f57696e646f77732e77696e646f77732e766563746f72();
+    if (type.tp_name == nullptr) {
+        sequence.sq_length =
+            len_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e417564696f57696e646f77732e77696e646f77732e766563746f72;
+        sequence.sq_item =
+            item_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e417564696f57696e646f77732e77696e646f77732e766563746f72;
+        type.tp_name = "open_perception_kit_bridge."
+                       "n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e417564696f57696e"
+                       "646f77732e77696e646f77732e766563746f72";
+        type.tp_basicsize =
+            sizeof(native_proxy_object<
+                   std::vector<std::unique_ptr<open_perception_kit::metadata::AudioWindowT>>>);
+        type.tp_itemsize = 0;
+        type.tp_dealloc = native_proxy_dealloc<
+            std::vector<std::unique_ptr<open_perception_kit::metadata::AudioWindowT>>>;
+        type.tp_as_sequence = &sequence;
+        type.tp_flags = Py_TPFLAGS_DEFAULT;
+        type.tp_doc = "open_perception_kit read-only live vector proxy";
+        type.tp_new = nullptr;
+    }
+
+    if ((type.tp_flags & Py_TPFLAGS_READY) != 0) {
+        return true;
+    }
+
+    return PyType_Ready(&type) >= 0;
 }
 
 Py_ssize_t
@@ -3427,6 +3554,395 @@ bool ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e566f69636
 }
 
 PyObject *
+get_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e417564696f57696e646f77_n6f626a656374(
+    PyObject *self, void *) {
+    const auto *proxy =
+        reinterpret_cast<const native_proxy_object<open_perception_kit::metadata::AudioWindowT> *>(
+            self);
+    const auto *value = proxy->value;
+    if (value == nullptr) {
+        PyErr_SetString(PyExc_RuntimeError, "open_perception_kit payload proxy is invalid");
+        return nullptr;
+    }
+    const auto *nested = value->object.get();
+    if (nested == nullptr) {
+        Py_RETURN_NONE;
+    }
+    return make_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e4f626a6563744d657461_proxy(
+        nested, proxy_anchor<open_perception_kit::metadata::AudioWindowT>(self));
+}
+
+PyObject *
+get_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e417564696f57696e646f77_n736f757263655f6964(
+    PyObject *self, void *) {
+    const auto *proxy =
+        reinterpret_cast<const native_proxy_object<open_perception_kit::metadata::AudioWindowT> *>(
+            self);
+    const auto *value = proxy->value;
+    if (value == nullptr) {
+        PyErr_SetString(PyExc_RuntimeError, "open_perception_kit payload proxy is invalid");
+        return nullptr;
+    }
+    return py_string_from_std(value->source_id);
+}
+
+PyObject *
+get_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e417564696f57696e646f77_n73657373696f6e5f6964(
+    PyObject *self, void *) {
+    const auto *proxy =
+        reinterpret_cast<const native_proxy_object<open_perception_kit::metadata::AudioWindowT> *>(
+            self);
+    const auto *value = proxy->value;
+    if (value == nullptr) {
+        PyErr_SetString(PyExc_RuntimeError, "open_perception_kit payload proxy is invalid");
+        return nullptr;
+    }
+    return py_string_from_std(value->session_id);
+}
+
+PyObject *
+get_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e417564696f57696e646f77_n7365676d656e745f696e646578(
+    PyObject *self, void *) {
+    const auto *proxy =
+        reinterpret_cast<const native_proxy_object<open_perception_kit::metadata::AudioWindowT> *>(
+            self);
+    const auto *value = proxy->value;
+    if (value == nullptr) {
+        PyErr_SetString(PyExc_RuntimeError, "open_perception_kit payload proxy is invalid");
+        return nullptr;
+    }
+    return py_long_from_unsigned(value->segment_index);
+}
+
+PyObject *
+get_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e417564696f57696e646f77_n73616d706c655f726174655f687a(
+    PyObject *self, void *) {
+    const auto *proxy =
+        reinterpret_cast<const native_proxy_object<open_perception_kit::metadata::AudioWindowT> *>(
+            self);
+    const auto *value = proxy->value;
+    if (value == nullptr) {
+        PyErr_SetString(PyExc_RuntimeError, "open_perception_kit payload proxy is invalid");
+        return nullptr;
+    }
+    return py_long_from_unsigned(value->sample_rate_hz);
+}
+
+PyObject *
+get_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e417564696f57696e646f77_n77696e646f775f73746172745f73616d706c65(
+    PyObject *self, void *) {
+    const auto *proxy =
+        reinterpret_cast<const native_proxy_object<open_perception_kit::metadata::AudioWindowT> *>(
+            self);
+    const auto *value = proxy->value;
+    if (value == nullptr) {
+        PyErr_SetString(PyExc_RuntimeError, "open_perception_kit payload proxy is invalid");
+        return nullptr;
+    }
+    return py_long_from_unsigned(value->window_start_sample);
+}
+
+PyObject *
+get_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e417564696f57696e646f77_n77696e646f775f656e645f73616d706c65(
+    PyObject *self, void *) {
+    const auto *proxy =
+        reinterpret_cast<const native_proxy_object<open_perception_kit::metadata::AudioWindowT> *>(
+            self);
+    const auto *value = proxy->value;
+    if (value == nullptr) {
+        PyErr_SetString(PyExc_RuntimeError, "open_perception_kit payload proxy is invalid");
+        return nullptr;
+    }
+    return py_long_from_unsigned(value->window_end_sample);
+}
+
+PyObject *
+get_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e417564696f57696e646f77_n77696e646f775f73746172745f74735f6e73(
+    PyObject *self, void *) {
+    const auto *proxy =
+        reinterpret_cast<const native_proxy_object<open_perception_kit::metadata::AudioWindowT> *>(
+            self);
+    const auto *value = proxy->value;
+    if (value == nullptr) {
+        PyErr_SetString(PyExc_RuntimeError, "open_perception_kit payload proxy is invalid");
+        return nullptr;
+    }
+    if (!value->window_start_ts_ns) {
+        Py_RETURN_NONE;
+    }
+    return py_long_from_unsigned(*(value->window_start_ts_ns));
+}
+
+PyObject *
+get_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e417564696f57696e646f77_n77696e646f775f656e645f74735f6e73(
+    PyObject *self, void *) {
+    const auto *proxy =
+        reinterpret_cast<const native_proxy_object<open_perception_kit::metadata::AudioWindowT> *>(
+            self);
+    const auto *value = proxy->value;
+    if (value == nullptr) {
+        PyErr_SetString(PyExc_RuntimeError, "open_perception_kit payload proxy is invalid");
+        return nullptr;
+    }
+    if (!value->window_end_ts_ns) {
+        Py_RETURN_NONE;
+    }
+    return py_long_from_unsigned(*(value->window_end_ts_ns));
+}
+
+PyObject *
+get_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e417564696f57696e646f77_n646973636f6e74696e75697479(
+    PyObject *self, void *) {
+    const auto *proxy =
+        reinterpret_cast<const native_proxy_object<open_perception_kit::metadata::AudioWindowT> *>(
+            self);
+    const auto *value = proxy->value;
+    if (value == nullptr) {
+        PyErr_SetString(PyExc_RuntimeError, "open_perception_kit payload proxy is invalid");
+        return nullptr;
+    }
+    if (value->discontinuity) {
+        Py_RETURN_TRUE;
+    }
+    Py_RETURN_FALSE;
+}
+
+PyGetSetDef *
+getsets_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e417564696f57696e646f77() {
+    static PyGetSetDef definitions[] = {
+        {"object",
+         reinterpret_cast<getter>(
+             get_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e417564696f57696e646f77_n6f626a656374),
+         nullptr,
+         "read-only object",
+         nullptr},
+        {"sourceId",
+         reinterpret_cast<getter>(
+             get_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e417564696f57696e646f77_n736f757263655f6964),
+         nullptr,
+         "read-only source_id",
+         nullptr},
+        {"sessionId",
+         reinterpret_cast<getter>(
+             get_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e417564696f57696e646f77_n73657373696f6e5f6964),
+         nullptr,
+         "read-only session_id",
+         nullptr},
+        {"segmentIndex",
+         reinterpret_cast<getter>(
+             get_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e417564696f57696e646f77_n7365676d656e745f696e646578),
+         nullptr,
+         "read-only segment_index",
+         nullptr},
+        {"sampleRateHz",
+         reinterpret_cast<getter>(
+             get_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e417564696f57696e646f77_n73616d706c655f726174655f687a),
+         nullptr,
+         "read-only sample_rate_hz",
+         nullptr},
+        {"windowStartSample",
+         reinterpret_cast<getter>(
+             get_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e417564696f57696e646f77_n77696e646f775f73746172745f73616d706c65),
+         nullptr,
+         "read-only window_start_sample",
+         nullptr},
+        {"windowEndSample",
+         reinterpret_cast<getter>(
+             get_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e417564696f57696e646f77_n77696e646f775f656e645f73616d706c65),
+         nullptr,
+         "read-only window_end_sample",
+         nullptr},
+        {"windowStartTsNs",
+         reinterpret_cast<getter>(
+             get_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e417564696f57696e646f77_n77696e646f775f73746172745f74735f6e73),
+         nullptr,
+         "read-only window_start_ts_ns",
+         nullptr},
+        {"windowEndTsNs",
+         reinterpret_cast<getter>(
+             get_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e417564696f57696e646f77_n77696e646f775f656e645f74735f6e73),
+         nullptr,
+         "read-only window_end_ts_ns",
+         nullptr},
+        {"discontinuity",
+         reinterpret_cast<getter>(
+             get_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e417564696f57696e646f77_n646973636f6e74696e75697479),
+         nullptr,
+         "read-only discontinuity",
+         nullptr},
+        {nullptr, nullptr, nullptr, nullptr, nullptr},
+    };
+    return definitions;
+}
+
+bool ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e417564696f57696e646f77_type() {
+    auto &type =
+        pytype_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e417564696f57696e646f77();
+    if (type.tp_name == nullptr) {
+        type.tp_name =
+            "open_perception_kit_bridge."
+            "n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e417564696f57696e646f77";
+        type.tp_basicsize =
+            sizeof(native_proxy_object<open_perception_kit::metadata::AudioWindowT>);
+        type.tp_itemsize = 0;
+        type.tp_dealloc = native_proxy_dealloc<open_perception_kit::metadata::AudioWindowT>;
+        type.tp_flags = Py_TPFLAGS_DEFAULT;
+        type.tp_doc = "open_perception_kit read-only live payload proxy";
+        type.tp_getset =
+            getsets_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e417564696f57696e646f77();
+        type.tp_new = nullptr;
+    }
+
+    if ((type.tp_flags & Py_TPFLAGS_READY) != 0) {
+        return true;
+    }
+
+    return PyType_Ready(&type) >= 0;
+}
+
+PyObject *
+make_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e417564696f57696e646f77_proxy(
+    const open_perception_kit::metadata::AudioWindowT *value,
+    std::shared_ptr<const native_proxy_anchor> anchor) {
+    return make_native_proxy<open_perception_kit::metadata::AudioWindowT>(
+        pytype_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e417564696f57696e646f77(),
+        value,
+        std::move(anchor));
+}
+
+PyObject *
+get_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e417564696f57696e646f7773_n736368656d615f6d616a6f72(
+    PyObject *self, void *) {
+    const auto *proxy =
+        reinterpret_cast<const native_proxy_object<open_perception_kit::metadata::AudioWindowsT> *>(
+            self);
+    const auto *value = proxy->value;
+    if (value == nullptr) {
+        PyErr_SetString(PyExc_RuntimeError, "open_perception_kit payload proxy is invalid");
+        return nullptr;
+    }
+    return py_long_from_unsigned(value->schema_major);
+}
+
+PyObject *
+get_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e417564696f57696e646f7773_n736368656d615f6d696e6f72(
+    PyObject *self, void *) {
+    const auto *proxy =
+        reinterpret_cast<const native_proxy_object<open_perception_kit::metadata::AudioWindowsT> *>(
+            self);
+    const auto *value = proxy->value;
+    if (value == nullptr) {
+        PyErr_SetString(PyExc_RuntimeError, "open_perception_kit payload proxy is invalid");
+        return nullptr;
+    }
+    return py_long_from_unsigned(value->schema_minor);
+}
+
+PyObject *
+get_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e417564696f57696e646f7773_n6c61796572(
+    PyObject *self, void *) {
+    const auto *proxy =
+        reinterpret_cast<const native_proxy_object<open_perception_kit::metadata::AudioWindowsT> *>(
+            self);
+    const auto *value = proxy->value;
+    if (value == nullptr) {
+        PyErr_SetString(PyExc_RuntimeError, "open_perception_kit payload proxy is invalid");
+        return nullptr;
+    }
+    const auto *nested = value->layer.get();
+    if (nested == nullptr) {
+        Py_RETURN_NONE;
+    }
+    return make_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e4c61796572496e666f_proxy(
+        nested, proxy_anchor<open_perception_kit::metadata::AudioWindowsT>(self));
+}
+
+PyObject *
+get_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e417564696f57696e646f7773_n77696e646f7773(
+    PyObject *self, void *) {
+    const auto *proxy =
+        reinterpret_cast<const native_proxy_object<open_perception_kit::metadata::AudioWindowsT> *>(
+            self);
+    const auto *value = proxy->value;
+    if (value == nullptr) {
+        PyErr_SetString(PyExc_RuntimeError, "open_perception_kit payload proxy is invalid");
+        return nullptr;
+    }
+    return make_native_vector_proxy<
+        std::vector<std::unique_ptr<open_perception_kit::metadata::AudioWindowT>>>(
+        pytype_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e417564696f57696e646f77732e77696e646f77732e766563746f72(),
+        std::addressof(value->windows),
+        proxy_anchor<open_perception_kit::metadata::AudioWindowsT>(self));
+}
+
+PyGetSetDef *
+getsets_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e417564696f57696e646f7773() {
+    static PyGetSetDef definitions[] = {
+        {"schemaMajor",
+         reinterpret_cast<getter>(
+             get_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e417564696f57696e646f7773_n736368656d615f6d616a6f72),
+         nullptr,
+         "read-only schema_major",
+         nullptr},
+        {"schemaMinor",
+         reinterpret_cast<getter>(
+             get_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e417564696f57696e646f7773_n736368656d615f6d696e6f72),
+         nullptr,
+         "read-only schema_minor",
+         nullptr},
+        {"layer",
+         reinterpret_cast<getter>(
+             get_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e417564696f57696e646f7773_n6c61796572),
+         nullptr,
+         "read-only layer",
+         nullptr},
+        {"windows",
+         reinterpret_cast<getter>(
+             get_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e417564696f57696e646f7773_n77696e646f7773),
+         nullptr,
+         "read-only windows",
+         nullptr},
+        {nullptr, nullptr, nullptr, nullptr, nullptr},
+    };
+    return definitions;
+}
+
+bool ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e417564696f57696e646f7773_type() {
+    auto &type =
+        pytype_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e417564696f57696e646f7773();
+    if (type.tp_name == nullptr) {
+        type.tp_name =
+            "open_perception_kit_bridge."
+            "n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e417564696f57696e646f7773";
+        type.tp_basicsize =
+            sizeof(native_proxy_object<open_perception_kit::metadata::AudioWindowsT>);
+        type.tp_itemsize = 0;
+        type.tp_dealloc = native_proxy_dealloc<open_perception_kit::metadata::AudioWindowsT>;
+        type.tp_flags = Py_TPFLAGS_DEFAULT;
+        type.tp_doc = "open_perception_kit read-only live payload proxy";
+        type.tp_getset =
+            getsets_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e417564696f57696e646f7773();
+        type.tp_new = nullptr;
+    }
+
+    if ((type.tp_flags & Py_TPFLAGS_READY) != 0) {
+        return true;
+    }
+
+    return PyType_Ready(&type) >= 0;
+}
+
+PyObject *
+make_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e417564696f57696e646f7773_proxy(
+    const open_perception_kit::metadata::AudioWindowsT *value,
+    std::shared_ptr<const native_proxy_anchor> anchor) {
+    return make_native_proxy<open_perception_kit::metadata::AudioWindowsT>(
+        pytype_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e417564696f57696e646f7773(),
+        value,
+        std::move(anchor));
+}
+
+PyObject *
 get_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e426f78446574656374696f6e_n6f626a656374(
     PyObject *self, void *) {
     const auto *proxy =
@@ -4061,238 +4577,6 @@ make_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e43616d657261436f
 }
 
 PyObject *
-get_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e417564696f57696e646f77_n736f757263655f6964(
-    PyObject *self, void *) {
-    const auto *proxy =
-        reinterpret_cast<const native_proxy_object<open_perception_kit::metadata::AudioWindowT> *>(
-            self);
-    const auto *value = proxy->value;
-    if (value == nullptr) {
-        PyErr_SetString(PyExc_RuntimeError, "open_perception_kit payload proxy is invalid");
-        return nullptr;
-    }
-    return py_string_from_std(value->source_id);
-}
-
-PyObject *
-get_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e417564696f57696e646f77_n73657373696f6e5f6964(
-    PyObject *self, void *) {
-    const auto *proxy =
-        reinterpret_cast<const native_proxy_object<open_perception_kit::metadata::AudioWindowT> *>(
-            self);
-    const auto *value = proxy->value;
-    if (value == nullptr) {
-        PyErr_SetString(PyExc_RuntimeError, "open_perception_kit payload proxy is invalid");
-        return nullptr;
-    }
-    return py_string_from_std(value->session_id);
-}
-
-PyObject *
-get_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e417564696f57696e646f77_n7365676d656e745f696e646578(
-    PyObject *self, void *) {
-    const auto *proxy =
-        reinterpret_cast<const native_proxy_object<open_perception_kit::metadata::AudioWindowT> *>(
-            self);
-    const auto *value = proxy->value;
-    if (value == nullptr) {
-        PyErr_SetString(PyExc_RuntimeError, "open_perception_kit payload proxy is invalid");
-        return nullptr;
-    }
-    return py_long_from_unsigned(value->segment_index);
-}
-
-PyObject *
-get_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e417564696f57696e646f77_n73616d706c655f726174655f687a(
-    PyObject *self, void *) {
-    const auto *proxy =
-        reinterpret_cast<const native_proxy_object<open_perception_kit::metadata::AudioWindowT> *>(
-            self);
-    const auto *value = proxy->value;
-    if (value == nullptr) {
-        PyErr_SetString(PyExc_RuntimeError, "open_perception_kit payload proxy is invalid");
-        return nullptr;
-    }
-    return py_long_from_unsigned(value->sample_rate_hz);
-}
-
-PyObject *
-get_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e417564696f57696e646f77_n77696e646f775f73746172745f73616d706c65(
-    PyObject *self, void *) {
-    const auto *proxy =
-        reinterpret_cast<const native_proxy_object<open_perception_kit::metadata::AudioWindowT> *>(
-            self);
-    const auto *value = proxy->value;
-    if (value == nullptr) {
-        PyErr_SetString(PyExc_RuntimeError, "open_perception_kit payload proxy is invalid");
-        return nullptr;
-    }
-    return py_long_from_unsigned(value->window_start_sample);
-}
-
-PyObject *
-get_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e417564696f57696e646f77_n77696e646f775f656e645f73616d706c65(
-    PyObject *self, void *) {
-    const auto *proxy =
-        reinterpret_cast<const native_proxy_object<open_perception_kit::metadata::AudioWindowT> *>(
-            self);
-    const auto *value = proxy->value;
-    if (value == nullptr) {
-        PyErr_SetString(PyExc_RuntimeError, "open_perception_kit payload proxy is invalid");
-        return nullptr;
-    }
-    return py_long_from_unsigned(value->window_end_sample);
-}
-
-PyObject *
-get_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e417564696f57696e646f77_n77696e646f775f73746172745f74735f6e73(
-    PyObject *self, void *) {
-    const auto *proxy =
-        reinterpret_cast<const native_proxy_object<open_perception_kit::metadata::AudioWindowT> *>(
-            self);
-    const auto *value = proxy->value;
-    if (value == nullptr) {
-        PyErr_SetString(PyExc_RuntimeError, "open_perception_kit payload proxy is invalid");
-        return nullptr;
-    }
-    if (!value->window_start_ts_ns) {
-        Py_RETURN_NONE;
-    }
-    return py_long_from_unsigned(*(value->window_start_ts_ns));
-}
-
-PyObject *
-get_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e417564696f57696e646f77_n77696e646f775f656e645f74735f6e73(
-    PyObject *self, void *) {
-    const auto *proxy =
-        reinterpret_cast<const native_proxy_object<open_perception_kit::metadata::AudioWindowT> *>(
-            self);
-    const auto *value = proxy->value;
-    if (value == nullptr) {
-        PyErr_SetString(PyExc_RuntimeError, "open_perception_kit payload proxy is invalid");
-        return nullptr;
-    }
-    if (!value->window_end_ts_ns) {
-        Py_RETURN_NONE;
-    }
-    return py_long_from_unsigned(*(value->window_end_ts_ns));
-}
-
-PyObject *
-get_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e417564696f57696e646f77_n646973636f6e74696e75697479(
-    PyObject *self, void *) {
-    const auto *proxy =
-        reinterpret_cast<const native_proxy_object<open_perception_kit::metadata::AudioWindowT> *>(
-            self);
-    const auto *value = proxy->value;
-    if (value == nullptr) {
-        PyErr_SetString(PyExc_RuntimeError, "open_perception_kit payload proxy is invalid");
-        return nullptr;
-    }
-    if (value->discontinuity) {
-        Py_RETURN_TRUE;
-    }
-    Py_RETURN_FALSE;
-}
-
-PyGetSetDef *
-getsets_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e417564696f57696e646f77() {
-    static PyGetSetDef definitions[] = {
-        {"sourceId",
-         reinterpret_cast<getter>(
-             get_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e417564696f57696e646f77_n736f757263655f6964),
-         nullptr,
-         "read-only source_id",
-         nullptr},
-        {"sessionId",
-         reinterpret_cast<getter>(
-             get_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e417564696f57696e646f77_n73657373696f6e5f6964),
-         nullptr,
-         "read-only session_id",
-         nullptr},
-        {"segmentIndex",
-         reinterpret_cast<getter>(
-             get_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e417564696f57696e646f77_n7365676d656e745f696e646578),
-         nullptr,
-         "read-only segment_index",
-         nullptr},
-        {"sampleRateHz",
-         reinterpret_cast<getter>(
-             get_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e417564696f57696e646f77_n73616d706c655f726174655f687a),
-         nullptr,
-         "read-only sample_rate_hz",
-         nullptr},
-        {"windowStartSample",
-         reinterpret_cast<getter>(
-             get_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e417564696f57696e646f77_n77696e646f775f73746172745f73616d706c65),
-         nullptr,
-         "read-only window_start_sample",
-         nullptr},
-        {"windowEndSample",
-         reinterpret_cast<getter>(
-             get_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e417564696f57696e646f77_n77696e646f775f656e645f73616d706c65),
-         nullptr,
-         "read-only window_end_sample",
-         nullptr},
-        {"windowStartTsNs",
-         reinterpret_cast<getter>(
-             get_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e417564696f57696e646f77_n77696e646f775f73746172745f74735f6e73),
-         nullptr,
-         "read-only window_start_ts_ns",
-         nullptr},
-        {"windowEndTsNs",
-         reinterpret_cast<getter>(
-             get_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e417564696f57696e646f77_n77696e646f775f656e645f74735f6e73),
-         nullptr,
-         "read-only window_end_ts_ns",
-         nullptr},
-        {"discontinuity",
-         reinterpret_cast<getter>(
-             get_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e417564696f57696e646f77_n646973636f6e74696e75697479),
-         nullptr,
-         "read-only discontinuity",
-         nullptr},
-        {nullptr, nullptr, nullptr, nullptr, nullptr},
-    };
-    return definitions;
-}
-
-bool ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e417564696f57696e646f77_type() {
-    auto &type =
-        pytype_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e417564696f57696e646f77();
-    if (type.tp_name == nullptr) {
-        type.tp_name =
-            "open_perception_kit_bridge."
-            "n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e417564696f57696e646f77";
-        type.tp_basicsize =
-            sizeof(native_proxy_object<open_perception_kit::metadata::AudioWindowT>);
-        type.tp_itemsize = 0;
-        type.tp_dealloc = native_proxy_dealloc<open_perception_kit::metadata::AudioWindowT>;
-        type.tp_flags = Py_TPFLAGS_DEFAULT;
-        type.tp_doc = "open_perception_kit read-only live payload proxy";
-        type.tp_getset =
-            getsets_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e417564696f57696e646f77();
-        type.tp_new = nullptr;
-    }
-
-    if ((type.tp_flags & Py_TPFLAGS_READY) != 0) {
-        return true;
-    }
-
-    return PyType_Ready(&type) >= 0;
-}
-
-PyObject *
-make_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e417564696f57696e646f77_proxy(
-    const open_perception_kit::metadata::AudioWindowT *value,
-    std::shared_ptr<const native_proxy_anchor> anchor) {
-    return make_native_proxy<open_perception_kit::metadata::AudioWindowT>(
-        pytype_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e417564696f57696e646f77(),
-        value,
-        std::move(anchor));
-}
-
-PyObject *
 get_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e436c617373696669636174696f6e43616e646964617465_n636f6e666964656e6365(
     PyObject *self, void *) {
     const auto *proxy = reinterpret_cast<
@@ -4476,24 +4760,6 @@ get_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e436c6173736966696
     return py_long_from_unsigned(*(value->subject_id));
 }
 
-PyObject *
-get_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e436c617373696669636174696f6e_n617564696f5f77696e646f77(
-    PyObject *self, void *) {
-    const auto *proxy = reinterpret_cast<
-        const native_proxy_object<open_perception_kit::metadata::ClassificationT> *>(self);
-    const auto *value = proxy->value;
-    if (value == nullptr) {
-        PyErr_SetString(PyExc_RuntimeError, "open_perception_kit payload proxy is invalid");
-        return nullptr;
-    }
-    const auto *nested = value->audio_window.get();
-    if (nested == nullptr) {
-        Py_RETURN_NONE;
-    }
-    return make_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e417564696f57696e646f77_proxy(
-        nested, proxy_anchor<open_perception_kit::metadata::ClassificationT>(self));
-}
-
 PyGetSetDef *
 getsets_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e436c617373696669636174696f6e() {
     static PyGetSetDef definitions[] = {
@@ -4526,12 +4792,6 @@ getsets_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e436c617373696
              get_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e436c617373696669636174696f6e_n7375626a6563745f6964),
          nullptr,
          "read-only subject_id",
-         nullptr},
-        {"audioWindow",
-         reinterpret_cast<getter>(
-             get_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e436c617373696669636174696f6e_n617564696f5f77696e646f77),
-         nullptr,
-         "read-only audio_window",
          nullptr},
         {nullptr, nullptr, nullptr, nullptr, nullptr},
     };
@@ -10486,7 +10746,8 @@ make_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e566f696365416374
 }
 
 bool ensure_known_proxy_types() {
-    if (!ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e426f78446574656374696f6e732e646574656374696f6e732e766563746f72_type() ||
+    if (!ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e417564696f57696e646f77732e77696e646f77732e766563746f72_type() ||
+        !ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e426f78446574656374696f6e732e646574656374696f6e732e766563746f72_type() ||
         !ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e43616d657261436f6e74616374732e636f6e74616374732e766563746f72_type() ||
         !ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e436c617373696669636174696f6e2e63616e646964617465732e766563746f72_type() ||
         !ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e436c617373696669636174696f6e732e636c617373696669636174696f6e732e766563746f72_type() ||
@@ -10502,7 +10763,17 @@ bool ensure_known_proxy_types() {
         !ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e5365676d656e746174696f6e4d61736b732e6d61736b732e766563746f72_type() ||
         !ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e53656d616e7469635365676d656e746174696f6e4d61736b732e6d61736b732e766563746f72_type() ||
         !ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e547261636b54726163652e706f696e74732e766563746f72_type() ||
-        !ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e547261636b5472616365732e7472616365732e766563746f72_type() || !ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e5475726e446574656374696f6e732e646574656374696f6e732e766563746f72_type() || !ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e566f6963654163746976697479446574656374696f6e732e646574656374696f6e732e766563746f72_type() || !ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e426f78446574656374696f6e_type() || !ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e426f78446574656374696f6e73_type() || !ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e43616d657261436f6e74616374526573756c74_type() || !ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e43616d657261436f6e74616374_type() || !ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e43616d657261436f6e7461637473_type() || !ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e417564696f57696e646f77_type() || !ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e436c617373696669636174696f6e43616e646964617465_type() || !ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e436c617373696669636174696f6e_type() || !ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e436c617373696669636174696f6e73_type() || !ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e4f626a6563744d657461_type() || !ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e50726f6475636572496e666f_type() || !ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e4c61796572496e666f_type() || !ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e496d6167655370616365_type() || !ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e426f756e64696e67426f78_type() || !ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e4269746d617044617461_type() || !ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e566964656f4672616d65436f6e74657874_type() || !ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e417564696f4672616d65436f6e74657874_type() ||
+        !ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e547261636b5472616365732e7472616365732e766563746f72_type() ||
+        !ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e5475726e446574656374696f6e732e646574656374696f6e732e766563746f72_type() ||
+        !ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e566f6963654163746976697479446574656374696f6e732e646574656374696f6e732e766563746f72_type() ||
+        !ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e417564696f57696e646f77_type() ||
+        !ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e417564696f57696e646f7773_type() ||
+        !ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e426f78446574656374696f6e_type() ||
+        !ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e426f78446574656374696f6e73_type() ||
+        !ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e43616d657261436f6e74616374526573756c74_type() ||
+        !ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e43616d657261436f6e74616374_type() ||
+        !ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e43616d657261436f6e7461637473_type() || !ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e436c617373696669636174696f6e43616e646964617465_type() || !ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e436c617373696669636174696f6e_type() || !ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e436c617373696669636174696f6e73_type() || !ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e4f626a6563744d657461_type() || !ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e50726f6475636572496e666f_type() || !ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e4c61796572496e666f_type() || !ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e496d6167655370616365_type() || !ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e426f756e64696e67426f78_type() || !ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e4269746d617044617461_type() || !ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e566964656f4672616d65436f6e74657874_type() ||
+        !ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e417564696f4672616d65436f6e74657874_type() ||
         !ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e4672616d65436f6e74657874_type() ||
         !ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e47617a65416e676c6573_type() ||
         !ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e47617a654d6561737572656d656e74_type() ||
@@ -10530,11 +10801,7 @@ bool ensure_known_proxy_types() {
         !ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e547261636b547261636573_type() ||
         !ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e547261636b4964656e74697479_type() ||
         !ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e547261636b4173736f63696174696f6e_type() ||
-        !ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e547261636b696e6753616d706c65_type() ||
-        !ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e547261636b5472616365506f696e74_type() ||
-        !ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e5475726e446574656374696f6e_type() ||
-        !ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e5475726e446574656374696f6e73_type() ||
-        !ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e566f6963654163746976697479446574656374696f6e_type() ||
+        !ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e547261636b696e6753616d706c65_type() || !ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e547261636b5472616365506f696e74_type() || !ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e5475726e446574656374696f6e_type() || !ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e5475726e446574656374696f6e73_type() || !ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e566f6963654163746976697479446574656374696f6e_type() ||
         !ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e566f6963654163746976697479446574656374696f6e73_type()) {
         return false;
     }
@@ -10551,6 +10818,19 @@ bool add_python_type(PyObject *python_module, PyTypeObject &type, const char *na
 }
 
 bool add_known_proxy_types(PyObject *python_module) {
+    if (!add_python_type(
+            python_module,
+            pytype_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e417564696f57696e646f77(),
+            "n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e417564696f57696e646f77")) {
+        return false;
+    }
+    if (!add_python_type(
+            python_module,
+            pytype_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e417564696f57696e646f7773(),
+            "n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e417564696f57696e646f777"
+            "3")) {
+        return false;
+    }
     if (!add_python_type(
             python_module,
             pytype_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e426f78446574656374696f6e(),
@@ -10584,12 +10864,6 @@ bool add_known_proxy_types(PyObject *python_module) {
             pytype_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e43616d657261436f6e7461637473(),
             "n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e43616d657261436f6e746163747"
             "3")) {
-        return false;
-    }
-    if (!add_python_type(
-            python_module,
-            pytype_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e417564696f57696e646f77(),
-            "n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e417564696f57696e646f77")) {
         return false;
     }
     if (!add_python_type(

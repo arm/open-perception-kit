@@ -556,8 +556,11 @@ producers and sends `model_inputs` with the full binding array. An empty produce
 ID is unconnected; unavailable and ambiguous sources are not substituted.
 Declarations describe capability, not whether a producer ran on the current frame.
 
-Audio classifications expose `audioWindow` with logical source/session identity,
-continuity segment, processing rate, exact sample bounds and optional media PTS.
+Audio classifications reference separate `AudioWindows` observations via
+`subject_id`. The decoder resolves each packet-local reference into a typed
+`subject`, keeping generic classification validation independent of audio fields.
+Windows carry logical source/session identity, continuity segment, processing rate,
+exact sample bounds and optional media PTS. Missing or ambiguous subjects are invalid.
 The inference panel and copied text show the analyzed window; empty candidates
 replace the previous keyword with "No candidates". Invalid audio context is shown
 as unavailable, without a spatial-subject fallback. These assessments follow the

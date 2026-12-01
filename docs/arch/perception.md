@@ -455,10 +455,13 @@ correspondence. Display text remains a label rather than categorical identity.
 
 ### Audio classification windows
 
-`Classification.audio_window` identifies the scheduled real PCM window assessed by
-an audio classifier. It is self-contained and mutually exclusive with the spatial
-`subject_id`. `ObjectMeta.parent_id` remains derivation provenance and is not used
-to recover a window. An original `AudioFrameContext` describes an input buffer;
+`AudioWindows.windows` contains the scheduled real PCM observations assessed by
+audio classifiers. Each window has a nonzero packet-local `ObjectMeta.id`;
+`Classification.subject_id` refers to that observation. The window and classification
+are published together in the same `FrameResults` packet, including empty assessments.
+Consumers retaining or forwarding an assessment must retain its referenced window too.
+`ObjectMeta.parent_id` remains derivation provenance and is not used to recover
+a window. An original `AudioFrameContext` describes an input buffer;
 one window can span buffers and one buffer can produce several assessments.
 
 The window declares:
@@ -478,8 +481,11 @@ These are the scheduler-selected PCM bounds, not a detected keyword's start/end 
 the complete receptive field of a recurrent/contextual model. Prepended model-only
 history and synthetic padding do not alter the scheduled window's identity.
 Missing source/session identity, a zero segment/rate, nonpositive sample spans,
-incomplete or unordered timestamp pairs, and simultaneous spatial/audio subjects
-are invalid. Consumers do not reinterpret a malformed window as an unwindowed result.
+incomplete or unordered timestamp pairs, and missing or duplicate observation IDs
+are invalid. A declared subject must resolve uniquely in the current packet;
+consumers do not reinterpret a missing, ambiguous or malformed subject as an
+unwindowed result. Generic classification candidate validation remains independent
+of audio; audio-window validation belongs to the typed observation consumer.
 
 The keyword parser emits one categorical assessment for every successfully decoded
 window. A suppressed winning class or a score below threshold leaves its candidates
@@ -499,11 +505,12 @@ Duplicate windows within one producer's payload group are ambiguous. Reordered
 distinct windows can match. Windowed and unwindowed classifications do not match;
 existing unwindowed categorical comparisons retain the EXPKITS-1575 behavior above.
 
-The optional field and nested `AudioWindow` table are additive on the wire and retain
-the `Classifications` root identity. They would require a minor increment after a
-stable release. This work remains in the coordinated, unreleased SDK 1.0 snapshot;
-regenerate/rebuild participants together. The explicit empty-keyword assessment
-behavior is part of that documented development contract, not an old-packet adapter.
+`AudioWindows` is an additive SDK 1.2.0 payload (`AWIN`). The published
+`Classifications` fields and root identity are unchanged. The earlier PR-only
+embedded `audio_window` field was never published and has been removed rather
+than supported through an adapter. Rebuild consumers against SDK 1.2 to interpret
+audio subjects; older consumers can preserve unknown payloads but cannot resolve
+these observations. The OPK product version is independent of this SDK increment.
 
 ## Gaze measurements
 

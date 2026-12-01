@@ -24,6 +24,7 @@ from file_pipeline_test_support import run_file_pipeline
 from open_perception_kit.packet import decode
 from open_perception_kit.fb.open_perception_kit.metadata.FrameContext import FrameContextT
 from open_perception_kit.fb.open_perception_kit.metadata.Classifications import ClassificationsT
+from open_perception_kit.fb.open_perception_kit.metadata.AudioWindows import AudioWindowsT
 
 
 class AudioMetadataPipelineTest(unittest.TestCase):
@@ -63,12 +64,15 @@ class AudioMetadataPipelineTest(unittest.TestCase):
                     source = list(envelope.for_each(FrameContextT))[0].audio
                     self.assertEqual(source.originalFrequency, rate)
                     self.assertEqual(source.originalSampleCount, buffer_samples)
+                    windows = {window.object.id: window for payload in envelope.for_each(AudioWindowsT)
+                               for window in payload.windows}
                     for payload in envelope.for_each(ClassificationsT):
                         self.assertEqual(payload.layer.producer.instanceId, b"keywords/output")
                         self.assertEqual(len(payload.classifications), 1)
                         item = payload.classifications[0]
-                        self.assertIsNone(item.subjectId)
-                        window = item.audioWindow
+                        self.assertIsNotNone(item.subjectId)
+                        self.assertNotEqual(item.subjectId, source.object.id)
+                        window = windows.get(item.subjectId)
                         self.assertIsNotNone(window)
                         self.assertEqual(window.sourceId, b"keywords/pipelineAudioData")
                         self.assertEqual(window.sampleRateHz, 16000)

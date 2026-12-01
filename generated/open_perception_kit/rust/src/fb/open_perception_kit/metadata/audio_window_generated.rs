@@ -36,15 +36,16 @@ impl<'a> ::flatbuffers::Follow<'a> for AudioWindow<'a> {
 }
 
 impl<'a> AudioWindow<'a> {
-    pub const VT_SOURCE_ID: ::flatbuffers::VOffsetT = 4;
-    pub const VT_SESSION_ID: ::flatbuffers::VOffsetT = 6;
-    pub const VT_SEGMENT_INDEX: ::flatbuffers::VOffsetT = 8;
-    pub const VT_SAMPLE_RATE_HZ: ::flatbuffers::VOffsetT = 10;
-    pub const VT_WINDOW_START_SAMPLE: ::flatbuffers::VOffsetT = 12;
-    pub const VT_WINDOW_END_SAMPLE: ::flatbuffers::VOffsetT = 14;
-    pub const VT_WINDOW_START_TS_NS: ::flatbuffers::VOffsetT = 16;
-    pub const VT_WINDOW_END_TS_NS: ::flatbuffers::VOffsetT = 18;
-    pub const VT_DISCONTINUITY: ::flatbuffers::VOffsetT = 20;
+    pub const VT_OBJECT: ::flatbuffers::VOffsetT = 4;
+    pub const VT_SOURCE_ID: ::flatbuffers::VOffsetT = 6;
+    pub const VT_SESSION_ID: ::flatbuffers::VOffsetT = 8;
+    pub const VT_SEGMENT_INDEX: ::flatbuffers::VOffsetT = 10;
+    pub const VT_SAMPLE_RATE_HZ: ::flatbuffers::VOffsetT = 12;
+    pub const VT_WINDOW_START_SAMPLE: ::flatbuffers::VOffsetT = 14;
+    pub const VT_WINDOW_END_SAMPLE: ::flatbuffers::VOffsetT = 16;
+    pub const VT_WINDOW_START_TS_NS: ::flatbuffers::VOffsetT = 18;
+    pub const VT_WINDOW_END_TS_NS: ::flatbuffers::VOffsetT = 20;
+    pub const VT_DISCONTINUITY: ::flatbuffers::VOffsetT = 22;
 
     #[inline]
     pub unsafe fn init_from_table(table: ::flatbuffers::Table<'a>) -> Self {
@@ -77,11 +78,15 @@ impl<'a> AudioWindow<'a> {
         if let Some(x) = args.source_id {
             builder.add_source_id(x);
         }
+        if let Some(x) = args.object {
+            builder.add_object(x);
+        }
         builder.add_discontinuity(args.discontinuity);
         builder.finish()
     }
 
     pub fn unpack(&self) -> AudioWindowT {
+        let object = self.object().map(|x| alloc::boxed::Box::new(x.unpack()));
         let source_id = self
             .source_id()
             .map(|x| alloc::string::ToString::to_string(x));
@@ -96,6 +101,7 @@ impl<'a> AudioWindow<'a> {
         let window_end_ts_ns = self.window_end_ts_ns();
         let discontinuity = self.discontinuity();
         AudioWindowT {
+            object,
             source_id,
             session_id,
             segment_index,
@@ -108,6 +114,16 @@ impl<'a> AudioWindow<'a> {
         }
     }
 
+    #[inline]
+    pub fn object(&self) -> Option<ObjectMeta<'a>> {
+        // Safety:
+        // Created from valid Table for this object
+        // which contains a valid value in this slot
+        unsafe {
+            self._tab
+                .get::<::flatbuffers::ForwardsUOffset<ObjectMeta>>(AudioWindow::VT_OBJECT, None)
+        }
+    }
     #[inline]
     pub fn source_id(&self) -> Option<&'a str> {
         // Safety:
@@ -209,6 +225,11 @@ impl ::flatbuffers::Verifiable for AudioWindow<'_> {
         pos: usize,
     ) -> Result<(), ::flatbuffers::InvalidFlatbuffer> {
         v.visit_table(pos)?
+            .visit_field::<::flatbuffers::ForwardsUOffset<ObjectMeta>>(
+                "object",
+                Self::VT_OBJECT,
+                false,
+            )?
             .visit_field::<::flatbuffers::ForwardsUOffset<&str>>(
                 "source_id",
                 Self::VT_SOURCE_ID,
@@ -231,6 +252,7 @@ impl ::flatbuffers::Verifiable for AudioWindow<'_> {
     }
 }
 pub struct AudioWindowArgs<'a> {
+    pub object: Option<::flatbuffers::WIPOffset<ObjectMeta<'a>>>,
     pub source_id: Option<::flatbuffers::WIPOffset<&'a str>>,
     pub session_id: Option<::flatbuffers::WIPOffset<&'a str>>,
     pub segment_index: u64,
@@ -245,6 +267,7 @@ impl<'a> Default for AudioWindowArgs<'a> {
     #[inline]
     fn default() -> Self {
         AudioWindowArgs {
+            object: None,
             source_id: None,
             session_id: None,
             segment_index: 0,
@@ -263,6 +286,14 @@ pub struct AudioWindowBuilder<'a: 'b, 'b, A: ::flatbuffers::Allocator + 'a> {
     start_: ::flatbuffers::WIPOffset<::flatbuffers::TableUnfinishedWIPOffset>,
 }
 impl<'a: 'b, 'b, A: ::flatbuffers::Allocator + 'a> AudioWindowBuilder<'a, 'b, A> {
+    #[inline]
+    pub fn add_object(&mut self, object: ::flatbuffers::WIPOffset<ObjectMeta<'b>>) {
+        self.fbb_
+            .push_slot_always::<::flatbuffers::WIPOffset<ObjectMeta>>(
+                AudioWindow::VT_OBJECT,
+                object,
+            );
+    }
     #[inline]
     pub fn add_source_id(&mut self, source_id: ::flatbuffers::WIPOffset<&'b str>) {
         self.fbb_
@@ -330,6 +361,7 @@ impl<'a: 'b, 'b, A: ::flatbuffers::Allocator + 'a> AudioWindowBuilder<'a, 'b, A>
 impl ::core::fmt::Debug for AudioWindow<'_> {
     fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
         let mut ds = f.debug_struct("AudioWindow");
+        ds.field("object", &self.object());
         ds.field("source_id", &self.source_id());
         ds.field("session_id", &self.session_id());
         ds.field("segment_index", &self.segment_index());
@@ -345,6 +377,7 @@ impl ::core::fmt::Debug for AudioWindow<'_> {
 #[non_exhaustive]
 #[derive(Debug, Clone, PartialEq)]
 pub struct AudioWindowT {
+    pub object: Option<alloc::boxed::Box<ObjectMetaT>>,
     pub source_id: Option<alloc::string::String>,
     pub session_id: Option<alloc::string::String>,
     pub segment_index: u64,
@@ -358,6 +391,7 @@ pub struct AudioWindowT {
 impl Default for AudioWindowT {
     fn default() -> Self {
         Self {
+            object: None,
             source_id: None,
             session_id: None,
             segment_index: 0,
@@ -375,6 +409,7 @@ impl AudioWindowT {
         &self,
         _fbb: &mut ::flatbuffers::FlatBufferBuilder<'b, A>,
     ) -> ::flatbuffers::WIPOffset<AudioWindow<'b>> {
+        let object = self.object.as_ref().map(|x| x.pack(_fbb));
         let source_id = self.source_id.as_ref().map(|x| _fbb.create_string(x));
         let session_id = self.session_id.as_ref().map(|x| _fbb.create_string(x));
         let segment_index = self.segment_index;
@@ -387,6 +422,7 @@ impl AudioWindowT {
         AudioWindow::create(
             _fbb,
             &AudioWindowArgs {
+                object,
                 source_id,
                 session_id,
                 segment_index,

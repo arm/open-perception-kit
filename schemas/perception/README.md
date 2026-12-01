@@ -106,6 +106,11 @@ OPK generation preserves the existing concrete C++ verifier signatures: upstream
 25.12.19 emits templates that would otherwise break callers taking verifier
 function/member addresses. Raw FlowData receipts are verified before this
 compatibility postprocessing, which is recorded in the OPK generation receipt.
+SDK 1.2.0 adds `AudioWindows` observations. Classifications reference them through
+the existing `subject_id` field; no audio-specific member is added to the
+published `Classification` table. Windows and their assessments travel in the
+same packet. The PR-only embedded-window proposal was not a published contract.
+
 Apply the schema compatibility impact to the SDK version:
 
 - Increment **MAJOR** for an incompatible generated API or semantic contract,

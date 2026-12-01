@@ -39,6 +39,7 @@ from open_perception_kit.fb.open_perception_kit.metadata.ObjectMeta import Objec
 from open_perception_kit.fb.open_perception_kit.metadata.VideoFrameContext import VideoFrameContextT  # noqa: E402
 from open_perception_kit.fb.open_perception_kit.metadata.AudioFrameContext import AudioFrameContextT  # noqa: E402
 from open_perception_kit.fb.open_perception_kit.metadata.AudioWindow import AudioWindowT  # noqa: E402
+from open_perception_kit.fb.open_perception_kit.metadata.AudioWindows import AudioWindowsT  # noqa: E402
 from open_perception_kit.fb.open_perception_kit.metadata.PerformanceMeasurements import PerformanceMeasurementsT  # noqa: E402
 from open_perception_kit.fb.open_perception_kit.metadata.FrameRate import FrameRateT  # noqa: E402
 from open_perception_kit.fb.open_perception_kit.metadata.ImageSpace import ImageSpaceT  # noqa: E402
@@ -153,14 +154,19 @@ class FrameResultsCompareTests(unittest.TestCase):
                                    "sampleRateHz": 16000, "windowStartSample": 0, "windowEndSample": 512,
                                    "windowStartTsNs": 0, "windowEndTsNs": 32000000, "discontinuity": True, **changes})
 
-        def frame(*windows, **changes):
+        def frame(*windows, id_offset=0, classes=None, **changes):
             result = FrameResults()
-            for audio in windows:
-                result.add(ClassificationsT(layer=LayerInfoT(inferElementId="audio", model="keywords",
-                                                             producer=ProducerInfoT(component="test", instanceId="audio/output")), classifications=[ClassificationT(**{
-                                                                 "object": ObjectMetaT(id=3, parentId=999), "kind": ClassificationKind.Categorical,
-                                                                 "labelSet": "test:commands-v1", "audioWindow": audio,
-                                                                 "candidates": [ClassificationCandidateT(classId=0, confidence=0, text="open")], **changes})]))
+            for index, audio in enumerate(windows):
+                producer = LayerInfoT(inferElementId="audio", model="keywords",
+                                      producer=ProducerInfoT(component="test", instanceId="audio/output"))
+                subject_id = id_offset + 100 + index
+                if audio is not None:
+                    audio.object = ObjectMetaT(id=subject_id)
+                    result.add(AudioWindowsT(layer=producer, windows=[audio]))
+                result.add(ClassificationsT(layer=producer, classifications=[ClassificationT(**{
+                    "object": ObjectMetaT(id=id_offset + index + 3, parentId=999), "kind": ClassificationKind.Categorical,
+                    "labelSet": "test:commands-v1", "subjectId": subject_id if audio is not None else None,
+                    "candidates": [ClassificationCandidateT(classId=classes[index] if classes else 0, confidence=0, text="open")], **changes})]))
             return frame_results_frame(FrameResults(result.serialize()))
 
         first, second = window(), window(windowStartSample=256, windowEndSample=768, discontinuity=False,
@@ -168,8 +174,10 @@ class FrameResultsCompareTests(unittest.TestCase):
         reference = frame(first, second)
         renamed_session = frame(window(sessionId="run-b", windowStartSample=256, windowEndSample=768,
                                        windowStartTsNs=16000000, windowEndTsNs=48000000, discontinuity=False),
-                                window(sessionId="run-b"))
+                                window(sessionId="run-b"), id_offset=1000)
         self.assertTrue(compare_frame_results_frame(self.args, reference, renamed_session)[0])
+        self.assertFalse(compare_frame_results_frame(
+            self.args, frame(first, second, classes=[0, 1]), frame(first, second, classes=[1, 0]))[0])
         empty = frame(first, candidates=[])
         self.assertTrue(compare_frame_results_frame(self.args, empty, empty)[0])
         unknown_pts = frame(window(windowStartTsNs=None, windowEndTsNs=None))
@@ -196,6 +204,31 @@ class FrameResultsCompareTests(unittest.TestCase):
                         frame(first, first), frame(first, window(sessionId="other", windowStartSample=256)),
                         frame(first, candidates=[ClassificationCandidateT(classId=0, confidence=float("nan"))])):
             self.assertFalse(compare_frame_results_frame(self.args, invalid, invalid)[0])
+
+    def test_audio_classification_subjects_reject_missing_and_duplicate_observations(self):
+        def packet(mode):
+            result = FrameResults()
+            producer = LayerInfoT(producer=ProducerInfoT(instanceId="audio/output", component="test"))
+            result.add(ClassificationsT(layer=producer, classifications=[ClassificationT(
+                object=ObjectMetaT(id=10), subjectId=5, kind=ClassificationKind.Categorical,
+                labelSet="commands", candidates=[])]))
+            windows = []
+            if mode != "missing":
+                windows.append(AudioWindowT(object=ObjectMetaT(id=5), sourceId="audio/pcm", sessionId="run",
+                                            segmentIndex=1, sampleRateHz=16000, windowEndSample=512))
+            if mode == "duplicate":
+                windows.append(AudioWindowT(object=ObjectMetaT(id=5), sourceId="audio/pcm", sessionId="run",
+                                            segmentIndex=1, sampleRateHz=16000, windowStartSample=256, windowEndSample=768))
+            result.add(AudioWindowsT(layer=producer, windows=windows))
+            if mode == "spatial-collision":
+                result.add(FrameContextT(video=VideoFrameContextT(
+                    object=ObjectMetaT(id=5), originalWidth=100, originalHeight=100)))
+            return frame_results_frame(FrameResults(result.serialize()))
+        good = packet("valid")
+        self.assertTrue(compare_frame_results_frame(self.args, good, good)[0])
+        for mode in ("missing", "duplicate", "spatial-collision"):
+            invalid = packet(mode)
+            self.assertFalse(compare_frame_results_frame(self.args, invalid, invalid)[0], mode)
 
     def test_subjectless_keyword_classifications_preserve_identity_and_subject_checks(self):
         def frame(subject=None, producer="keywords/output", parent=0, **changes):

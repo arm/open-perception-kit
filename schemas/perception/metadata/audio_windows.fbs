@@ -1,0 +1,35 @@
+include "common.fbs";
+
+namespace open_perception_kit.metadata;
+
+// An analyzed PCM interval, not the original input buffer or keyword duration.
+// Model-only context/state and padding are not part of the sample bounds.
+table AudioWindow {
+  // Packet-local observation identity, referenced by Classification.subject_id.
+  object:open_perception_kit.metadata.ObjectMeta;
+  source_id:string;
+  // Opaque runtime binding token; not comparable across independent runs.
+  session_id:string;
+  // One-based continuity segment; repeated resets without execution coalesce.
+  segment_index:ulong;
+  // Mono processing timeline rate, not the original input-buffer rate.
+  sample_rate_hz:uint;
+  // Half-open sample interval within this segment; end > start.
+  window_start_sample:ulong;
+  window_end_sample:ulong;
+  // Both absent if media PTS is unavailable. Zero is valid; end > start.
+  window_start_ts_ns:ulong = null;
+  window_end_ts_ns:ulong = null;
+  discontinuity:bool;
+}
+
+// Publish referenced windows with their assessments in the same FrameResults.
+table AudioWindows {
+  schema_major:ushort = 1;
+  schema_minor:ushort = 0;
+  layer:open_perception_kit.metadata.LayerInfo;
+  windows:[open_perception_kit.metadata.AudioWindow];
+}
+
+root_type AudioWindows;
+file_identifier "AWIN";

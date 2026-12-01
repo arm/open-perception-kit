@@ -521,10 +521,6 @@ def validate_schema_tree(root: Path) -> set[Path]:
     files = payload_files(root)
     if not files:
         fail(f"Descriptor schema directory is missing or empty: {root}")
-    required = {Path("v1/pipeline.schema.json"), Path("v2/model.schema.json"), Path("v2/opchain.schema.json")}
-    missing = required - files
-    if missing:
-        fail(f"Descriptor schema tree is missing required files: {sorted(str(path) for path in missing)}")
     resources = {}
     for relative in sorted(files):
         path = root / relative

@@ -67,7 +67,7 @@ TEST(VoicePipelineOutput, QuotesLabelsAndEscapesTerminalControlsAfterSerializati
 
 TEST(VoicePipelineOutput, EmptyOrInvalidAudioAssessmentsDoNotProduceKeywordEvents) {
     using namespace open_perception_kit::metadata;
-    for (int mode = 0; mode < 4; ++mode) {
+    for (int mode = 0; mode < 8; ++mode) {
         ClassificationsT payload;
         payload.layer = std::make_unique<LayerInfoT>();
         payload.layer->producer = std::make_unique<ProducerInfoT>();
@@ -81,7 +81,9 @@ TEST(VoicePipelineOutput, EmptyOrInvalidAudioAssessmentsDoNotProduceKeywordEvent
         audio.segmentIndex = 1;
         audio.sampleRateHz = 16000;
         audio.windowEndSample = 512;
-        value->audio_window = opk::audio_results::makeWindow(audio);
+        auto window = opk::audio_results::makeWindow(audio);
+        ASSERT_TRUE(window);
+        value->subject_id = window->object->id;
         if (mode != 0) {
             auto candidate = std::make_unique<ClassificationCandidateT>();
             candidate->class_id = 0;
@@ -90,11 +92,29 @@ TEST(VoicePipelineOutput, EmptyOrInvalidAudioAssessmentsDoNotProduceKeywordEvent
             value->candidates.push_back(std::move(candidate));
         }
         if (mode == 2)
-            value->audio_window->sample_rate_hz = 0;
+            window->sample_rate_hz = 0;
         if (mode == 3)
-            value->subject_id = 1;
+            value->subject_id = window->object->id + 1;
         payload.classifications.push_back(std::move(value));
         open_perception_kit::container::envelope results;
+        AudioWindowsT windows;
+        if (mode == 4)
+            windows.windows.push_back(std::make_unique<AudioWindowT>(*window));
+        if (mode == 6) {
+            auto invalid = std::make_unique<AudioWindowT>(*window);
+            invalid->sample_rate_hz = 0;
+            windows.windows.push_back(std::move(invalid));
+        }
+        if (mode == 7) {
+            BoxDetectionsT boxes;
+            auto box = std::make_unique<BoxDetectionT>();
+            box->object = std::make_unique<ObjectMetaT>(*window->object);
+            boxes.detections.push_back(std::move(box));
+            results.add(std::move(boxes));
+        }
+        windows.windows.push_back(std::move(window));
+        if (mode != 5)
+            results.add(std::move(windows));
         results.add(payload);
         const auto bytes = results.serialize();
         const open_perception_kit::container::envelope decoded{std::span<const uint8_t>(bytes)};

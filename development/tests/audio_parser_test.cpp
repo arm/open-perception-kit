@@ -498,7 +498,7 @@ TEST(KeywordClassificationParser, UsesArbitraryLabelsAndTheSelectedOutput) {
         fixture.scores[winner] = 1010;
         Results results;
         ASSERT_TRUE(fixture.parser.parse(fixture.input, results));
-        EXPECT_EQ(results.size(), 1u);
+        EXPECT_EQ(results.size(), 2u);
         results.for_each<KeywordPayload>([&](const auto &payload) {
             EXPECT_EQ(payload.layer->model, "synthetic-command-scores");
             EXPECT_EQ(payload.layer->infer_element_id, "commands");
@@ -509,11 +509,12 @@ TEST(KeywordClassificationParser, UsesArbitraryLabelsAndTheSelectedOutput) {
             EXPECT_EQ(payload.classifications[0]->kind,
                       open_perception_kit::metadata::ClassificationKind::Categorical);
             EXPECT_EQ(payload.classifications[0]->label_set, "test:commands-v1");
-            EXPECT_FALSE(payload.classifications[0]->subject_id);
+            ASSERT_TRUE(payload.classifications[0]->subject_id);
             EXPECT_EQ(payload.classifications[0]->object->parent_id, 29u);
-            ASSERT_TRUE(payload.classifications[0]->audio_window);
-            EXPECT_EQ(payload.classifications[0]->audio_window->source_id,
-                      "commands/pipelineAudioData");
+            const auto *const window =
+                opk::audio_results::findWindow(results, *payload.classifications[0]->subject_id);
+            ASSERT_NE(window, nullptr);
+            EXPECT_EQ(window->source_id, "commands/pipelineAudioData");
             if (winner == 1) {
                 EXPECT_TRUE(payload.classifications[0]->candidates.empty());
                 return;
@@ -533,11 +534,12 @@ TEST(KeywordClassificationParser, KeepsIgnoredClassesInTheCompetitionAndNormaliz
     fixture.attributes.set("confidenceThreshold", 0.3);
     Results belowThreshold;
     ASSERT_TRUE(fixture.parser.parse(fixture.input, belowThreshold));
-    ASSERT_EQ(belowThreshold.size(), 1u); // All four classes share probability 0.25.
+    ASSERT_EQ(belowThreshold.size(),
+              2u); // Window plus assessment; all four classes share probability 0.25.
     fixture.attributes.set("confidenceThreshold", 0.25);
     Results tied;
     ASSERT_TRUE(fixture.parser.parse(fixture.input, tied));
-    ASSERT_EQ(tied.size(), 1u);
+    ASSERT_EQ(tied.size(), 2u);
     tied.for_each<KeywordPayload>([](const auto &payload) {
         EXPECT_EQ(payload.classifications[0]->candidates[0]->class_id, 0);
         EXPECT_FLOAT_EQ(payload.classifications[0]->candidates[0]->confidence.value_or(-1), 0.25f);
@@ -546,18 +548,21 @@ TEST(KeywordClassificationParser, KeepsIgnoredClassesInTheCompetitionAndNormaliz
     fixture.scores = {0, 5, 4, 0};
     Results ignoredWinner;
     ASSERT_TRUE(fixture.parser.parse(fixture.input, ignoredWinner));
-    ASSERT_EQ(ignoredWinner.size(), 1u);
+    ASSERT_EQ(ignoredWinner.size(), 2u);
     fixture.attributes.setArray("labels", {nullptr, "open", "close", "hold"});
     fixture.scores.fill(0);
     Results ignoredTie;
     ASSERT_TRUE(fixture.parser.parse(fixture.input, ignoredTie));
-    ASSERT_EQ(ignoredTie.size(), 1u);
+    ASSERT_EQ(ignoredTie.size(), 2u);
     for (const auto *const results : {&belowThreshold, &ignoredWinner, &ignoredTie}) {
-        results->for_each<KeywordPayload>([](const auto &payload) {
+        results->for_each<KeywordPayload>([results](const auto &payload) {
             ASSERT_EQ(payload.classifications.size(), 1u);
             EXPECT_TRUE(payload.classifications[0]->candidates.empty());
-            ASSERT_TRUE(payload.classifications[0]->audio_window);
-            EXPECT_TRUE(payload.classifications[0]->audio_window->discontinuity);
+            ASSERT_TRUE(payload.classifications[0]->subject_id);
+            const auto *const window =
+                opk::audio_results::findWindow(*results, *payload.classifications[0]->subject_id);
+            ASSERT_NE(window, nullptr);
+            EXPECT_TRUE(window->discontinuity);
         });
     }
 }
@@ -587,8 +592,10 @@ TEST(KeywordClassificationParser, RoundTripsAnalyzedWindowsIncludingEmptyAndRese
     decoded.for_each<KeywordPayload>([&](const auto &payload) {
         ASSERT_EQ(payload.classifications.size(), 1u);
         const auto &assessment = *payload.classifications[0];
-        ASSERT_TRUE(assessment.audio_window);
-        const auto &window = *assessment.audio_window;
+        ASSERT_TRUE(assessment.subject_id);
+        const auto *const subject = opk::audio_results::findWindow(decoded, *assessment.subject_id);
+        ASSERT_NE(subject, nullptr);
+        const auto &window = *subject;
         EXPECT_EQ(window.source_id, "commands/pipelineAudioData");
         EXPECT_EQ(window.session_id, "test-session");
         EXPECT_EQ(window.sample_rate_hz, 16000u);
@@ -638,7 +645,7 @@ TEST(KeywordClassificationParser, ReadsConfiguredProbabilitiesWithoutRenormalizi
     fixture.scores = {0.1f, 0.7f, 0.2f, 0.4f};
     Results results;
     ASSERT_TRUE(fixture.parser.parse(fixture.input, results));
-    ASSERT_EQ(results.size(), 1u);
+    ASSERT_EQ(results.size(), 2u);
     results.for_each<KeywordPayload>([](const auto &payload) {
         const auto &candidate = *payload.classifications[0]->candidates[0];
         EXPECT_EQ(candidate.class_id, 1);
@@ -651,7 +658,7 @@ TEST(KeywordClassificationParser, ReadsConfiguredProbabilitiesWithoutRenormalizi
         fixture.scores.data(), sizeof(fixture.scores), opk::Shape(1), opk::Dtype::Float32, 1, 0);
     Results single;
     ASSERT_TRUE(fixture.parser.parse(fixture.input, single));
-    EXPECT_EQ(single.size(), 1u);
+    EXPECT_EQ(single.size(), 2u);
 }
 
 TEST(KeywordClassificationParser, RejectsMissingOrInvalidConfiguration) {

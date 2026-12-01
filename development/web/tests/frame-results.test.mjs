@@ -39,7 +39,9 @@ import {InstanceSegmentationMaskT} from '../../../generated/open_perception_kit/
 import {InstanceSegmentationMasksT} from '../../../generated/open_perception_kit/ts/dist/open_perception_kit/fb/open-perception-kit/metadata/instance-segmentation-masks.js';
 import {AudioFrameContextT} from '../../../generated/open_perception_kit/ts/dist/open_perception_kit/fb/open-perception-kit/metadata/audio-frame-context.js';
 import {AudioWindowT} from '../../../generated/open_perception_kit/ts/dist/open_perception_kit/fb/open-perception-kit/metadata/audio-window.js';
-import {validCandidate, validEmptyClassification} from '../src/classification-results.js';
+import {AudioWindowsT} from '../../../generated/open_perception_kit/ts/dist/open_perception_kit/fb/open-perception-kit/metadata/audio-windows.js';
+import {validCandidate, validEmptyClassification, validClassificationContext} from '../src/classification-results.js';
+import {validAudioWindow} from '../src/audio-data.js';
 import {ObjectTrackT} from '../../../generated/open_perception_kit/ts/dist/open_perception_kit/fb/open-perception-kit/metadata/object-track.js';
 import {TrackIdentityT} from '../../../generated/open_perception_kit/ts/dist/open_perception_kit/fb/open-perception-kit/metadata/track-identity.js';
 import {TrackingSampleT} from '../../../generated/open_perception_kit/ts/dist/open_perception_kit/fb/open-perception-kit/metadata/tracking-sample.js';
@@ -331,41 +333,55 @@ test('decodes typed FrameResults into the established WebUI view model', () => {
     assert.equal(indexFrame(decoded.frame_results).objects.get('20')[0].data.text, 'face');
 });
 
-test('classification audio windows retain precise timing and validate empty and invalid assessments', () => {
+test('classifications resolve independent audio subjects without coupling candidate validation', () => {
     const start = 9007199254740993n;
-    const window = Object.assign(new AudioWindowT(), {sourceId: 'audio/pcm', sessionId: 'run', segmentIndex: 2n,
+    const window = Object.assign(new AudioWindowT(), {object: new ObjectMetaT(9007199254740995n), sourceId: 'audio/pcm', sessionId: 'run', segmentIndex: 2n,
         sampleRateHz: 16000, windowStartSample: start, windowEndSample: start + 512n,
         windowStartTsNs: 0n, windowEndTsNs: 32000000n, discontinuity: true});
-    const assessment = audioWindow => Object.assign(new ClassificationT(), {
-        kind: ClassificationKind.Categorical, labelSet: 'test:commands', audioWindow,
-        candidates: [new ClassificationCandidateT(0, 0, 'open')],
-    });
-    const envelope = new Envelope();
-    envelope.add(new ClassificationsT(1, 0, layer(), [assessment(window),
-        Object.assign(assessment(window), {candidates: []})]));
-    const decoded = decodeFrameResultsMessage({frame_results_encoding: FRAME_RESULTS_ENCODING,
-        frame_results_packet_b64: Buffer.from(envelope.serialize()).toString('base64')}).frame_results;
-    const [value, empty] = decoded.layers[0].detections.map(item => item.data);
-    assert.equal(value.audioWindow.windowStartSample, start.toString());
-    assert.equal(value.audioWindow.windowEndSample, (start + 512n).toString());
-    assert.equal(value.audioWindow.windowStartTsNs, '0');
-    assert.equal(value.audioWindow.segmentIndex, '2');
-    assert.equal(value.audioWindow.sessionId, 'run');
-    assert.equal(value.audioWindow.sampleRateHz, 16000);
-    assert.equal(value.audioWindow.discontinuity, true);
+    const decode = (windows = [window], subjectId = window.object.id, extras = []) => {
+        const assessment = candidates => Object.assign(new ClassificationT(), {
+            kind: ClassificationKind.Categorical, labelSet: 'test:commands', subjectId, candidates,
+        });
+        const envelope = new Envelope();
+        envelope.add(new ClassificationsT(1, 0, layer(), [assessment([new ClassificationCandidateT(0, 0, 'open')]), assessment([])]));
+        envelope.add(new AudioWindowsT(1, 0, layer(), windows));
+        for (const extra of extras) envelope.add(extra);
+        return decodeFrameResultsMessage({frame_results_encoding: FRAME_RESULTS_ENCODING,
+            frame_results_packet_b64: Buffer.from(envelope.serialize()).toString('base64')}).frame_results;
+    };
+    const assessments = frame => frame.layers.find(item => item.payloadType === 'Classifications').detections.map(item => item.data);
+    const decoded = decode();
+    const [value, empty] = assessments(decoded);
+    assert.equal(decoded.unsupportedPayloadCount, 0);
+    assert.equal(value.subjectUuid, window.object.id.toString());
+    assert.equal(value.subject.type, 'AudioWindow');
+    const data = value.subject.data;
+    assert.equal(data.windowStartSample, start.toString());
+    assert.equal(data.windowEndSample, (start + 512n).toString());
+    assert.equal(data.windowStartTsNs, '0');
+    assert.equal(data.segmentIndex, '2');
+    assert.equal(data.sessionId, 'run');
+    assert.equal(data.sampleRateHz, 16000);
+    assert.equal(data.discontinuity, true);
+    assert.equal(Object.hasOwn(value, 'audioWindow'), false);
     assert.ok(validCandidate(value, value.candidates[0]));
     assert.ok(validEmptyClassification(empty));
-    const unknownPts = {...empty, audioWindow: {...empty.audioWindow, windowStartTsNs: null, windowEndTsNs: null}};
-    assert.ok(validEmptyClassification(unknownPts));
+    const unknownPts = Object.assign(new AudioWindowT(), window, {windowStartTsNs: null, windowEndTsNs: null});
+    assert.ok(validEmptyClassification(assessments(decode([unknownPts]))[1]));
     for (const changes of [{sourceId: ''}, {sessionId: ''}, {segmentIndex: '0'}, {sampleRateHz: 0},
         {windowEndSample: start.toString()}, {windowEndTsNs: null}, {windowEndTsNs: '0'},
         {windowStartSample: Number(start)}, {windowEndSample: '18446744073709551616'}]) {
-        const invalid = {...value, audioWindow: {...value.audioWindow, ...changes}};
-        assert.equal(validCandidate(invalid, value.candidates[0]), false);
-        assert.equal(validEmptyClassification(invalid), false);
+        assert.equal(validAudioWindow({...data, ...changes}), false);
     }
-    assert.equal(validCandidate({...value, subjectUuid: '7'}, value.candidates[0]), false);
-    assert.ok(validCandidate({...value, audioWindow: null}, value.candidates[0]));
+    const collision = new FrameContextT(1, 0, null, new VideoFrameContextT(new ObjectMetaT(window.object.id), 100n, 100n));
+    for (const frame of [decode([]), decode([window, window]), decode([window], 0n), decode([window], 7n),
+        decode([Object.assign(new AudioWindowT(), window, {sampleRateHz: 0})]), decode([window], window.object.id, [collision])]) {
+        const [invalid, invalidEmpty] = assessments(frame);
+        assert.equal(validClassificationContext(invalid), false);
+        assert.equal(validEmptyClassification(invalidEmpty), false);
+        assert.ok(validCandidate(invalid, invalid.candidates[0]), 'candidate scores do not own subject validation');
+    }
+    assert.ok(validClassificationContext(assessments(decode([], null))[0]));
 });
 
 test('decodes audio assessments with exact sample positions, timestamp presence and resets', () => {
@@ -526,12 +542,12 @@ test('renders, copies and retains audio assessments until their source resets or
         listeners.get('metadata-message')({detail: {inference_output: {layers: []}, decode_error: 'invalid packet'}});
         assert.equal(button.disabled, true);
 
-        const keywordWindow = {sourceId: 'keywords/pcm', sessionId: 'run', segmentIndex: '1', sampleRateHz: 16000,
+        const keywordWindow = {uuid: '42', sourceId: 'keywords/pcm', sessionId: 'run', segmentIndex: '1', sampleRateHz: 16000,
             windowStartSample: '0', windowEndSample: '512', windowStartTsNs: '0', windowEndTsNs: '32000000', discontinuity: true};
         const keyword = {model: 'commands', payloadType: 'Classifications', inferElementId: 'keywords',
             producer: {instanceId: 'keywords/output'}, count: 1, detections: [{type: 'Classification', data: {
-                kind: ClassificationKind.Categorical, labelSet: 'test:commands', subjectUuid: null,
-                audioWindow: keywordWindow, candidates: [{classId: 0, text: 'Open command', confidence: .9}],
+                kind: ClassificationKind.Categorical, labelSet: 'test:commands', subjectUuid: '42',
+                subject: {type: 'AudioWindow', valid: true, data: keywordWindow}, candidates: [{classId: 0, text: 'Open command', confidence: .9}],
             }}]};
         send([keyword]);
         send([]);
@@ -543,7 +559,7 @@ test('renders, copies and retains audio assessments until their source resets or
         send([{...voice, inferElementId: 'keywords', producer: {instanceId: 'keywords/vad'}}]);
         assert.ok(renderedText().includes('Speech active'));
         const emptyKeyword = {...keyword, detections: [{type: 'Classification', data: {
-            ...keyword.detections[0].data, candidates: [], audioWindow: {...keywordWindow, segmentIndex: '2', discontinuity: false},
+            ...keyword.detections[0].data, candidates: [], subject: {type: 'AudioWindow', valid: true, data: {...keywordWindow, segmentIndex: '2', discontinuity: false}},
         }}]};
         send([emptyKeyword]);
         send([]);
@@ -552,9 +568,16 @@ test('renders, copies and retains audio assessments until their source resets or
         assert.ok(!renderedText().includes('Open command'));
         assert.ok(!renderedText().includes('Speech active'));
         send([{...keyword, detections: [{type: 'Classification', data: {
-            ...keyword.detections[0].data, audioWindow: {...keywordWindow, sampleRateHz: 0},
+            ...keyword.detections[0].data, subject: {type: 'AudioWindow', valid: false, data: {...keywordWindow, sampleRateHz: 0}},
         }}]}]);
         assert.ok(renderedText().includes('Classification unavailable'));
+        send([{...keyword, detections: [{type: 'Classification', data: {
+            ...keyword.detections[0].data, subject: null,
+        }}]}]);
+        assert.ok(renderedText().includes('Classification unavailable'));
+        assert.ok(!renderedText().includes('Open command'));
+        send([]);
+        assert.equal(button.disabled, true, 'missing subjects must not retain an earlier audio assessment');
         listeners.get('microphone-state')({detail: {active: false}});
         assert.equal(button.disabled, true);
     } finally {

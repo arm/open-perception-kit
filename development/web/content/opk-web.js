@@ -3102,28 +3102,12 @@ var ClassificationKind;
   ClassificationKind2[ClassificationKind2["RecognizedText"] = 2] = "RecognizedText";
 })(ClassificationKind || (ClassificationKind = {}));
 
-// development/web/src/audio-data.js
-var unsigned = (value) => value != null && (typeof value !== "number" || Number.isSafeInteger(value)) && /^[0-9]{1,20}$/.test(String(value)) && BigInt(value) <= 0xffffffffffffffffn;
-function validWindowBounds(data) {
-  if (!unsigned(data.windowStartSample) || !unsigned(data.windowEndSample) || BigInt(data.windowEndSample) <= BigInt(data.windowStartSample)) return false;
-  const start = data.windowStartTsNs, end = data.windowEndTsNs;
-  return start == null && end == null || unsigned(start) && unsigned(end) && BigInt(start) < BigInt(end);
-}
-function validAudioWindow(window2) {
-  return window2 != null && typeof window2.sourceId === "string" && window2.sourceId.length > 0 && typeof window2.sessionId === "string" && window2.sessionId.length > 0 && unsigned(window2.segmentIndex) && BigInt(window2.segmentIndex) > 0n && Number.isInteger(window2.sampleRateHz) && window2.sampleRateHz > 0 && window2.sampleRateHz <= 4294967295 && typeof window2.discontinuity === "boolean" && validWindowBounds(window2);
-}
-function validAudioResult(data, probability, decision) {
-  const score = data[probability];
-  if (typeof score !== "number" || !Number.isFinite(score) || score < 0 || score > 1 || typeof data[decision] !== "boolean") return false;
-  return validWindowBounds(data);
-}
-
 // development/web/src/classification-results.js
 var validProbability = (value) => typeof value === "number" && Number.isFinite(value) && value >= 0 && value <= 1;
-var validClassificationContext = (value) => value.audioWindow == null || value.subjectUuid == null && validAudioWindow(value.audioWindow);
+var validClassificationContext = (value) => value.subjectUuid == null || value.subject?.valid === true;
 var validEmptyClassification = (value) => validClassificationContext(value) && (value.kind === ClassificationKind.Categorical && Boolean(value.labelSet) || value.kind === ClassificationKind.RecognizedText && !value.labelSet);
 function validCandidate(classification, candidate) {
-  if (!validClassificationContext(classification) || !candidate || candidate.confidence != null && !validProbability(candidate.confidence)) return false;
+  if (!candidate || candidate.confidence != null && !validProbability(candidate.confidence)) return false;
   if (classification.kind === ClassificationKind.Categorical)
     return Boolean(classification.labelSet) && Number.isInteger(candidate.classId) && candidate.classId >= 0;
   if (classification.kind === ClassificationKind.RecognizedText)
@@ -3151,6 +3135,22 @@ function wrapDegrees(value) {
   return angle > 180 ? angle - 360 : angle < -180 ? angle + 360 : angle;
 }
 
+// development/web/src/audio-data.js
+var unsigned = (value) => value != null && (typeof value !== "number" || Number.isSafeInteger(value)) && /^[0-9]{1,20}$/.test(String(value)) && BigInt(value) <= 0xffffffffffffffffn;
+function validWindowBounds(data) {
+  if (!unsigned(data.windowStartSample) || !unsigned(data.windowEndSample) || BigInt(data.windowEndSample) <= BigInt(data.windowStartSample)) return false;
+  const start = data.windowStartTsNs, end = data.windowEndTsNs;
+  return start == null && end == null || unsigned(start) && unsigned(end) && BigInt(start) < BigInt(end);
+}
+function validAudioWindow(window2) {
+  return window2 != null && unsigned(window2.uuid) && BigInt(window2.uuid) > 0n && typeof window2.sourceId === "string" && window2.sourceId.length > 0 && typeof window2.sessionId === "string" && window2.sessionId.length > 0 && unsigned(window2.segmentIndex) && BigInt(window2.segmentIndex) > 0n && Number.isInteger(window2.sampleRateHz) && window2.sampleRateHz > 0 && window2.sampleRateHz <= 4294967295 && typeof window2.discontinuity === "boolean" && validWindowBounds(window2);
+}
+function validAudioResult(data, probability, decision) {
+  const score = data[probability];
+  if (typeof score !== "number" || !Number.isFinite(score) || score < 0 || score > 1 || typeof data[decision] !== "boolean") return false;
+  return validWindowBounds(data);
+}
+
 // development/web/src/inference-output.js
 var body2 = document.getElementById("inferenceOutputBody");
 var copyButton2 = document.getElementById("copyInferenceOutputBtn");
@@ -3158,9 +3158,9 @@ var currentLayers = [];
 var latestOutput = null;
 var audioAssessments = /* @__PURE__ */ new Map();
 var disabledModels = /* @__PURE__ */ new Set();
-var isAudioAssessment = (layer2) => ["VoiceActivityDetections", "TurnDetections"].includes(layer2.payloadType) || layer2.payloadType === "Classifications" && layer2.detections?.some((item) => item.data?.audioWindow != null);
-var audioEpochs = (output) => new Set(output.layers.flatMap((layer2) => layer2.detections || []).filter((item) => item.data?.audioWindow != null).map((item) => {
-  const window2 = item.data.audioWindow;
+var isAudioAssessment = (layer2) => ["AudioWindows", "VoiceActivityDetections", "TurnDetections"].includes(layer2.payloadType) || layer2.payloadType === "Classifications" && layer2.detections?.some((item) => item.data?.subject?.type === "AudioWindow");
+var audioWindow = (item) => item.type === "AudioWindow" ? item.data : item.data?.subject?.type === "AudioWindow" ? item.data.subject.data : null;
+var audioEpochs = (output) => new Set(output.layers.flatMap((layer2) => layer2.detections || []).map(audioWindow).filter(Boolean).map((window2) => {
   return JSON.stringify([window2.sourceId, window2.sessionId, String(window2.segmentIndex)]);
 }));
 var windowDetail = (window2) => `audio ${window2.sourceId}; session ${window2.sessionId}; segment ${window2.segmentIndex}; samples [${window2.windowStartSample}, ${window2.windowEndSample}) at ${window2.sampleRateHz} Hz; PTS [${window2.windowStartTsNs ?? "unavailable"}, ${window2.windowEndTsNs ?? "unavailable"}) ns` + (window2.discontinuity ? "; stream reset" : "");
@@ -3209,8 +3209,9 @@ function detectionSummary(detection) {
   }
   if (type === "Classification") {
     if (!validClassificationContext(data))
-      return { title: "Classification unavailable", detail: "Invalid audio window or conflicting subject", meta: "" };
-    const detail = data.audioWindow ? windowDetail(data.audioWindow) : "classification";
+      return { title: "Classification unavailable", detail: "Subject missing, ambiguous or invalid", meta: "" };
+    const window2 = audioWindow(detection);
+    const detail = window2 ? windowDetail(window2) : "classification";
     const best = Array.isArray(data.candidates) ? data.candidates[0] : null;
     if (!best) return {
       title: validEmptyClassification(data) ? "No candidates" : "Classification unavailable",
@@ -3241,6 +3242,11 @@ function detectionSummary(detection) {
       meta: ""
     };
   }
+  if (type === "AudioWindow") return {
+    title: "Analyzed audio window",
+    detail: validAudioWindow(data) ? windowDetail(data) : "Invalid audio window",
+    meta: `subject ${data.uuid}`
+  };
   if (type === "AudioFrame") return {
     title: "Audio source buffer",
     detail: `${data.originalChannels} channels, ${data.originalFrequency} Hz`,
@@ -3373,12 +3379,13 @@ window.addEventListener("metadata-message", (event) => {
   if (window.OPK_FEED_PAUSED || event.detail.decode_error) {
     audioAssessments.clear();
   } else {
-    const resetElements = new Set(layers.filter((layer2) => isAudioAssessment(layer2) && layer2.detections?.some((item) => item.data?.audioWindow?.discontinuity || item.data?.discontinuity)).map((layer2) => layer2.inferElementId || ""));
+    const resetElements = new Set(layers.filter((layer2) => isAudioAssessment(layer2) && layer2.detections?.some((item) => audioWindow(item)?.discontinuity || item.data?.discontinuity)).map((layer2) => layer2.inferElementId || ""));
     for (const [key, output] of outputs2) {
       const previous = audioAssessments.get(key);
       if (!previous) continue;
       const epochs = audioEpochs(previous);
-      if ([...audioEpochs(output)].some((epoch) => !epochs.has(epoch)))
+      const currentEpochs = audioEpochs(output);
+      if (epochs.size && !currentEpochs.size || [...currentEpochs].some((epoch) => !epochs.has(epoch)))
         resetElements.add(output.source.inferElementId);
     }
     for (const [key, output] of audioAssessments)
@@ -4390,6 +4397,525 @@ var WireEnvelopeT = class {
   }
 };
 
+// generated/open_perception_kit/ts/dist/open_perception_kit/fb/open-perception-kit/metadata/object-meta.js
+var ObjectMeta = class _ObjectMeta {
+  constructor() {
+    this.bb = null;
+    this.bb_pos = 0;
+  }
+  __init(i, bb) {
+    this.bb_pos = i;
+    this.bb = bb;
+    return this;
+  }
+  static getRootAsObjectMeta(bb, obj) {
+    return (obj || new _ObjectMeta()).__init(bb.readInt32(bb.position()) + bb.position(), bb);
+  }
+  static getSizePrefixedRootAsObjectMeta(bb, obj) {
+    bb.setPosition(bb.position() + SIZE_PREFIX_LENGTH);
+    return (obj || new _ObjectMeta()).__init(bb.readInt32(bb.position()) + bb.position(), bb);
+  }
+  id() {
+    const offset = this.bb.__offset(this.bb_pos, 4);
+    return offset ? this.bb.readUint64(this.bb_pos + offset) : BigInt("0");
+  }
+  parentId() {
+    const offset = this.bb.__offset(this.bb_pos, 6);
+    return offset ? this.bb.readUint64(this.bb_pos + offset) : BigInt("0");
+  }
+  creationTsNs() {
+    const offset = this.bb.__offset(this.bb_pos, 8);
+    return offset ? this.bb.readUint64(this.bb_pos + offset) : BigInt("0");
+  }
+  static startObjectMeta(builder) {
+    builder.startObject(3);
+  }
+  static addId(builder, id) {
+    builder.addFieldInt64(0, id, BigInt("0"));
+  }
+  static addParentId(builder, parentId) {
+    builder.addFieldInt64(1, parentId, BigInt("0"));
+  }
+  static addCreationTsNs(builder, creationTsNs) {
+    builder.addFieldInt64(2, creationTsNs, BigInt("0"));
+  }
+  static endObjectMeta(builder) {
+    const offset = builder.endObject();
+    return offset;
+  }
+  static createObjectMeta(builder, id, parentId, creationTsNs) {
+    _ObjectMeta.startObjectMeta(builder);
+    _ObjectMeta.addId(builder, id);
+    _ObjectMeta.addParentId(builder, parentId);
+    _ObjectMeta.addCreationTsNs(builder, creationTsNs);
+    return _ObjectMeta.endObjectMeta(builder);
+  }
+  unpack() {
+    return new ObjectMetaT(this.id(), this.parentId(), this.creationTsNs());
+  }
+  unpackTo(_o) {
+    _o.id = this.id();
+    _o.parentId = this.parentId();
+    _o.creationTsNs = this.creationTsNs();
+  }
+};
+var ObjectMetaT = class {
+  constructor(id = BigInt("0"), parentId = BigInt("0"), creationTsNs = BigInt("0")) {
+    this.id = id;
+    this.parentId = parentId;
+    this.creationTsNs = creationTsNs;
+  }
+  pack(builder) {
+    return ObjectMeta.createObjectMeta(builder, this.id, this.parentId, this.creationTsNs);
+  }
+};
+
+// generated/open_perception_kit/ts/dist/open_perception_kit/fb/open-perception-kit/metadata/audio-window.js
+var AudioWindow = class _AudioWindow {
+  constructor() {
+    this.bb = null;
+    this.bb_pos = 0;
+  }
+  __init(i, bb) {
+    this.bb_pos = i;
+    this.bb = bb;
+    return this;
+  }
+  static getRootAsAudioWindow(bb, obj) {
+    return (obj || new _AudioWindow()).__init(bb.readInt32(bb.position()) + bb.position(), bb);
+  }
+  static getSizePrefixedRootAsAudioWindow(bb, obj) {
+    bb.setPosition(bb.position() + SIZE_PREFIX_LENGTH);
+    return (obj || new _AudioWindow()).__init(bb.readInt32(bb.position()) + bb.position(), bb);
+  }
+  object(obj) {
+    const offset = this.bb.__offset(this.bb_pos, 4);
+    return offset ? (obj || new ObjectMeta()).__init(this.bb.__indirect(this.bb_pos + offset), this.bb) : null;
+  }
+  sourceId(optionalEncoding) {
+    const offset = this.bb.__offset(this.bb_pos, 6);
+    return offset ? this.bb.__string(this.bb_pos + offset, optionalEncoding) : null;
+  }
+  sessionId(optionalEncoding) {
+    const offset = this.bb.__offset(this.bb_pos, 8);
+    return offset ? this.bb.__string(this.bb_pos + offset, optionalEncoding) : null;
+  }
+  segmentIndex() {
+    const offset = this.bb.__offset(this.bb_pos, 10);
+    return offset ? this.bb.readUint64(this.bb_pos + offset) : BigInt("0");
+  }
+  sampleRateHz() {
+    const offset = this.bb.__offset(this.bb_pos, 12);
+    return offset ? this.bb.readUint32(this.bb_pos + offset) : 0;
+  }
+  windowStartSample() {
+    const offset = this.bb.__offset(this.bb_pos, 14);
+    return offset ? this.bb.readUint64(this.bb_pos + offset) : BigInt("0");
+  }
+  windowEndSample() {
+    const offset = this.bb.__offset(this.bb_pos, 16);
+    return offset ? this.bb.readUint64(this.bb_pos + offset) : BigInt("0");
+  }
+  windowStartTsNs() {
+    const offset = this.bb.__offset(this.bb_pos, 18);
+    return offset ? this.bb.readUint64(this.bb_pos + offset) : null;
+  }
+  windowEndTsNs() {
+    const offset = this.bb.__offset(this.bb_pos, 20);
+    return offset ? this.bb.readUint64(this.bb_pos + offset) : null;
+  }
+  discontinuity() {
+    const offset = this.bb.__offset(this.bb_pos, 22);
+    return offset ? !!this.bb.readInt8(this.bb_pos + offset) : false;
+  }
+  static startAudioWindow(builder) {
+    builder.startObject(10);
+  }
+  static addObject(builder, objectOffset) {
+    builder.addFieldOffset(0, objectOffset, 0);
+  }
+  static addSourceId(builder, sourceIdOffset) {
+    builder.addFieldOffset(1, sourceIdOffset, 0);
+  }
+  static addSessionId(builder, sessionIdOffset) {
+    builder.addFieldOffset(2, sessionIdOffset, 0);
+  }
+  static addSegmentIndex(builder, segmentIndex) {
+    builder.addFieldInt64(3, segmentIndex, BigInt("0"));
+  }
+  static addSampleRateHz(builder, sampleRateHz) {
+    builder.addFieldInt32(4, sampleRateHz, 0);
+  }
+  static addWindowStartSample(builder, windowStartSample) {
+    builder.addFieldInt64(5, windowStartSample, BigInt("0"));
+  }
+  static addWindowEndSample(builder, windowEndSample) {
+    builder.addFieldInt64(6, windowEndSample, BigInt("0"));
+  }
+  static addWindowStartTsNs(builder, windowStartTsNs) {
+    builder.addFieldInt64(7, windowStartTsNs, null);
+  }
+  static addWindowEndTsNs(builder, windowEndTsNs) {
+    builder.addFieldInt64(8, windowEndTsNs, null);
+  }
+  static addDiscontinuity(builder, discontinuity) {
+    builder.addFieldInt8(9, +discontinuity, 0);
+  }
+  static endAudioWindow(builder) {
+    const offset = builder.endObject();
+    return offset;
+  }
+  static createAudioWindow(builder, objectOffset, sourceIdOffset, sessionIdOffset, segmentIndex, sampleRateHz, windowStartSample, windowEndSample, windowStartTsNs, windowEndTsNs, discontinuity) {
+    _AudioWindow.startAudioWindow(builder);
+    _AudioWindow.addObject(builder, objectOffset);
+    _AudioWindow.addSourceId(builder, sourceIdOffset);
+    _AudioWindow.addSessionId(builder, sessionIdOffset);
+    _AudioWindow.addSegmentIndex(builder, segmentIndex);
+    _AudioWindow.addSampleRateHz(builder, sampleRateHz);
+    _AudioWindow.addWindowStartSample(builder, windowStartSample);
+    _AudioWindow.addWindowEndSample(builder, windowEndSample);
+    if (windowStartTsNs !== null)
+      _AudioWindow.addWindowStartTsNs(builder, windowStartTsNs);
+    if (windowEndTsNs !== null)
+      _AudioWindow.addWindowEndTsNs(builder, windowEndTsNs);
+    _AudioWindow.addDiscontinuity(builder, discontinuity);
+    return _AudioWindow.endAudioWindow(builder);
+  }
+  unpack() {
+    return new AudioWindowT(this.object() !== null ? this.object().unpack() : null, this.sourceId(), this.sessionId(), this.segmentIndex(), this.sampleRateHz(), this.windowStartSample(), this.windowEndSample(), this.windowStartTsNs(), this.windowEndTsNs(), this.discontinuity());
+  }
+  unpackTo(_o) {
+    _o.object = this.object() !== null ? this.object().unpack() : null;
+    _o.sourceId = this.sourceId();
+    _o.sessionId = this.sessionId();
+    _o.segmentIndex = this.segmentIndex();
+    _o.sampleRateHz = this.sampleRateHz();
+    _o.windowStartSample = this.windowStartSample();
+    _o.windowEndSample = this.windowEndSample();
+    _o.windowStartTsNs = this.windowStartTsNs();
+    _o.windowEndTsNs = this.windowEndTsNs();
+    _o.discontinuity = this.discontinuity();
+  }
+};
+var AudioWindowT = class {
+  constructor(object = null, sourceId = null, sessionId = null, segmentIndex = BigInt("0"), sampleRateHz = 0, windowStartSample = BigInt("0"), windowEndSample = BigInt("0"), windowStartTsNs = null, windowEndTsNs = null, discontinuity = false) {
+    this.object = object;
+    this.sourceId = sourceId;
+    this.sessionId = sessionId;
+    this.segmentIndex = segmentIndex;
+    this.sampleRateHz = sampleRateHz;
+    this.windowStartSample = windowStartSample;
+    this.windowEndSample = windowEndSample;
+    this.windowStartTsNs = windowStartTsNs;
+    this.windowEndTsNs = windowEndTsNs;
+    this.discontinuity = discontinuity;
+  }
+  pack(builder) {
+    const object = this.object !== null ? this.object.pack(builder) : 0;
+    const sourceId = this.sourceId !== null ? builder.createString(this.sourceId) : 0;
+    const sessionId = this.sessionId !== null ? builder.createString(this.sessionId) : 0;
+    return AudioWindow.createAudioWindow(builder, object, sourceId, sessionId, this.segmentIndex, this.sampleRateHz, this.windowStartSample, this.windowEndSample, this.windowStartTsNs, this.windowEndTsNs, this.discontinuity);
+  }
+};
+
+// generated/open_perception_kit/ts/dist/open_perception_kit/fb/open-perception-kit/metadata/producer-info.js
+var ProducerInfo = class _ProducerInfo {
+  constructor() {
+    this.bb = null;
+    this.bb_pos = 0;
+  }
+  __init(i, bb) {
+    this.bb_pos = i;
+    this.bb = bb;
+    return this;
+  }
+  static getRootAsProducerInfo(bb, obj) {
+    return (obj || new _ProducerInfo()).__init(bb.readInt32(bb.position()) + bb.position(), bb);
+  }
+  static getSizePrefixedRootAsProducerInfo(bb, obj) {
+    bb.setPosition(bb.position() + SIZE_PREFIX_LENGTH);
+    return (obj || new _ProducerInfo()).__init(bb.readInt32(bb.position()) + bb.position(), bb);
+  }
+  instanceId(optionalEncoding) {
+    const offset = this.bb.__offset(this.bb_pos, 4);
+    return offset ? this.bb.__string(this.bb_pos + offset, optionalEncoding) : null;
+  }
+  component(optionalEncoding) {
+    const offset = this.bb.__offset(this.bb_pos, 6);
+    return offset ? this.bb.__string(this.bb_pos + offset, optionalEncoding) : null;
+  }
+  implementation(optionalEncoding) {
+    const offset = this.bb.__offset(this.bb_pos, 8);
+    return offset ? this.bb.__string(this.bb_pos + offset, optionalEncoding) : null;
+  }
+  static startProducerInfo(builder) {
+    builder.startObject(3);
+  }
+  static addInstanceId(builder, instanceIdOffset) {
+    builder.addFieldOffset(0, instanceIdOffset, 0);
+  }
+  static addComponent(builder, componentOffset) {
+    builder.addFieldOffset(1, componentOffset, 0);
+  }
+  static addImplementation(builder, implementationOffset) {
+    builder.addFieldOffset(2, implementationOffset, 0);
+  }
+  static endProducerInfo(builder) {
+    const offset = builder.endObject();
+    return offset;
+  }
+  static createProducerInfo(builder, instanceIdOffset, componentOffset, implementationOffset) {
+    _ProducerInfo.startProducerInfo(builder);
+    _ProducerInfo.addInstanceId(builder, instanceIdOffset);
+    _ProducerInfo.addComponent(builder, componentOffset);
+    _ProducerInfo.addImplementation(builder, implementationOffset);
+    return _ProducerInfo.endProducerInfo(builder);
+  }
+  unpack() {
+    return new ProducerInfoT(this.instanceId(), this.component(), this.implementation());
+  }
+  unpackTo(_o) {
+    _o.instanceId = this.instanceId();
+    _o.component = this.component();
+    _o.implementation = this.implementation();
+  }
+};
+var ProducerInfoT = class {
+  constructor(instanceId = null, component = null, implementation = null) {
+    this.instanceId = instanceId;
+    this.component = component;
+    this.implementation = implementation;
+  }
+  pack(builder) {
+    const instanceId = this.instanceId !== null ? builder.createString(this.instanceId) : 0;
+    const component = this.component !== null ? builder.createString(this.component) : 0;
+    const implementation = this.implementation !== null ? builder.createString(this.implementation) : 0;
+    return ProducerInfo.createProducerInfo(builder, instanceId, component, implementation);
+  }
+};
+
+// generated/open_perception_kit/ts/dist/open_perception_kit/fb/open-perception-kit/metadata/layer-info.js
+var LayerInfo = class _LayerInfo {
+  constructor() {
+    this.bb = null;
+    this.bb_pos = 0;
+  }
+  __init(i, bb) {
+    this.bb_pos = i;
+    this.bb = bb;
+    return this;
+  }
+  static getRootAsLayerInfo(bb, obj) {
+    return (obj || new _LayerInfo()).__init(bb.readInt32(bb.position()) + bb.position(), bb);
+  }
+  static getSizePrefixedRootAsLayerInfo(bb, obj) {
+    bb.setPosition(bb.position() + SIZE_PREFIX_LENGTH);
+    return (obj || new _LayerInfo()).__init(bb.readInt32(bb.position()) + bb.position(), bb);
+  }
+  engine(optionalEncoding) {
+    const offset = this.bb.__offset(this.bb_pos, 4);
+    return offset ? this.bb.__string(this.bb_pos + offset, optionalEncoding) : null;
+  }
+  model(optionalEncoding) {
+    const offset = this.bb.__offset(this.bb_pos, 6);
+    return offset ? this.bb.__string(this.bb_pos + offset, optionalEncoding) : null;
+  }
+  tags(optionalEncoding) {
+    const offset = this.bb.__offset(this.bb_pos, 8);
+    return offset ? this.bb.__string(this.bb_pos + offset, optionalEncoding) : null;
+  }
+  inferElementId(optionalEncoding) {
+    const offset = this.bb.__offset(this.bb_pos, 10);
+    return offset ? this.bb.__string(this.bb_pos + offset, optionalEncoding) : null;
+  }
+  labelFamily(optionalEncoding) {
+    const offset = this.bb.__offset(this.bb_pos, 12);
+    return offset ? this.bb.__string(this.bb_pos + offset, optionalEncoding) : null;
+  }
+  compositingMode(optionalEncoding) {
+    const offset = this.bb.__offset(this.bb_pos, 14);
+    return offset ? this.bb.__string(this.bb_pos + offset, optionalEncoding) : null;
+  }
+  producer(obj) {
+    const offset = this.bb.__offset(this.bb_pos, 16);
+    return offset ? (obj || new ProducerInfo()).__init(this.bb.__indirect(this.bb_pos + offset), this.bb) : null;
+  }
+  static startLayerInfo(builder) {
+    builder.startObject(7);
+  }
+  static addEngine(builder, engineOffset) {
+    builder.addFieldOffset(0, engineOffset, 0);
+  }
+  static addModel(builder, modelOffset) {
+    builder.addFieldOffset(1, modelOffset, 0);
+  }
+  static addTags(builder, tagsOffset) {
+    builder.addFieldOffset(2, tagsOffset, 0);
+  }
+  static addInferElementId(builder, inferElementIdOffset) {
+    builder.addFieldOffset(3, inferElementIdOffset, 0);
+  }
+  static addLabelFamily(builder, labelFamilyOffset) {
+    builder.addFieldOffset(4, labelFamilyOffset, 0);
+  }
+  static addCompositingMode(builder, compositingModeOffset) {
+    builder.addFieldOffset(5, compositingModeOffset, 0);
+  }
+  static addProducer(builder, producerOffset) {
+    builder.addFieldOffset(6, producerOffset, 0);
+  }
+  static endLayerInfo(builder) {
+    const offset = builder.endObject();
+    return offset;
+  }
+  unpack() {
+    return new LayerInfoT(this.engine(), this.model(), this.tags(), this.inferElementId(), this.labelFamily(), this.compositingMode(), this.producer() !== null ? this.producer().unpack() : null);
+  }
+  unpackTo(_o) {
+    _o.engine = this.engine();
+    _o.model = this.model();
+    _o.tags = this.tags();
+    _o.inferElementId = this.inferElementId();
+    _o.labelFamily = this.labelFamily();
+    _o.compositingMode = this.compositingMode();
+    _o.producer = this.producer() !== null ? this.producer().unpack() : null;
+  }
+};
+var LayerInfoT = class {
+  constructor(engine = null, model = null, tags = null, inferElementId = null, labelFamily = null, compositingMode = null, producer = null) {
+    this.engine = engine;
+    this.model = model;
+    this.tags = tags;
+    this.inferElementId = inferElementId;
+    this.labelFamily = labelFamily;
+    this.compositingMode = compositingMode;
+    this.producer = producer;
+  }
+  pack(builder) {
+    const engine = this.engine !== null ? builder.createString(this.engine) : 0;
+    const model = this.model !== null ? builder.createString(this.model) : 0;
+    const tags = this.tags !== null ? builder.createString(this.tags) : 0;
+    const inferElementId = this.inferElementId !== null ? builder.createString(this.inferElementId) : 0;
+    const labelFamily = this.labelFamily !== null ? builder.createString(this.labelFamily) : 0;
+    const compositingMode = this.compositingMode !== null ? builder.createString(this.compositingMode) : 0;
+    const producer = this.producer !== null ? this.producer.pack(builder) : 0;
+    LayerInfo.startLayerInfo(builder);
+    LayerInfo.addEngine(builder, engine);
+    LayerInfo.addModel(builder, model);
+    LayerInfo.addTags(builder, tags);
+    LayerInfo.addInferElementId(builder, inferElementId);
+    LayerInfo.addLabelFamily(builder, labelFamily);
+    LayerInfo.addCompositingMode(builder, compositingMode);
+    LayerInfo.addProducer(builder, producer);
+    return LayerInfo.endLayerInfo(builder);
+  }
+};
+
+// generated/open_perception_kit/ts/dist/open_perception_kit/fb/open-perception-kit/metadata/audio-windows.js
+var AudioWindows = class _AudioWindows {
+  constructor() {
+    this.bb = null;
+    this.bb_pos = 0;
+  }
+  __init(i, bb) {
+    this.bb_pos = i;
+    this.bb = bb;
+    return this;
+  }
+  static getRootAsAudioWindows(bb, obj) {
+    return (obj || new _AudioWindows()).__init(bb.readInt32(bb.position()) + bb.position(), bb);
+  }
+  static getSizePrefixedRootAsAudioWindows(bb, obj) {
+    bb.setPosition(bb.position() + SIZE_PREFIX_LENGTH);
+    return (obj || new _AudioWindows()).__init(bb.readInt32(bb.position()) + bb.position(), bb);
+  }
+  static bufferHasIdentifier(bb) {
+    return bb.__has_identifier("AWIN");
+  }
+  schemaMajor() {
+    const offset = this.bb.__offset(this.bb_pos, 4);
+    return offset ? this.bb.readUint16(this.bb_pos + offset) : 1;
+  }
+  schemaMinor() {
+    const offset = this.bb.__offset(this.bb_pos, 6);
+    return offset ? this.bb.readUint16(this.bb_pos + offset) : 0;
+  }
+  layer(obj) {
+    const offset = this.bb.__offset(this.bb_pos, 8);
+    return offset ? (obj || new LayerInfo()).__init(this.bb.__indirect(this.bb_pos + offset), this.bb) : null;
+  }
+  windows(index, obj) {
+    const offset = this.bb.__offset(this.bb_pos, 10);
+    return offset ? (obj || new AudioWindow()).__init(this.bb.__indirect(this.bb.__vector(this.bb_pos + offset) + index * 4), this.bb) : null;
+  }
+  windowsLength() {
+    const offset = this.bb.__offset(this.bb_pos, 10);
+    return offset ? this.bb.__vector_len(this.bb_pos + offset) : 0;
+  }
+  static startAudioWindows(builder) {
+    builder.startObject(4);
+  }
+  static addSchemaMajor(builder, schemaMajor) {
+    builder.addFieldInt16(0, schemaMajor, 1);
+  }
+  static addSchemaMinor(builder, schemaMinor) {
+    builder.addFieldInt16(1, schemaMinor, 0);
+  }
+  static addLayer(builder, layerOffset) {
+    builder.addFieldOffset(2, layerOffset, 0);
+  }
+  static addWindows(builder, windowsOffset) {
+    builder.addFieldOffset(3, windowsOffset, 0);
+  }
+  static createWindowsVector(builder, data) {
+    builder.startVector(4, data.length, 4);
+    for (let i = data.length - 1; i >= 0; i--) {
+      builder.addOffset(data[i]);
+    }
+    return builder.endVector();
+  }
+  static startWindowsVector(builder, numElems) {
+    builder.startVector(4, numElems, 4);
+  }
+  static endAudioWindows(builder) {
+    const offset = builder.endObject();
+    return offset;
+  }
+  static finishAudioWindowsBuffer(builder, offset) {
+    builder.finish(offset, "AWIN");
+  }
+  static finishSizePrefixedAudioWindowsBuffer(builder, offset) {
+    builder.finish(offset, "AWIN", true);
+  }
+  unpack() {
+    return new AudioWindowsT(this.schemaMajor(), this.schemaMinor(), this.layer() !== null ? this.layer().unpack() : null, this.bb.createObjList(this.windows.bind(this), this.windowsLength()));
+  }
+  unpackTo(_o) {
+    _o.schemaMajor = this.schemaMajor();
+    _o.schemaMinor = this.schemaMinor();
+    _o.layer = this.layer() !== null ? this.layer().unpack() : null;
+    _o.windows = this.bb.createObjList(this.windows.bind(this), this.windowsLength());
+  }
+};
+var AudioWindowsT = class {
+  constructor(schemaMajor = 1, schemaMinor = 0, layer2 = null, windows = []) {
+    this.schemaMajor = schemaMajor;
+    this.schemaMinor = schemaMinor;
+    this.layer = layer2;
+    this.windows = windows;
+  }
+  pack(builder) {
+    const layer2 = this.layer !== null ? this.layer.pack(builder) : 0;
+    const windows = AudioWindows.createWindowsVector(builder, builder.createObjectOffsetList(this.windows));
+    AudioWindows.startAudioWindows(builder);
+    AudioWindows.addSchemaMajor(builder, this.schemaMajor);
+    AudioWindows.addSchemaMinor(builder, this.schemaMinor);
+    AudioWindows.addLayer(builder, layer2);
+    AudioWindows.addWindows(builder, windows);
+    return AudioWindows.endAudioWindows(builder);
+  }
+};
+
 // generated/open_perception_kit/ts/dist/open_perception_kit/fb/open-perception-kit/metadata/image-space.js
 var ImageSpace = class _ImageSpace {
   constructor() {
@@ -4604,79 +5130,6 @@ var BoundingBoxT = class {
   }
 };
 
-// generated/open_perception_kit/ts/dist/open_perception_kit/fb/open-perception-kit/metadata/object-meta.js
-var ObjectMeta = class _ObjectMeta {
-  constructor() {
-    this.bb = null;
-    this.bb_pos = 0;
-  }
-  __init(i, bb) {
-    this.bb_pos = i;
-    this.bb = bb;
-    return this;
-  }
-  static getRootAsObjectMeta(bb, obj) {
-    return (obj || new _ObjectMeta()).__init(bb.readInt32(bb.position()) + bb.position(), bb);
-  }
-  static getSizePrefixedRootAsObjectMeta(bb, obj) {
-    bb.setPosition(bb.position() + SIZE_PREFIX_LENGTH);
-    return (obj || new _ObjectMeta()).__init(bb.readInt32(bb.position()) + bb.position(), bb);
-  }
-  id() {
-    const offset = this.bb.__offset(this.bb_pos, 4);
-    return offset ? this.bb.readUint64(this.bb_pos + offset) : BigInt("0");
-  }
-  parentId() {
-    const offset = this.bb.__offset(this.bb_pos, 6);
-    return offset ? this.bb.readUint64(this.bb_pos + offset) : BigInt("0");
-  }
-  creationTsNs() {
-    const offset = this.bb.__offset(this.bb_pos, 8);
-    return offset ? this.bb.readUint64(this.bb_pos + offset) : BigInt("0");
-  }
-  static startObjectMeta(builder) {
-    builder.startObject(3);
-  }
-  static addId(builder, id) {
-    builder.addFieldInt64(0, id, BigInt("0"));
-  }
-  static addParentId(builder, parentId) {
-    builder.addFieldInt64(1, parentId, BigInt("0"));
-  }
-  static addCreationTsNs(builder, creationTsNs) {
-    builder.addFieldInt64(2, creationTsNs, BigInt("0"));
-  }
-  static endObjectMeta(builder) {
-    const offset = builder.endObject();
-    return offset;
-  }
-  static createObjectMeta(builder, id, parentId, creationTsNs) {
-    _ObjectMeta.startObjectMeta(builder);
-    _ObjectMeta.addId(builder, id);
-    _ObjectMeta.addParentId(builder, parentId);
-    _ObjectMeta.addCreationTsNs(builder, creationTsNs);
-    return _ObjectMeta.endObjectMeta(builder);
-  }
-  unpack() {
-    return new ObjectMetaT(this.id(), this.parentId(), this.creationTsNs());
-  }
-  unpackTo(_o) {
-    _o.id = this.id();
-    _o.parentId = this.parentId();
-    _o.creationTsNs = this.creationTsNs();
-  }
-};
-var ObjectMetaT = class {
-  constructor(id = BigInt("0"), parentId = BigInt("0"), creationTsNs = BigInt("0")) {
-    this.id = id;
-    this.parentId = parentId;
-    this.creationTsNs = creationTsNs;
-  }
-  pack(builder) {
-    return ObjectMeta.createObjectMeta(builder, this.id, this.parentId, this.creationTsNs);
-  }
-};
-
 // generated/open_perception_kit/ts/dist/open_perception_kit/fb/open-perception-kit/metadata/box-detection.js
 var BoxDetection = class _BoxDetection {
   constructor() {
@@ -4768,199 +5221,6 @@ var BoxDetectionT = class {
       BoxDetection.addClassId(builder, this.classId);
     BoxDetection.addText(builder, text2);
     return BoxDetection.endBoxDetection(builder);
-  }
-};
-
-// generated/open_perception_kit/ts/dist/open_perception_kit/fb/open-perception-kit/metadata/producer-info.js
-var ProducerInfo = class _ProducerInfo {
-  constructor() {
-    this.bb = null;
-    this.bb_pos = 0;
-  }
-  __init(i, bb) {
-    this.bb_pos = i;
-    this.bb = bb;
-    return this;
-  }
-  static getRootAsProducerInfo(bb, obj) {
-    return (obj || new _ProducerInfo()).__init(bb.readInt32(bb.position()) + bb.position(), bb);
-  }
-  static getSizePrefixedRootAsProducerInfo(bb, obj) {
-    bb.setPosition(bb.position() + SIZE_PREFIX_LENGTH);
-    return (obj || new _ProducerInfo()).__init(bb.readInt32(bb.position()) + bb.position(), bb);
-  }
-  instanceId(optionalEncoding) {
-    const offset = this.bb.__offset(this.bb_pos, 4);
-    return offset ? this.bb.__string(this.bb_pos + offset, optionalEncoding) : null;
-  }
-  component(optionalEncoding) {
-    const offset = this.bb.__offset(this.bb_pos, 6);
-    return offset ? this.bb.__string(this.bb_pos + offset, optionalEncoding) : null;
-  }
-  implementation(optionalEncoding) {
-    const offset = this.bb.__offset(this.bb_pos, 8);
-    return offset ? this.bb.__string(this.bb_pos + offset, optionalEncoding) : null;
-  }
-  static startProducerInfo(builder) {
-    builder.startObject(3);
-  }
-  static addInstanceId(builder, instanceIdOffset) {
-    builder.addFieldOffset(0, instanceIdOffset, 0);
-  }
-  static addComponent(builder, componentOffset) {
-    builder.addFieldOffset(1, componentOffset, 0);
-  }
-  static addImplementation(builder, implementationOffset) {
-    builder.addFieldOffset(2, implementationOffset, 0);
-  }
-  static endProducerInfo(builder) {
-    const offset = builder.endObject();
-    return offset;
-  }
-  static createProducerInfo(builder, instanceIdOffset, componentOffset, implementationOffset) {
-    _ProducerInfo.startProducerInfo(builder);
-    _ProducerInfo.addInstanceId(builder, instanceIdOffset);
-    _ProducerInfo.addComponent(builder, componentOffset);
-    _ProducerInfo.addImplementation(builder, implementationOffset);
-    return _ProducerInfo.endProducerInfo(builder);
-  }
-  unpack() {
-    return new ProducerInfoT(this.instanceId(), this.component(), this.implementation());
-  }
-  unpackTo(_o) {
-    _o.instanceId = this.instanceId();
-    _o.component = this.component();
-    _o.implementation = this.implementation();
-  }
-};
-var ProducerInfoT = class {
-  constructor(instanceId = null, component = null, implementation = null) {
-    this.instanceId = instanceId;
-    this.component = component;
-    this.implementation = implementation;
-  }
-  pack(builder) {
-    const instanceId = this.instanceId !== null ? builder.createString(this.instanceId) : 0;
-    const component = this.component !== null ? builder.createString(this.component) : 0;
-    const implementation = this.implementation !== null ? builder.createString(this.implementation) : 0;
-    return ProducerInfo.createProducerInfo(builder, instanceId, component, implementation);
-  }
-};
-
-// generated/open_perception_kit/ts/dist/open_perception_kit/fb/open-perception-kit/metadata/layer-info.js
-var LayerInfo = class _LayerInfo {
-  constructor() {
-    this.bb = null;
-    this.bb_pos = 0;
-  }
-  __init(i, bb) {
-    this.bb_pos = i;
-    this.bb = bb;
-    return this;
-  }
-  static getRootAsLayerInfo(bb, obj) {
-    return (obj || new _LayerInfo()).__init(bb.readInt32(bb.position()) + bb.position(), bb);
-  }
-  static getSizePrefixedRootAsLayerInfo(bb, obj) {
-    bb.setPosition(bb.position() + SIZE_PREFIX_LENGTH);
-    return (obj || new _LayerInfo()).__init(bb.readInt32(bb.position()) + bb.position(), bb);
-  }
-  engine(optionalEncoding) {
-    const offset = this.bb.__offset(this.bb_pos, 4);
-    return offset ? this.bb.__string(this.bb_pos + offset, optionalEncoding) : null;
-  }
-  model(optionalEncoding) {
-    const offset = this.bb.__offset(this.bb_pos, 6);
-    return offset ? this.bb.__string(this.bb_pos + offset, optionalEncoding) : null;
-  }
-  tags(optionalEncoding) {
-    const offset = this.bb.__offset(this.bb_pos, 8);
-    return offset ? this.bb.__string(this.bb_pos + offset, optionalEncoding) : null;
-  }
-  inferElementId(optionalEncoding) {
-    const offset = this.bb.__offset(this.bb_pos, 10);
-    return offset ? this.bb.__string(this.bb_pos + offset, optionalEncoding) : null;
-  }
-  labelFamily(optionalEncoding) {
-    const offset = this.bb.__offset(this.bb_pos, 12);
-    return offset ? this.bb.__string(this.bb_pos + offset, optionalEncoding) : null;
-  }
-  compositingMode(optionalEncoding) {
-    const offset = this.bb.__offset(this.bb_pos, 14);
-    return offset ? this.bb.__string(this.bb_pos + offset, optionalEncoding) : null;
-  }
-  producer(obj) {
-    const offset = this.bb.__offset(this.bb_pos, 16);
-    return offset ? (obj || new ProducerInfo()).__init(this.bb.__indirect(this.bb_pos + offset), this.bb) : null;
-  }
-  static startLayerInfo(builder) {
-    builder.startObject(7);
-  }
-  static addEngine(builder, engineOffset) {
-    builder.addFieldOffset(0, engineOffset, 0);
-  }
-  static addModel(builder, modelOffset) {
-    builder.addFieldOffset(1, modelOffset, 0);
-  }
-  static addTags(builder, tagsOffset) {
-    builder.addFieldOffset(2, tagsOffset, 0);
-  }
-  static addInferElementId(builder, inferElementIdOffset) {
-    builder.addFieldOffset(3, inferElementIdOffset, 0);
-  }
-  static addLabelFamily(builder, labelFamilyOffset) {
-    builder.addFieldOffset(4, labelFamilyOffset, 0);
-  }
-  static addCompositingMode(builder, compositingModeOffset) {
-    builder.addFieldOffset(5, compositingModeOffset, 0);
-  }
-  static addProducer(builder, producerOffset) {
-    builder.addFieldOffset(6, producerOffset, 0);
-  }
-  static endLayerInfo(builder) {
-    const offset = builder.endObject();
-    return offset;
-  }
-  unpack() {
-    return new LayerInfoT(this.engine(), this.model(), this.tags(), this.inferElementId(), this.labelFamily(), this.compositingMode(), this.producer() !== null ? this.producer().unpack() : null);
-  }
-  unpackTo(_o) {
-    _o.engine = this.engine();
-    _o.model = this.model();
-    _o.tags = this.tags();
-    _o.inferElementId = this.inferElementId();
-    _o.labelFamily = this.labelFamily();
-    _o.compositingMode = this.compositingMode();
-    _o.producer = this.producer() !== null ? this.producer().unpack() : null;
-  }
-};
-var LayerInfoT = class {
-  constructor(engine = null, model = null, tags = null, inferElementId = null, labelFamily = null, compositingMode = null, producer = null) {
-    this.engine = engine;
-    this.model = model;
-    this.tags = tags;
-    this.inferElementId = inferElementId;
-    this.labelFamily = labelFamily;
-    this.compositingMode = compositingMode;
-    this.producer = producer;
-  }
-  pack(builder) {
-    const engine = this.engine !== null ? builder.createString(this.engine) : 0;
-    const model = this.model !== null ? builder.createString(this.model) : 0;
-    const tags = this.tags !== null ? builder.createString(this.tags) : 0;
-    const inferElementId = this.inferElementId !== null ? builder.createString(this.inferElementId) : 0;
-    const labelFamily = this.labelFamily !== null ? builder.createString(this.labelFamily) : 0;
-    const compositingMode = this.compositingMode !== null ? builder.createString(this.compositingMode) : 0;
-    const producer = this.producer !== null ? this.producer.pack(builder) : 0;
-    LayerInfo.startLayerInfo(builder);
-    LayerInfo.addEngine(builder, engine);
-    LayerInfo.addModel(builder, model);
-    LayerInfo.addTags(builder, tags);
-    LayerInfo.addInferElementId(builder, inferElementId);
-    LayerInfo.addLabelFamily(builder, labelFamily);
-    LayerInfo.addCompositingMode(builder, compositingMode);
-    LayerInfo.addProducer(builder, producer);
-    return LayerInfo.endLayerInfo(builder);
   }
 };
 
@@ -5322,143 +5582,6 @@ var CameraContactsT = class {
   }
 };
 
-// generated/open_perception_kit/ts/dist/open_perception_kit/fb/open-perception-kit/metadata/audio-window.js
-var AudioWindow = class _AudioWindow {
-  constructor() {
-    this.bb = null;
-    this.bb_pos = 0;
-  }
-  __init(i, bb) {
-    this.bb_pos = i;
-    this.bb = bb;
-    return this;
-  }
-  static getRootAsAudioWindow(bb, obj) {
-    return (obj || new _AudioWindow()).__init(bb.readInt32(bb.position()) + bb.position(), bb);
-  }
-  static getSizePrefixedRootAsAudioWindow(bb, obj) {
-    bb.setPosition(bb.position() + SIZE_PREFIX_LENGTH);
-    return (obj || new _AudioWindow()).__init(bb.readInt32(bb.position()) + bb.position(), bb);
-  }
-  sourceId(optionalEncoding) {
-    const offset = this.bb.__offset(this.bb_pos, 4);
-    return offset ? this.bb.__string(this.bb_pos + offset, optionalEncoding) : null;
-  }
-  sessionId(optionalEncoding) {
-    const offset = this.bb.__offset(this.bb_pos, 6);
-    return offset ? this.bb.__string(this.bb_pos + offset, optionalEncoding) : null;
-  }
-  segmentIndex() {
-    const offset = this.bb.__offset(this.bb_pos, 8);
-    return offset ? this.bb.readUint64(this.bb_pos + offset) : BigInt("0");
-  }
-  sampleRateHz() {
-    const offset = this.bb.__offset(this.bb_pos, 10);
-    return offset ? this.bb.readUint32(this.bb_pos + offset) : 0;
-  }
-  windowStartSample() {
-    const offset = this.bb.__offset(this.bb_pos, 12);
-    return offset ? this.bb.readUint64(this.bb_pos + offset) : BigInt("0");
-  }
-  windowEndSample() {
-    const offset = this.bb.__offset(this.bb_pos, 14);
-    return offset ? this.bb.readUint64(this.bb_pos + offset) : BigInt("0");
-  }
-  windowStartTsNs() {
-    const offset = this.bb.__offset(this.bb_pos, 16);
-    return offset ? this.bb.readUint64(this.bb_pos + offset) : null;
-  }
-  windowEndTsNs() {
-    const offset = this.bb.__offset(this.bb_pos, 18);
-    return offset ? this.bb.readUint64(this.bb_pos + offset) : null;
-  }
-  discontinuity() {
-    const offset = this.bb.__offset(this.bb_pos, 20);
-    return offset ? !!this.bb.readInt8(this.bb_pos + offset) : false;
-  }
-  static startAudioWindow(builder) {
-    builder.startObject(9);
-  }
-  static addSourceId(builder, sourceIdOffset) {
-    builder.addFieldOffset(0, sourceIdOffset, 0);
-  }
-  static addSessionId(builder, sessionIdOffset) {
-    builder.addFieldOffset(1, sessionIdOffset, 0);
-  }
-  static addSegmentIndex(builder, segmentIndex) {
-    builder.addFieldInt64(2, segmentIndex, BigInt("0"));
-  }
-  static addSampleRateHz(builder, sampleRateHz) {
-    builder.addFieldInt32(3, sampleRateHz, 0);
-  }
-  static addWindowStartSample(builder, windowStartSample) {
-    builder.addFieldInt64(4, windowStartSample, BigInt("0"));
-  }
-  static addWindowEndSample(builder, windowEndSample) {
-    builder.addFieldInt64(5, windowEndSample, BigInt("0"));
-  }
-  static addWindowStartTsNs(builder, windowStartTsNs) {
-    builder.addFieldInt64(6, windowStartTsNs, null);
-  }
-  static addWindowEndTsNs(builder, windowEndTsNs) {
-    builder.addFieldInt64(7, windowEndTsNs, null);
-  }
-  static addDiscontinuity(builder, discontinuity) {
-    builder.addFieldInt8(8, +discontinuity, 0);
-  }
-  static endAudioWindow(builder) {
-    const offset = builder.endObject();
-    return offset;
-  }
-  static createAudioWindow(builder, sourceIdOffset, sessionIdOffset, segmentIndex, sampleRateHz, windowStartSample, windowEndSample, windowStartTsNs, windowEndTsNs, discontinuity) {
-    _AudioWindow.startAudioWindow(builder);
-    _AudioWindow.addSourceId(builder, sourceIdOffset);
-    _AudioWindow.addSessionId(builder, sessionIdOffset);
-    _AudioWindow.addSegmentIndex(builder, segmentIndex);
-    _AudioWindow.addSampleRateHz(builder, sampleRateHz);
-    _AudioWindow.addWindowStartSample(builder, windowStartSample);
-    _AudioWindow.addWindowEndSample(builder, windowEndSample);
-    if (windowStartTsNs !== null)
-      _AudioWindow.addWindowStartTsNs(builder, windowStartTsNs);
-    if (windowEndTsNs !== null)
-      _AudioWindow.addWindowEndTsNs(builder, windowEndTsNs);
-    _AudioWindow.addDiscontinuity(builder, discontinuity);
-    return _AudioWindow.endAudioWindow(builder);
-  }
-  unpack() {
-    return new AudioWindowT(this.sourceId(), this.sessionId(), this.segmentIndex(), this.sampleRateHz(), this.windowStartSample(), this.windowEndSample(), this.windowStartTsNs(), this.windowEndTsNs(), this.discontinuity());
-  }
-  unpackTo(_o) {
-    _o.sourceId = this.sourceId();
-    _o.sessionId = this.sessionId();
-    _o.segmentIndex = this.segmentIndex();
-    _o.sampleRateHz = this.sampleRateHz();
-    _o.windowStartSample = this.windowStartSample();
-    _o.windowEndSample = this.windowEndSample();
-    _o.windowStartTsNs = this.windowStartTsNs();
-    _o.windowEndTsNs = this.windowEndTsNs();
-    _o.discontinuity = this.discontinuity();
-  }
-};
-var AudioWindowT = class {
-  constructor(sourceId = null, sessionId = null, segmentIndex = BigInt("0"), sampleRateHz = 0, windowStartSample = BigInt("0"), windowEndSample = BigInt("0"), windowStartTsNs = null, windowEndTsNs = null, discontinuity = false) {
-    this.sourceId = sourceId;
-    this.sessionId = sessionId;
-    this.segmentIndex = segmentIndex;
-    this.sampleRateHz = sampleRateHz;
-    this.windowStartSample = windowStartSample;
-    this.windowEndSample = windowEndSample;
-    this.windowStartTsNs = windowStartTsNs;
-    this.windowEndTsNs = windowEndTsNs;
-    this.discontinuity = discontinuity;
-  }
-  pack(builder) {
-    const sourceId = this.sourceId !== null ? builder.createString(this.sourceId) : 0;
-    const sessionId = this.sessionId !== null ? builder.createString(this.sessionId) : 0;
-    return AudioWindow.createAudioWindow(builder, sourceId, sessionId, this.segmentIndex, this.sampleRateHz, this.windowStartSample, this.windowEndSample, this.windowStartTsNs, this.windowEndTsNs, this.discontinuity);
-  }
-};
-
 // generated/open_perception_kit/ts/dist/open_perception_kit/fb/open-perception-kit/metadata/classification-candidate.js
 var ClassificationCandidate = class _ClassificationCandidate {
   constructor() {
@@ -5577,12 +5700,8 @@ var Classification = class _Classification {
     const offset = this.bb.__offset(this.bb_pos, 12);
     return offset ? this.bb.readUint64(this.bb_pos + offset) : null;
   }
-  audioWindow(obj) {
-    const offset = this.bb.__offset(this.bb_pos, 14);
-    return offset ? (obj || new AudioWindow()).__init(this.bb.__indirect(this.bb_pos + offset), this.bb) : null;
-  }
   static startClassification(builder) {
-    builder.startObject(6);
+    builder.startObject(5);
   }
   static addObject(builder, objectOffset) {
     builder.addFieldOffset(0, objectOffset, 0);
@@ -5609,15 +5728,22 @@ var Classification = class _Classification {
   static addSubjectId(builder, subjectId) {
     builder.addFieldInt64(4, subjectId, null);
   }
-  static addAudioWindow(builder, audioWindowOffset) {
-    builder.addFieldOffset(5, audioWindowOffset, 0);
-  }
   static endClassification(builder) {
     const offset = builder.endObject();
     return offset;
   }
+  static createClassification(builder, objectOffset, candidatesOffset, labelSetOffset, kind, subjectId) {
+    _Classification.startClassification(builder);
+    _Classification.addObject(builder, objectOffset);
+    _Classification.addCandidates(builder, candidatesOffset);
+    _Classification.addLabelSet(builder, labelSetOffset);
+    _Classification.addKind(builder, kind);
+    if (subjectId !== null)
+      _Classification.addSubjectId(builder, subjectId);
+    return _Classification.endClassification(builder);
+  }
   unpack() {
-    return new ClassificationT(this.object() !== null ? this.object().unpack() : null, this.bb.createObjList(this.candidates.bind(this), this.candidatesLength()), this.labelSet(), this.kind(), this.subjectId(), this.audioWindow() !== null ? this.audioWindow().unpack() : null);
+    return new ClassificationT(this.object() !== null ? this.object().unpack() : null, this.bb.createObjList(this.candidates.bind(this), this.candidatesLength()), this.labelSet(), this.kind(), this.subjectId());
   }
   unpackTo(_o) {
     _o.object = this.object() !== null ? this.object().unpack() : null;
@@ -5625,32 +5751,21 @@ var Classification = class _Classification {
     _o.labelSet = this.labelSet();
     _o.kind = this.kind();
     _o.subjectId = this.subjectId();
-    _o.audioWindow = this.audioWindow() !== null ? this.audioWindow().unpack() : null;
   }
 };
 var ClassificationT = class {
-  constructor(object = null, candidates = [], labelSet = null, kind = ClassificationKind.Unspecified, subjectId = null, audioWindow = null) {
+  constructor(object = null, candidates = [], labelSet = null, kind = ClassificationKind.Unspecified, subjectId = null) {
     this.object = object;
     this.candidates = candidates;
     this.labelSet = labelSet;
     this.kind = kind;
     this.subjectId = subjectId;
-    this.audioWindow = audioWindow;
   }
   pack(builder) {
     const object = this.object !== null ? this.object.pack(builder) : 0;
     const candidates = Classification.createCandidatesVector(builder, builder.createObjectOffsetList(this.candidates));
     const labelSet = this.labelSet !== null ? builder.createString(this.labelSet) : 0;
-    const audioWindow = this.audioWindow !== null ? this.audioWindow.pack(builder) : 0;
-    Classification.startClassification(builder);
-    Classification.addObject(builder, object);
-    Classification.addCandidates(builder, candidates);
-    Classification.addLabelSet(builder, labelSet);
-    Classification.addKind(builder, this.kind);
-    if (this.subjectId !== null)
-      Classification.addSubjectId(builder, this.subjectId);
-    Classification.addAudioWindow(builder, audioWindow);
-    return Classification.endClassification(builder);
+    return Classification.createClassification(builder, object, candidates, labelSet, this.kind, this.subjectId);
   }
 };
 
@@ -9297,6 +9412,8 @@ var VoiceActivityDetectionsT = class {
 };
 
 // generated/open_perception_kit/ts/dist/open_perception_kit/registry.js
+var decode_7964581217120819572 = (blob) => AudioWindows.getRootAsAudioWindows(new ByteBuffer(blob)).unpack();
+var verify_7964581217120819572 = (blob) => AudioWindows.bufferHasIdentifier(new ByteBuffer(blob));
 var decode_3248104387212218840 = (blob) => BoxDetections.getRootAsBoxDetections(new ByteBuffer(blob)).unpack();
 var verify_3248104387212218840 = (blob) => BoxDetections.bufferHasIdentifier(new ByteBuffer(blob));
 var decode_7630654510173219138 = (blob) => CameraContacts.getRootAsCameraContacts(new ByteBuffer(blob)).unpack();
@@ -9330,6 +9447,14 @@ var verify_7194963704333257544 = (blob) => TurnDetections.bufferHasIdentifier(ne
 var decode_4750671262425495264 = (blob) => VoiceActivityDetections.getRootAsVoiceActivityDetections(new ByteBuffer(blob)).unpack();
 var verify_4750671262425495264 = (blob) => VoiceActivityDetections.bufferHasIdentifier(new ByteBuffer(blob));
 var _TYPE_REGISTRY = /* @__PURE__ */ new Map([
+  [7964581217120819572n, {
+    name: "open_perception_kit::metadata::AudioWindows",
+    root_type: "AudioWindows",
+    qualified_root_type: "open_perception_kit.metadata.AudioWindows",
+    file_identifier: "AWIN",
+    decode: decode_7964581217120819572,
+    verify: verify_7964581217120819572
+  }],
   [3248104387212218840n, {
     name: "open_perception_kit::metadata::BoxDetections",
     root_type: "BoxDetections",
@@ -9460,6 +9585,7 @@ var _TYPE_REGISTRY = /* @__PURE__ */ new Map([
   }]
 ]);
 var _CLASS_TO_ID = /* @__PURE__ */ new Map([
+  [AudioWindowsT, 7964581217120819572n],
   [BoxDetectionsT, 3248104387212218840n],
   [CameraContactsT, 7630654510173219138n],
   [ClassificationsT, 3375056508603945320n],
@@ -9493,7 +9619,7 @@ var __classPrivateFieldGet = function(receiver, state, kind, f) {
 var _ExternalKey_value;
 var SDK_NAME = "open_perception_kit";
 var SDK_VERSION = "1.2.0";
-var SCHEMA_SET_SHA256 = "e8e09c578ddfc238f2417cc22ca0d8eae635a259674dd50c15b4b725f9397536";
+var SCHEMA_SET_SHA256 = "1e57f74e21d07ac09615e74d4ac24fc7c36d9efd0c3a272b06d96844c1625b87";
 var EXTERNAL_KEY_MIN = BigInt("9223372036854775808");
 var EXTERNAL_KEY_MASK = EXTERNAL_KEY_MIN - BigInt(1);
 var EXTERNAL_HASH_OFFSET = BigInt("14695981039346656037");
@@ -9935,18 +10061,7 @@ var classificationMappers = /* @__PURE__ */ new Map([
     candidates: item.candidates.map(candidateData),
     labelSet: text(item.labelSet),
     kind: item.kind,
-    subjectUuid: item.subjectId == null ? null : identifier(item.subjectId),
-    audioWindow: item.audioWindow ? {
-      sourceId: text(item.audioWindow.sourceId),
-      sessionId: text(item.audioWindow.sessionId),
-      segmentIndex: identifier(item.audioWindow.segmentIndex),
-      sampleRateHz: item.audioWindow.sampleRateHz,
-      windowStartSample: identifier(item.audioWindow.windowStartSample),
-      windowEndSample: identifier(item.audioWindow.windowEndSample),
-      windowStartTsNs: item.audioWindow.windowStartTsNs == null ? null : identifier(item.audioWindow.windowStartTsNs),
-      windowEndTsNs: item.audioWindow.windowEndTsNs == null ? null : identifier(item.audioWindow.windowEndTsNs),
-      discontinuity: item.audioWindow.discontinuity
-    } : null
+    subjectUuid: item.subjectId == null ? null : identifier(item.subjectId)
   } }))],
   ["CameraContacts", (payload) => payload.contacts.map((item) => ({ type: "CameraContact", data: {
     ...objectData(item.object),
@@ -10029,6 +10144,21 @@ function decodeFrameResultsMessage(message) {
   }
   const layers = [];
   const performance2 = [];
+  addPayloadLayers(envelope, AudioWindowsT, "AudioWindows", (payload) => payload.windows.map((item) => ({
+    type: "AudioWindow",
+    data: {
+      ...objectData(item.object),
+      sourceId: text(item.sourceId),
+      sessionId: text(item.sessionId),
+      segmentIndex: identifier(item.segmentIndex),
+      sampleRateHz: item.sampleRateHz,
+      windowStartSample: identifier(item.windowStartSample),
+      windowEndSample: identifier(item.windowEndSample),
+      windowStartTsNs: item.windowStartTsNs == null ? null : identifier(item.windowStartTsNs),
+      windowEndTsNs: item.windowEndTsNs == null ? null : identifier(item.windowEndTsNs),
+      discontinuity: item.discontinuity
+    }
+  })), layers);
   addPayloadLayers(envelope, FrameContextT, "FrameContext", (payload) => {
     const detections = [];
     if (payload.video) {
@@ -10155,6 +10285,20 @@ function decodeFrameResultsMessage(message) {
       ...layer(payload, "PerformanceMeasurements", [{ type: "PerformanceMeasurements", data }]),
       producer: data.producer
     });
+  }
+  const subjects = /* @__PURE__ */ new Map();
+  for (const output of layers) for (const item of output.detections) {
+    if (!["AudioWindow", "AudioFrame", "VideoFrame", "Rect"].includes(item.type)) continue;
+    if (!item.data.uuid || item.data.uuid === "0") continue;
+    if (!subjects.has(item.data.uuid)) subjects.set(item.data.uuid, []);
+    subjects.get(item.data.uuid).push(item);
+  }
+  for (const output of layers) for (const item of output.detections) {
+    if (item.type !== "Classification" || item.data.subjectUuid == null) continue;
+    const candidates = subjects.get(item.data.subjectUuid) || [];
+    const subject = candidates.length === 1 ? candidates[0] : null;
+    const valid = subject?.type === "AudioWindow" ? validAudioWindow(subject.data) : subject?.type === "VideoFrame" ? subject.data.originalWidth > 0 && subject.data.originalHeight > 0 : subject?.type === "Rect" && subject.data.spatialValid && subject.data.trackingValid !== false;
+    item.data.subject = subject ? { type: subject.type, data: subject.data, valid: Boolean(valid) } : null;
   }
   return {
     frame_counter: Number.isInteger(message.frame_counter) ? message.frame_counter : void 0,
@@ -10740,6 +10884,7 @@ var classifications_default = defineFeature({
     for (const { type, data, layer: layer2 } of resolved.items) {
       if (type === "PersonClassification") drawPersonClassification(ctx, data, mapper.display, now, settings.color);
       if (type !== "Classification") continue;
+      if (!validClassificationContext(data)) continue;
       const right = layer2.compositingMode === "bottomRight";
       const side = right ? "right" : "left";
       layout[side] += drawClassification(

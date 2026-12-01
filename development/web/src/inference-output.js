@@ -19,6 +19,7 @@ import { copyTextWithFeedback, setCopyButtonAvailable } from './copy-utils.js?v=
 import {collectOutputs} from './overlay-sources.js';
 import {contactOutcome, validCandidate, validEmptyClassification, validClassificationContext, presenceOutcome} from './classification-results.js';
 import {validGaze} from './gaze-results.js';
+import {validAudioWindow} from './audio-data.js';
 
 const body = document.getElementById('inferenceOutputBody');
 const copyButton = document.getElementById('copyInferenceOutputBtn');
@@ -27,12 +28,14 @@ let latestOutput = null;
 const audioAssessments = new Map();
 let disabledModels = new Set();
 
-const isAudioAssessment = layer => ['VoiceActivityDetections', 'TurnDetections'].includes(layer.payloadType)
-    || layer.payloadType === 'Classifications' && layer.detections?.some(item => item.data?.audioWindow != null);
+const isAudioAssessment = layer => ['AudioWindows', 'VoiceActivityDetections', 'TurnDetections'].includes(layer.payloadType)
+    || layer.payloadType === 'Classifications' && layer.detections?.some(item => item.data?.subject?.type === 'AudioWindow');
+
+const audioWindow = item => item.type === 'AudioWindow' ? item.data
+    : item.data?.subject?.type === 'AudioWindow' ? item.data.subject.data : null;
 
 const audioEpochs = output => new Set(output.layers.flatMap(layer => layer.detections || [])
-    .filter(item => item.data?.audioWindow != null).map(item => {
-        const window = item.data.audioWindow;
+    .map(audioWindow).filter(Boolean).map(window => {
         return JSON.stringify([window.sourceId, window.sessionId, String(window.segmentIndex)]);
     }));
 
@@ -90,8 +93,9 @@ function detectionSummary(detection) {
 
     if (type === 'Classification') {
         if (!validClassificationContext(data))
-            return {title: 'Classification unavailable', detail: 'Invalid audio window or conflicting subject', meta: ''};
-        const detail = data.audioWindow ? windowDetail(data.audioWindow) : 'classification';
+            return {title: 'Classification unavailable', detail: 'Subject missing, ambiguous or invalid', meta: ''};
+        const window = audioWindow(detection);
+        const detail = window ? windowDetail(window) : 'classification';
         const best = Array.isArray(data.candidates) ? data.candidates[0] : null;
         if (!best) return {title: validEmptyClassification(data) ? 'No candidates' : 'Classification unavailable',
             detail: validEmptyClassification(data) ? `Empty classification result; ${detail}` : 'Missing classification kind or identity', meta: ''};
@@ -122,6 +126,9 @@ function detectionSummary(detection) {
             meta: '',
         };
     }
+
+    if (type === 'AudioWindow') return {title: 'Analyzed audio window',
+        detail: validAudioWindow(data) ? windowDetail(data) : 'Invalid audio window', meta: `subject ${data.uuid}`};
 
     if (type === 'AudioFrame') return {title: 'Audio source buffer',
         detail: `${data.originalChannels} channels, ${data.originalFrequency} Hz`, meta: `${data.originalSampleCount} samples`};
@@ -283,7 +290,7 @@ window.addEventListener('metadata-message', (event) => {
     } else {
         const resetElements = new Set(layers.filter(layer =>
             isAudioAssessment(layer) && layer.detections?.some(item =>
-                item.data?.audioWindow?.discontinuity || item.data?.discontinuity))
+                audioWindow(item)?.discontinuity || item.data?.discontinuity))
             .map(layer => layer.inferElementId || ''));
         // A listener can miss the first post-reset assessment. Explicit epoch
         // changes still invalidate retained results from the previous timeline.
@@ -291,7 +298,8 @@ window.addEventListener('metadata-message', (event) => {
             const previous = audioAssessments.get(key);
             if (!previous) continue;
             const epochs = audioEpochs(previous);
-            if ([...audioEpochs(output)].some(epoch => !epochs.has(epoch)))
+            const currentEpochs = audioEpochs(output);
+            if (epochs.size && !currentEpochs.size || [...currentEpochs].some(epoch => !epochs.has(epoch)))
                 resetElements.add(output.source.inferElementId);
         }
         for (const [key, output] of audioAssessments)

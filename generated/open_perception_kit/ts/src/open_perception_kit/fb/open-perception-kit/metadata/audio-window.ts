@@ -20,6 +20,7 @@
 
 import * as flatbuffers from 'flatbuffers';
 
+import { ObjectMeta, ObjectMetaT } from '../../open-perception-kit/metadata/object-meta.js';
 
 
 export class AudioWindow implements flatbuffers.IUnpackableObject<AudioWindowT> {
@@ -40,93 +41,102 @@ static getSizePrefixedRootAsAudioWindow(bb:flatbuffers.ByteBuffer, obj?:AudioWin
   return (obj || new AudioWindow()).__init(bb.readInt32(bb.position()) + bb.position(), bb);
 }
 
+object(obj?:ObjectMeta):ObjectMeta|null {
+  const offset = this.bb!.__offset(this.bb_pos, 4);
+  return offset ? (obj || new ObjectMeta()).__init(this.bb!.__indirect(this.bb_pos + offset), this.bb!) : null;
+}
+
 sourceId():string|null
 sourceId(optionalEncoding:flatbuffers.Encoding):string|Uint8Array|null
 sourceId(optionalEncoding?:any):string|Uint8Array|null {
-  const offset = this.bb!.__offset(this.bb_pos, 4);
+  const offset = this.bb!.__offset(this.bb_pos, 6);
   return offset ? this.bb!.__string(this.bb_pos + offset, optionalEncoding) : null;
 }
 
 sessionId():string|null
 sessionId(optionalEncoding:flatbuffers.Encoding):string|Uint8Array|null
 sessionId(optionalEncoding?:any):string|Uint8Array|null {
-  const offset = this.bb!.__offset(this.bb_pos, 6);
+  const offset = this.bb!.__offset(this.bb_pos, 8);
   return offset ? this.bb!.__string(this.bb_pos + offset, optionalEncoding) : null;
 }
 
 segmentIndex():bigint {
-  const offset = this.bb!.__offset(this.bb_pos, 8);
+  const offset = this.bb!.__offset(this.bb_pos, 10);
   return offset ? this.bb!.readUint64(this.bb_pos + offset) : BigInt('0');
 }
 
 sampleRateHz():number {
-  const offset = this.bb!.__offset(this.bb_pos, 10);
+  const offset = this.bb!.__offset(this.bb_pos, 12);
   return offset ? this.bb!.readUint32(this.bb_pos + offset) : 0;
 }
 
 windowStartSample():bigint {
-  const offset = this.bb!.__offset(this.bb_pos, 12);
-  return offset ? this.bb!.readUint64(this.bb_pos + offset) : BigInt('0');
-}
-
-windowEndSample():bigint {
   const offset = this.bb!.__offset(this.bb_pos, 14);
   return offset ? this.bb!.readUint64(this.bb_pos + offset) : BigInt('0');
 }
 
-windowStartTsNs():bigint|null {
+windowEndSample():bigint {
   const offset = this.bb!.__offset(this.bb_pos, 16);
-  return offset ? this.bb!.readUint64(this.bb_pos + offset) : null;
+  return offset ? this.bb!.readUint64(this.bb_pos + offset) : BigInt('0');
 }
 
-windowEndTsNs():bigint|null {
+windowStartTsNs():bigint|null {
   const offset = this.bb!.__offset(this.bb_pos, 18);
   return offset ? this.bb!.readUint64(this.bb_pos + offset) : null;
 }
 
-discontinuity():boolean {
+windowEndTsNs():bigint|null {
   const offset = this.bb!.__offset(this.bb_pos, 20);
+  return offset ? this.bb!.readUint64(this.bb_pos + offset) : null;
+}
+
+discontinuity():boolean {
+  const offset = this.bb!.__offset(this.bb_pos, 22);
   return offset ? !!this.bb!.readInt8(this.bb_pos + offset) : false;
 }
 
 static startAudioWindow(builder:flatbuffers.Builder) {
-  builder.startObject(9);
+  builder.startObject(10);
+}
+
+static addObject(builder:flatbuffers.Builder, objectOffset:flatbuffers.Offset) {
+  builder.addFieldOffset(0, objectOffset, 0);
 }
 
 static addSourceId(builder:flatbuffers.Builder, sourceIdOffset:flatbuffers.Offset) {
-  builder.addFieldOffset(0, sourceIdOffset, 0);
+  builder.addFieldOffset(1, sourceIdOffset, 0);
 }
 
 static addSessionId(builder:flatbuffers.Builder, sessionIdOffset:flatbuffers.Offset) {
-  builder.addFieldOffset(1, sessionIdOffset, 0);
+  builder.addFieldOffset(2, sessionIdOffset, 0);
 }
 
 static addSegmentIndex(builder:flatbuffers.Builder, segmentIndex:bigint) {
-  builder.addFieldInt64(2, segmentIndex, BigInt('0'));
+  builder.addFieldInt64(3, segmentIndex, BigInt('0'));
 }
 
 static addSampleRateHz(builder:flatbuffers.Builder, sampleRateHz:number) {
-  builder.addFieldInt32(3, sampleRateHz, 0);
+  builder.addFieldInt32(4, sampleRateHz, 0);
 }
 
 static addWindowStartSample(builder:flatbuffers.Builder, windowStartSample:bigint) {
-  builder.addFieldInt64(4, windowStartSample, BigInt('0'));
+  builder.addFieldInt64(5, windowStartSample, BigInt('0'));
 }
 
 static addWindowEndSample(builder:flatbuffers.Builder, windowEndSample:bigint) {
-  builder.addFieldInt64(5, windowEndSample, BigInt('0'));
+  builder.addFieldInt64(6, windowEndSample, BigInt('0'));
 }
 
 static addWindowStartTsNs(builder:flatbuffers.Builder, windowStartTsNs:bigint) {
-  builder.addFieldInt64(6, windowStartTsNs, null);
+  builder.addFieldInt64(7, windowStartTsNs, null);
 }
 
 static addWindowEndTsNs(builder:flatbuffers.Builder, windowEndTsNs:bigint) {
-  builder.addFieldInt64(7, windowEndTsNs, null);
+  builder.addFieldInt64(8, windowEndTsNs, null);
 }
 
 static addDiscontinuity(builder:flatbuffers.Builder, discontinuity:boolean) {
-  builder.addFieldInt8(8, +discontinuity, +false);
+  builder.addFieldInt8(9, +discontinuity, +false);
 }
 
 static endAudioWindow(builder:flatbuffers.Builder):flatbuffers.Offset {
@@ -134,8 +144,9 @@ static endAudioWindow(builder:flatbuffers.Builder):flatbuffers.Offset {
   return offset;
 }
 
-static createAudioWindow(builder:flatbuffers.Builder, sourceIdOffset:flatbuffers.Offset, sessionIdOffset:flatbuffers.Offset, segmentIndex:bigint, sampleRateHz:number, windowStartSample:bigint, windowEndSample:bigint, windowStartTsNs:bigint|null, windowEndTsNs:bigint|null, discontinuity:boolean):flatbuffers.Offset {
+static createAudioWindow(builder:flatbuffers.Builder, objectOffset:flatbuffers.Offset, sourceIdOffset:flatbuffers.Offset, sessionIdOffset:flatbuffers.Offset, segmentIndex:bigint, sampleRateHz:number, windowStartSample:bigint, windowEndSample:bigint, windowStartTsNs:bigint|null, windowEndTsNs:bigint|null, discontinuity:boolean):flatbuffers.Offset {
   AudioWindow.startAudioWindow(builder);
+  AudioWindow.addObject(builder, objectOffset);
   AudioWindow.addSourceId(builder, sourceIdOffset);
   AudioWindow.addSessionId(builder, sessionIdOffset);
   AudioWindow.addSegmentIndex(builder, segmentIndex);
@@ -152,6 +163,7 @@ static createAudioWindow(builder:flatbuffers.Builder, sourceIdOffset:flatbuffers
 
 unpack(): AudioWindowT {
   return new AudioWindowT(
+    (this.object() !== null ? this.object()!.unpack() : null),
     this.sourceId(),
     this.sessionId(),
     this.segmentIndex(),
@@ -166,6 +178,7 @@ unpack(): AudioWindowT {
 
 
 unpackTo(_o: AudioWindowT): void {
+  _o.object = (this.object() !== null ? this.object()!.unpack() : null);
   _o.sourceId = this.sourceId();
   _o.sessionId = this.sessionId();
   _o.segmentIndex = this.segmentIndex();
@@ -180,6 +193,7 @@ unpackTo(_o: AudioWindowT): void {
 
 export class AudioWindowT implements flatbuffers.IGeneratedObject {
 constructor(
+  public object: ObjectMetaT|null = null,
   public sourceId: string|Uint8Array|null = null,
   public sessionId: string|Uint8Array|null = null,
   public segmentIndex: bigint = BigInt('0'),
@@ -193,10 +207,12 @@ constructor(
 
 
 pack(builder:flatbuffers.Builder): flatbuffers.Offset {
+  const object = (this.object !== null ? this.object!.pack(builder) : 0);
   const sourceId = (this.sourceId !== null ? builder.createString(this.sourceId!) : 0);
   const sessionId = (this.sessionId !== null ? builder.createString(this.sessionId!) : 0);
 
   return AudioWindow.createAudioWindow(builder,
+    object,
     sourceId,
     sessionId,
     this.segmentIndex,

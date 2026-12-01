@@ -17,6 +17,7 @@
 
 # namespace: metadata
 
+import open_perception_kit.fb.open_perception_kit.metadata.ObjectMeta
 import flatbuffers
 from flatbuffers.compat import import_numpy
 np = import_numpy()
@@ -39,86 +40,105 @@ class AudioWindow(object):
 
     @classmethod
     def AudioWindowBufferHasIdentifier(cls, buf, offset, size_prefixed=False):
-        return flatbuffers.util.BufferHasIdentifier(buf, offset, b"\x43\x4C\x53\x46", size_prefixed=size_prefixed)
+        return flatbuffers.util.BufferHasIdentifier(buf, offset, b"\x41\x57\x49\x4E", size_prefixed=size_prefixed)
 
     # AudioWindow
     def Init(self, buf, pos):
         self._tab = flatbuffers.table.Table(buf, pos)
 
     # AudioWindow
-    def SourceId(self):
+    def Object(self):
         o = flatbuffers.number_types.UOffsetTFlags.py_type(self._tab.Offset(4))
         if o != 0:
-            return self._tab.String(o + self._tab.Pos)
+            x = self._tab.Indirect(o + self._tab.Pos)
+            from open_perception_kit.fb.open_perception_kit.metadata.ObjectMeta import ObjectMeta
+            obj = ObjectMeta()
+            obj.Init(self._tab.Bytes, x)
+            return obj
         return None
 
     # AudioWindow
-    def SessionId(self):
+    def SourceId(self):
         o = flatbuffers.number_types.UOffsetTFlags.py_type(self._tab.Offset(6))
         if o != 0:
             return self._tab.String(o + self._tab.Pos)
         return None
 
     # AudioWindow
-    def SegmentIndex(self):
+    def SessionId(self):
         o = flatbuffers.number_types.UOffsetTFlags.py_type(self._tab.Offset(8))
+        if o != 0:
+            return self._tab.String(o + self._tab.Pos)
+        return None
+
+    # AudioWindow
+    def SegmentIndex(self):
+        o = flatbuffers.number_types.UOffsetTFlags.py_type(self._tab.Offset(10))
         if o != 0:
             return self._tab.Get(flatbuffers.number_types.Uint64Flags, o + self._tab.Pos)
         return 0
 
     # AudioWindow
     def SampleRateHz(self):
-        o = flatbuffers.number_types.UOffsetTFlags.py_type(self._tab.Offset(10))
+        o = flatbuffers.number_types.UOffsetTFlags.py_type(self._tab.Offset(12))
         if o != 0:
             return self._tab.Get(flatbuffers.number_types.Uint32Flags, o + self._tab.Pos)
         return 0
 
     # AudioWindow
     def WindowStartSample(self):
-        o = flatbuffers.number_types.UOffsetTFlags.py_type(self._tab.Offset(12))
-        if o != 0:
-            return self._tab.Get(flatbuffers.number_types.Uint64Flags, o + self._tab.Pos)
-        return 0
-
-    # AudioWindow
-    def WindowEndSample(self):
         o = flatbuffers.number_types.UOffsetTFlags.py_type(self._tab.Offset(14))
         if o != 0:
             return self._tab.Get(flatbuffers.number_types.Uint64Flags, o + self._tab.Pos)
         return 0
 
     # AudioWindow
-    def WindowStartTsNs(self):
+    def WindowEndSample(self):
         o = flatbuffers.number_types.UOffsetTFlags.py_type(self._tab.Offset(16))
         if o != 0:
             return self._tab.Get(flatbuffers.number_types.Uint64Flags, o + self._tab.Pos)
-        return None
+        return 0
 
     # AudioWindow
-    def WindowEndTsNs(self):
+    def WindowStartTsNs(self):
         o = flatbuffers.number_types.UOffsetTFlags.py_type(self._tab.Offset(18))
         if o != 0:
             return self._tab.Get(flatbuffers.number_types.Uint64Flags, o + self._tab.Pos)
         return None
 
     # AudioWindow
-    def Discontinuity(self):
+    def WindowEndTsNs(self):
         o = flatbuffers.number_types.UOffsetTFlags.py_type(self._tab.Offset(20))
+        if o != 0:
+            return self._tab.Get(flatbuffers.number_types.Uint64Flags, o + self._tab.Pos)
+        return None
+
+    # AudioWindow
+    def Discontinuity(self):
+        o = flatbuffers.number_types.UOffsetTFlags.py_type(self._tab.Offset(22))
         if o != 0:
             return bool(self._tab.Get(flatbuffers.number_types.BoolFlags, o + self._tab.Pos))
         return False
 
 
 def AudioWindowStart(builder):
-    builder.StartObject(9)
+    builder.StartObject(10)
 
 
 def Start(builder):
     AudioWindowStart(builder)
 
 
+def AudioWindowAddObject(builder, object):
+    builder.PrependUOffsetTRelativeSlot(0, flatbuffers.number_types.UOffsetTFlags.py_type(object), 0)
+
+
+def AddObject(builder, object):
+    AudioWindowAddObject(builder, object)
+
+
 def AudioWindowAddSourceId(builder, sourceId):
-    builder.PrependUOffsetTRelativeSlot(0, flatbuffers.number_types.UOffsetTFlags.py_type(sourceId), 0)
+    builder.PrependUOffsetTRelativeSlot(1, flatbuffers.number_types.UOffsetTFlags.py_type(sourceId), 0)
 
 
 def AddSourceId(builder, sourceId):
@@ -126,7 +146,7 @@ def AddSourceId(builder, sourceId):
 
 
 def AudioWindowAddSessionId(builder, sessionId):
-    builder.PrependUOffsetTRelativeSlot(1, flatbuffers.number_types.UOffsetTFlags.py_type(sessionId), 0)
+    builder.PrependUOffsetTRelativeSlot(2, flatbuffers.number_types.UOffsetTFlags.py_type(sessionId), 0)
 
 
 def AddSessionId(builder, sessionId):
@@ -134,7 +154,7 @@ def AddSessionId(builder, sessionId):
 
 
 def AudioWindowAddSegmentIndex(builder, segmentIndex):
-    builder.PrependUint64Slot(2, segmentIndex, 0)
+    builder.PrependUint64Slot(3, segmentIndex, 0)
 
 
 def AddSegmentIndex(builder, segmentIndex):
@@ -142,7 +162,7 @@ def AddSegmentIndex(builder, segmentIndex):
 
 
 def AudioWindowAddSampleRateHz(builder, sampleRateHz):
-    builder.PrependUint32Slot(3, sampleRateHz, 0)
+    builder.PrependUint32Slot(4, sampleRateHz, 0)
 
 
 def AddSampleRateHz(builder, sampleRateHz):
@@ -150,7 +170,7 @@ def AddSampleRateHz(builder, sampleRateHz):
 
 
 def AudioWindowAddWindowStartSample(builder, windowStartSample):
-    builder.PrependUint64Slot(4, windowStartSample, 0)
+    builder.PrependUint64Slot(5, windowStartSample, 0)
 
 
 def AddWindowStartSample(builder, windowStartSample):
@@ -158,7 +178,7 @@ def AddWindowStartSample(builder, windowStartSample):
 
 
 def AudioWindowAddWindowEndSample(builder, windowEndSample):
-    builder.PrependUint64Slot(5, windowEndSample, 0)
+    builder.PrependUint64Slot(6, windowEndSample, 0)
 
 
 def AddWindowEndSample(builder, windowEndSample):
@@ -166,7 +186,7 @@ def AddWindowEndSample(builder, windowEndSample):
 
 
 def AudioWindowAddWindowStartTsNs(builder, windowStartTsNs):
-    builder.PrependUint64Slot(6, windowStartTsNs, None)
+    builder.PrependUint64Slot(7, windowStartTsNs, None)
 
 
 def AddWindowStartTsNs(builder, windowStartTsNs):
@@ -174,7 +194,7 @@ def AddWindowStartTsNs(builder, windowStartTsNs):
 
 
 def AudioWindowAddWindowEndTsNs(builder, windowEndTsNs):
-    builder.PrependUint64Slot(7, windowEndTsNs, None)
+    builder.PrependUint64Slot(8, windowEndTsNs, None)
 
 
 def AddWindowEndTsNs(builder, windowEndTsNs):
@@ -182,7 +202,7 @@ def AddWindowEndTsNs(builder, windowEndTsNs):
 
 
 def AudioWindowAddDiscontinuity(builder, discontinuity):
-    builder.PrependBoolSlot(8, discontinuity, 0)
+    builder.PrependBoolSlot(9, discontinuity, 0)
 
 
 def AddDiscontinuity(builder, discontinuity):
@@ -208,6 +228,7 @@ class AudioWindowT(object):
     # AudioWindowT
     def __init__(
         self,
+        object=None,
         sourceId=None,
         sessionId=None,
         segmentIndex=0,
@@ -218,6 +239,8 @@ class AudioWindowT(object):
         windowEndTsNs=None,
         discontinuity=False,
     ):
+        # type: Optional[open_perception_kit.fb.open_perception_kit.metadata.ObjectMeta.ObjectMetaT]
+        self.object = object
         self.sourceId = sourceId  # type: Optional[str]
         self.sessionId = sessionId  # type: Optional[str]
         self.segmentIndex = segmentIndex  # type: int
@@ -249,6 +272,9 @@ class AudioWindowT(object):
     def _UnPack(self, audioWindow):
         if audioWindow is None:
             return
+        if audioWindow.Object() is not None:
+            self.object = open_perception_kit.fb.open_perception_kit.metadata.ObjectMeta.ObjectMetaT.InitFromObj(
+                audioWindow.Object())
         self.sourceId = audioWindow.SourceId()
         self.sessionId = audioWindow.SessionId()
         self.segmentIndex = audioWindow.SegmentIndex()
@@ -261,11 +287,15 @@ class AudioWindowT(object):
 
     # AudioWindowT
     def Pack(self, builder):
+        if self.object is not None:
+            object = self.object.Pack(builder)
         if self.sourceId is not None:
             sourceId = builder.CreateString(self.sourceId)
         if self.sessionId is not None:
             sessionId = builder.CreateString(self.sessionId)
         AudioWindowStart(builder)
+        if self.object is not None:
+            AudioWindowAddObject(builder, object)
         if self.sourceId is not None:
             AudioWindowAddSourceId(builder, sourceId)
         if self.sessionId is not None:

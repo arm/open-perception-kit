@@ -17,12 +17,14 @@
 // Generated file. Do not edit.
 // SDK users: change schemas or generator inputs, then regenerate this file.
 import * as flatbuffers from 'flatbuffers';
+import { ObjectMeta, ObjectMetaT } from '../../open-perception-kit/metadata/object-meta.js';
 export declare class AudioWindow implements flatbuffers.IUnpackableObject<AudioWindowT> {
     bb: flatbuffers.ByteBuffer | null;
     bb_pos: number;
     __init(i: number, bb: flatbuffers.ByteBuffer): AudioWindow;
     static getRootAsAudioWindow(bb: flatbuffers.ByteBuffer, obj?: AudioWindow): AudioWindow;
     static getSizePrefixedRootAsAudioWindow(bb: flatbuffers.ByteBuffer, obj?: AudioWindow): AudioWindow;
+    object(obj?: ObjectMeta): ObjectMeta | null;
     sourceId(): string | null;
     sourceId(optionalEncoding: flatbuffers.Encoding): string | Uint8Array | null;
     sessionId(): string | null;
@@ -35,6 +37,7 @@ export declare class AudioWindow implements flatbuffers.IUnpackableObject<AudioW
     windowEndTsNs(): bigint | null;
     discontinuity(): boolean;
     static startAudioWindow(builder: flatbuffers.Builder): void;
+    static addObject(builder: flatbuffers.Builder, objectOffset: flatbuffers.Offset): void;
     static addSourceId(builder: flatbuffers.Builder, sourceIdOffset: flatbuffers.Offset): void;
     static addSessionId(builder: flatbuffers.Builder, sessionIdOffset: flatbuffers.Offset): void;
     static addSegmentIndex(builder: flatbuffers.Builder, segmentIndex: bigint): void;
@@ -45,11 +48,12 @@ export declare class AudioWindow implements flatbuffers.IUnpackableObject<AudioW
     static addWindowEndTsNs(builder: flatbuffers.Builder, windowEndTsNs: bigint): void;
     static addDiscontinuity(builder: flatbuffers.Builder, discontinuity: boolean): void;
     static endAudioWindow(builder: flatbuffers.Builder): flatbuffers.Offset;
-    static createAudioWindow(builder: flatbuffers.Builder, sourceIdOffset: flatbuffers.Offset, sessionIdOffset: flatbuffers.Offset, segmentIndex: bigint, sampleRateHz: number, windowStartSample: bigint, windowEndSample: bigint, windowStartTsNs: bigint | null, windowEndTsNs: bigint | null, discontinuity: boolean): flatbuffers.Offset;
+    static createAudioWindow(builder: flatbuffers.Builder, objectOffset: flatbuffers.Offset, sourceIdOffset: flatbuffers.Offset, sessionIdOffset: flatbuffers.Offset, segmentIndex: bigint, sampleRateHz: number, windowStartSample: bigint, windowEndSample: bigint, windowStartTsNs: bigint | null, windowEndTsNs: bigint | null, discontinuity: boolean): flatbuffers.Offset;
     unpack(): AudioWindowT;
     unpackTo(_o: AudioWindowT): void;
 }
 export declare class AudioWindowT implements flatbuffers.IGeneratedObject {
+    object: ObjectMetaT | null;
     sourceId: string | Uint8Array | null;
     sessionId: string | Uint8Array | null;
     segmentIndex: bigint;
@@ -59,6 +63,6 @@ export declare class AudioWindowT implements flatbuffers.IGeneratedObject {
     windowStartTsNs: bigint | null;
     windowEndTsNs: bigint | null;
     discontinuity: boolean;
-    constructor(sourceId?: string | Uint8Array | null, sessionId?: string | Uint8Array | null, segmentIndex?: bigint, sampleRateHz?: number, windowStartSample?: bigint, windowEndSample?: bigint, windowStartTsNs?: bigint | null, windowEndTsNs?: bigint | null, discontinuity?: boolean);
+    constructor(object?: ObjectMetaT | null, sourceId?: string | Uint8Array | null, sessionId?: string | Uint8Array | null, segmentIndex?: bigint, sampleRateHz?: number, windowStartSample?: bigint, windowEndSample?: bigint, windowStartTsNs?: bigint | null, windowEndTsNs?: bigint | null, discontinuity?: boolean);
     pack(builder: flatbuffers.Builder): flatbuffers.Offset;
 }
