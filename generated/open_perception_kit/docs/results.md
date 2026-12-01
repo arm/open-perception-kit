@@ -106,6 +106,16 @@ parent, payload order, or another frame. A cached result may retain its image ba
 without retaining the original frame observation. Category ID absence differs
 from valid category zero.
 
+## Detection exclusions
+<!-- SDK payloads: FilteredDetections -->
+
+For each frame, match both `source_producer` and `source_payload_type` to the
+input being consumed. Skip object IDs in the union of matching
+`filtered_object_ids` lists. The original detections remain in the packet.
+`layer.producer.instance_id` identifies the member that made the decision, and
+`policy_revision` identifies the filter installation within the producer process.
+The same revision can identify different filters in recordings from different runs.
+
 ## Classifications and decisions
 <!-- SDK payloads: Classifications CameraContacts PersonPresences GazeMeasurements -->
 

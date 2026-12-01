@@ -6634,6 +6634,143 @@ var ClassificationsT = class {
   }
 };
 
+// generated/open_perception_kit/ts/dist/open_perception_kit/fb/open-perception-kit/metadata/filtered-detections.js
+var FilteredDetections = class _FilteredDetections {
+  constructor() {
+    this.bb = null;
+    this.bb_pos = 0;
+  }
+  __init(i, bb) {
+    this.bb_pos = i;
+    this.bb = bb;
+    return this;
+  }
+  static getRootAsFilteredDetections(bb, obj) {
+    return (obj || new _FilteredDetections()).__init(bb.readInt32(bb.position()) + bb.position(), bb);
+  }
+  static getSizePrefixedRootAsFilteredDetections(bb, obj) {
+    bb.setPosition(bb.position() + SIZE_PREFIX_LENGTH);
+    return (obj || new _FilteredDetections()).__init(bb.readInt32(bb.position()) + bb.position(), bb);
+  }
+  static bufferHasIdentifier(bb) {
+    return bb.__has_identifier("FDET");
+  }
+  schemaMajor() {
+    const offset = this.bb.__offset(this.bb_pos, 4);
+    return offset ? this.bb.readUint16(this.bb_pos + offset) : 1;
+  }
+  schemaMinor() {
+    const offset = this.bb.__offset(this.bb_pos, 6);
+    return offset ? this.bb.readUint16(this.bb_pos + offset) : 0;
+  }
+  layer(obj) {
+    const offset = this.bb.__offset(this.bb_pos, 8);
+    return offset ? (obj || new LayerInfo()).__init(this.bb.__indirect(this.bb_pos + offset), this.bb) : null;
+  }
+  sourceProducer(optionalEncoding) {
+    const offset = this.bb.__offset(this.bb_pos, 10);
+    return offset ? this.bb.__string(this.bb_pos + offset, optionalEncoding) : null;
+  }
+  sourcePayloadType(optionalEncoding) {
+    const offset = this.bb.__offset(this.bb_pos, 12);
+    return offset ? this.bb.__string(this.bb_pos + offset, optionalEncoding) : null;
+  }
+  filteredObjectIds(index) {
+    const offset = this.bb.__offset(this.bb_pos, 14);
+    return offset ? this.bb.readUint64(this.bb.__vector(this.bb_pos + offset) + index * 8) : BigInt(0);
+  }
+  filteredObjectIdsLength() {
+    const offset = this.bb.__offset(this.bb_pos, 14);
+    return offset ? this.bb.__vector_len(this.bb_pos + offset) : 0;
+  }
+  policyRevision() {
+    const offset = this.bb.__offset(this.bb_pos, 16);
+    return offset ? this.bb.readUint64(this.bb_pos + offset) : BigInt("0");
+  }
+  static startFilteredDetections(builder) {
+    builder.startObject(7);
+  }
+  static addSchemaMajor(builder, schemaMajor) {
+    builder.addFieldInt16(0, schemaMajor, 1);
+  }
+  static addSchemaMinor(builder, schemaMinor) {
+    builder.addFieldInt16(1, schemaMinor, 0);
+  }
+  static addLayer(builder, layerOffset) {
+    builder.addFieldOffset(2, layerOffset, 0);
+  }
+  static addSourceProducer(builder, sourceProducerOffset) {
+    builder.addFieldOffset(3, sourceProducerOffset, 0);
+  }
+  static addSourcePayloadType(builder, sourcePayloadTypeOffset) {
+    builder.addFieldOffset(4, sourcePayloadTypeOffset, 0);
+  }
+  static addFilteredObjectIds(builder, filteredObjectIdsOffset) {
+    builder.addFieldOffset(5, filteredObjectIdsOffset, 0);
+  }
+  static createFilteredObjectIdsVector(builder, data) {
+    builder.startVector(8, data.length, 8);
+    for (let i = data.length - 1; i >= 0; i--) {
+      builder.addInt64(data[i]);
+    }
+    return builder.endVector();
+  }
+  static startFilteredObjectIdsVector(builder, numElems) {
+    builder.startVector(8, numElems, 8);
+  }
+  static addPolicyRevision(builder, policyRevision) {
+    builder.addFieldInt64(6, policyRevision, BigInt("0"));
+  }
+  static endFilteredDetections(builder) {
+    const offset = builder.endObject();
+    return offset;
+  }
+  static finishFilteredDetectionsBuffer(builder, offset) {
+    builder.finish(offset, "FDET");
+  }
+  static finishSizePrefixedFilteredDetectionsBuffer(builder, offset) {
+    builder.finish(offset, "FDET", true);
+  }
+  unpack() {
+    return new FilteredDetectionsT(this.schemaMajor(), this.schemaMinor(), this.layer() !== null ? this.layer().unpack() : null, this.sourceProducer(), this.sourcePayloadType(), this.bb.createScalarList(this.filteredObjectIds.bind(this), this.filteredObjectIdsLength()), this.policyRevision());
+  }
+  unpackTo(_o) {
+    _o.schemaMajor = this.schemaMajor();
+    _o.schemaMinor = this.schemaMinor();
+    _o.layer = this.layer() !== null ? this.layer().unpack() : null;
+    _o.sourceProducer = this.sourceProducer();
+    _o.sourcePayloadType = this.sourcePayloadType();
+    _o.filteredObjectIds = this.bb.createScalarList(this.filteredObjectIds.bind(this), this.filteredObjectIdsLength());
+    _o.policyRevision = this.policyRevision();
+  }
+};
+var FilteredDetectionsT = class {
+  constructor(schemaMajor = 1, schemaMinor = 0, layer2 = null, sourceProducer = null, sourcePayloadType = null, filteredObjectIds = [], policyRevision = BigInt("0")) {
+    this.schemaMajor = schemaMajor;
+    this.schemaMinor = schemaMinor;
+    this.layer = layer2;
+    this.sourceProducer = sourceProducer;
+    this.sourcePayloadType = sourcePayloadType;
+    this.filteredObjectIds = filteredObjectIds;
+    this.policyRevision = policyRevision;
+  }
+  pack(builder) {
+    const layer2 = this.layer !== null ? this.layer.pack(builder) : 0;
+    const sourceProducer = this.sourceProducer !== null ? builder.createString(this.sourceProducer) : 0;
+    const sourcePayloadType = this.sourcePayloadType !== null ? builder.createString(this.sourcePayloadType) : 0;
+    const filteredObjectIds = FilteredDetections.createFilteredObjectIdsVector(builder, this.filteredObjectIds);
+    FilteredDetections.startFilteredDetections(builder);
+    FilteredDetections.addSchemaMajor(builder, this.schemaMajor);
+    FilteredDetections.addSchemaMinor(builder, this.schemaMinor);
+    FilteredDetections.addLayer(builder, layer2);
+    FilteredDetections.addSourceProducer(builder, sourceProducer);
+    FilteredDetections.addSourcePayloadType(builder, sourcePayloadType);
+    FilteredDetections.addFilteredObjectIds(builder, filteredObjectIds);
+    FilteredDetections.addPolicyRevision(builder, this.policyRevision);
+    return FilteredDetections.endFilteredDetections(builder);
+  }
+};
+
 // generated/open_perception_kit/ts/dist/open_perception_kit/fb/open-perception-kit/metadata/audio-frame-context.js
 var AudioFrameContext = class _AudioFrameContext {
   constructor() {
@@ -11160,6 +11297,8 @@ var decode_7630654510173219138 = (blob) => CameraContacts.getRootAsCameraContact
 var verify_7630654510173219138 = (blob) => CameraContacts.bufferHasIdentifier(new ByteBuffer(blob));
 var decode_3375056508603945320 = (blob) => Classifications.getRootAsClassifications(new ByteBuffer(blob)).unpack();
 var verify_3375056508603945320 = (blob) => Classifications.bufferHasIdentifier(new ByteBuffer(blob));
+var decode_7405118185953829734 = (blob) => FilteredDetections.getRootAsFilteredDetections(new ByteBuffer(blob)).unpack();
+var verify_7405118185953829734 = (blob) => FilteredDetections.bufferHasIdentifier(new ByteBuffer(blob));
 var decode_5246681475592864076 = (blob) => FrameContext.getRootAsFrameContext(new ByteBuffer(blob)).unpack();
 var verify_5246681475592864076 = (blob) => FrameContext.bufferHasIdentifier(new ByteBuffer(blob));
 var decode_2074688595509212520 = (blob) => FrameIdentity.getRootAsFrameIdentity(new ByteBuffer(blob)).unpack();
@@ -11234,6 +11373,14 @@ var _TYPE_REGISTRY = /* @__PURE__ */ new Map([
     file_identifier: "CLSF",
     decode: decode_3375056508603945320,
     verify: verify_3375056508603945320
+  }],
+  [7405118185953829734n, {
+    name: "open_perception_kit::metadata::FilteredDetections",
+    root_type: "FilteredDetections",
+    qualified_root_type: "open_perception_kit.metadata.FilteredDetections",
+    file_identifier: "FDET",
+    decode: decode_7405118185953829734,
+    verify: verify_7405118185953829734
   }],
   [5246681475592864076n, {
     name: "open_perception_kit::metadata::FrameContext",
@@ -11378,6 +11525,7 @@ var _CLASS_TO_ID = /* @__PURE__ */ new Map([
   [BoxPromptInputsT, 2013649934701805985n],
   [CameraContactsT, 7630654510173219138n],
   [ClassificationsT, 3375056508603945320n],
+  [FilteredDetectionsT, 7405118185953829734n],
   [FrameContextT, 5246681475592864076n],
   [FrameIdentityT, 2074688595509212520n],
   [GazeMeasurementsT, 2646100978796938776n],
@@ -11411,8 +11559,8 @@ var __classPrivateFieldGet = function(receiver, state, kind, f) {
 };
 var _ExternalKey_value;
 var SDK_NAME = "open_perception_kit";
-var SDK_VERSION = "1.4.0";
-var SCHEMA_SET_SHA256 = "9907f6de19391ccd3152946c475a00ae4037ff671101d189d269d5314195eed9";
+var SDK_VERSION = "1.5.0";
+var SCHEMA_SET_SHA256 = "57f3e4d9d7e2ea6a1eb641888029722df0eac6656a935f6cd55437192da3a992";
 var EXTERNAL_KEY_MIN = BigInt("9223372036854775808");
 var EXTERNAL_KEY_MASK = EXTERNAL_KEY_MIN - BigInt(1);
 var EXTERNAL_HASH_OFFSET = BigInt("14695981039346656037");

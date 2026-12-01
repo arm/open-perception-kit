@@ -39,6 +39,7 @@
 #include "fb/box_prompt_inputs_generated.h"
 #include "fb/camera_contacts_generated.h"
 #include "fb/classifications_generated.h"
+#include "fb/filtered_detections_generated.h"
 #include "fb/frame_context_generated.h"
 #include "fb/frame_identity_generated.h"
 #include "fb/gaze_measurements_generated.h"
@@ -61,10 +62,10 @@
 
 namespace open_perception_kit {
 
-inline constexpr std::string_view OPEN_PERCEPTION_KIT_VERSION = "1.4.0";
+inline constexpr std::string_view OPEN_PERCEPTION_KIT_VERSION = "1.5.0";
 inline constexpr std::string_view OPEN_PERCEPTION_KIT_NAME = "open_perception_kit";
 inline constexpr std::string_view OPEN_PERCEPTION_KIT_SCHEMA_SET_SHA256 =
-    "9907f6de19391ccd3152946c475a00ae4037ff671101d189d269d5314195eed9";
+    "57f3e4d9d7e2ea6a1eb641888029722df0eac6656a935f6cd55437192da3a992";
 inline constexpr std::string_view OPEN_PERCEPTION_KIT_FLATBUFFERS_VERSION_REQUIREMENT =
     "==25.12.19";
 
@@ -156,6 +157,23 @@ template <> struct native_traits<open_perception_kit::metadata::ClassificationsT
 
     static auto pack(flatbuffers::FlatBufferBuilder &builder, const native_type *obj) {
         return open_perception_kit::metadata::CreateClassifications(builder, obj);
+    }
+};
+
+template <> struct native_traits<open_perception_kit::metadata::FilteredDetectionsT> {
+    using table_type = open_perception_kit::metadata::FilteredDetections;
+    using native_type = open_perception_kit::metadata::FilteredDetectionsT;
+
+    static constexpr id_t id = 7405118185953829734ULL;
+    static constexpr std::string_view qualified_root_type =
+        "open_perception_kit.metadata.FilteredDetections";
+
+    static constexpr const char *file_identifier() {
+        return "FDET";
+    }
+
+    static auto pack(flatbuffers::FlatBufferBuilder &builder, const native_type *obj) {
+        return open_perception_kit::metadata::CreateFilteredDetections(builder, obj);
     }
 };
 
@@ -458,6 +476,7 @@ using payload_data = std::variant<encoded_payload,
                                   open_perception_kit::metadata::BoxPromptInputsT,
                                   open_perception_kit::metadata::CameraContactsT,
                                   open_perception_kit::metadata::ClassificationsT,
+                                  open_perception_kit::metadata::FilteredDetectionsT,
                                   open_perception_kit::metadata::FrameContextT,
                                   open_perception_kit::metadata::FrameIdentityT,
                                   open_perception_kit::metadata::GazeMeasurementsT,
@@ -868,7 +887,7 @@ class envelope {
         return external_ref_at(key, index);
     }
 
-    template <native_payload T, typename Fn> void for_each(Fn &&fn) const {
+    template <native_payload T> [[nodiscard]] auto payload_refs() const {
         using native_type = std::remove_cvref_t<T>;
         using traits = open_perception_kit::detail::native_traits<native_type>;
         std::vector<payload_ref<native_type>> refs;
@@ -876,7 +895,6 @@ class envelope {
         {
             std::scoped_lock lock(mutex());
             if (valid_) {
-                refs.reserve(payloads_.size());
                 for (const auto &entry : payloads_) {
                     if (!entry || entry->id != traits::id) {
                         continue;
@@ -889,7 +907,11 @@ class envelope {
             }
         }
 
-        for (const auto &ref : refs) {
+        return refs;
+    }
+
+    template <native_payload T, typename Fn> void for_each(Fn &&fn) const {
+        for (const auto &ref : payload_refs<T>()) {
             fn(ref.value());
         }
     }

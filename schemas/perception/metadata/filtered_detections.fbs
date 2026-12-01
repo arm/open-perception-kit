@@ -1,0 +1,18 @@
+include "common.fbs";
+
+namespace open_perception_kit.metadata;
+
+// IDs refer to observations in this packet from one specific producer and payload family.
+table FilteredDetections {
+  schema_major:ushort = 1;
+  schema_minor:ushort = 0;
+  layer:LayerInfo;
+  source_producer:string;
+  source_payload_type:string;
+  // Observations that downstream stages must skip.
+  filtered_object_ids:[ulong];
+  policy_revision:ulong;
+}
+
+root_type FilteredDetections;
+file_identifier "FDET";
