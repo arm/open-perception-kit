@@ -1,11 +1,11 @@
 {
   "artifact": {
     "name": "open-perception-kit",
-    "version": "1.0.1"
+    "version": "1.1.0"
   },
   "descriptor": {
     "path": "tools/perception/sdk.json",
-    "sha256": "2b396a774ee7c2c0e99d231c43be4697e9e34b13d2c7225fc3a014836223edae"
+    "sha256": "ed5ed9e838531ed0f2975e325e5610f66ff036c9b25aebd48b5025ed69c2fdd3"
   },
   "files": [
     {
@@ -20,7 +20,7 @@
     },
     {
       "path": "cpp/cmake/open_perception_kit.cmake",
-      "sha256": "e1fc9bba74210d81636edd58aa5f6384f755ad955939fc34878bf9ff6163f54c",
+      "sha256": "d9e76608cf02eb8f37226e785ab75791c04538f878fb9c53cd635053f4e50843",
       "size": 4271
     },
     {
@@ -84,6 +84,11 @@
       "size": 25500
     },
     {
+      "path": "cpp/fb/pitch_estimates_generated.h",
+      "sha256": "8a821780b49d49b6eceb3d98b18170a728b09623c43807347c15ce9f867f0ed6",
+      "size": 24813
+    },
+    {
       "path": "cpp/fb/segmentation_masks_generated.h",
       "sha256": "3be4bc8bc2a1aa8b9e01497814597bacb728ea65c33473d35e94ef370b191f77",
       "size": 21339
@@ -115,7 +120,7 @@
     },
     {
       "path": "cpp/meson/open_perception_kit/meson.build",
-      "sha256": "d26ef21e3942b6113995063b9329b1da5a860bc237dc07ccf542a66bbc2b1efd",
+      "sha256": "a63d38e046a050eadc489067a31000320c2fef3f62b96a778b7bb700c0fb1b7b",
       "size": 4142
     },
     {
@@ -125,13 +130,13 @@
     },
     {
       "path": "cpp/open_perception_kit.h",
-      "sha256": "118fd38a13b4c334420740539278390a425f2fe9b39d4bfb85563e8391435b2e",
-      "size": 37138
+      "sha256": "f781db18bd2f926abce048ad9b30b285b3282e95e8e704778ca54bf667276d18",
+      "size": 37922
     },
     {
       "path": "cpp/python_bridge/open_perception_kit_python_bridge.cpp",
-      "sha256": "0ed6fb917c3524ce456c649ba96b277699480c8de0964e21d1816d8daba6c260",
-      "size": 447516
+      "sha256": "4e83c4b6334906b4bd203211a906dd75cd6403ef2c568ec30b5c0c2c45f8331e",
+      "size": 470499
     },
     {
       "path": "cpp/python_bridge/open_perception_kit_python_bridge.h",
@@ -150,12 +155,12 @@
     },
     {
       "path": "python/pyproject.toml",
-      "sha256": "ac7a3fbb291e5c91392b27ae5e03cad31fa3916621ce0065ea0062eb6073c1c0",
+      "sha256": "f3013d2145e9a9af6723d79fbfe774e04e362de283ae006d869f878653711c7a",
       "size": 1260
     },
     {
       "path": "python/src/open_perception_kit/__init__.py",
-      "sha256": "10179239894e4084757cb098acce939b3b05245be8f0e913b8c8c2f778dadaf5",
+      "sha256": "6bed530e492fb546141ceb7dc3014242b1030b8577b133c6b73c5ad4e24fec99",
       "size": 1166
     },
     {
@@ -344,6 +349,16 @@
       "size": 8014
     },
     {
+      "path": "python/src/open_perception_kit/fb/open_perception_kit/metadata/PitchEstimate.py",
+      "sha256": "da8216a5879c88e18b22e0ecf3d675a502fe5def8ee14cd64dc13f5332896557",
+      "size": 9516
+    },
+    {
+      "path": "python/src/open_perception_kit/fb/open_perception_kit/metadata/PitchEstimates.py",
+      "sha256": "2a48fc53c5c480f987d4f75ce24e621492a6dc415164ca2e431eea8ce4f44da8",
+      "size": 7949
+    },
+    {
       "path": "python/src/open_perception_kit/fb/open_perception_kit/metadata/ProducerInfo.py",
       "sha256": "a5614a88b5c641ef5d920c0c8da0a0817b63e87caec6c215c2a81964604f442d",
       "size": 4959
@@ -485,17 +500,17 @@
     },
     {
       "path": "python/src/open_perception_kit/registry.py",
-      "sha256": "abfde8f1991f1cbc5930ec1571c7b764591390cf7f42bc93a36bb9030773876f",
-      "size": 6708
+      "sha256": "7f2720b1abfb0272c88ff7c2aa264d30e684b96d54684f22e8f54727f13a2bb0",
+      "size": 7089
     },
     {
       "path": "python/src/open_perception_kit/sdk.py",
-      "sha256": "6bc0b364ce587c7f602416a3f623d18af460712f6fa8e46a637b69419308e5f0",
+      "sha256": "8cee49117e0f3980b25bf25cb87c66afbca195a73c69ddc0f34cd353734844c6",
       "size": 15484
     },
     {
       "path": "rust/Cargo.toml",
-      "sha256": "075cc99fa939d421dac001da6a9b2de7555960f028c0df7b980c12d3b14d9434",
+      "sha256": "d3bbcf6cac0c08ea529373c7db52275559ce7df811a413954e6843434dcc8adf",
       "size": 875
     },
     {
@@ -645,8 +660,8 @@
     },
     {
       "path": "rust/src/fb/open_perception_kit/metadata/mod.rs",
-      "sha256": "43f86273826292b5959d90fee1654a12e23ef74e13e69ec7ff63a6cac62acea9",
-      "size": 5002
+      "sha256": "c027caea68f3e52cc0dc8a93aab68993a3313553f38421079b38ce115578783a",
+      "size": 5150
     },
     {
       "path": "rust/src/fb/open_perception_kit/metadata/object_embedding_generated.rs",
@@ -697,6 +712,16 @@
       "path": "rust/src/fb/open_perception_kit/metadata/person_presences_generated.rs",
       "sha256": "3897cfa0d36c00151dc0f895b8b8f5c45981cdfbc9f54b45e1b5d86e61dbbc3a",
       "size": 13086
+    },
+    {
+      "path": "rust/src/fb/open_perception_kit/metadata/pitch_estimate_generated.rs",
+      "sha256": "b7e3043bde1b95825429e001389dcde00d950c1670a2e4bcd31777fa54c59a27",
+      "size": 13863
+    },
+    {
+      "path": "rust/src/fb/open_perception_kit/metadata/pitch_estimates_generated.rs",
+      "sha256": "75f301c827aed8a960da033b08e89505c465a589f4d8754e39c0e6f3f278fb38",
+      "size": 13003
     },
     {
       "path": "rust/src/fb/open_perception_kit/metadata/producer_info_generated.rs",
@@ -825,12 +850,12 @@
     },
     {
       "path": "rust/src/lib.rs",
-      "sha256": "a9f108a083e2ca371b3617fabf513aecf12aa4cc8a646a2b132596b7b4b24ba8",
-      "size": 58637
+      "sha256": "a569fa37366c46bc334a7c94234fb0df03e5b8db0d12a4b48aba7c746a5d7265",
+      "size": 60740
     },
     {
       "path": "rust/tests/fixtures/opk-box-detections.hex",
-      "sha256": "e52411057e3902bd0ad4fcc3542e7c2549a8d825d0ad5b11e7967876bf947363",
+      "sha256": "5a1ef604edb5e064b1c66781702444523e5a4a5ba371efed6a4dce65f8a394d5",
       "size": 1057
     },
     {
@@ -850,12 +875,12 @@
     },
     {
       "path": "ts/dist/open_perception_kit/envelope.d.ts",
-      "sha256": "f53dc10fac109fccec253e00cb95e20c2d4cbd80aa832f4ca79eed65c363dea8",
+      "sha256": "a42c36106d22da61724c55e29ce91c48cf67f943a2e7494a79a40d219b7ad74d",
       "size": 2868
     },
     {
       "path": "ts/dist/open_perception_kit/envelope.js",
-      "sha256": "f0033700126ae8dbb00ab451a173c931cfcb01029a39844721929b1e47545045",
+      "sha256": "dc62fc95bed0a7571140ffe5310136d0b975d8314a0594f469c1ffefda33e80f",
       "size": 14047
     },
     {
@@ -1239,6 +1264,26 @@
       "size": 5238
     },
     {
+      "path": "ts/dist/open_perception_kit/fb/open-perception-kit/metadata/pitch-estimate.d.ts",
+      "sha256": "d8961abe82358fce0a28a57dc6bdac7910ea6aa37b7a9eb43763dd5d28fce058",
+      "size": 3709
+    },
+    {
+      "path": "ts/dist/open_perception_kit/fb/open-perception-kit/metadata/pitch-estimate.js",
+      "sha256": "be990b96f67a573a932e5f685a337394d4e259e9c0933d8c45989082fc636df7",
+      "size": 7082
+    },
+    {
+      "path": "ts/dist/open_perception_kit/fb/open-perception-kit/metadata/pitch-estimates.d.ts",
+      "sha256": "79b8b9cadd741cd12a6ac2572634699013422da69d1aab69b5e1c4d5c6919fcb",
+      "size": 3108
+    },
+    {
+      "path": "ts/dist/open_perception_kit/fb/open-perception-kit/metadata/pitch-estimates.js",
+      "sha256": "971086ba2a60741b643e515d60f2ec1510521b6e3c9a6f7eae56a98bf57e2539",
+      "size": 5215
+    },
+    {
       "path": "ts/dist/open_perception_kit/fb/open-perception-kit/metadata/producer-info.d.ts",
       "sha256": "3c429a3f3cef71e44e07b3123fa3939f5930f3282e2524222e3ac3057f04f8fb",
       "size": 2746
@@ -1450,12 +1495,12 @@
     },
     {
       "path": "ts/dist/open_perception_kit/index.d.ts",
-      "sha256": "14b8f40788f8f5226539e218332bbf924099c75ccecb3895b4ace8d79cb8ec89",
+      "sha256": "10972a84348e24450f27e9529ad6ea9f2d7528a46d766354ecf4b39f17801c5e",
       "size": 1235
     },
     {
       "path": "ts/dist/open_perception_kit/index.js",
-      "sha256": "f5913be0b1b928c2bfd9091e827a5328772deaf7e7b9df4b4661a3e2131d4c3b",
+      "sha256": "cb872a0130bcaddbd78d49f52aab4edf6b938fba7ee93fd12fb670b452807b9f",
       "size": 1203
     },
     {
@@ -1465,17 +1510,17 @@
     },
     {
       "path": "ts/dist/open_perception_kit/registry.js",
-      "sha256": "d36b1935a7f90132586081264ba2d0877b51133eb0c3ef2fc4e623288bbb0129",
-      "size": 14406
+      "sha256": "222c682f6dd2eefa0894b23ef50c647239624238453a872a9669b745d181d451",
+      "size": 15273
     },
     {
       "path": "ts/package.json",
-      "sha256": "abca7f20d19bfd5feaa5c633e6ac1b1de08f2bb4d2b1e3d2367d8f596d4ada2b",
+      "sha256": "0f551f58291be798f223757606252360a54967b55a920c39d93c78fc4524e408",
       "size": 874
     },
     {
       "path": "ts/src/open_perception_kit/envelope.ts",
-      "sha256": "97d06b3ac4515cbd5898da07193c98170097e6d74535b456d3ff68e5599cce75",
+      "sha256": "59e56b8dc4590d532b1b7474e8188c58c082a8cda458140cc97b8355eb0a6ab7",
       "size": 12726
     },
     {
@@ -1669,6 +1714,16 @@
       "size": 5694
     },
     {
+      "path": "ts/src/open_perception_kit/fb/open-perception-kit/metadata/pitch-estimate.ts",
+      "sha256": "6239557fc0b1367943ad6c89a5a583eb1d0127237ff3f966dc0f74d0ff927eaf",
+      "size": 7301
+    },
+    {
+      "path": "ts/src/open_perception_kit/fb/open-perception-kit/metadata/pitch-estimates.ts",
+      "sha256": "26d9c7bfabfbfa3bd1389c1f7f9dc12a6c7a18aa340af62850f1af2c20fc77ef",
+      "size": 5655
+    },
+    {
       "path": "ts/src/open_perception_kit/fb/open-perception-kit/metadata/producer-info.ts",
       "sha256": "ddf478f6b867bb42fd8a8249b400e41e83ee3f3fe4ef9f0474d27b72bb7bff60",
       "size": 4643
@@ -1775,13 +1830,13 @@
     },
     {
       "path": "ts/src/open_perception_kit/index.ts",
-      "sha256": "7ed725d8e3b404971007f66b8e5cb18effcabce10173b40c4968bb545e6fc7f2",
+      "sha256": "37bde33e8f9251c342546ed62ed1ef92f599778068db271729f3a3786b05fa9c",
       "size": 1216
     },
     {
       "path": "ts/src/open_perception_kit/registry.ts",
-      "sha256": "192d0ed74cc9000e2abf25761d5becc9f199c30ffab349611a77c8fba83bed89",
-      "size": 14484
+      "sha256": "fac8f3f7911ddaf6226089f0c8144eb9891ca88b092d5a990f84b73627c68172",
+      "size": 15335
     },
     {
       "path": "ts/tsconfig.json",
@@ -2096,7 +2151,7 @@
   "project_files": [
     {
       "path": "development/perception/meson.build",
-      "sha256": "9d44327ecfc9e5e582d7ac69c9a1a7c097206a7749af0648df9ea3a5db90d970",
+      "sha256": "24d15e8bdde1ea7c9a4c0a96ba6d32f9772917739155d85a54030d6993e87ab5",
       "size": 1977
     }
   ],
@@ -2105,7 +2160,7 @@
       "files": [
         {
           "path": "cmake/open_perception_kit.cmake",
-          "sha256": "2b8c543b16485656b118cd0470764c1c3a5fea7183292c2867c5ea33cf81db36",
+          "sha256": "40c52f19304727fbe27d358dae2b4f1832ea24cc4e5a6e7f132c88dde649366f",
           "size": 3541
         },
         {
@@ -2169,6 +2224,11 @@
           "size": 22601
         },
         {
+          "path": "fb/pitch_estimates_generated.h",
+          "sha256": "4cdc17fdd3b976550a32ed87a76d3f574a605f4b7bffbead8d1d1117fa7e8cc3",
+          "size": 21583
+        },
+        {
           "path": "fb/segmentation_masks_generated.h",
           "sha256": "c315e9c43189a42f206d4e374d955992b4a5846532f65b766a445b979fe6b1a6",
           "size": 18726
@@ -2200,7 +2260,7 @@
         },
         {
           "path": "meson/open_perception_kit/meson.build",
-          "sha256": "b8f8c794c3621781ca5a41a125c20d4215a9159f675516ee4df2eb2153e403f5",
+          "sha256": "577a5a9281cf992b0b6adb2ab0eaef9422eee561afdaaa41152c9cfe8f8c1fb7",
           "size": 3483
         },
         {
@@ -2210,13 +2270,13 @@
         },
         {
           "path": "open_perception_kit.h",
-          "sha256": "13011983ec2e6b958dc41b8f607cec389327e42e5eeded27658aa9f020c04ded",
-          "size": 35747
+          "sha256": "fe902b37e09f13d2d35e3ecdd20e8dd4fe7e49d6f2ff8cb3db8f2451df5de791",
+          "size": 36497
         },
         {
           "path": "python_bridge/open_perception_kit_python_bridge.cpp",
-          "sha256": "c2a0e983baca2b81124bc06cfcd8c348d47be45c37dc66a4830580e9351b216b",
-          "size": 425360
+          "sha256": "3c240cbf4208c88f641006baa4296d29e54098d68035dc65f6a8d1d21cfcb7c6",
+          "size": 447324
         },
         {
           "path": "python_bridge/open_perception_kit_python_bridge.h",
@@ -2315,6 +2375,12 @@
           "schema": "person_presences.fbs"
         },
         {
+          "file_identifier": "PTCH",
+          "payload_id": "0x3a61cc9071d26d52",
+          "qualified_root_type": "open_perception_kit.metadata.PitchEstimates",
+          "schema": "pitch_estimates.fbs"
+        },
+        {
           "file_identifier": "SGMS",
           "payload_id": "0x2b6a575fbd8e8e44",
           "qualified_root_type": "open_perception_kit.metadata.SegmentationMasks",
@@ -2411,6 +2477,11 @@
           "size": 806
         },
         {
+          "path": "pitch_estimates.fbs",
+          "sha256": "430076c1f03ff8cece0e75e276ae2eb25999a79fa347442c7e13fcf6fd4e9397",
+          "size": 1416
+        },
+        {
           "path": "segmentation_masks.fbs",
           "sha256": "0c27afa034f80fb82f0891583c1122ff1d14483179856ad1705db577d72301f1",
           "size": 854
@@ -2441,22 +2512,22 @@
           "size": 1082
         }
       ],
-      "schema_set_sha256": "8fdcc9e52844769d208eb920a883b23527f556c1709572007bb770e9367839a5",
+      "schema_set_sha256": "4ccb3562b7ecb91baf667f9e0eee7d5fc06fbac6b0bf79d7d5d19f42de1bf11c",
       "sdk": {
         "name": "open_perception_kit",
-        "version": "1.0.1"
+        "version": "1.1.0"
       }
     },
     "python": {
       "files": [
         {
           "path": "pyproject.toml",
-          "sha256": "65d245cfdc4eef930037b27d4ede573010eb3b4dda1848c065b198672accefc1",
+          "sha256": "48ee88fa4f82aa6f890346839260ecd9fee3f659ed96d60e47d1011fde5f43a8",
           "size": 488
         },
         {
           "path": "src/open_perception_kit/__init__.py",
-          "sha256": "d47488d87ace1d5f369d2e05008df84d2d57dfbb04c12addb9090f48f06d0a00",
+          "sha256": "6c27ca1f5814cf00240cb8815f9d23c63e7907c9275f7c0eba0574a0e73fd345",
           "size": 506
         },
         {
@@ -2645,6 +2716,16 @@
           "size": 7294
         },
         {
+          "path": "src/open_perception_kit/fb/open_perception_kit/metadata/PitchEstimate.py",
+          "sha256": "825eca4e27d2d4fe34dcc0e325a39fc2bb8d029611b9033617b77e389fa6614b",
+          "size": 8823
+        },
+        {
+          "path": "src/open_perception_kit/fb/open_perception_kit/metadata/PitchEstimates.py",
+          "sha256": "3c2a058580ba5ae53a8a1a1ce1fde0749564795a889ec7abfa3ab4a1bd9bce35",
+          "size": 7229
+        },
+        {
           "path": "src/open_perception_kit/fb/open_perception_kit/metadata/ProducerInfo.py",
           "sha256": "4be5b5ade0a1cda0b8977a8695baa5fbfcce5ec1416c4d7b79d06ca38b0fc735",
           "size": 4292
@@ -2786,12 +2867,12 @@
         },
         {
           "path": "src/open_perception_kit/registry.py",
-          "sha256": "bc3f8454713442d3da311768d6940769907ae3e9dc7db9cd025da18b29ef88d2",
-          "size": 6047
+          "sha256": "2ba93fd58493eedb2dcd0b4d1b2f65baa55af66f0019c446cdb66b0851af0198",
+          "size": 6428
         },
         {
           "path": "src/open_perception_kit/sdk.py",
-          "sha256": "13e0261021e824d1e4bd0b78aa4f394b720860b98aae55fc390030b63fffed89",
+          "sha256": "0fc95dbd8cf14915ee855b06c4bd9b1c1893310b1fd1f9b28caf45cee8df1f29",
           "size": 14823
         }
       ],
@@ -2878,6 +2959,12 @@
           "schema": "person_presences.fbs"
         },
         {
+          "file_identifier": "PTCH",
+          "payload_id": "0x3a61cc9071d26d52",
+          "qualified_root_type": "open_perception_kit.metadata.PitchEstimates",
+          "schema": "pitch_estimates.fbs"
+        },
+        {
           "file_identifier": "SGMS",
           "payload_id": "0x2b6a575fbd8e8e44",
           "qualified_root_type": "open_perception_kit.metadata.SegmentationMasks",
@@ -2920,7 +3007,7 @@
             "src/open_perception_kit/guest.pyi"
           ]
         },
-        "version": "1.0.1",
+        "version": "1.1.0",
         "wheel_tag": "py3-none-any"
       },
       "schema_files": [
@@ -2980,6 +3067,11 @@
           "size": 806
         },
         {
+          "path": "pitch_estimates.fbs",
+          "sha256": "430076c1f03ff8cece0e75e276ae2eb25999a79fa347442c7e13fcf6fd4e9397",
+          "size": 1416
+        },
+        {
           "path": "segmentation_masks.fbs",
           "sha256": "0c27afa034f80fb82f0891583c1122ff1d14483179856ad1705db577d72301f1",
           "size": 854
@@ -3010,17 +3102,17 @@
           "size": 1082
         }
       ],
-      "schema_set_sha256": "8fdcc9e52844769d208eb920a883b23527f556c1709572007bb770e9367839a5",
+      "schema_set_sha256": "4ccb3562b7ecb91baf667f9e0eee7d5fc06fbac6b0bf79d7d5d19f42de1bf11c",
       "sdk": {
         "name": "open_perception_kit",
-        "version": "1.0.1"
+        "version": "1.1.0"
       }
     },
     "rust": {
       "files": [
         {
           "path": "Cargo.toml",
-          "sha256": "429607d660c956d9558d881b1e18ecc861acd5a4f1ccac4921e2fe2a42d07269",
+          "sha256": "85352706619b3200cd0b0e7756b0283256aa6e3c13214a5476e04f927d4afdac",
           "size": 171
         },
         {
@@ -3155,8 +3247,8 @@
         },
         {
           "path": "src/fb/open_perception_kit/metadata/mod.rs",
-          "sha256": "dd5f7367a2c4e084fcef0b0c72209ca02d15401b0fcced80713c44d212c6922a",
-          "size": 4321
+          "sha256": "848c40a521c244408ab8e34fe96eaa6748a41c00e5ed984836acfe98c0d1e77e",
+          "size": 4469
         },
         {
           "path": "src/fb/open_perception_kit/metadata/object_embedding_generated.rs",
@@ -3207,6 +3299,16 @@
           "path": "src/fb/open_perception_kit/metadata/person_presences_generated.rs",
           "sha256": "372cc66a5112b1e2d3e0ded7440f8841c9975bf3122acb317496a5508808c95f",
           "size": 12405
+        },
+        {
+          "path": "src/fb/open_perception_kit/metadata/pitch_estimate_generated.rs",
+          "sha256": "328a95bce254be8386958fc8475dc21fd3827935575ec582f6456c97088e2ab8",
+          "size": 13182
+        },
+        {
+          "path": "src/fb/open_perception_kit/metadata/pitch_estimates_generated.rs",
+          "sha256": "b125b63750c0ecf9163bec09c3a5582e4f8c8f6d48137fb898140d63366a8ae3",
+          "size": 12322
         },
         {
           "path": "src/fb/open_perception_kit/metadata/producer_info_generated.rs",
@@ -3335,8 +3437,8 @@
         },
         {
           "path": "src/lib.rs",
-          "sha256": "ceb6a62758f078b75c80e0563c9d154812e29c43a51df3e9fc14ddac2c5c4a10",
-          "size": 57956
+          "sha256": "9ec5758ca0324853efd6a87e11065881c672b9fa562d2c67a972a85a6fe6cd24",
+          "size": 60059
         }
       ],
       "flatbuffers_runtimes": [
@@ -3420,6 +3522,12 @@
           "payload_id": "0x68c8d833e939f1de",
           "qualified_root_type": "open_perception_kit.metadata.PersonPresences",
           "schema": "person_presences.fbs"
+        },
+        {
+          "file_identifier": "PTCH",
+          "payload_id": "0x3a61cc9071d26d52",
+          "qualified_root_type": "open_perception_kit.metadata.PitchEstimates",
+          "schema": "pitch_estimates.fbs"
         },
         {
           "file_identifier": "SGMS",
@@ -3509,6 +3617,11 @@
           "size": 806
         },
         {
+          "path": "pitch_estimates.fbs",
+          "sha256": "430076c1f03ff8cece0e75e276ae2eb25999a79fa347442c7e13fcf6fd4e9397",
+          "size": 1416
+        },
+        {
           "path": "segmentation_masks.fbs",
           "sha256": "0c27afa034f80fb82f0891583c1122ff1d14483179856ad1705db577d72301f1",
           "size": 854
@@ -3539,22 +3652,22 @@
           "size": 1082
         }
       ],
-      "schema_set_sha256": "8fdcc9e52844769d208eb920a883b23527f556c1709572007bb770e9367839a5",
+      "schema_set_sha256": "4ccb3562b7ecb91baf667f9e0eee7d5fc06fbac6b0bf79d7d5d19f42de1bf11c",
       "sdk": {
         "name": "open_perception_kit",
-        "version": "1.0.1"
+        "version": "1.1.0"
       }
     },
     "ts": {
       "files": [
         {
           "path": "package.json",
-          "sha256": "5c85619b3463366d3012343f2fb5419382a99587ee6a07d1aa9caafa44a64b7c",
+          "sha256": "f2997487d893be4b55cef3eca5bcf8a2d2b9bfe959fa4239544090a5fe486f08",
           "size": 750
         },
         {
           "path": "src/open_perception_kit/envelope.ts",
-          "sha256": "9c0a94527bc27b6aee4f65a8f67cd0a6705409898c1b8cddcbf5b663d7f22275",
+          "sha256": "fe642ec64b3583490697327af7363de162f1c506aa4263046c1f5128176d853d",
           "size": 12045
         },
         {
@@ -3753,6 +3866,16 @@
           "size": 5013
         },
         {
+          "path": "src/open_perception_kit/fb/open-perception-kit/metadata/pitch-estimate.ts",
+          "sha256": "b8fb6cd217b445ff20063b557d0e1e62bf4352d4628c71e1703d4d00f6c343ca",
+          "size": 6620
+        },
+        {
+          "path": "src/open_perception_kit/fb/open-perception-kit/metadata/pitch-estimates.ts",
+          "sha256": "faeb9b8ba72abea950724f2b0c680dc26cf8ea753855cfca9330d12bb2f74f2c",
+          "size": 4974
+        },
+        {
           "path": "src/open_perception_kit/fb/open-perception-kit/metadata/producer-info.ts",
           "sha256": "bd896ee2fda4b075d8c45e00897d53b70e7caec774be5815189884deebb4abfe",
           "size": 3962
@@ -3854,13 +3977,13 @@
         },
         {
           "path": "src/open_perception_kit/index.ts",
-          "sha256": "039c3ab0958db7e1ebbd47ce35b60232f7853123b7c6cf7e57d9adf59db9a195",
+          "sha256": "65000da5784546df5808f09bcd3e9d2a6e07272cd6f6815356b6bffdbd38cbd7",
           "size": 535
         },
         {
           "path": "src/open_perception_kit/registry.ts",
-          "sha256": "b7b68c8754d7980d85a39d19cde7e8a027352c433275416b8b17f1a16fe3d06d",
-          "size": 13803
+          "sha256": "5402e1c89395d4f5bfc78ac5fd4a3b4999540ebb640a356baed02896b7199a76",
+          "size": 14654
         },
         {
           "path": "tsconfig.json",
@@ -3951,6 +4074,12 @@
           "schema": "person_presences.fbs"
         },
         {
+          "file_identifier": "PTCH",
+          "payload_id": "0x3a61cc9071d26d52",
+          "qualified_root_type": "open_perception_kit.metadata.PitchEstimates",
+          "schema": "pitch_estimates.fbs"
+        },
+        {
           "file_identifier": "SGMS",
           "payload_id": "0x2b6a575fbd8e8e44",
           "qualified_root_type": "open_perception_kit.metadata.SegmentationMasks",
@@ -4038,6 +4167,11 @@
           "size": 806
         },
         {
+          "path": "pitch_estimates.fbs",
+          "sha256": "430076c1f03ff8cece0e75e276ae2eb25999a79fa347442c7e13fcf6fd4e9397",
+          "size": 1416
+        },
+        {
           "path": "segmentation_masks.fbs",
           "sha256": "0c27afa034f80fb82f0891583c1122ff1d14483179856ad1705db577d72301f1",
           "size": 854
@@ -4068,10 +4202,10 @@
           "size": 1082
         }
       ],
-      "schema_set_sha256": "8fdcc9e52844769d208eb920a883b23527f556c1709572007bb770e9367839a5",
+      "schema_set_sha256": "4ccb3562b7ecb91baf667f9e0eee7d5fc06fbac6b0bf79d7d5d19f42de1bf11c",
       "sdk": {
         "name": "open_perception_kit",
-        "version": "1.0.1"
+        "version": "1.1.0"
       }
     }
   }
