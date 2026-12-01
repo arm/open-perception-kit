@@ -372,7 +372,7 @@ RUN set -eux; \
   case "${runtime_arch}" in amd64) runtime_arch=x86_64 ;; arm64) runtime_arch=aarch64 ;; *) exit 1 ;; esac; \
   numpy_wheel="$(python3 -c 'import json, sys; wheel=json.load(open(sys.argv[1]))["numpy"]["wheels"][sys.argv[2]]; print(wheel["url"] + "#sha256=" + wheel["sha256"])' /tmp/python-ops-runtime.json "${runtime_arch}")"; \
   flatbuffers_wheel="$(python3 -c 'import json; wheel=json.load(open("/tmp/perception-sdk.json"))["flatbuffers"]["python_wheel"]; print(wheel["url"] + "#sha256=" + wheel["sha256"])')"; \
-  uv venv --system-site-packages /opt/opk-venvs/devtools; \
+  uv venv --python /usr/bin/python3 --system-site-packages /opt/opk-venvs/devtools; \
   uv pip install --python /opt/opk-venvs/devtools/bin/python \
   -c /opt/opk-deps/requirements/sdk.txt \
   /tmp/opk-tools/opk-ci \
@@ -383,7 +383,7 @@ RUN set -eux; \
   "${flatbuffers_wheel}"; \
   uv pip install --python /opt/opk-venvs/python-ops-runtime/bin/python \
     --no-deps /tmp/opk-tools/perception; \
-  /opt/opk-venvs/devtools/bin/python -I -c 'import open_perception_kit, plumber'; \
+  /opt/opk-venvs/devtools/bin/python -I -c 'import open_perception_kit, plumber, gi; gi.require_version("Gst", "1.0"); from gi.repository import Gst; Gst.init(None)'; \
   /opt/opk-venvs/python-ops-runtime/bin/python -I -c 'import open_perception_kit'; \
   chown -R "${USER_UID}:${USER_GID}" /opt/opk-venvs/devtools; \
   rm -rf /tmp/opk-tools /tmp/perception-sdk.json /tmp/python-ops-runtime.json
