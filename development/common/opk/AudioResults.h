@@ -55,34 +55,17 @@ makeWindow(const opk::AudioInferenceMetadata &audio) {
 
 inline const open_perception_kit::metadata::AudioWindowT *
 findWindow(const open_perception_kit::FrameResults &results, const uint64_t id) {
-    const open_perception_kit::metadata::AudioWindowT *found = nullptr;
-    size_t matches = 0;
-    if (id == 0)
+    if (!open_perception_kit::validClassificationSubject(results, id))
         return nullptr;
+    const open_perception_kit::metadata::AudioWindowT *found = nullptr;
     results.for_each<open_perception_kit::metadata::AudioWindowsT>([&](const auto &payload) {
         for (const auto &window : payload.windows) {
             if (window && window->object && window->object->id == id) {
                 found = window.get();
-                ++matches;
             }
         }
     });
-    const auto count = [&](const auto &items) {
-        for (const auto &item : items)
-            if (item && item->object && item->object->id == id)
-                ++matches;
-    };
-    results.for_each<open_perception_kit::metadata::BoxDetectionsT>(
-        [&](const auto &payload) { count(payload.detections); });
-    results.for_each<open_perception_kit::metadata::ObjectTracksT>(
-        [&](const auto &payload) { count(payload.tracks); });
-    results.for_each<open_perception_kit::metadata::FrameContextT>([&](const auto &payload) {
-        if (payload.video && payload.video->object && payload.video->object->id == id)
-            ++matches;
-        if (payload.audio && payload.audio->object && payload.audio->object->id == id)
-            ++matches;
-    });
-    return matches == 1 && found && valid(*found) ? found : nullptr;
+    return found;
 }
 inline bool valid(const open_perception_kit::metadata::VoiceActivityDetectionT &value) noexcept {
     return validWindow(value) && value.speech_active.has_value() && value.speech_probability &&

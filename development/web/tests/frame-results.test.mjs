@@ -421,7 +421,7 @@ test('decodes audio assessments with exact sample positions, timestamp presence 
     assert.equal(turn.detections[0].data.discontinuity, false);
 });
 
-test('renders, copies and retains audio assessments until their source resets or stops', async () => {
+test('renders, copies and retains audio assessments until their source resets or stops', async (t) => {
     const originals = Object.fromEntries(['document', 'window', 'navigator']
         .map(name => [name, Object.getOwnPropertyDescriptor(globalThis, name)]));
     const element = () => ({
@@ -538,10 +538,6 @@ test('renders, copies and retains audio assessments until their source resets or
         send([voice]);
         listeners.get('microphone-state')({detail: {active: false}});
         assert.equal(button.disabled, true);
-        send([voice]);
-        listeners.get('metadata-message')({detail: {inference_output: {layers: []}, decode_error: 'invalid packet'}});
-        assert.equal(button.disabled, true);
-
         const keywordWindow = {uuid: '42', sourceId: 'keywords/pcm', sessionId: 'run', segmentIndex: '1', sampleRateHz: 16000,
             windowStartSample: '0', windowEndSample: '512', windowStartTsNs: '0', windowEndTsNs: '32000000', discontinuity: true};
         const keyword = {model: 'commands', payloadType: 'Classifications', inferElementId: 'keywords',
@@ -549,6 +545,59 @@ test('renders, copies and retains audio assessments until their source resets or
                 kind: ClassificationKind.Categorical, labelSet: 'test:commands', subjectUuid: '42',
                 subject: {type: 'AudioWindow', valid: true, data: keywordWindow}, candidates: [{classId: 0, text: 'Open command', confidence: .9}],
             }}]};
+        const windowLayer = classification => ({...classification, payloadType: 'AudioWindows',
+            detections: classification.detections.filter(item => item.data.subject?.type === 'AudioWindow')
+                .map(item => ({type: 'AudioWindow', data: item.data.subject.data}))});
+        await t.test('mixed classification outputs retain only audio observations', async () => {
+            const image = {type: 'Classification', data: {kind: ClassificationKind.Categorical,
+                labelSet: 'test:images', subjectUuid: '84',
+                subject: {type: 'VideoFrame', valid: true, data: {uuid: '84', originalWidth: 100, originalHeight: 100}},
+                candidates: [{classId: 1, confidence: .9, text: 'image-only-result'}]}};
+            for (const separateRoots of [false, true]) {
+                listeners.get('pipeline-stopped')();
+                const layers = separateRoots ? [keyword, {...keyword, detections: [image]}]
+                    : [{...keyword, count: 2, detections: [...keyword.detections, image]}];
+                send([windowLayer(keyword), ...layers, {payloadType: 'FrameContext', count: 1,
+                    detections: [{type: 'VideoFrame', data: image.data.subject.data}]}]);
+                assert.ok(renderedText().includes('image-only-result'));
+                send([]);
+                assert.ok(renderedText().includes('Open command'));
+                assert.ok(!renderedText().includes('image-only-result'), `separateRoots=${separateRoots}`);
+                button.listeners.get('click')();
+                await new Promise(resolve => setImmediate(resolve));
+                assert.ok(copied.includes('Open command'));
+                assert.ok(!copied.includes('image-only-result'));
+            }
+        });
+        await t.test('audio epochs reset by logical source, including across producers', () => {
+            const source = (name, id, inferElementId, segment = '1', producer = name) => ({...keyword,
+                model: producer, inferElementId, producer: {instanceId: `${producer}/output`},
+                detections: [{type: 'Classification', data: {...keyword.detections[0].data, subjectUuid: id,
+                    candidates: [{classId: 0, confidence: .9, text: `source-${producer}`}],
+                    subject: {type: 'AudioWindow', valid: true, data: {...keywordWindow, uuid: id,
+                        sourceId: `capture/${name}`, segmentIndex: segment, discontinuity: false}}}}]});
+            for (const inferElementId of ['', 'shared']) {
+                listeners.get('pipeline-stopped')();
+                const first = source('a', '81', inferElementId);
+                const independent = source('b', '82', inferElementId);
+                send([windowLayer(first), first, windowLayer(independent), independent]);
+                const next = source('a', '83', inferElementId, '2');
+                send([windowLayer(next), next]);
+                send([]);
+                assert.ok(renderedText().includes('source-b'), `inferElementId=${inferElementId}`);
+                assert.ok(renderedText().includes('segment 2'));
+                const rebound = source('a', '85', inferElementId, '3', 'rebound');
+                send([windowLayer(rebound), rebound]);
+                send([]);
+                assert.ok(renderedText().includes('source-b'));
+                assert.ok(renderedText().includes('source-rebound'));
+                assert.ok(!renderedText().includes('source-a'));
+            }
+        });
+        send([voice]);
+        listeners.get('metadata-message')({detail: {inference_output: {layers: []}, decode_error: 'invalid packet'}});
+        assert.equal(button.disabled, true);
+
         send([keyword]);
         send([]);
         assert.ok(renderedText().includes('Open command'));

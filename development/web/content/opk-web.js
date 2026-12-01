@@ -3158,15 +3158,31 @@ var currentLayers = [];
 var latestOutput = null;
 var audioAssessments = /* @__PURE__ */ new Map();
 var disabledModels = /* @__PURE__ */ new Set();
-var isAudioAssessment = (layer2) => ["AudioWindows", "VoiceActivityDetections", "TurnDetections"].includes(layer2.payloadType) || layer2.payloadType === "Classifications" && layer2.detections?.some((item) => item.data?.subject?.type === "AudioWindow");
-var audioWindow = (item) => item.type === "AudioWindow" ? item.data : item.data?.subject?.type === "AudioWindow" ? item.data.subject.data : null;
-var audioEpochs = (output) => new Set(output.layers.flatMap((layer2) => layer2.detections || []).map(audioWindow).filter(Boolean).map((window2) => {
-  return JSON.stringify([window2.sourceId, window2.sessionId, String(window2.segmentIndex)]);
-}));
+var isAudioAssessment = (layer2, item) => ["AudioWindows", "VoiceActivityDetections", "TurnDetections"].includes(layer2.payloadType) || layer2.payloadType === "Classifications" && item?.data?.subject?.type === "AudioWindow";
+var audioWindow = (item) => item?.type === "AudioWindow" ? item.data : item?.data?.subject?.type === "AudioWindow" ? item.data.subject.data : null;
+function audioEpochs(layers) {
+  const epochs = /* @__PURE__ */ new Map();
+  for (const layer2 of layers) for (const item of layer2.detections || []) {
+    const window2 = audioWindow(item);
+    if (!window2?.sourceId) continue;
+    if (!epochs.has(window2.sourceId)) epochs.set(window2.sourceId, /* @__PURE__ */ new Set());
+    epochs.get(window2.sourceId).add(JSON.stringify([window2.sessionId, String(window2.segmentIndex)]));
+  }
+  return epochs;
+}
+function selectLayers(layers, predicate) {
+  return layers.flatMap((layer2) => {
+    const items = layer2.detections || [];
+    if (!items.length) return predicate(layer2, null) ? [layer2] : [];
+    const detections = items.filter((item) => predicate(layer2, item));
+    if (!detections.length) return [];
+    return [detections.length === items.length ? layer2 : { ...layer2, detections, count: detections.length }];
+  });
+}
 var windowDetail = (window2) => `audio ${window2.sourceId}; session ${window2.sessionId}; segment ${window2.segmentIndex}; samples [${window2.windowStartSample}, ${window2.windowEndSample}) at ${window2.sampleRateHz} Hz; PTS [${window2.windowStartTsNs ?? "unavailable"}, ${window2.windowEndTsNs ?? "unavailable"}) ns` + (window2.discontinuity ? "; stream reset" : "");
 function renderWithAudio(layers) {
   renderInferenceOutput({ layers: [
-    ...layers.filter((layer2) => !isAudioAssessment(layer2)),
+    ...selectLayers(layers, (layer2, item) => !isAudioAssessment(layer2, item)),
     ...[...audioAssessments.values()].flatMap((output) => output.layers)
   ] });
 }
@@ -3376,24 +3392,55 @@ window.addEventListener("metadata-message", (event) => {
   const layers = event.detail?.inference_output?.layers;
   if (!Array.isArray(layers)) return;
   const outputs2 = collectOutputs({ layers });
+  const audioOutputs = collectOutputs({ layers: selectLayers(layers, isAudioAssessment) });
   if (window.OPK_FEED_PAUSED || event.detail.decode_error) {
     audioAssessments.clear();
   } else {
-    const resetElements = new Set(layers.filter((layer2) => isAudioAssessment(layer2) && layer2.detections?.some((item) => audioWindow(item)?.discontinuity || item.data?.discontinuity)).map((layer2) => layer2.inferElementId || ""));
+    const retainedLayers = [...audioAssessments.values()].flatMap((output) => output.layers);
+    const previousEpochs = audioEpochs(retainedLayers);
+    const resetSources2 = /* @__PURE__ */ new Set();
+    const resetElements = /* @__PURE__ */ new Set();
+    const resetOutputs = /* @__PURE__ */ new Set();
     for (const [key, output] of outputs2) {
-      const previous = audioAssessments.get(key);
-      if (!previous) continue;
-      const epochs = audioEpochs(previous);
-      const currentEpochs = audioEpochs(output);
-      if (epochs.size && !currentEpochs.size || [...currentEpochs].some((epoch) => !epochs.has(epoch)))
-        resetElements.add(output.source.inferElementId);
+      if (!audioOutputs.has(key)) audioAssessments.delete(key);
+      const inferId = output.source.inferElementId;
+      for (const [source, epochs] of audioEpochs(output.layers)) {
+        const previous = previousEpochs.get(source);
+        if (previous && [...epochs].some((epoch) => !previous.has(epoch))) {
+          resetSources2.add(source);
+          if (inferId) resetElements.add(inferId);
+        }
+      }
+      for (const layer2 of output.layers) for (const item of layer2.detections || []) {
+        if (!isAudioAssessment(layer2, item)) continue;
+        const window2 = audioWindow(item);
+        if (window2) {
+          if (!window2.discontinuity || !window2.sourceId) continue;
+          resetSources2.add(window2.sourceId);
+          if (inferId) resetElements.add(inferId);
+        } else if (item.data?.discontinuity) {
+          if (!inferId) {
+            resetOutputs.add(key);
+            continue;
+          }
+          resetElements.add(inferId);
+          for (const oldLayer of retainedLayers.filter((layer3) => layer3.inferElementId === inferId))
+            for (const source of audioEpochs([oldLayer]).keys()) resetSources2.add(source);
+        }
+      }
     }
-    for (const [key, output] of audioAssessments)
-      if (resetElements.has(output.source.inferElementId)) audioAssessments.delete(key);
+    for (const [key, output] of audioAssessments) {
+      const retained = selectLayers(output.layers, (layer2, item) => {
+        const window2 = audioWindow(item);
+        return window2 ? !resetSources2.has(window2.sourceId) : !resetElements.has(layer2.inferElementId) && !resetOutputs.has(key);
+      });
+      if (retained.length) audioAssessments.set(key, { ...output, layers: retained });
+      else audioAssessments.delete(key);
+    }
   }
   if (!window.OPK_FEED_PAUSED && !event.detail.decode_error) {
-    for (const [key, output] of outputs2)
-      if (output.layers.some(isAudioAssessment) && !disabledModels.has(output.source.inferElementId))
+    for (const [key, output] of audioOutputs)
+      if (!disabledModels.has(output.source.inferElementId))
         audioAssessments.set(key, output);
   }
   renderWithAudio(layers);

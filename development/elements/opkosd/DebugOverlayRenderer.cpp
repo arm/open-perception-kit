@@ -839,7 +839,8 @@ void drawImageClassifications(opk::raster::SurfacePainter &painter,
     int leftBottomOffset = 0;
     int rightBottomOffset = 0;
     frameResults.for_each<open_perception_kit::metadata::ClassificationsT>(
-        [&painter, &surface, &leftBottomOffset, &rightBottomOffset](const auto &payload) {
+        [&painter, &surface, &frameResults, &leftBottomOffset, &rightBottomOffset](
+            const auto &payload) {
             const bool alignRight = isBottomRightLayer(payload.layer.get());
             const std::string_view heading =
                 payload.layer != nullptr && payload.layer->producer != nullptr
@@ -847,7 +848,9 @@ void drawImageClassifications(opk::raster::SurfacePainter &painter,
                     : std::string_view{};
             int &bottomOffset = alignRight ? rightBottomOffset : leftBottomOffset;
             for (const auto &classification : payload.classifications) {
-                if (classification) {
+                if (classification && (!classification->subject_id ||
+                                       open_perception_kit::validClassificationSubject(
+                                           frameResults, *classification->subject_id))) {
                     bottomOffset += drawClassificationList(
                         painter, surface, alignRight, bottomOffset, heading, *classification);
                 }

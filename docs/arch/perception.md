@@ -486,6 +486,8 @@ are invalid. A declared subject must resolve uniquely in the current packet;
 consumers do not reinterpret a missing, ambiguous or malformed subject as an
 unwindowed result. Generic classification candidate validation remains independent
 of audio; audio-window validation belongs to the typed observation consumer.
+The native OSD validates declared subjects before drawing either candidates or
+their heading; an invalid subject does not produce a usable classification label.
 
 The keyword parser emits one categorical assessment for every successfully decoded
 window. A suppressed winning class or a score below threshold leaves its candidates
@@ -496,6 +498,12 @@ inference windows; an empty assessment replaces the previous keyword, and normal
 source-stop/reset handling clears retained results.
 Changes of source session/segment also invalidate retained audio results if the
 listener missed the first post-reset assessment carrying the discontinuity flag.
+Retention applies to individual audio observations, including when a classification
+payload also contains image subjects. Image results still expire with their packet.
+Windowed results reset by logical `source_id` and session/segment, independently of
+producer changes or absent/shared `inferElementId` provenance. Legacy VAD/turn resets
+use an explicit inference-element identity when available; an absent identity is
+never a reset group shared by unrelated producers.
 
 Within each compared packet, Plumber requires matching logical sources, segment indices, rates, sample bounds,
 timestamp availability/values and discontinuity flags before comparing candidates.

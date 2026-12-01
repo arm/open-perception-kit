@@ -68,6 +68,9 @@ bool validImageSpace(const metadata::ImageSpaceT *const space) noexcept;
 // Resolves one box/track observation by ID; duplicates remain ambiguous even
 // when one observation has missing or invalid geometry. Subject IDs are frame-scoped.
 const metadata::BoundingBoxT *findSubjectBox(const FrameResults &frameResults, const uint64_t id);
+// A declared classification subject must resolve to one valid video frame,
+// box/track or analyzed audio window. Colliding input observations remain ambiguous.
+bool validClassificationSubject(const FrameResults &frameResults, const uint64_t id);
 // Returns x, y, width, height in the requested surface's pixels. No parent lookup.
 std::optional<std::array<double, 4>> projectBoundingBox(const metadata::BoundingBoxT &box,
                                                         const uint32_t targetWidth,
