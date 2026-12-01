@@ -20,6 +20,7 @@
 #include "Tracker.h"
 #include "opk/InputBindings.h"
 
+#include "gst/DetectionFilterControl.h"
 #include <gst/FrameResultsMeta.h>
 #include <gst/base/gstbasetransform.h>
 #include <gst/gst.h>
@@ -72,6 +73,7 @@ struct _GstOpkTracker {
 
     struct Members;
     Members *runtimeMembers;
+    opk::FiltersSnapshot detectionFilters;
 };
 
 G_END_DECLS
@@ -183,6 +185,7 @@ static opk::tracker::Config trackerConfigFromElement(GstOpkTracker *const self) 
     config.emitPredictedDetections = self->emitPredictedDetections;
     config.emitTrace = self->emitTrace;
     config.associationMode = associationModeFromString(self->associationMode);
+    config.detectionFilters = self->detectionFilters;
     config.inferId = gst_opktracker_get_effective_inferId(self);
     config.producerInstanceId = GST_OBJECT_NAME(GST_ELEMENT(self));
     return config;
@@ -259,11 +262,20 @@ static GstFlowReturn gst_opktracker_transform_ip(GstBaseTransform *selfInParentT
     const auto runningTimeMs = GST_CLOCK_TIME_IS_VALID(runningTime)
                                    ? std::optional<uint64_t>{GST_TIME_AS_MSECONDS(runningTime)}
                                    : std::nullopt;
-    opk::FrameResultsMeta::mutate<GstFlowReturn>(buffer, [self, runningTimeMs](auto &frameResults) {
-        self->runtimeMembers->tracker.process(
-            frameResults, trackerConfigFromElement(self), runningTimeMs);
-        return GST_FLOW_OK;
-    });
+    const auto processed = opk::FrameResultsMeta::mutate<GstFlowReturn>(
+        buffer, [self, runningTimeMs](auto &frameResults) {
+            const auto result = self->runtimeMembers->tracker.process(
+                frameResults, trackerConfigFromElement(self), runningTimeMs);
+            if (!result) {
+                GST_ELEMENT_ERROR(
+                    self, STREAM, FAILED, ("%s", result.error().info.c_str()), (nullptr));
+                return GST_FLOW_ERROR;
+            }
+            return GST_FLOW_OK;
+        });
+    if (!std::holds_alternative<GstFlowReturn>(processed) ||
+        std::get<GstFlowReturn>(processed) != GST_FLOW_OK)
+        return GST_FLOW_ERROR;
     const auto &kalmanDeltaTime = self->runtimeMembers->tracker.kalmanDeltaTimeTracking();
     if (kalmanDeltaTime.usesFallback() && !self->kalmanDtFallbackActive) {
         GST_DEBUG_OBJECT(self,
@@ -510,10 +522,27 @@ static void gst_opktracker_finalize(GObject *selfInParentType) {
     g_free(self->inferId);
     self->inferId = nullptr;
 
+    std::destroy_at(&self->detectionFilters);
     delete self->runtimeMembers;
     self->runtimeMembers = nullptr;
 
     G_OBJECT_CLASS(gst_opktracker_parent_class)->finalize(selfInParentType);
+}
+
+static GStrv gst_opktracker_list_members_supporting_detection_filter(GstOpkTracker *) {
+    g_autoptr(GStrvBuilder) memberIds = g_strv_builder_new();
+    g_strv_builder_add(memberIds, "input");
+    return g_strv_builder_end(memberIds);
+}
+
+static gchar *gst_opktracker_set_detection_filter(GstOpkTracker *self,
+                                                  const gchar *memberId,
+                                                  const gchar *filterScript,
+                                                  const gchar *parameters) {
+    if (g_strcmp0(memberId, "input") != 0)
+        return g_strdup("The tracker filter member is input");
+    return opk::setDetectionFilter(
+        GST_OBJECT(self), self->detectionFilters, memberId, filterScript, parameters);
 }
 
 static void gst_opktracker_class_init(GstOpkTrackerClass *trackerClass) {
@@ -521,6 +550,10 @@ static void gst_opktracker_class_init(GstOpkTrackerClass *trackerClass) {
     GstElementClass *elementClass = GST_ELEMENT_CLASS(trackerClass);
     GstBaseTransformClass *baseTransformClass = GST_BASE_TRANSFORM_CLASS(trackerClass);
 
+    opk::registerDetectionFilterRelatedCallbacks(
+        objectClass,
+        G_CALLBACK(gst_opktracker_set_detection_filter),
+        G_CALLBACK(gst_opktracker_list_members_supporting_detection_filter));
     objectClass->set_property = gst_opktracker_set_property;
     objectClass->get_property = gst_opktracker_get_property;
     objectClass->finalize = gst_opktracker_finalize;
@@ -867,6 +900,7 @@ static void gst_opktracker_class_init(GstOpkTrackerClass *trackerClass) {
 }
 
 static void gst_opktracker_init(GstOpkTracker *self) {
+    std::construct_at(&self->detectionFilters);
     self->runtimeMembers = nullptr;
 
     self->inputProducers = g_strdup("[]");

@@ -18,6 +18,7 @@
 #include "FrameInputs.h"
 
 #include "opk/Embedding.h"
+#include "opk/OutputCapability.h"
 #include <algorithm>
 
 namespace opk::tracker::frameinputs {
@@ -64,19 +65,44 @@ EmbeddingBatch collectEmbeddings(const open_perception_kit::FrameResults &frameR
 std::vector<open_perception_kit::metadata::BoxDetectionT>
 collectDetections(const open_perception_kit::FrameResults &frameResults,
                   const Config &config,
-                  std::unique_ptr<open_perception_kit::metadata::ImageSpaceT> &imageSpace) {
+                  std::unique_ptr<open_perception_kit::metadata::ImageSpaceT> &imageSpace,
+                  std::vector<opk::DetectionInfo> *detectionsInFilteringScope) {
     std::vector<open_perception_kit::metadata::BoxDetectionT> detections;
 
+    std::map<std::string, std::set<uint64_t>> previouslyFilteredIdsByProducer;
+    if (frameResults.count<open_perception_kit::metadata::FilteredDetectionsT>()) {
+        const auto inputPayloadType =
+            opk::outputCapability<open_perception_kit::metadata::BoxDetectionsT>().payloadType;
+        for (const auto &source : config.inputProducers)
+            previouslyFilteredIdsByProducer.emplace(
+                source, opk::previouslyFilteredObjectIds(frameResults, source, inputPayloadType));
+    }
+    std::map<std::string, std::set<uint64_t>> duplicateObjectIdsByProducer;
+    for (const auto &source : config.inputProducers)
+        duplicateObjectIdsByProducer.emplace(
+            source, open_perception_kit::duplicateObjectIds(frameResults, source));
     frameResults.for_each<open_perception_kit::metadata::BoxDetectionsT>(
-        [&detections, &config, &imageSpace](const auto &payload) {
+        [&detections,
+         &config,
+         &imageSpace,
+         &duplicateObjectIdsByProducer,
+         &previouslyFilteredIdsByProducer,
+         detectionsInFilteringScope](const auto &payload) {
             if (!payload.layer || !payload.layer->producer ||
                 std::ranges::find(config.inputProducers, payload.layer->producer->instance_id) ==
                     config.inputProducers.end()) {
                 return;
             }
 
+            const auto &source = payload.layer->producer->instance_id;
+            const auto previouslyFilteredIds = previouslyFilteredIdsByProducer.find(source);
             for (const auto &detection : payload.detections) {
                 if (!detection || !detection->object || !detection->box || !detection->box->space)
+                    continue;
+                if ((previouslyFilteredIds != previouslyFilteredIdsByProducer.end() &&
+                     previouslyFilteredIds->second.contains(detection->object->id)) ||
+                    (detectionsInFilteringScope && !detection->object->id) ||
+                    duplicateObjectIdsByProducer.at(source).contains(detection->object->id))
                     continue;
                 const auto &space = *detection->box->space;
                 const auto projected = open_perception_kit::projectBoundingBox(
@@ -100,6 +126,8 @@ collectDetections(const open_perception_kit::FrameResults &frameResults,
                 copy.box->height = static_cast<float>((*projected)[3]);
                 copy.box->units = open_perception_kit::metadata::CoordinateUnits::Pixels;
                 *copy.box->space = *imageSpace;
+                if (detectionsInFilteringScope)
+                    detectionsInFilteringScope->emplace_back(source, copy.object->id);
                 detections.push_back(std::move(copy));
             }
         });

@@ -79,7 +79,7 @@ TEST(ImageGeometry, SubjectLookupCountsBoxAndTrackIdentitiesBeforeGeometryValida
     track->identity = testTrackIdentity(99);
     track->sample = testTrackingSample(1);
     tracks.tracks.push_back(std::move(track));
-    result.add(tracks); // Missing track geometry must not rescue the duplicate ID.
+    result.add(tracks); // Missing track geometry must not rescue the duplicate object ID.
     EXPECT_EQ(open_perception_kit::findSubjectBox(result, 7), nullptr);
     tracks.tracks[0]->box = open_perception_kit::makeImageBoundingBox(Crop, 1, 2, 3, 4);
     open_perception_kit::FrameResults tracked;
@@ -132,7 +132,7 @@ TEST(ImageGeometry, TrackerUsesPixelCopiesAndRetainsDetectorCoordinates) {
                                                           true);
     resized.detections.push_back(std::move(next));
     open_perception_kit::FrameResults nextFrame;
-    nextFrame.add(std::move(resized));
+    nextFrame.add(resized);
     const auto rescaled = opk::tracker::frameinputs::collectDetections(
         nextFrame, opk::tracker::Config{.inputProducers = {"detector"}}, basis);
     ASSERT_EQ(rescaled.size(), 1U);
@@ -140,6 +140,14 @@ TEST(ImageGeometry, TrackerUsesPixelCopiesAndRetainsDetectorCoordinates) {
     EXPECT_FLOAT_EQ(rescaled[0].box->y, copies[0].box->y);
     EXPECT_FLOAT_EQ(rescaled[0].box->width, copies[0].box->width);
     EXPECT_EQ(rescaled[0].box->space->frame_id, 42U);
+
+    nextFrame.add(resized);
+    resized.layer->producer->instance_id = "other-detector";
+    nextFrame.add(resized);
+    const auto unambiguous = opk::tracker::frameinputs::collectDetections(
+        nextFrame, opk::tracker::Config{.inputProducers = {"detector", "other-detector"}}, basis);
+    ASSERT_EQ(unambiguous.size(), 1U);
+    EXPECT_EQ(unambiguous.front().object->id, 8U);
 }
 
 TEST(ImageGeometry, CropControllerUsesSpatialBasisInsteadOfDerivationParent) {

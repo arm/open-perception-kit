@@ -45,9 +45,26 @@ const KalmanDeltaTimeTracking &Tracker::kalmanDeltaTimeTracking() const {
     return kalmanDeltaTime;
 }
 
-void Tracker::process(open_perception_kit::FrameResults &frameResults,
-                      const Config &config,
-                      std::optional<uint64_t> runningTimeMs) {
+opk::Result<void> Tracker::process(open_perception_kit::FrameResults &frameResults,
+                                   const Config &config,
+                                   std::optional<uint64_t> runningTimeMs) {
+    const auto *activeFilter = config.detectionFilters && config.detectionFilters->contains("input")
+                                   ? &config.detectionFilters->at("input")
+                                   : nullptr;
+    std::vector<opk::DetectionInfo> detectionsInFilteringScope;
+    const auto ownedDetections = frameinputs::collectDetections(
+        frameResults,
+        config,
+        imageSpace,
+        activeFilter && activeFilter->filter ? &detectionsInFilteringScope : nullptr);
+    std::vector<bool> detectionKeepMask;
+    if (!detectionsInFilteringScope.empty()) {
+        auto selection = opk::filterDetections(
+            frameResults, detectionsInFilteringScope, *activeFilter, config.inferId + "/input");
+        if (!selection)
+            return tl::unexpected(selection.error());
+        detectionKeepMask = std::move(*selection);
+    }
     // Advance the internal frame counter for the current processing step.
     currentFrameIndex++;
     kalmanDeltaTime.update(runningTimeMs, config);
@@ -57,11 +74,12 @@ void Tracker::process(open_perception_kit::FrameResults &frameResults,
     // Gather embedding vectors for this frame.
     const auto embeddings = frameinputs::collectEmbeddings(frameResults, config);
     // Gather trackable detections for this frame in stable processing order.
-    const auto ownedDetections = frameinputs::collectDetections(frameResults, config, imageSpace);
     DetectionBatch detections;
     detections.reserve(ownedDetections.size());
-    for (const auto &detection : ownedDetections)
-        detections.push_back(&detection);
+    for (size_t index = 0; index < ownedDetections.size(); ++index) {
+        if (detectionKeepMask.empty() || detectionKeepMask[index])
+            detections.push_back(&ownedDetections[index]);
+    }
 
     // Reset per-frame prediction flags before running association.
     matching::clearTrackPredictionFlags(activeTracks);
@@ -107,6 +125,7 @@ void Tracker::process(open_perception_kit::FrameResults &frameResults,
     // Emit tracker-owned records instead of mutating detector-owned records.
     trackingoutput::appendTrackingPayloads(
         frameResults, detections, activeTracks, config, resolvedTrackingAssignments);
+    return {};
 }
 
 } // namespace opk::tracker

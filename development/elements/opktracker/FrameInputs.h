@@ -48,6 +48,7 @@ EmbeddingBatch collectEmbeddings(const open_perception_kit::FrameResults &frameR
 std::vector<open_perception_kit::metadata::BoxDetectionT>
 collectDetections(const open_perception_kit::FrameResults &frameResults,
                   const Config &config,
-                  std::unique_ptr<open_perception_kit::metadata::ImageSpaceT> &imageSpace);
+                  std::unique_ptr<open_perception_kit::metadata::ImageSpaceT> &imageSpace,
+                  std::vector<opk::DetectionInfo> *detectionsInFilteringScope = nullptr);
 
 } // namespace opk::tracker::frameinputs

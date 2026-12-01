@@ -17,6 +17,8 @@
 
 #pragma once
 
+#include "opk/DetectionFilter.h"
+
 #include "TrackState.h"
 #include "opk/FrameResults.h"
 
@@ -60,6 +62,7 @@ inline constexpr AssociationMode associationMode = AssociationMode::Hybrid;
 } // namespace Defaults
 
 struct Config {
+    opk::FiltersSnapshot detectionFilters{};
     std::vector<std::string> inputProducers;
     float iouThreshold = Defaults::iouThreshold;
     int maxMissedFrames = Defaults::maxMissedFrames;
@@ -185,9 +188,9 @@ class Tracker {
      * @param config Tracker runtime configuration.
      * @param runningTimeMs Frame running time in milliseconds, or nullopt when unavailable.
      */
-    void process(open_perception_kit::FrameResults &frameResults,
-                 const Config &config,
-                 std::optional<uint64_t> runningTimeMs);
+    opk::Result<void> process(open_perception_kit::FrameResults &frameResults,
+                              const Config &config,
+                              std::optional<uint64_t> runningTimeMs);
 
   private:
     // Keep Kalman state and trace history in one pixel basis until reset.
