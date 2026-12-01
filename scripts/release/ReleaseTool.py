@@ -626,6 +626,10 @@ def stage_legal(args: argparse.Namespace) -> None:
             if len(metadata_files) != 1:
                 fail(f"Cannot locate installed {name} distribution metadata")
             source = Path(distribution.locate_file(metadata_files[0])).parent
+            if name == "flatbuffers" and not (source / "LICENSE").exists():
+                # Some wheels omit LICENSE. Use the verified source for the installed version.
+                version = check_safe_relative(distribution.version, "FlatBuffers version")
+                source = deps_root / "flatbuffers" / version
             collect(f"python-{name}" if args.include_python else "numpy-headers", source)
 
     validate_legal_documentation(stage_root, require_backends=False, require_python=args.include_python)
