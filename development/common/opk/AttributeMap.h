@@ -19,6 +19,7 @@
 #pragma once
 
 #include <cstdint>
+#include <limits>
 #include <map>
 #include <memory>
 #include <optional>
@@ -51,8 +52,14 @@ class AttributeValue {
     /// Array value type.
     using Array = std::vector<AttributeValue>;
     /// Internal storage variant type.
-    using Storage =
-        std::variant<std::int64_t, double, bool, std::string, Array, MapPtr, std::nullptr_t>;
+    using Storage = std::variant<std::int64_t,
+                                 double,
+                                 bool,
+                                 std::string,
+                                 Array,
+                                 MapPtr,
+                                 std::nullptr_t,
+                                 std::uint64_t>;
 
     // ctors
     /** @brief Constructs a null value. */
@@ -61,6 +68,8 @@ class AttributeValue {
     AttributeValue(std::nullptr_t) : value_(std::nullptr_t{}) {}
     /** @brief Constructs an integer value. */
     AttributeValue(std::int64_t v) : value_(v) {}
+    /** @brief Preserves JSON integers above the signed attribute range. */
+    explicit AttributeValue(std::uint64_t v) : value_(v) {}
     /** @brief Constructs an integer value. */
     AttributeValue(int v) : value_(static_cast<std::int64_t>(v)) {}
     /** @brief Constructs a floating-point value. */
@@ -94,6 +103,14 @@ class AttributeValue {
     /** @brief Returns true when value is int64. */
     bool isInt() const {
         return std::holds_alternative<std::int64_t>(value_);
+    }
+    /** @brief Returns true for an unsigned integer outside the signed attribute range. */
+    bool isUnsignedInt() const {
+        return std::holds_alternative<std::uint64_t>(value_);
+    }
+    /** @brief Returns the stored unsigned integer. */
+    std::uint64_t asUnsignedInt() const {
+        return std::get<std::uint64_t>(value_);
     }
     /** @brief Returns true when value is double. */
     bool isDouble() const {
@@ -129,6 +146,8 @@ class AttributeValue {
     double asDouble() const {
         if (isInt())
             return static_cast<double>(std::get<std::int64_t>(value_));
+        if (isUnsignedInt())
+            return static_cast<double>(asUnsignedInt());
         return std::get<double>(value_);
     }
     /** @brief Returns an integer or double value as float. */
@@ -410,6 +429,8 @@ inline AttributeValue cloneAttributeValue(const AttributeValue &v) {
     if (v.isNull()) {
         return AttributeValue::make_null();
     }
+    if (v.isUnsignedInt())
+        return AttributeValue(v.asUnsignedInt());
     if (v.isInt()) {
         return AttributeValue(v.asInt());
     }
@@ -484,6 +505,10 @@ template <> struct adl_serializer<opk::AttributeValue> {
             j = nullptr;
             return;
         }
+        if (v.isUnsignedInt()) {
+            j = v.asUnsignedInt();
+            return;
+        }
         if (v.isInt()) {
             j = v.asInt();
             return;
@@ -535,7 +560,12 @@ template <> struct adl_serializer<opk::AttributeValue> {
             v = j.get<std::string>();
             return;
         }
-        if (j.is_number_integer() || j.is_number_unsigned()) {
+        if (j.is_number_unsigned() &&
+            j.get<std::uint64_t>() > std::numeric_limits<std::int64_t>::max()) {
+            v = opk::AttributeValue(j.get<std::uint64_t>());
+            return;
+        }
+        if (j.is_number_integer()) {
             v = j.get<std::int64_t>();
             return;
         }

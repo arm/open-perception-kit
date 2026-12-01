@@ -70,3 +70,20 @@ const opk::mediaio::VideoFrame *OpChainContext::getReadableVideoFrame(const std:
     }
     return mapped && readable(*mapped) ? mapped.get() : nullptr;
 }
+
+void opk::op::OpChainContext::retainSelectedImageCrops(const std::vector<bool> &detectionKeepMask) {
+    size_t next = 0;
+    for (size_t index = 0; index < detectionKeepMask.size(); ++index) {
+        if (detectionKeepMask[index]) {
+            // copy the kept element image crop and Id to the next "free" position
+            // It overrides older or same elements which has already been processed.
+            inferenceImageCrops[next] = inferenceImageCrops[index];
+            inferenceImageCropIds[next] = inferenceImageCropIds[index];
+            // increment next counter
+            ++next;
+        }
+    }
+    // Resize arra to the number of the kept elements.
+    inferenceImageCrops.resize(next);
+    inferenceImageCropIds.resize(next);
+}

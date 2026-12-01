@@ -339,6 +339,7 @@ writes to those states. Read-only entries cannot be set.
 | `active` | Enable per-frame OpChain execution. | `true` | `true`, `false` | Live |
 | `auto-activate-model-dependencies` | Activate upstream content providers when this model is enabled. Set `false` when the caller selects providers explicitly. | `true` | `true`, `false` | NULL/READY |
 | `infer-id` | Producer identifier attached to result layers. | `""` → element name | String; e.g. `detector`. Empty uses the element name. | NULL/READY |
+| `members-supporting-detection-filter` | Member IDs accepted by `set-detection-filter` in the loaded OpChain. | Empty before startup | String array | Read-only |
 | `qos-enabled` | Enable experimental inference skipping from QoS feedback. | `false` | `true`, `false` | Live |
 | `qos-accepted-events-debug` | Count of QoS events committed by the element. | `0` | Unsigned 64-bit counter, 0–18446744073709551615; e.g. observed `12`. | Read-only |
 | `copy-input` | Copy video into CPU memory instead of retaining the input DMA-BUF. | `false` | `true`, `false` | NULL/READY |

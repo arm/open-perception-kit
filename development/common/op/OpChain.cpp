@@ -165,7 +165,7 @@ std::vector<opk::OutputReference>
 OpChain::getProvidedOutputs(const std::string_view inferId) const {
     std::vector<opk::OutputReference> result;
     for (const auto *op : opPtrs) {
-        if (const auto *producer = op->as<OpInterfacePostprocessor>()) {
+        if (const auto *producer = op->as<OpInterfaceResultProducer>()) {
             for (const auto &output : producer->getProvidedOutputs()) {
                 const opk::OutputReference reference{
                     output.payloadType, opk::producerInstanceId(inferId, op->instanceId)};
@@ -223,6 +223,17 @@ OpChain::validateInputBindings(const std::vector<opk::InputBinding> &bindings) c
                           "Input connection does not name a declared external input"));
     }
     return {};
+}
+
+std::vector<std::string> OpChain::membersSupportingDetectionFilter() const {
+    std::vector<std::string> memberIds;
+    for (const auto *op : opPtrs) {
+        const auto *member = op->as<OpInterfaceDetectionFilter>();
+        if (member && member->supportsDetectionFilter()) {
+            memberIds.push_back(op->instanceId);
+        }
+    }
+    return memberIds;
 }
 
 opk::Result<size_t> OpChain::getRequiredAudioSamples() const {
@@ -390,7 +401,7 @@ opk::Result<void> OpChain::bind() {
     }
 
     for (size_t i = 0; i < opPtrs.size(); i++) {
-        if (const auto *producer = opPtrs[i]->as<OpInterfacePostprocessor>()) {
+        if (const auto *producer = opPtrs[i]->as<OpInterfaceResultProducer>()) {
             for (const auto &output : producer->getProvidedOutputs())
                 if (!opk::isKnownPayloadType(output.payloadType))
                     return tl::unexpected(
@@ -423,7 +434,7 @@ opk::Result<void> OpChain::bind() {
                 for (size_t upstream = 0; upstream < i; ++upstream) {
                     if (opPtrs[upstream]->instanceId != input.sourceOp)
                         continue;
-                    if (const auto *producer = opPtrs[upstream]->as<OpInterfacePostprocessor>()) {
+                    if (const auto *producer = opPtrs[upstream]->as<OpInterfaceResultProducer>()) {
                         for (const auto &output : producer->getProvidedOutputs())
                             found = found || output.payloadType == input.payloadType;
                     }

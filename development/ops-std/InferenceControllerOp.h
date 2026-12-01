@@ -43,7 +43,9 @@ namespace opk::stdop {
  */
 class InferenceControllerOp : public opk::op::Op,
                               public opk::op::OpInterfaceResultConsumer,
-                              public opk::op::OpInterfaceController {
+                              public opk::op::OpInterfaceResultProducer,
+                              public opk::op::OpInterfaceController,
+                              public opk::op::OpInterfaceDetectionFilter {
   public:
     /**
      * @brief Constructs an inference controller operation.
@@ -80,9 +82,22 @@ class InferenceControllerOp : public opk::op::Op,
      */
     opk::Result<void> bind(size_t index, const std::vector<opk::op::Op *> &ops) override;
     std::vector<opk::InputReference> getRequiredInputs() const override;
+    /// Declares exclusion records for a configured box input.
+    std::vector<opk::OutputCapability> getProvidedOutputs() const override;
+    /// Returns true when the controller takes box detections as its crop source.
+    bool supportsDetectionFilter() const override;
 
   private:
     bool requirePrompt = false;
+    /**
+     * Applies the active filter to pending crops before the inference loop.
+     * @param context Current frame, pending crops and runtime filter overrides.
+     * @param producerId Producer of the box detections used to build these crops.
+     * @return Success when filtering completes or no filter is active, otherwise the filter error.
+     */
+    opk::Result<void> filterCrops(opk::op::OpChainContext &context,
+                                  const std::string &producerId) const;
+    opk::DetectionFilter configuredFilter;
     bool useBoxes = false;
     opk::InputReference input;
 };

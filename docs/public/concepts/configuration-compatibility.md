@@ -148,7 +148,7 @@ that file's evolution. A differing minor still produces the warning described
 above, and the runtime must implement every attribute the file uses.
 
 Each file has its own patch counter. Start new pipeline presets at `1.0.0`,
-new Model descriptors at `2.0.0`, and new OpChains at `3.0.0` for the base role contract or `3.1.0` for the image preprocessing additions.
+new Model descriptors at `2.0.0`, and new OpChains at `3.0.0` for the base role contract or `3.1.0` for the image preprocessing additions. Use `3.2.0` when declaring an input filter.
 When editing a command, model path, tensor declaration, dependency lock, or even
 an inert annotation, increment that file's patch in the same change; do not
 bump unrelated files. A new major or minor contract starts at patch zero and
@@ -256,6 +256,16 @@ This dry run validates the preset only; referenced OpChains and models are
 validated when the pipeline starts.
 
 ## Migrating existing configurations
+
+### OpChain format 3.2.0
+
+Box-driven inference controllers can declare an optional `attributes.filter` with
+a local Python `script` and an optional JSON `params` object. Relative script paths
+resolve from the OpChain file. Advance the descriptor’s own minor version when adding this attribute (for example,
+`3.1.0` to `3.2.0`). The reader supports OpChain format `3.2.0`.
+Rebuild custom native Op libraries against the matching runtime and generated C++
+SDK. This release changes both the OpChain context layout and the FrameResults
+payload variant.
 
 ### Model and OpChain format 2.0.0
 
