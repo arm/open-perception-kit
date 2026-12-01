@@ -888,6 +888,7 @@ class ReleaseToolTests(unittest.TestCase):
             distributions = {
                 "numpy": distribution,
                 "flatbuffers": SimpleNamespace(
+                    version="25.9.23",
                     files=[Path("flatbuffers-25.9.23.dist-info/METADATA")],
                     locate_file=lambda _: flatbuffers_metadata / "METADATA",
                 ),
@@ -900,6 +901,19 @@ class ReleaseToolTests(unittest.TestCase):
                 release_tool.stage_legal(args)
             release_tool.validate_legal_documentation(args.stage_root, require_python=True)
             self.assertFalse((args.stage_root / "share/opk/licenses/components.json").exists())
+
+            (flatbuffers_metadata / "LICENSE").unlink()
+            source_license = args.deps_root / "flatbuffers/25.9.23/LICENSE"
+            with patch.object(release_tool.importlib.metadata, "distribution", side_effect=distributions.__getitem__):
+                args.stage_root = root / "without-flatbuffers-evidence"
+                with self.assertRaisesRegex(RuntimeError, "licence evidence is missing"):
+                    release_tool.stage_legal(args)
+                source_license.parent.mkdir(parents=True)
+                source_license.write_bytes(b"Original FlatBuffers source terms\r\n")
+                args.stage_root = root / "with-flatbuffers-source-licence"
+                release_tool.stage_legal(args)
+            staged_license = args.stage_root / "share/opk/licenses/python-flatbuffers/LICENSE"
+            self.assertEqual(staged_license.read_bytes(), source_license.read_bytes())
 
     def test_legal_validation_rejects_symlinks_and_empty_nested_notices(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:

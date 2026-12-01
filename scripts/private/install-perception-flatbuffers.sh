@@ -37,4 +37,6 @@ cmake -S "$tmp_dir/flatbuffers-${version}" -B "$tmp_dir/build" \
     -DFLATBUFFERS_BUILD_TESTS=OFF \
     -DFLATBUFFERS_INSTALL=ON "$@"
 cmake --build "$tmp_dir/build" --target install --parallel "$(nproc)"
+install -Dm644 "$tmp_dir/flatbuffers-${version}/LICENSE" \
+    "${DESTDIR:-}/opt/opk-deps/flatbuffers/${version}/LICENSE"
 ldconfig
