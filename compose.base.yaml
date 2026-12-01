@@ -28,6 +28,7 @@ x-opk-model-image-build: &opk-model-image-build
     - huggingface_token
   args:
     HF_DOWNLOAD_CACHEBUST: ${HF_DOWNLOAD_CACHEBUST:-}
+    NO_EXAMPLE_CONTENT: ${NO_EXAMPLE_CONTENT:-false}
 
 services:
   opk-common: &opk-common
