@@ -19,6 +19,7 @@ common = shared_library(
 
     'gst/Tools.cpp',
     'gst/FrameResultsPacket.cpp',
+    'gst/DetectionFilterControl.cpp',
     'gst/PipelineControl.cpp',
     'gst/TensorMeta.cpp',
 
@@ -35,6 +36,7 @@ common = shared_library(
     'opk/Base64.cpp',
 
     'opk/FrameResults.cpp',
+    'opk/DetectionFilter.cpp',
 
     'op/Op.cpp',
     'op/OpRef.cpp',

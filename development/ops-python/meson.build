@@ -21,6 +21,7 @@ endif
 
 python_ops_sources = [
   'PythonRuntime.cpp',
+  'DetectionFilter.cpp',
   'PythonScriptOp.cpp',
   'TensorBridge.cpp',
 ]
@@ -44,6 +45,7 @@ if deb_package
 endif
 
 python_ops_cpp_args = [
+  '-DOPK_FILTER_PYTHON_PATH="' + (release_package ? '' : meson.current_source_dir()) + '"',
   '-DOPK_PYTHON_EXECUTABLE="' + python_executable + '"',
   '-DOPK_DEVELOPMENT_PYTHON_PATH="' + python_runtime_path + '"',
   '-DOPK_INSTALLED_PYTHON_PATH="' + installed_python_runtime_path + '"',
@@ -76,6 +78,7 @@ python_ops_test_dep = declare_dependency(
 if release_package
   install_data(
     'opk_python_ops.pyi',
+    'opk_detection_filter.py',
     install_dir : 'share/opk/python',
   )
 endif
