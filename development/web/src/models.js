@@ -72,6 +72,7 @@ function resolveModelLabels(model) {
 class ModelsManager {
     constructor() {
         this.container = document.getElementById('models-container');
+        this.inputFilterTargets = [];
         this.models = [];
         this.serverModels = [];
         this.saveInProgress = false;
@@ -106,8 +107,9 @@ class ModelsManager {
         this._lastModelsSignature = '';
     }
 
-    render(models, editor = null, pipelineState = null) {
+    render(models, editor = null, pipelineState = null, inputFilterTargets = []) {
         if (!this.container) return;
+        this.inputFilterTargets = inputFilterTargets;
         this.serverModels = models;
         this.editor = editor;
         this.pipelineState = pipelineState;
@@ -131,7 +133,7 @@ class ModelsManager {
         this.updateEditorControls();
         const nextSignature = JSON.stringify([
             this.models, this.editor?.modelGroups, this.editDisabledReason(), this.editMode,
-            this.liveControlsDisabledReason()
+            this.liveControlsDisabledReason(), this.inputFilterTargets
         ]);
         if (nextSignature === this._lastModelsSignature) return;
         this._lastModelsSignature = nextSignature;
@@ -142,10 +144,23 @@ class ModelsManager {
         this.editControls = [];
         this.insertionButtons = [];
         this.insertionTargets = new Map();
-        if (this.models.length === 0 && !this.editMode) {
+        if (!this.models.length && !this.inputFilterTargets.length && !this.editMode) {
             this.container.innerHTML = '<div class="models-empty">No models in this pipeline.</div>';
         }
         this.appendModelGroups();
+        for (const target of this.inputFilterTargets) {
+            if (this.editMode || this.models.some(model => model.elementPath === target.path)) continue;
+            // Trackers can accept detection filters without registering as models.
+            const item = document.createElement('div');
+            item.className = 'model-item';
+            item.setAttribute('data-model-element-name', target.element);
+            const title = document.createElement('span');
+            const sameName = this.inputFilterTargets.filter(other => other.element === target.element);
+            title.textContent = sameName.length > 1 ? target.path : target.element;
+            this.appendInputFilterButton(item, target);
+            item.appendChild(title);
+            this.container.appendChild(item);
+        }
         this.updateEditorControls();
     }
 
@@ -693,6 +708,24 @@ class ModelsManager {
         }
     }
 
+    appendInputFilterButton(item, target) {
+        const row = document.createElement('div');
+        row.className = 'model-input-filter';
+        const label = document.createElement('span');
+        label.className = 'wfr-txt-caption';
+        label.textContent = 'Detection input';
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'control-button';
+        button.textContent = 'Add filter';
+        button.setAttribute('aria-label', `Add input filter to ${target.element}`);
+        button.disabled = Boolean(this.liveControlsDisabledReason());
+        button.addEventListener('click', () =>
+            window.dispatchEvent(new CustomEvent('open-detection-filter', {detail: target})));
+        row.append(label, button);
+        item.appendChild(row);
+    }
+
     createModelItem(model, models) {
         const item = document.createElement('div');
         item.className = 'model-item';
@@ -701,6 +734,8 @@ class ModelsManager {
         item.setAttribute('data-model-element-name', model.element_name || '');
         item.classList.toggle('model-active', Boolean(model.active));
 
+        const target = this.inputFilterTargets.find(input => input.path === model.elementPath);
+        if (target && !this.editMode) this.appendInputFilterButton(item, target);
         const modelInfo = this.createModelInfo(model);
         this.appendInputSelectors(modelInfo.querySelector('.model-copy'), item, model, models);
         const modelActions = document.createElement('div');

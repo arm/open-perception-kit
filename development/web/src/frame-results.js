@@ -16,6 +16,7 @@
  */
 
 import {Envelope, ProducerIdentityStatus} from '../../../generated/open_perception_kit/ts/dist/open_perception_kit/index.js';
+import {FilteredDetectionsT} from '../../../generated/open_perception_kit/ts/dist/open_perception_kit/fb/open-perception-kit/metadata/filtered-detections.js';
 import {BoxDetectionsT} from '../../../generated/open_perception_kit/ts/dist/open_perception_kit/fb/open-perception-kit/metadata/box-detections.js';
 import {ByteBuffer} from 'flatbuffers';
 import {WireEnvelope} from '../../../generated/open_perception_kit/ts/dist/open_perception_kit/fb/open-perception-kit/internalfb/wire-envelope.js';
@@ -210,6 +211,7 @@ export function decodeFrameResultsMessage(message) {
 
     const layers = [];
     const performance = [];
+    const exclusions = Array.from(envelope.for_each(FilteredDetectionsT));
 
     addPayloadLayers(envelope, AudioWindowsT, 'AudioWindows', payload => payload.windows.map(item => ({
         type: 'AudioWindow', data: {...objectData(item.object),
@@ -362,6 +364,9 @@ export function decodeFrameResultsMessage(message) {
     }
     return {
         frame_counter: Number.isInteger(message.frame_counter) ? message.frame_counter : undefined,
-        frame_results: {layers, performance, unsupportedPayloadCount: envelope.size() - layers.length},
+        frame_results: {layers, performance, exclusions: exclusions.map(record => ({
+            source: text(record.sourceProducer), payloadType: text(record.sourcePayloadType),
+            ids: record.filteredObjectIds.map(identifier),
+        })), unsupportedPayloadCount: envelope.size() - layers.length - exclusions.length},
     };
 }

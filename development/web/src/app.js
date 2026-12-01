@@ -17,6 +17,7 @@
 
 import './webrtc.js';
 import './ctrlws.js';
+import './detection-filters.js';
 import './models.js';
 import './video-controls.js';
 import './audio.js';

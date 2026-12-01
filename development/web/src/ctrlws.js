@@ -55,6 +55,10 @@ function connectCtrl(manual = false) {
     ctrl.onmessage = async (event) => {
         const data = JSON.parse(event.data);
         console.log("ctrl.onmessage: " + event.data);
+        if (['list_detection_filters', 'describe_filter_parameters', 'set_detection_filter'].includes(data.type)) {
+            window.dispatchEvent(new CustomEvent('detection-filter-reply', {detail: data}));
+            return;
+        }
         if (data.type === MODEL_EDIT_SESSION) {
             modelsManager.acceptEditSession(data);
             return;
@@ -69,7 +73,7 @@ function connectCtrl(manual = false) {
         setPipelineState(data.pipeline_state);
         window.dispatchEvent(new CustomEvent('pipeline-state-change', {detail: data.pipeline_state}));
         window.dispatchEvent(new CustomEvent('models-change', {detail: data.models}));
-        modelsManager.render(data.models, data.model_editor, data.pipeline_state);
+        modelsManager.render(data.models, data.model_editor, data.pipeline_state, data.inputFilterTargets);
     };
 
     ctrl.onerror = () => { ; };

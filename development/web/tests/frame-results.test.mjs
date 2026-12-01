@@ -22,6 +22,7 @@ import {Builder, ByteBuffer} from 'flatbuffers';
 import {Envelope, OPEN_PERCEPTION_KIT_NAME, OPEN_PERCEPTION_KIT_VERSION, external_key} from '../../../generated/open_perception_kit/ts/dist/open_perception_kit/index.js';
 import {WireEnvelope, WireEnvelopeT} from '../../../generated/open_perception_kit/ts/dist/open_perception_kit/fb/open-perception-kit/internalfb/wire-envelope.js';
 import {BitmapDataT, BoundingBoxT, LayerInfoT, ObjectMetaT, ProducerInfoT} from '../../../generated/open_perception_kit/ts/dist/open_perception_kit/fb/open-perception-kit/metadata.js';
+import {FilteredDetectionsT} from '../../../generated/open_perception_kit/ts/dist/open_perception_kit/fb/open-perception-kit/metadata/filtered-detections.js';
 import {BoxDetectionT} from '../../../generated/open_perception_kit/ts/dist/open_perception_kit/fb/open-perception-kit/metadata/box-detection.js';
 import {BoxDetectionsT} from '../../../generated/open_perception_kit/ts/dist/open_perception_kit/fb/open-perception-kit/metadata/box-detections.js';
 import {ClassificationCandidateT} from '../../../generated/open_perception_kit/ts/dist/open_perception_kit/fb/open-perception-kit/metadata/classification-candidate.js';
@@ -331,6 +332,20 @@ test('decodes typed FrameResults into the established WebUI view model', () => {
     assert.equal(gaze.detections[0].data.parentUuid, '999');
     assert.equal(findVideoFrame(decoded.frame_results).originalHeight, 480);
     assert.equal(indexFrame(decoded.frame_results).objects.get('20')[0].data.text, 'face');
+
+    const packet = new Envelope(Buffer.from(encodedFixture(), 'base64'));
+    packet.add(new FilteredDetectionsT(1, 0, null, 'infer/parser',
+        'open_perception_kit.metadata.BoxDetections', [20n], 1n));
+    const filtered = decodeFrameResultsMessage({
+        frame_results_encoding: FRAME_RESULTS_ENCODING,
+        frame_results_packet_b64: Buffer.from(packet.serialize()).toString('base64'),
+    }).frame_results;
+    const hidden = indexFrame(filtered);
+    const visible = indexFrame(filtered, true);
+    assert.equal(hidden.byPayload.get('BoxDetections')[0].items.length, 0);
+    assert.equal(hidden.byPayload.get('GazeMeasurements')[0].items.length, 0);
+    assert.equal(visible.byPayload.get('BoxDetections')[0].items[0].data.excluded, true);
+    assert.equal(visible.byPayload.get('GazeMeasurements')[0].items[0].data.subjectUuid, '20');
 });
 
 test('classifications resolve independent audio subjects without coupling candidate validation', () => {

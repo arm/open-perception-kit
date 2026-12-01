@@ -392,6 +392,7 @@ input:disabled::file-selector-button { background: var(--wfr-bg-interactive-seco
 .model-item:not(:last-child) { border-bottom: 1px solid var(--wfr-bdr-bounds); }
 .model-item[draggable="true"] { cursor: grab; }
 .model-item.model-dragging { cursor: grabbing; background: var(--wfr-bg-tertiary); outline: 1px solid var(--wfr-bdr-focus); outline-offset: -1px; }
+.model-input-filter { grid-column: 1 / -1; display: flex; align-items: center; gap: var(--wfr-margin-sm); }
 .model-info, .model-copy { min-width: 0; }
 .model-copy { display: grid; gap: var(--wfr-margin-xs); }
 .model-input-binding { display: grid; gap: var(--wfr-margin-sm); margin-block-start: var(--wfr-margin-sm); min-width: 0; overflow-wrap: anywhere; }
@@ -578,6 +579,7 @@ body.is-resizing-sidebar, body.is-resizing-sidebar *, body.is-resizing-bottom-co
 .model-picker::backdrop { background: var(--wfr-bg-overlay); }
 .model-picker form, .model-picker label { display: grid; gap: var(--wfr-margin-lg); }
 .model-picker select { width: 100%; min-width: 0; }
+#filterMessage { white-space: pre-wrap; overflow-wrap: anywhere; }
 .model-picker-actions { display: flex; justify-content: end; gap: var(--wfr-margin-sm); }
 
 .model-edit-actions[hidden], .model-item button[hidden] { display: none; }

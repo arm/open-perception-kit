@@ -40,6 +40,20 @@ limitations under the License.
             </div>
         </form>
     </dialog>
+    <dialog id="filterPicker" class="model-picker" aria-labelledby="filterTitle">
+        <form id="filterForm">
+            <h2 id="filterTitle" class="wfr-txt-h3">Add detection filter</h2>
+            <div id="filterMemberField" hidden><label>Member<select id="filterMember"></select></label></div>
+            <label>Python script<select id="filterScript" required aria-describedby="filterScriptHint"></select></label>
+            <p id="filterScriptHint" class="wfr-txt-body--sm" hidden></p>
+            <div id="filterParams"></div>
+            <p id="filterMessage" role="status"></p>
+            <div class="model-picker-actions">
+                <button id="cancelFilter" class="control-button" type="button">Cancel</button>
+                <button id="setDetectionFilter" class="control-button control-button--primary" type="submit" disabled>Set filter</button>
+            </div>
+        </form>
+    </dialog>
     <div class="card">
         <div class="card-body">
             <aside id="sidePanel" class="sidebar" aria-label="Pipeline controls">
@@ -126,6 +140,7 @@ limitations under the License.
                                 Switch models on or off and choose their input sources outside edit mode.
                             </p>
                             <p id="modelEditHint" class="wfr-txt-body--sm" role="status">Connect to the pipeline to edit models.</p>
+                            <span id="filterStatus" role="status"></span>
                             <hr class="model-selector-divider">
                             <div id="models-container" class="models-container">
                                 <div class="models-loading">
@@ -182,6 +197,7 @@ limitations under the License.
                         </div>
                         <p id="overlayConnection" class="overlay-hint wfr-txt-caption" role="status">Waiting for pipeline outputs.</p>
                         <p id="overlayNotice" class="overlay-hint wfr-txt-caption" role="status"></p>
+                        <label><input type="checkbox" id="showExcludedDetections"> Show excluded detections</label>
                         <div id="overlayList"></div>
                     </section>
                 </div>
