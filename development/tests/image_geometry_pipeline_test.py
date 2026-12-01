@@ -24,16 +24,43 @@ import tempfile
 import unittest
 
 from file_pipeline_test_support import run_file_pipeline
+from opk_detection_filter import describe_filter_parameters, load_filter
 
 from open_perception_kit.packet import decode
 from open_perception_kit.fb.open_perception_kit.metadata.BoxDetections import BoxDetectionsT
 from open_perception_kit.fb.open_perception_kit.metadata.FrameContext import FrameContextT
+from open_perception_kit.fb.open_perception_kit.metadata.FilteredDetections import FilteredDetectionsT
 from open_perception_kit.fb.open_perception_kit.metadata.ObjectTracks import ObjectTracksT
 from open_perception_kit.fb.open_perception_kit.metadata.TrackTraces import TrackTracesT
 from open_perception_kit.fb.open_perception_kit.metadata.TrackObservationState import TrackObservationState
 
 
 class ImageGeometryPipelineTest(unittest.TestCase):
+    def test_validates_settings_for_a_decorated_filter(self):
+        with tempfile.TemporaryDirectory() as directory:
+            (Path(directory) / "decorators.py").write_text(
+                "from functools import wraps\n"
+                "def forward(fn):\n"
+                "    @wraps(fn)\n"
+                "    def wrapped(*args, **kwargs): return fn(*args, **kwargs)\n"
+                "    return wrapped\n"
+            )
+            script = Path(directory) / "policy.py"
+            script.write_text(
+                "from decorators import forward\n"
+                "Options = list[float]\n"
+                "@forward\n"
+                "def filter_candidates(candidates, context, *, options: 'Options'): return []\n"
+            )
+            self.assertEqual(json.loads(describe_filter_parameters(str(script))),
+                             [{"name": "options", "kind": "json"}])
+            self.assertTrue(callable(load_filter(str(script), '{"options":[0.95]}')))
+            with self.assertRaisesRegex(TypeError, "options is incompatible"):
+                load_filter(str(script), '{"options":["wrong type"]}')
+            for number in ("NaN", "Infinity", "-Infinity", "1e999", "-1e999"):
+                with self.subTest(number=number), self.assertRaisesRegex(ValueError, "finite"):
+                    load_filter(str(script), '{"options":[' + number + ']}')
+
     def test_normalized_roi_retains_source_space_through_real_preprocessing(self):
         repository = Path(__file__).resolve().parents[2]
         model = repository / "config/models/yolo26n-320/model.json"
@@ -81,12 +108,24 @@ def process(env, tensors, context):
                                                   "parser": "YoloParser", "outputFormat": "cornerScoreClass", "normalizeOutputCoordinates": False,
                                                   "confidenceThreshold": 0.0, "applyNms": False}},
                                           ]}), encoding="utf-8")
+            # Both trackers import the same helper name from different directories.
+            keep_all = "def filter_candidates(candidates, context):\n    return [item.key for item in candidates]\n"
+            select_faces = repository / "config/filters/select_faces.py"
+            for tracker, helper in (("tracker_a", keep_all), ("tracker_b", select_faces.read_text())):
+                tracker_dir = directory / tracker
+                tracker_dir.mkdir()
+                (tracker_dir / "policy.py").write_text("from filter_settings import filter_candidates\n")
+                (tracker_dir / "filter_settings.py").write_text(helper)
+
             output = directory / "frames.ndjson"
             process = run_file_pipeline([
                 "videotestsrc", "num-buffers=2", "pattern=ball", "!",
                 "video/x-raw,format=BGRA,width=64,height=64", "!", "opkinfer", "name=infer", "active=true",
-                f"opchain-path={opchain}", "!", "opktracker", "name=tracker_a", 'input-producers=["infer/opk-std-ops-GenericPostprocess-0"]', "min-hits-to-confirm=1", "use-kalman=false", "!",
-                "opktracker", "name=tracker_b", 'input-producers=["infer/opk-std-ops-GenericPostprocess-0"]', "min-hits-to-confirm=1", "use-kalman=false", "!", "opkosd", "!",
+                f"opchain-path={opchain}", "!", "opktracker", "name=tracker_a", "infer-id=shared",
+                f"filter-script={directory / 'tracker_a/policy.py'}", 'input-producers=["infer/opk-std-ops-GenericPostprocess-0"]', "min-hits-to-confirm=1", "use-kalman=false", "!",
+                "opktracker", "name=tracker_b", "infer-id=shared",
+                f"filter-script={directory / 'tracker_b/policy.py'}",
+                'filter-params={"limit":1}', 'input-producers=["infer/opk-std-ops-GenericPostprocess-0"]', "min-hits-to-confirm=1", "use-kalman=false", "!", "opkosd", "!",
                 "opkcomm", "method=file", f"file-name={output}", "!",
                 "appsink", "wait-on-eos=true", "sync=false", "async=false",
             ], output, 2, env=environment, cwd=repository)
@@ -110,6 +149,17 @@ def process(env, tensors, context):
                     self.assertEqual((item.box.space.extentWidth, item.box.space.extentHeight), (32, 32))
                 tracked = list(envelope.for_each(ObjectTracksT))
                 self.assertEqual(len(tracked), 2)
+                exclusions = list(envelope.for_each(FilteredDetectionsT))
+                self.assertEqual(len(exclusions), 1)
+                self.assertEqual(exclusions[0].layer.producer.instanceId, b"shared/tracker_b/input")
+                excluded_ids = set(exclusions[0].filteredObjectIds)
+                self.assertTrue(excluded_ids)
+                filtered_tracks = next(payload for payload in tracked
+                                       if payload.layer.producer.instanceId == b"shared/tracker_b")
+                observed_ids = {track.sourceId for track in filtered_tracks.tracks
+                                if track.sample.state == TrackObservationState.Observed}
+                self.assertEqual(len(observed_ids), 1)
+                self.assertTrue(excluded_ids.isdisjoint(observed_ids))
                 current_sessions = {payload.tracks[0].identity.sessionId for payload in tracked}
                 self.assertEqual(len(current_sessions), 2)
                 if sessions is not None:

@@ -27,6 +27,7 @@ import unittest
 from file_pipeline_test_support import run_file_pipeline
 from open_perception_kit.packet import decode
 from open_perception_kit.fb.open_perception_kit.metadata.BoxDetections import BoxDetectionsT
+from open_perception_kit.fb.open_perception_kit.metadata.FilteredDetections import FilteredDetectionsT
 from open_perception_kit.fb.open_perception_kit.metadata.FrameContext import FrameContextT
 from open_perception_kit.fb.open_perception_kit.metadata.GazeMeasurements import GazeMeasurementsT
 
@@ -53,16 +54,20 @@ from open_perception_kit.fb.open_perception_kit.metadata.ObjectMeta import Objec
 from open_perception_kit.fb.open_perception_kit.metadata.LayerInfo import LayerInfoT
 def process(env, tensors, context):
     frame = next(item.video for item in env.for_each(FrameContextT) if item.video is not None)
-    env.add(BoxDetectionsT(layer=LayerInfoT(producer=context.producer_info), detections=[
-        BoxDetectionT(object=ObjectMetaT(id=4242), box=BoundingBoxT(x=16, y=16, width=32, height=32,
-            space=ImageSpaceT(frameId=frame.object.id, width=64, height=64, extentWidth=64, extentHeight=64)))]))
+    space = ImageSpaceT(frameId=frame.object.id, width=64, height=64, extentWidth=64, extentHeight=64)
+    boxes = [BoxDetectionT(object=ObjectMetaT(id=key), confidence=score,
+                           box=BoundingBoxT(x=x, y=16, width=32, height=32, space=space))
+             for key, score, x in [(4242, 0.9, 16), (4243, 0.2, 0)]]
+    env.add(BoxDetectionsT(layer=LayerInfoT(producer=context.producer_info), detections=boxes))
 ''', encoding="utf-8")
+            select_faces = repository / "config/filters/select_faces.py"
             ops = []
             for loop in (0, 1):
                 loop_fields = {"loopId": 1} if loop else {}
                 ops.extend([
                     {"id": "opk-std-ops/controller/InferenceController", **loop_fields,
-                     "attributes": {"sourceOp": "seed-subject"} if loop else {}},
+                     "attributes": {"sourceOp": "seed-subject", "filter": {
+                         "script": str(select_faces), "params": {"limit": 1}}} if loop else {}},
                     {"id": "opk-std-ops/image-preprocess/GenericImagePreprocess", **loop_fields,
                      "attributes": {"inputImageTensorIndex": 0, "inputImageSourceName": "pipelineVideoFrame"}},
                     {"id": "opk-onnx-ops/inference/Inference", **loop_fields,
@@ -73,7 +78,7 @@ def process(env, tensors, context):
                            {"id": "opk-python-ops/postprocess/PythonScript", "instanceId": "seed-subject",
                             "attributes": {"script": str(script), "providedOutputs": [{"payloadType": "open_perception_kit.metadata.BoxDetections"}]}})
             opchain = directory / "opchain.json"
-            opchain.write_text(json.dumps({"version": "3.0.0", "name": "Gaze regression",
+            opchain.write_text(json.dumps({"version": "3.2.0", "name": "Gaze regression",
                                            "description": "Typed face-crop gaze", "ops": ops}), encoding="utf-8")
             output = directory / "frames.ndjson"
             process = run_file_pipeline([
@@ -101,7 +106,10 @@ def process(env, tensors, context):
                 self.assertGreater(gaze.confidence, 0)
                 self.assertLessEqual(gaze.confidence, 1)
                 subjects = [item for payload in envelope.for_each(BoxDetectionsT) for item in payload.detections]
-                self.assertEqual([item.object.id for item in subjects], [gaze.subjectId])
+                self.assertEqual([item.object.id for item in subjects], [gaze.subjectId, 4243])
+                exclusions = list(envelope.for_each(FilteredDetectionsT))
+                self.assertEqual(len(exclusions), 1)
+                self.assertEqual(list(exclusions[0].filteredObjectIds), [4243])
                 frames = list(envelope.for_each(FrameContextT))
                 self.assertEqual(subjects[0].box.space.frameId, frames[0].video.object.id)
 
