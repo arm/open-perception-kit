@@ -201,6 +201,7 @@ class PackageOpkRuntimeDebTests(unittest.TestCase):
                 )
             for name in (
                 "libopk-common.so",
+                "libopk-onnx.so",
                 "opk-runtime.so",
                 "opk-executorch-ops.so",
                 "opk-gpu-ops.so",
@@ -369,6 +370,7 @@ class PackageOpkRuntimeDebTests(unittest.TestCase):
             self.assertIn("python3.13", control)
             self.assertIn("python3-pip", control)
             self.assertIn("libstdc++6", control)
+            self.assertTrue((extracted / f"usr/lib/{multiarch}/opk/libopk-onnx.so").is_file())
             self.assertNotIn("libonnxruntime", control)
             self.assertNotIn("libvulkan1", control)
             self.assertFalse((extracted / f"usr/lib/{multiarch}/opk/opk-mlwl-ops.so").exists())
