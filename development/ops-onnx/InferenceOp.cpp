@@ -82,7 +82,7 @@ opk::Result<void> InferenceOp::configure(const opk::AttributeMap &attributes) {
 }
 
 opk::Result<opk::op::OpSignal> InferenceOp::process(opk::op::OpChainContext &opChainContext) {
-    OPK_PERF_SCOPE(fmt::format("onnx/Infer/{}", opChainContext.inferenceInfo.modelName));
+    OPK_PERF_SCOPE(fmt::format("onnx/Infer/{}", inference->getModel().name));
 
     if (opChainContext.inferenceInfo.audio.discontinuity) {
         auto reset = inference->resetFeedbackState();
@@ -111,6 +111,10 @@ opk::Result<void> InferenceOp::bind(size_t index, const std::vector<opk::op::Op 
     return {};
 }
 
+const opk::Model &InferenceOp::getDeclaredModel() const {
+    return inference->getDeclaredModel();
+}
+
 const opk::Model &InferenceOp::getModel() const {
     assert(inference);
     return inference->getModel();
@@ -129,4 +133,11 @@ opk::Result<void> InferenceOp::setSharedInputStorage(const size_t index,
 
 opk::Result<void> InferenceOp::setOwnedInputStorage(const size_t index) {
     return inference->setOwnedInputStorage(index);
+}
+
+opk::Result<void> InferenceOp::resizeInputTensor(const size_t index,
+                                                 const opk::Shape &shape,
+                                                 const opk::Dtype dtype,
+                                                 const size_t maxBytes) {
+    return inference->resizeInputTensor(index, shape, dtype, maxBytes);
 }

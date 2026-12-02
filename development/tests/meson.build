@@ -1194,3 +1194,24 @@ image_resize_tests = executable(
   link_with : [common],
 )
 test('image_resize_tests', image_resize_tests)
+
+# Keep the authored test fixture separate from downloadable model artifacts.
+configure_file(
+  input : 'data/dynamic-identity/identity.protobuf',
+  output : 'dynamic-identity.onnx',
+  copy : true,
+)
+dynamic_identity_descriptor = configure_file(
+  input : 'data/dynamic-identity/model.json',
+  output : 'model-dynamic-identity.json',
+  copy : true,
+)
+onnx_dynamic_input_tests = executable(
+  'onnx_dynamic_input_tests',
+  ['onnx_dynamic_input_test.cpp'],
+  include_directories : [common_include],
+  dependencies : [gtest_main_dep, gtest_dep, onnx_backend_dep],
+  cpp_args : ['-DOPK_DYNAMIC_IDENTITY_DESCRIPTOR="' + dynamic_identity_descriptor.full_path() + '"'],
+  link_with : [common],
+)
+test('onnx_dynamic_input_tests', onnx_dynamic_input_tests, timeout : 180)
