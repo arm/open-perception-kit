@@ -36,6 +36,7 @@
 
 #include "fb/audio_windows_generated.h"
 #include "fb/box_detections_generated.h"
+#include "fb/box_prompt_inputs_generated.h"
 #include "fb/camera_contacts_generated.h"
 #include "fb/classifications_generated.h"
 #include "fb/frame_context_generated.h"
@@ -47,19 +48,22 @@
 #include "fb/performance_measurements_generated.h"
 #include "fb/person_presences_generated.h"
 #include "fb/pitch_estimates_generated.h"
+#include "fb/prompt_association_generated.h"
 #include "fb/segmentation_masks_generated.h"
 #include "fb/semantic_segmentation_masks_generated.h"
+#include "fb/text_prompt_inputs_generated.h"
 #include "fb/track_traces_generated.h"
 #include "fb/turn_detections_generated.h"
+#include "fb/visual_prompt_inputs_generated.h"
 #include "fb/voice_activity_detections_generated.h"
 #include "flatbuffers/flatbuffers.h"
 
 namespace open_perception_kit {
 
-inline constexpr std::string_view OPEN_PERCEPTION_KIT_VERSION = "1.2.0";
+inline constexpr std::string_view OPEN_PERCEPTION_KIT_VERSION = "1.3.0";
 inline constexpr std::string_view OPEN_PERCEPTION_KIT_NAME = "open_perception_kit";
 inline constexpr std::string_view OPEN_PERCEPTION_KIT_SCHEMA_SET_SHA256 =
-    "1e57f74e21d07ac09615e74d4ac24fc7c36d9efd0c3a272b06d96844c1625b87";
+    "2e48ca4b9ae4c638d83aaf7bc7124ae24929ef4d568d7ec3b8f3fe2ce662bec7";
 inline constexpr std::string_view OPEN_PERCEPTION_KIT_FLATBUFFERS_VERSION_REQUIREMENT =
     "==25.12.19";
 
@@ -100,6 +104,23 @@ template <> struct native_traits<open_perception_kit::metadata::BoxDetectionsT> 
 
     static auto pack(flatbuffers::FlatBufferBuilder &builder, const native_type *obj) {
         return open_perception_kit::metadata::CreateBoxDetections(builder, obj);
+    }
+};
+
+template <> struct native_traits<open_perception_kit::metadata::BoxPromptInputsT> {
+    using table_type = open_perception_kit::metadata::BoxPromptInputs;
+    using native_type = open_perception_kit::metadata::BoxPromptInputsT;
+
+    static constexpr id_t id = 2013649934701805985ULL;
+    static constexpr std::string_view qualified_root_type =
+        "open_perception_kit.metadata.BoxPromptInputs";
+
+    static constexpr const char *file_identifier() {
+        return "BPRM";
+    }
+
+    static auto pack(flatbuffers::FlatBufferBuilder &builder, const native_type *obj) {
+        return open_perception_kit::metadata::CreateBoxPromptInputs(builder, obj);
     }
 };
 
@@ -273,6 +294,23 @@ template <> struct native_traits<open_perception_kit::metadata::PitchEstimatesT>
     }
 };
 
+template <> struct native_traits<open_perception_kit::metadata::PromptAssociationT> {
+    using table_type = open_perception_kit::metadata::PromptAssociation;
+    using native_type = open_perception_kit::metadata::PromptAssociationT;
+
+    static constexpr id_t id = 5708111647489290303ULL;
+    static constexpr std::string_view qualified_root_type =
+        "open_perception_kit.metadata.PromptAssociation";
+
+    static constexpr const char *file_identifier() {
+        return "PRAS";
+    }
+
+    static auto pack(flatbuffers::FlatBufferBuilder &builder, const native_type *obj) {
+        return open_perception_kit::metadata::CreatePromptAssociation(builder, obj);
+    }
+};
+
 template <> struct native_traits<open_perception_kit::metadata::SegmentationMasksT> {
     using table_type = open_perception_kit::metadata::SegmentationMasks;
     using native_type = open_perception_kit::metadata::SegmentationMasksT;
@@ -304,6 +342,23 @@ template <> struct native_traits<open_perception_kit::metadata::SemanticSegmenta
 
     static auto pack(flatbuffers::FlatBufferBuilder &builder, const native_type *obj) {
         return open_perception_kit::metadata::CreateSemanticSegmentationMasks(builder, obj);
+    }
+};
+
+template <> struct native_traits<open_perception_kit::metadata::TextPromptInputsT> {
+    using table_type = open_perception_kit::metadata::TextPromptInputs;
+    using native_type = open_perception_kit::metadata::TextPromptInputsT;
+
+    static constexpr id_t id = 7676226797863811345ULL;
+    static constexpr std::string_view qualified_root_type =
+        "open_perception_kit.metadata.TextPromptInputs";
+
+    static constexpr const char *file_identifier() {
+        return "TPRM";
+    }
+
+    static auto pack(flatbuffers::FlatBufferBuilder &builder, const native_type *obj) {
+        return open_perception_kit::metadata::CreateTextPromptInputs(builder, obj);
     }
 };
 
@@ -341,6 +396,23 @@ template <> struct native_traits<open_perception_kit::metadata::TurnDetectionsT>
     }
 };
 
+template <> struct native_traits<open_perception_kit::metadata::VisualPromptInputsT> {
+    using table_type = open_perception_kit::metadata::VisualPromptInputs;
+    using native_type = open_perception_kit::metadata::VisualPromptInputsT;
+
+    static constexpr id_t id = 1751078931098357144ULL;
+    static constexpr std::string_view qualified_root_type =
+        "open_perception_kit.metadata.VisualPromptInputs";
+
+    static constexpr const char *file_identifier() {
+        return "VPRM";
+    }
+
+    static auto pack(flatbuffers::FlatBufferBuilder &builder, const native_type *obj) {
+        return open_perception_kit::metadata::CreateVisualPromptInputs(builder, obj);
+    }
+};
+
 template <> struct native_traits<open_perception_kit::metadata::VoiceActivityDetectionsT> {
     using table_type = open_perception_kit::metadata::VoiceActivityDetections;
     using native_type = open_perception_kit::metadata::VoiceActivityDetectionsT;
@@ -365,6 +437,7 @@ struct encoded_payload {
 using payload_data = std::variant<encoded_payload,
                                   open_perception_kit::metadata::AudioWindowsT,
                                   open_perception_kit::metadata::BoxDetectionsT,
+                                  open_perception_kit::metadata::BoxPromptInputsT,
                                   open_perception_kit::metadata::CameraContactsT,
                                   open_perception_kit::metadata::ClassificationsT,
                                   open_perception_kit::metadata::FrameContextT,
@@ -375,10 +448,13 @@ using payload_data = std::variant<encoded_payload,
                                   open_perception_kit::metadata::PerformanceMeasurementsT,
                                   open_perception_kit::metadata::PersonPresencesT,
                                   open_perception_kit::metadata::PitchEstimatesT,
+                                  open_perception_kit::metadata::PromptAssociationT,
                                   open_perception_kit::metadata::SegmentationMasksT,
                                   open_perception_kit::metadata::SemanticSegmentationMasksT,
+                                  open_perception_kit::metadata::TextPromptInputsT,
                                   open_perception_kit::metadata::TrackTracesT,
                                   open_perception_kit::metadata::TurnDetectionsT,
+                                  open_perception_kit::metadata::VisualPromptInputsT,
                                   open_perception_kit::metadata::VoiceActivityDetectionsT>;
 
 struct payload_entry {

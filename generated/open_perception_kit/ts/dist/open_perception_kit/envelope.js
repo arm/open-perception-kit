@@ -33,8 +33,8 @@ import { WireEnvelope as FbEnvelope } from './fb/open-perception-kit/internalfb/
 import { WirePayload as Payload } from './fb/open-perception-kit/internalfb/wire-payload.js';
 import { _CLASS_TO_ID, _TYPE_REGISTRY, } from './registry.js';
 export const SDK_NAME = 'open_perception_kit';
-export const SDK_VERSION = '1.2.0';
-export const SCHEMA_SET_SHA256 = '1e57f74e21d07ac09615e74d4ac24fc7c36d9efd0c3a272b06d96844c1625b87';
+export const SDK_VERSION = '1.3.0';
+export const SCHEMA_SET_SHA256 = '2e48ca4b9ae4c638d83aaf7bc7124ae24929ef4d568d7ec3b8f3fe2ce662bec7';
 export const EXTERNAL_KEY_MIN = BigInt('9223372036854775808');
 const EXTERNAL_KEY_MASK = EXTERNAL_KEY_MIN - BigInt(1);
 const EXTERNAL_HASH_OFFSET = BigInt('14695981039346656037');
