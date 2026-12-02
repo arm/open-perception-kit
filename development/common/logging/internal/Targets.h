@@ -29,7 +29,7 @@ namespace opk::log {
 struct Record {
     Level m_level{Level::Off};
     std::string m_message;
-    std::uint64_t m_sequence{0};
+    std::int64_t m_timestampMs{0};
 };
 
 class Target {

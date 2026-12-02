@@ -81,6 +81,7 @@ enum class PropertyId : guint {
     HttpPort,
     WsPort,
     CtrlPort,
+    RuntimeLogPort,
     MetadataPort,
     StaticFiles,
     WebRtcStunServer,
@@ -194,6 +195,9 @@ G_DEFINE_TYPE(GstOpkSink, gst_opk_sink, GST_TYPE_BIN)
 
 static void gst_opk_sink_stop_servers(GstOpkSink *self) {
     GstOpkPrivate *private_data = self->private_data;
+    if (private_data->runtime_log_websocket) {
+        private_data->runtime_log_websocket->stop();
+    }
     if (private_data->ctrl_websocket) {
         private_data->ctrl_websocket->stop();
     }
@@ -311,6 +315,10 @@ static bool gst_opk_sink_start_servers(GstOpkSink *self) {
                 private_data->ctrl_websocket = std::make_unique<CtrlWebSocket>(self);
             }
             private_data->ctrl_websocket->start();
+            if (!private_data->runtime_log_websocket) {
+                private_data->runtime_log_websocket = std::make_unique<RuntimeLogWebSocket>();
+            }
+            private_data->runtime_log_websocket->start(self->runtime_log_port);
             started = true;
         } else {
             GST_ELEMENT_ERROR(
@@ -323,16 +331,17 @@ static bool gst_opk_sink_start_servers(GstOpkSink *self) {
                 (nullptr));
         }
     } catch (const std::exception &error) {
-        GST_ELEMENT_ERROR(
-            self,
-            RESOURCE,
-            OPEN_READ_WRITE,
-            ("Unable to start OpkSink servers (HTTP=%d, WebSocket=%d, control=%d): %s",
-             self->http_port,
-             self->ws_port,
-             self->ctrl_port,
-             error.what()),
-            (nullptr));
+        GST_ELEMENT_ERROR(self,
+                          RESOURCE,
+                          OPEN_READ_WRITE,
+                          ("Unable to start OpkSink servers (HTTP=%d, WebSocket=%d, control=%d, "
+                           "runtime logs=%d): %s",
+                           self->http_port,
+                           self->ws_port,
+                           self->ctrl_port,
+                           self->runtime_log_port,
+                           error.what()),
+                          (nullptr));
     }
 
     if (!started) {
@@ -460,6 +469,9 @@ static void gst_opk_sink_set_property(GObject *object,
     case PropertyId::CtrlPort:
         self->ctrl_port = g_value_get_int(value);
         break;
+    case PropertyId::RuntimeLogPort:
+        self->runtime_log_port = g_value_get_int(value);
+        break;
     case PropertyId::MetadataPort:
         self->metadata_port = g_value_get_uint(value);
         break;
@@ -510,6 +522,9 @@ static void gst_opk_sink_get_property(GObject *object,
         break;
     case PropertyId::CtrlPort:
         g_value_set_int(value, self->ctrl_port);
+        break;
+    case PropertyId::RuntimeLogPort:
+        g_value_set_int(value, self->runtime_log_port);
         break;
     case PropertyId::MetadataPort:
         g_value_set_uint(value, self->metadata_port);
@@ -1068,6 +1083,7 @@ static void gst_opk_sink_init(GstOpkSink *self) {
     self->http_port = 9999;
     self->ws_port = 8000;
     self->ctrl_port = 8001;
+    self->runtime_log_port = 8005;
     self->metadata_port = 0;
     self->qos_enabled = false;
 
@@ -1145,6 +1161,15 @@ static void gst_opk_sink_class_init(GstOpkSinkClass *sinkClass) {
                          65535,
                          8001,
                          kRW));
+    g_object_class_install_property(objectClass,
+                                    static_cast<guint>(PropertyId::RuntimeLogPort),
+                                    g_param_spec_int("runtime-log-port",
+                                                     "Runtime Log Port",
+                                                     "Runtime log WebSocket port; set in NULL",
+                                                     1,
+                                                     65535,
+                                                     8005,
+                                                     kRW));
     g_object_class_install_property(
         objectClass,
         static_cast<guint>(PropertyId::MetadataPort),

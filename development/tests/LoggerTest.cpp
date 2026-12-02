@@ -133,6 +133,56 @@ TEST(Logger, FullBufferDropsOldestBufferedRecord) {
     EXPECT_EQ(state->messages.back(), std::to_string(opk::log::Logger::BufferCapacity));
 }
 
+TEST(Logger, ReplayReadsDispatchedRecordsAndResetsAfterWrap) {
+    const auto state = std::make_shared<TargetState>();
+    opk::log::Targets targets;
+    targets.push_back(makeTarget(opk::log::TargetType::Stdout, state));
+    opk::log::Logger logger(std::move(targets));
+    constexpr auto capacity = opk::log::Logger::BufferCapacity;
+
+    const auto empty = logger.readReplay(std::nullopt, 4, 100);
+    EXPECT_TRUE(empty.reset);
+    EXPECT_TRUE(empty.records.empty());
+    EXPECT_EQ(empty.nextSequence, 0U);
+
+    for (std::size_t index = 0; index < capacity; ++index) {
+        logger.write(opk::log::Level::Notice, std::to_string(index));
+    }
+    logger.flush();
+    const auto first = logger.readReplay(empty.nextSequence, 2, 100);
+    ASSERT_EQ(first.records.size(), 2U);
+    EXPECT_FALSE(first.reset);
+    EXPECT_EQ(first.nextSequence, 2U);
+    EXPECT_EQ(first.records[0].message, "0");
+    EXPECT_EQ(first.records[0].level, opk::log::Level::Notice);
+    EXPECT_GT(first.records[0].timestampMs, 0);
+    EXPECT_EQ(logger.readReplay(0, 1, 100).records.front().timestampMs,
+              first.records[0].timestampMs);
+
+    for (std::size_t index = 0; index < 3; ++index) {
+        logger.write(opk::log::Level::Error, "after wrap " + std::to_string(index));
+    }
+    logger.flush();
+
+    const auto wrapped = logger.readReplay(first.nextSequence, capacity + 1, 12);
+    ASSERT_EQ(wrapped.records.size(), capacity);
+    EXPECT_TRUE(wrapped.reset);
+    EXPECT_EQ(wrapped.records.front().message, "3");
+    EXPECT_EQ(wrapped.records.back().message, "after wrap 2");
+    EXPECT_EQ(wrapped.nextSequence, capacity + 3);
+    const auto capped = logger.readReplay(wrapped.nextSequence - 1, 1, 5);
+    ASSERT_EQ(capped.records.size(), 1U);
+    EXPECT_EQ(capped.records.front().message, "after");
+    const auto current = logger.readReplay(wrapped.nextSequence, 4, 100);
+    EXPECT_TRUE(current.records.empty());
+    EXPECT_FALSE(current.reset);
+
+    std::lock_guard lock(state->mutex);
+    ASSERT_EQ(state->messages.size(), capacity + 3);
+    EXPECT_EQ(state->messages.front(), "0");
+    EXPECT_EQ(state->messages.back(), "after wrap 2");
+}
+
 TEST(Logger, FailureDisablesOnlyTheFailingTarget) {
     auto failingState = std::make_shared<TargetState>();
     failingState->failFirstWrite = true;

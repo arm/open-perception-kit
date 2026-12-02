@@ -17,6 +17,7 @@
 
 #include "Log.h"
 
+#include "LogReplay.h"
 #include "Logger.h"
 #include "Targets.h"
 
@@ -165,6 +166,12 @@ std::vector<TargetType> getEnabledLogTargets() {
 
 bool setLogTargetState(TargetType output, bool enabled) {
     return processLogger().setTargetState(output, enabled);
+}
+
+ReplayBatch readReplay(const std::optional<std::uint64_t> nextSequence,
+                       const std::size_t maxRecords,
+                       const std::size_t maxMessageBytes) {
+    return processLogger().readReplay(nextSequence, maxRecords, maxMessageBytes);
 }
 
 void flush() {

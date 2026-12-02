@@ -19,6 +19,53 @@ import { copyTextWithFeedback, setCopyButtonAvailable } from './copy-utils.js?v=
 
 const copyButton = document.getElementById('copyDebugLogBtn');
 const logEl = document.getElementById('log');
+const MAX_RUNTIME_ROWS = 1024;
+const runtimeRows = [];
+
+function appendLogLine(container, source, severity, message, time) {
+    const line = document.createElement('div');
+    line.className = 'log-line' + (severity === 'Error' ? ' error' : '');
+    const timestamp = document.createElement('span');
+    timestamp.textContent = `[${time}]`;
+    const tag = document.createElement('span');
+    tag.className = 'log-tag';
+    tag.textContent = `${source} · ${severity}`;
+    line.append(timestamp, ' ', tag, ' ', message);
+    container.append(line);
+    return line;
+}
+
+export function appendWebRtcLog(message, type = 'info') {
+    if (logEl) {
+        const severity = type === 'error' ? 'Error' : 'Info';
+        appendLogLine(logEl, 'WebRTC', severity, String(message), new Date().toLocaleTimeString());
+        logEl.scrollTop = logEl.scrollHeight;
+    }
+    console[type === 'error' ? 'error' : 'log']('[WebRTC UI]', message);
+}
+
+export function appendRuntimeLogs({reset, records}) {
+    if (!logEl || !Array.isArray(records)) return;
+
+    if (reset) {
+        for (const row of runtimeRows.splice(0)) row.remove();
+    }
+    const rows = document.createDocumentFragment();
+    for (const record of records.slice(-MAX_RUNTIME_ROWS)) {
+        if (!record || typeof record.timestampMs !== 'number' ||
+            typeof record.message !== 'string' ||
+            !['Error', 'Warn', 'Notice', 'Info', 'Debug'].includes(record.severity)) continue;
+        const time = new Date(record.timestampMs);
+        if (!Number.isFinite(time.getTime())) continue;
+        runtimeRows.push(appendLogLine(rows, 'OPK runtime', record.severity,
+            record.message, time.toISOString()));
+    }
+    for (const row of runtimeRows.splice(0, Math.max(0, runtimeRows.length - MAX_RUNTIME_ROWS))) {
+        row.remove();
+    }
+    logEl.append(rows);
+    logEl.scrollTop = logEl.scrollHeight;
+}
 
 function getLogText() {
     if (!logEl) return '';
@@ -37,7 +84,7 @@ async function copyLog() {
 }
 
 function updateCopyButtonState() {
-    setCopyButtonAvailable(copyButton, !!getLogText());
+    setCopyButtonAvailable(copyButton, !!logEl?.querySelector('.log-line'));
 }
 
 copyButton?.addEventListener('click', copyLog);
