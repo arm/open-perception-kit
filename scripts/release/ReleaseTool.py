@@ -94,6 +94,7 @@ RELEASE_MODEL_NAMES = set(RELEASE_MODELS)
 PLUGIN_NAMES = {
     "libopkcomm.so",
     "libopkinfer.so",
+    "libopkprompt.so",
     "libopkosd.so",
     "libopkperformance.so",
     "libopksink.so",

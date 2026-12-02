@@ -675,7 +675,7 @@ class ReleaseToolTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             for name in ("libopkcomm.so", "libopkinfer.so", "libopkosd.so", "libopkperformance.so",
-                         "libopksink.so", "libopksrc.so", "libopktracker.so"):
+                         "libopkprompt.so", "libopksink.so", "libopksrc.so", "libopktracker.so"):
                 path = root / PLUGIN_DIR / name
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.write_bytes(b"\x7fELF")

@@ -1087,3 +1087,30 @@ onnx_dynamic_input_tests = executable(
   link_with : [common],
 )
 test('onnx_dynamic_input_tests', onnx_dynamic_input_tests, timeout : 180)
+
+prompt_inputs_tests = executable(
+  'prompt_inputs_tests',
+  ['prompt_inputs_test.cpp'],
+  include_directories : [common_include],
+  dependencies : [gtest_main_dep, gtest_dep, opk_deps],
+  link_with : [common],
+)
+test('prompt_inputs_tests', prompt_inputs_tests)
+
+query_prompt_tests = executable(
+  'query_prompt_tests',
+  ['query_prompt_test.cpp'],
+  include_directories : [ common_include ],
+  dependencies : [ opk_deps, gtest_dep, gtest_main_dep ],
+  link_with : [ common ],
+)
+test('query_prompt_tests', query_prompt_tests)
+
+prompt_codec_tests = executable(
+  'prompt_codec_tests',
+  ['prompt_codec_test.cpp'],
+  include_directories : [common_include],
+  dependencies : [gtest_main_dep, gtest_dep, opk_deps],
+  link_with : [common],
+)
+test('prompt_codec_tests', prompt_codec_tests)
