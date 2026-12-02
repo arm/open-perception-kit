@@ -489,8 +489,10 @@ test('the log socket reconnects independently and Copy includes both log sources
   const initial = {timestampMs, severity: 'Error', message: '<em>runtime failure</em>'};
   const live = {timestampMs: timestampMs + 1000, severity: 'Warn', message: 'runtime live warning'};
   const replayed = {timestampMs: timestampMs + 2000, severity: 'Notice', message: 'runtime on reconnect'};
+  const latest = {timestampMs: timestampMs + 3000, severity: 'Info', message: 'runtime after overrun'};
   const signalingMessage = 'Received signaling message: signaling stays';
-  const batch = (reset, records) => JSON.stringify({type: 'runtime_logs', reset, records});
+  const batch = (reset, records, droppedRecords) =>
+    JSON.stringify({type: 'runtime_logs', reset, records, droppedRecords});
   const controlRequests = [];
   const stateReport = state => JSON.stringify({
     pipeline_state: {state, pending: '', playing: state === 'PLAYING', audio: false, microphone: false},
@@ -550,23 +552,45 @@ test('the log socket reconnects independently and Copy includes both log sources
   await expect(error).toHaveCount(1);
   await expect(warning).toHaveCount(1);
   await expect(signaling).toHaveCount(1);
+
+  logSocket.send(batch(false, [latest], 42));
+  const gap = log.locator('.log-line').filter({hasText: 'Skipped 42 runtime log records'});
+  const newest = log.locator('.log-line').filter({hasText: latest.message});
+  await expect(log.locator('.log-line').filter({hasText: /Skipped 42 runtime log records|runtime after overrun/}))
+    .toHaveText([/OPK runtime · Warn Skipped 42 runtime log records/, /runtime after overrun/]);
+  await expect(error).toBeVisible();
+  await expect(warning).toBeVisible();
+  await expect(log.getByText(replayed.message, {exact: false})).toBeVisible();
+  await expect(signaling).toBeVisible();
+
   await page.getByRole('button', {name: 'Copy debug log'}).click();
   await expect(page.getByRole('button', {name: 'Copied', exact: true})).toBeVisible();
   const copied = await page.evaluate(() => navigator.clipboard.readText());
   expect(copied).toContain(await error.textContent());
   expect(copied).toContain(await warning.textContent());
   expect(copied).toContain(await signaling.textContent());
+  expect(copied).toContain(await gap.textContent());
 
-  for (let offset = 0; offset < 1024; offset += 64) {
-    logSocket.send(batch(false, Array.from({length: 64}, (_, index) => ({
+  const fillCount = 1023;
+  for (let offset = 0; offset < fillCount; offset += 64) {
+    logSocket.send(batch(false, Array.from({length: Math.min(64, fillCount - offset)}, (_, index) => ({
       timestampMs, severity: 'Debug', message: `bounded row ${offset + index}`,
     }))));
   }
-  await expect(log.getByText('bounded row 1023', {exact: false})).toHaveCount(1);
+  await expect(log.getByText(`bounded row ${fillCount - 1}`, {exact: false})).toHaveCount(1);
   await expect(log.locator('.log-tag').filter({hasText: 'OPK runtime'})).toHaveCount(1024);
+  await expect(gap).toHaveCount(0);
+  await expect(newest).toHaveCount(1);
   await expect(error).toHaveCount(0);
   await expect(warning).toHaveCount(0);
   await expect(signaling).toHaveCount(1);
+
+  for (const invalidCount of [0, -1, 0.5, '1', Number.MAX_SAFE_INTEGER + 1]) {
+    logSocket.send(batch(false, [], invalidCount));
+  }
+  logSocket.send(batch(false, [], 1));
+  await expect(log.locator('.log-line').filter({hasText: /Skipped .* runtime log record/}))
+    .toHaveText([/Skipped 1 runtime log record$/]);
 });
 
 test('Wafer controls work in both themes with keyboard and persisted overlays', async ({ page }, testInfo) => {

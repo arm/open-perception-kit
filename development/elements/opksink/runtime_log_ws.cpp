@@ -144,9 +144,12 @@ void RuntimeLogWebSocket::report() {
                                {"severity", kLogSeverityNames.at(static_cast<int>(record.level))},
                                {"message", std::move(record.message)}});
         }
-        const auto encoded =
-            json{{"type", "runtime_logs"}, {"reset", batch.reset}, {"records", std::move(records)}}
-                .dump(-1, ' ', false, json::error_handler_t::replace);
+        json report{
+            {"type", "runtime_logs"}, {"reset", batch.reset}, {"records", std::move(records)}};
+        if (batch.droppedRecords > 0) {
+            report["droppedRecords"] = batch.droppedRecords;
+        }
+        const auto encoded = report.dump(-1, ' ', false, json::error_handler_t::replace);
 
         websocketpp::lib::error_code error;
         const auto connection = m_server->get_con_from_hdl(id, error);

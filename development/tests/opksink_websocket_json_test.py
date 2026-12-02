@@ -89,6 +89,20 @@ def check_runtime_logs(session, pipeline, gst):
         return [record for batch in batches(reports) for record in batch["records"]
                 if record["message"].startswith(prefix)]
 
+    def send_overrun_burst(control, marker):
+        # Each malformed command emits two Debug records. The last command logs a
+        # marker after those messages are handled, without changing pipeline state.
+        for _ in range(1600):
+            control.send_text("{")
+        control.send_text(json.dumps({"type": "model_toggle", "name": marker + "\0"}))
+
+    def has_marker(reports, marker):
+        return any(marker in record["message"] for batch in batches(reports)
+                   for record in batch["records"])
+
+    def overruns(reports):
+        return [batch for batch in batches(reports) if "droppedRecords" in batch]
+
     initial_marker = "runtime-replay-before-subscribe"
     log_opchain_error(initial_marker)
     control, control_reports = connect(sink.get_property("ctrl-port"))
@@ -98,6 +112,7 @@ def check_runtime_logs(session, pipeline, gst):
         client.send_text(subscription)
         wait_for(lambda: records(reports, initial_marker), "initial runtime replay")
         assert batches(reports)[0]["reset"] is True
+        assert "droppedRecords" not in batches(reports)[0]
         [initial] = records(reports, initial_marker)
         assert initial["severity"] == "Error"
         assert isinstance(initial["timestampMs"], int) and initial["timestampMs"] > 0
@@ -108,6 +123,7 @@ def check_runtime_logs(session, pipeline, gst):
         log_opchain_error(live_marker + "x" * 1500)
         wait_for(lambda: records(reports, live_marker), "live runtime log")
         assert batches(reports)[-1]["reset"] is False
+        assert "droppedRecords" not in batches(reports)[-1]
         [live] = records(reports, live_marker)
         assert len(live["message"].encode("utf-8")) == 1024
         assert live["timestampMs"] >= initial["timestampMs"]
@@ -119,24 +135,24 @@ def check_runtime_logs(session, pipeline, gst):
         client.send_text(subscription)
         wait_for(lambda: records(reports, live_marker), "runtime replay after reconnect")
         assert batches(reports)[0]["reset"] is True
+        assert "droppedRecords" not in batches(reports)[0]
         assert records(reports, initial_marker) == [initial]
         assert records(reports, live_marker) == [live]
 
         unsubscribed, unsubscribed_reports = connect(log_port)
         try:
-            # Each malformed command emits two Debug records. The log subscriber can only
-            # receive 64 per timer tick, so this drives its established cursor out of the ring.
-            for _ in range(1600):
-                control.send_text("{")
-            wait_for(lambda: any(batch["reset"] for batch in batches(reports)[1:]),
-                     "runtime replay reset after the subscriber falls behind")
-            log_opchain_error("runtime-recovered-after-wrap")
-            wait_for(lambda: records(reports, "runtime-recovered-after-wrap"),
-                     "latest log after the ring wraps")
-            reset = next(batch for batch in batches(reports)[1:] if batch["reset"])
-            assert len(reset["records"]) == 64
-            assert all(record["severity"] == "Debug" for record in reset["records"])
-            assert all("\x1b" not in record["message"] for record in reset["records"])
+            for marker in ("runtime-first-overrun", "runtime-second-overrun"):
+                previous_overruns = len(overruns(reports))
+                send_overrun_burst(control, marker)
+                wait_for(lambda: len(overruns(reports)) > previous_overruns
+                         and has_marker(reports, marker), f"runtime log gap and marker {marker}")
+
+            assert all(batch["reset"] is False for batch in batches(reports)[1:])
+            for batch in overruns(reports):
+                assert type(batch["droppedRecords"]) is int and batch["droppedRecords"] > 0
+                assert len(batch["records"]) == 64
+                assert all(record["severity"] == "Debug" for record in batch["records"])
+                assert all("\x1b" not in record["message"] for record in batch["records"])
             assert not batches(control_reports)
             assert all(report.get("type") == "runtime_logs" for report in reports)
             assert not batches(unsubscribed_reports)
