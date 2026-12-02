@@ -42,6 +42,7 @@ and check the built artifacts before publication.
 | [esbuild-wasm](https://github.com/evanw/esbuild) | [0.28.2](https://www.npmjs.com/package/esbuild-wasm/v/0.28.2) | MIT | npm |
 | [ExecuTorch](https://github.com/pytorch/executorch) | 1.3.1-3 | BSD-3-Clause and bundled terms | Debian package |
 | [expected](https://github.com/TartanLlama/expected) | [1.3.1](https://github.com/TartanLlama/expected/tree/v1.3.1) | CC0-1.0 | Fedora |
+| [ftfy](https://github.com/rspeer/python-ftfy) | [6.3.1](https://pypi.org/project/ftfy/6.3.1/) | Apache-2.0 (Robyn Speer) | PyPI, installed by the OPK Python runtime setup and Debian postinst |
 | [fsspec](https://github.com/fsspec/filesystem_spec) | [2026.7.0](https://pypi.org/project/fsspec/2026.7.0/) | BSD-3-Clause | PyPI |
 | [FlatBuffers](https://github.com/google/flatbuffers) | [25.12.19](https://github.com/google/flatbuffers/tree/v25.12.19) (compiler, C++, Python, Rust), [25.9.23](https://www.npmjs.com/package/flatbuffers/v/25.9.23) (TypeScript runtime), [25.2.10](https://github.com/google/flatbuffers/tree/v25.2.10) (MLWL build) | Apache-2.0 | npm, crates.io, PyPI, GitHub |
 | [fmt](https://github.com/fmtlib/fmt) | [12.0.0](https://github.com/fmtlib/fmt/tree/12.0.0) | MIT | openSUSE |
@@ -126,8 +127,10 @@ and check the built artifacts before publication.
 | [jsonschema](https://github.com/python-jsonschema/jsonschema) | [4.26.0](https://pypi.org/project/jsonschema/4.26.0/) | MIT | PyPI |
 | [six](https://github.com/benjaminp/six) | [1.17.0](https://pypi.org/project/six/1.17.0/) | MIT | PyPI |
 | [typing-extensions](https://github.com/python/typing_extensions) | [4.16.0](https://pypi.org/project/typing-extensions/4.16.0/) | Python Software Foundation 2.0 | PyPI |
+| [wcwidth](https://github.com/jquast/wcwidth) | [0.9.5](https://pypi.org/project/wcwidth/0.9.5/) | MIT and Markus Kuhn’s bundled wcwidth permission notice | PyPI, installed by the OPK Python runtime setup and Debian postinst |
 | [wheel](https://github.com/pypa/wheel) | [0.45.1](https://pypi.org/project/wheel/0.45.1/) | MIT (Expat) | PyPI |
 | [PyYAML](https://github.com/yaml/pyyaml) | [6.0.3](https://pypi.org/project/PyYAML/6.0.3/) | MIT | PyPI |
+| [regex](https://github.com/mrabarnett/mrab-regex) | [2026.11.19](https://pypi.org/project/regex/2026.11.19/) | Apache-2.0 AND CNRI-Python | PyPI, installed by the OPK Python runtime setup and Debian postinst |
 | [referencing](https://github.com/python-jsonschema/referencing) | [0.37.0](https://pypi.org/project/referencing/0.37.0/) | MIT | PyPI |
 | [rpds-py](https://github.com/crate-py/rpds) | [2026.6.3](https://pypi.org/project/rpds-py/2026.6.3/) | MIT | PyPI |
 | [rusty\_link](https://github.com/anzbert/rusty_link) | [0.4.5](https://docs.rs/crate/rusty_link/0.4.5) | GPL-2.0-or-later | crates.io |
