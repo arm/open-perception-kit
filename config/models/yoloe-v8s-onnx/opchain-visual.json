@@ -1,0 +1,58 @@
+{
+  "version": "3.0.1",
+  "name": "YoloeV8sVisual",
+  "description": "Continuing visual category prompts with owned revision mapping; materialize the qualified local graphs before use.",
+  "displayName": "YOLO-E v8s visual prompts (local prototype)",
+  "task": "Instance segmentation",
+  "runtime": "ONNX Runtime",
+  "ops": [
+    {
+      "id": "opk-python-ops/intermediate-process/YoloePromptPrepare",
+      "instanceId": "prepare",
+      "attributes": {
+        "mode": "visual",
+        "inferenceInstance": "yoloe",
+        "modelDescriptor": "model-visual-encoder.json"
+      }
+    },
+    {
+      "id": "opk-std-ops/controller/InferenceController",
+      "attributes": {}
+    },
+    {
+      "id": "opk-std-ops/image-preprocess/GenericImagePreprocess",
+      "instanceId": "image",
+      "attributes": {
+        "inferenceInstance": "yoloe",
+        "sampling": "bilinear"
+      }
+    },
+    {
+      "id": "opk-python-ops/input-preprocess/YoloePromptPack",
+      "instanceId": "pack",
+      "attributes": {
+        "inferenceInstance": "yoloe",
+        "preparationInstance": "prepare"
+      }
+    },
+    {
+      "id": "opk-onnx-ops/inference/Inference",
+      "instanceId": "yoloe",
+      "attributes": {
+        "modelDescriptor": "model.json",
+        "intraOpNumThreads": 2
+      }
+    },
+    {
+      "id": "opk-python-ops/postprocess/YoloeInstancePostprocess",
+      "instanceId": "results",
+      "attributes": {
+        "inferenceInstance": "yoloe",
+        "preparationInstance": "prepare"
+      }
+    }
+  ],
+  "execution": {
+    "preprocessing": "cpu"
+  }
+}

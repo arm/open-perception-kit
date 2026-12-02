@@ -841,13 +841,13 @@ TEST(ConfigValidator, QueryStageKeepsExplicitImageBindingAndTerminalContract) {
     descriptor.ops[3].id = "custom/Results";
     descriptor.ops[3].role = opk::op::StageRole::Postprocess;
     descriptor.ops.insert(descriptor.ops.begin() + 2,
-                          {"vendor/PromptPack",
+                          {"opk-python-ops/YoloePromptPack",
                            std::nullopt,
                            {},
                            {},
                            opk::op::StageRole::InputPreprocess});
     descriptor.ops.insert(descriptor.ops.begin(),
-                          {"vendor/PromptPrepare",
+                          {"opk-python-ops/YoloePromptPrepare",
                            std::nullopt,
                            {},
                            {},

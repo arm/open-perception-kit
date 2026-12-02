@@ -93,12 +93,11 @@ readelf -dW "${package_root}/usr/bin/opk-menu" |
     grep -Fq "[\$ORIGIN/../lib/${MULTIARCH}/opk]" ||
     die "opk-menu RUNPATH does not locate the opk-runtime private libraries"
 
-for directory in models opchains schemas; do
-    cp -a "${REPO_ROOT}/config/${directory}" "${content_root}/config/${directory}"
-done
-mkdir -p "${content_root}/config/pipelines"
-cp -a "${REPO_ROOT}/config/pipelines/." "${content_root}/config/pipelines/"
-rm -f -- "${content_root}/config/pipelines/.last_selected_pipeline_id"
+# YOLO-E needs locally exported graphs and belongs to the opt-in prototype.
+tar -C "${REPO_ROOT}/config" -cf - \
+    --exclude=models/yoloe-v8s-onnx \
+    --exclude=pipelines/.last_selected_pipeline_id \
+    models opchains schemas pipelines | tar -C "${content_root}/config" -xf -
 cp -a "${REPO_ROOT}/data/images" "${content_root}/data/images"
 cp -a "${REPO_ROOT}/data/videos" "${content_root}/data/videos"
 
