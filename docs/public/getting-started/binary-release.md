@@ -181,6 +181,11 @@ unzip "$sdk_root/open-perception-kit-<sdk-version>.zip" -d open-perception-kit
 Use the C++, Python, Rust, or TypeScript package from that extracted SDK. The SDK
 version is independent of the product version: OPK 0.1.4 includes SDK 1.0.0.
 
+For continuing box prompts, see the
+[public GStreamer prompt protocol](../how-to/box-prompts.md). It describes
+command events, acknowledgements and session-aware results, plus the remaining
+Cairn backend bridge needed to expose them to remote clients.
+
 ## Download models
 
 The architecture tarballs contain model descriptors and OpChains, with pinned

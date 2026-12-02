@@ -27,6 +27,18 @@
             "type": "integer",
             "minimum": 0,
             "maximum": 15
+          },
+          "inferenceInstance": {
+            "$ref": "urn:arm:opk:schema:opchain-common:v3#/$defs/trimNonEmptyString"
+          },
+          "sampling": {
+            "type": "string",
+            "enum": [
+              "nearest",
+              "bilinear"
+            ],
+            "default": "nearest",
+            "description": "CPU bilinear letterboxes uint8 pixels with ties-to-even geometry when preserving aspect ratio, or stretches unit Float32 samples to the model dimensions."
           }
         }
       }

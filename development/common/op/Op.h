@@ -112,6 +112,29 @@ struct OpInterfaceInferenceInputPreprocessor {
     virtual InferenceInputBinding getInputBinding() const = 0;
 };
 
+/// Configured model-adapter restrictions, distinct from ingress decoder limits.
+/// Zero numeric limits mean unspecified; an empty capability list means not advertised.
+/// Format and contract strings have static storage duration.
+struct PromptConsumerCapability {
+    opk::PromptFormat format;
+    std::string_view contract;
+    opk::PromptLimits limits;
+    size_t maxTokens = 0;
+    bool operator==(const PromptConsumerCapability &) const = default;
+};
+
+/// Bound capability checked before a buffer's typed prompt enters the chain.
+struct OpInterfacePromptConsumer {
+    virtual ~OpInterfacePromptConsumer() = default;
+    /// Borrowed list valid until reconfiguration/destruction; empty means not advertised.
+    virtual std::span<const PromptConsumerCapability> promptCapabilities() const {
+        return {};
+    }
+    virtual bool acceptsPrompt(const opk::PromptFormat format,
+                               const std::string_view inferenceInstance,
+                               const std::string_view sourceName) const = 0;
+};
+
 /** @brief Identifies a preprocessing Op that has only a CPU implementation. */
 struct OpInterfaceCpuPreprocessor {
     virtual ~OpInterfaceCpuPreprocessor() = default;
@@ -243,5 +266,10 @@ struct Op {
         return dynamic_cast<const T *>(this);
     }
 };
+
+/// Checks source/destination agreement and exclusive tensor writers before inference.
+Result<void> validateInputPreprocessors(const std::span<Op *const> operations,
+                                        const InferenceInputBinding &imageBinding,
+                                        const size_t inputCount);
 
 } // namespace opk::op
