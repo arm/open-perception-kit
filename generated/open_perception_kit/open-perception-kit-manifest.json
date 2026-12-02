@@ -1,11 +1,11 @@
 {
   "artifact": {
     "name": "open-perception-kit",
-    "version": "1.2.0"
+    "version": "1.3.0"
   },
   "descriptor": {
     "path": "tools/perception/sdk.json",
-    "sha256": "fc25ca3a170b1041559c65d6e5087c8ea836a02a5b80f79223a9bf1bd350214e"
+    "sha256": "ac5a9ce9393b8c3901b0774d8c3c776cd5002dc807edb98352910696360aa14b"
   },
   "files": [
     {
@@ -20,7 +20,7 @@
     },
     {
       "path": "cpp/cmake/open_perception_kit.cmake",
-      "sha256": "a03d60c0efa2814e1dbdb21e2dfb92a82d5574a66166bf0470821263fb8b1bdc",
+      "sha256": "6c31396a7100c1329fd5a2d4ab46083dfb5bf589c23a2451400cb586510541b8",
       "size": 4271
     },
     {
@@ -32,6 +32,11 @@
       "path": "cpp/fb/box_detections_generated.h",
       "sha256": "b0d0d24a8fa247889fc22e31fe62237652b5fa86afa6d2d2293923d20a743c8f",
       "size": 21427
+    },
+    {
+      "path": "cpp/fb/box_prompt_inputs_generated.h",
+      "sha256": "429d9a1d4acba515a13f4c64c34342d4003c41ac5d339f3769469dd24dc65c33",
+      "size": 21216
     },
     {
       "path": "cpp/fb/camera_contacts_generated.h",
@@ -94,6 +99,16 @@
       "size": 24813
     },
     {
+      "path": "cpp/fb/prompt_association_generated.h",
+      "sha256": "0d662a6aab153ce4943e4211119307ef80bac23a12f31c9bd89e05992186710b",
+      "size": 21307
+    },
+    {
+      "path": "cpp/fb/request_generated.h",
+      "sha256": "1dd9d7a9188bee3799659508e5aa969924eb1e1ea7a1b9a4bf7129bf32c60dc7",
+      "size": 15252
+    },
+    {
       "path": "cpp/fb/segmentation_masks_generated.h",
       "sha256": "3be4bc8bc2a1aa8b9e01497814597bacb728ea65c33473d35e94ef370b191f77",
       "size": 21339
@@ -102,6 +117,11 @@
       "path": "cpp/fb/semantic_segmentation_masks_generated.h",
       "sha256": "f4e13b044081801380251d4c70d06e88e9fb53f1d81f77b05620b980ad9af756",
       "size": 22944
+    },
+    {
+      "path": "cpp/fb/text_prompt_inputs_generated.h",
+      "sha256": "5c6743309051c1519fbf505e2291cdce6347cbb7801b493e2ed6f91d7d6c6f12",
+      "size": 24377
     },
     {
       "path": "cpp/fb/track_traces_generated.h",
@@ -119,13 +139,18 @@
       "size": 24265
     },
     {
+      "path": "cpp/fb/visual_prompt_inputs_generated.h",
+      "sha256": "cc3ea798d356089119440bc92c33144e49251bba62525e63507b8aa71bcc097c",
+      "size": 41970
+    },
+    {
       "path": "cpp/fb/voice_activity_detections_generated.h",
       "sha256": "0bd49272f9479b1b777820a46df7af70717e3354d83428945ed1470ad6151879",
       "size": 26007
     },
     {
       "path": "cpp/meson/open_perception_kit/meson.build",
-      "sha256": "a173041222cc4961d7c238e476bc91a1c2eaf936809d523cda628633786bc88c",
+      "sha256": "c11012ada8a6742e257603a36fb50f2b7eb24e74872977e44e2bf0e2b6ccc631",
       "size": 4142
     },
     {
@@ -135,13 +160,13 @@
     },
     {
       "path": "cpp/open_perception_kit.h",
-      "sha256": "253787bd84f410a21c2b229e14b61be20fd22c2d3b9f744b1c5954cb9218b80f",
-      "size": 38692
+      "sha256": "875cd863c520dead165f5b85006d0cd1621a4768bef25c8a20790d15ea900410",
+      "size": 41901
     },
     {
       "path": "cpp/python_bridge/open_perception_kit_python_bridge.cpp",
-      "sha256": "7ddf5c9d7edbe3f5c525a07ab87f65dddc9b468e5239b65abfb306e813ad6d1c",
-      "size": 494035
+      "sha256": "7f539f65ac2c563704300b6bdcc9f409fa5b44b2d849ebb27495a54dd1ee92b0",
+      "size": 607633
     },
     {
       "path": "cpp/python_bridge/open_perception_kit_python_bridge.h",
@@ -160,12 +185,12 @@
     },
     {
       "path": "python/pyproject.toml",
-      "sha256": "26b0a2313ed81e035e103de2dc71b4003bf4a6cdf1ad7d230bf2dc7925b3c841",
+      "sha256": "0554ae2478f6f0a464e082705abf796ea94d4ef6b730dc1c2f51d7757229495b",
       "size": 1265
     },
     {
       "path": "python/src/open_perception_kit/__init__.py",
-      "sha256": "3f2adba12d6efabce6e3068cebe9eca5414d65336fc679da1bfa40f0f0ec28bf",
+      "sha256": "5322ee0064cf930daac53f5866536a9ab9ccf62c2984a7827463e2ab12c242bb",
       "size": 1166
     },
     {
@@ -217,6 +242,16 @@
       "path": "python/src/open_perception_kit/fb/open_perception_kit/metadata/BoxDetections.py",
       "sha256": "39397b4f837fa6ff13f8f9d59b2217ae6cf1b853a9b33cd415b3962c2394a21f",
       "size": 7821
+    },
+    {
+      "path": "python/src/open_perception_kit/fb/open_perception_kit/metadata/BoxPromptInputs.py",
+      "sha256": "088f16cba7c959bd17ab3e97de448af561ed7d0d97d65b3836034636e486eba4",
+      "size": 6637
+    },
+    {
+      "path": "python/src/open_perception_kit/fb/open_perception_kit/metadata/BoxPromptPayload.py",
+      "sha256": "3ac3a96d00bf1ed1f5d83ed3e6574c3921980624ec772b24f382e6b8446cec54",
+      "size": 3949
     },
     {
       "path": "python/src/open_perception_kit/fb/open_perception_kit/metadata/CameraContact.py",
@@ -379,6 +414,46 @@
       "size": 4959
     },
     {
+      "path": "python/src/open_perception_kit/fb/open_perception_kit/metadata/PromptAssociation.py",
+      "sha256": "e24e5d81ad21c3e1ca3e1bb3397a67fe1cc1263029086e6157ccb2e1a6596c87",
+      "size": 10698
+    },
+    {
+      "path": "python/src/open_perception_kit/fb/open_perception_kit/metadata/PromptBox.py",
+      "sha256": "ecd9a61be3e323488cdf524d7436037406d3e0416ad47dbe61615ac3cdf5ffba",
+      "size": 4776
+    },
+    {
+      "path": "python/src/open_perception_kit/fb/open_perception_kit/metadata/PromptObjectMatch.py",
+      "sha256": "6cee496660b61980df5a76f64e5aecc1cb63ebb8335fc8042829dc9a86c96399",
+      "size": 4215
+    },
+    {
+      "path": "python/src/open_perception_kit/fb/open_perception_kit/metadata/PromptReferenceEncoding.py",
+      "sha256": "4fd0ae72c4543d0c92b157ad2584f93b355ee4d9b2284e72b2a1dd0c097d6205",
+      "size": 822
+    },
+    {
+      "path": "python/src/open_perception_kit/fb/open_perception_kit/metadata/PromptReferenceImage.py",
+      "sha256": "09f68f12e5cee0d7f3ab0cc2f0d6f780813de7c31d0a2c6c092eb3ec03517659",
+      "size": 7129
+    },
+    {
+      "path": "python/src/open_perception_kit/fb/open_perception_kit/metadata/RequestApplication.py",
+      "sha256": "682ac87d31e6f82663b3e9fa620b867259551c0211be2837435bf9eb0eba2b54",
+      "size": 810
+    },
+    {
+      "path": "python/src/open_perception_kit/fb/open_perception_kit/metadata/RequestDestination.py",
+      "sha256": "d8cde8acafe0683be0c9bbc8e769795da22130e9b737ee8d86a84ee02954cf8a",
+      "size": 4433
+    },
+    {
+      "path": "python/src/open_perception_kit/fb/open_perception_kit/metadata/RequestEnvelope.py",
+      "sha256": "7a5a6e49a03e92955f373c41c5d3c3a8ba15830fdfffcba70d19aac596e83b71",
+      "size": 5838
+    },
+    {
       "path": "python/src/open_perception_kit/fb/open_perception_kit/metadata/ScopeTiming.py",
       "sha256": "957b4e5161fa14e8a68771836bdd9f209b6f6d0dc96e62492947f6eca674f6bd",
       "size": 5288
@@ -402,6 +477,21 @@
       "path": "python/src/open_perception_kit/fb/open_perception_kit/metadata/SemanticSegmentationMasks.py",
       "sha256": "7951acf67427c87a2ce6164c1c09b6972d2c6b5e837033362176a06c2471b545",
       "size": 8409
+    },
+    {
+      "path": "python/src/open_perception_kit/fb/open_perception_kit/metadata/TextPromptGroup.py",
+      "sha256": "99b5d0abe91811e7b6fbf16b5a445f7d84b05a5ad7e7c13890ba1c407710c291",
+      "size": 5219
+    },
+    {
+      "path": "python/src/open_perception_kit/fb/open_perception_kit/metadata/TextPromptInputs.py",
+      "sha256": "d0f53269de99d01cc7ea79d45ee0e99acd3e91c0f325032d4ff5b3bbb11062b6",
+      "size": 6692
+    },
+    {
+      "path": "python/src/open_perception_kit/fb/open_perception_kit/metadata/TextPromptPayload.py",
+      "sha256": "28d4e92c278083e0f5e598a04ef2277f10bbdfdb281c0a6faa4df52ee7866062",
+      "size": 5385
     },
     {
       "path": "python/src/open_perception_kit/fb/open_perception_kit/metadata/TrackAssociation.py",
@@ -464,6 +554,26 @@
       "size": 6238
     },
     {
+      "path": "python/src/open_perception_kit/fb/open_perception_kit/metadata/VisualPromptBox.py",
+      "sha256": "990fa7747f440b604063c7054e1f4c9f9a112fe2be9e9c719e888ed9de5c1674",
+      "size": 5052
+    },
+    {
+      "path": "python/src/open_perception_kit/fb/open_perception_kit/metadata/VisualPromptGroup.py",
+      "sha256": "cbdcdc651fa197e7ee17ff1e670c237f06f7c684bb118d350c60033673d4c2d2",
+      "size": 6383
+    },
+    {
+      "path": "python/src/open_perception_kit/fb/open_perception_kit/metadata/VisualPromptInputs.py",
+      "sha256": "ae27a8831b477159490a2c5fa6d5cde0face7f7cccf9af499bb94bdb433b6050",
+      "size": 6802
+    },
+    {
+      "path": "python/src/open_perception_kit/fb/open_perception_kit/metadata/VisualPromptPayload.py",
+      "sha256": "b9b494247d00dee1cde5ac902f667628c8e1664e5388e85e5d1829a1babf9676",
+      "size": 8248
+    },
+    {
       "path": "python/src/open_perception_kit/fb/open_perception_kit/metadata/VoiceActivityDetection.py",
       "sha256": "44b35e0c80a95838071ee8e0ccf4eab38b2f7cd38fbd90cfb7a69f2ec17ee7d6",
       "size": 9561
@@ -515,17 +625,17 @@
     },
     {
       "path": "python/src/open_perception_kit/registry.py",
-      "sha256": "19768ffc6c30f53cffb0ca80b64873c0ec81480278715088317bbe978c2d29a6",
-      "size": 7460
+      "sha256": "90f989fb7b0a765034c9c4c8fb1663fb6c18b38fe56a04b575dc2fbe83e3ded0",
+      "size": 9034
     },
     {
       "path": "python/src/open_perception_kit/sdk.py",
-      "sha256": "d6a14e1956db1a06f2e4d41484283f503d112d59b428d45369deb773d39524a5",
+      "sha256": "6842edbf864e0fe210fe24d9f0baa2137a22fe5395ecbd62998ee21f10c33956",
       "size": 15484
     },
     {
       "path": "rust/Cargo.toml",
-      "sha256": "e5b9d45f73f8695c285559c761dfce19d6707e214ed55607f104b2fd8dacfe6e",
+      "sha256": "b92ff2ad146f6191af59a505ee79a6ef1a836fbf91072420e470297e5a81ed27",
       "size": 881
     },
     {
@@ -587,6 +697,16 @@
       "path": "rust/src/fb/open_perception_kit/metadata/box_detections_generated.rs",
       "sha256": "438db82211091eed82f170add1fd427c4c4fce0da45d857c9371715613a4f805",
       "size": 12943
+    },
+    {
+      "path": "rust/src/fb/open_perception_kit/metadata/box_prompt_inputs_generated.rs",
+      "sha256": "37e0e47d9099de92c0e9ab651402e5f956c1b2b0688ec23eba537d9f836a397c",
+      "size": 12797
+    },
+    {
+      "path": "rust/src/fb/open_perception_kit/metadata/box_prompt_payload_generated.rs",
+      "sha256": "914ce46a3e2395f02f46a44a4b06625a8ec43009fbfc23cb5de9a3e6aa883c4a",
+      "size": 5015
     },
     {
       "path": "rust/src/fb/open_perception_kit/metadata/camera_contact_generated.rs",
@@ -685,8 +805,8 @@
     },
     {
       "path": "rust/src/fb/open_perception_kit/metadata/mod.rs",
-      "sha256": "38294d4874695d7d70f36fc7059c568d065c32dc5f2877ac1f5ad328c19de65d",
-      "size": 5290
+      "sha256": "89ebc6e92eddd473fcdbde9910ee7d7e8e1fecb8a2d58b2674c5c362312b6449",
+      "size": 6683
     },
     {
       "path": "rust/src/fb/open_perception_kit/metadata/object_embedding_generated.rs",
@@ -754,6 +874,46 @@
       "size": 8034
     },
     {
+      "path": "rust/src/fb/open_perception_kit/metadata/prompt_association_generated.rs",
+      "sha256": "51bc78f1436a11fb0f8cf70e3b710c379c65758cb9aa1572483a3d9d7d4f5a93",
+      "size": 17036
+    },
+    {
+      "path": "rust/src/fb/open_perception_kit/metadata/prompt_box_generated.rs",
+      "sha256": "8f478f5b94620a8f60a4eaddb40637786726265585ec9fc66a8a4ffd171df01f",
+      "size": 6935
+    },
+    {
+      "path": "rust/src/fb/open_perception_kit/metadata/prompt_object_match_generated.rs",
+      "sha256": "1a16badf52f0f01a301827d3e16cad108868b5f112ef57487bf561937cb5965f",
+      "size": 6251
+    },
+    {
+      "path": "rust/src/fb/open_perception_kit/metadata/prompt_reference_encoding_generated.rs",
+      "sha256": "217ccbb8ef2f0318a1c2f98795ccf740e3cc94ae9cf87a6fcbf862800b2ee6e7",
+      "size": 3634
+    },
+    {
+      "path": "rust/src/fb/open_perception_kit/metadata/prompt_reference_image_generated.rs",
+      "sha256": "3f9de890bfbffc5fbe1fb442a58c70cd04fa1ee149232203db2bfab90753bbed",
+      "size": 8530
+    },
+    {
+      "path": "rust/src/fb/open_perception_kit/metadata/request_application_generated.rs",
+      "sha256": "cb0be157d40de5ea7be2ca6adbc5005f06a90d193e13a87806ff9a6f7b179e53",
+      "size": 3465
+    },
+    {
+      "path": "rust/src/fb/open_perception_kit/metadata/request_destination_generated.rs",
+      "sha256": "615ca79fac16c6f22c65cc97da89faac8000028c0dcab80a9685de73b2b8b83e",
+      "size": 7099
+    },
+    {
+      "path": "rust/src/fb/open_perception_kit/metadata/request_envelope_generated.rs",
+      "sha256": "c20fbcb90797087ed17b32f6b8323a2949e200d7d9e72a3e4b165bd77b5be3a8",
+      "size": 8733
+    },
+    {
       "path": "rust/src/fb/open_perception_kit/metadata/scope_timing_generated.rs",
       "sha256": "18a823045b408406bd64b233d8ba514da93a06e702604ccfe9f2afc66a526603",
       "size": 8023
@@ -777,6 +937,21 @@
       "path": "rust/src/fb/open_perception_kit/metadata/semantic_segmentation_masks_generated.rs",
       "sha256": "48ac473e7e08acf2f03f83d37de166062bcfe38105869a536cc2c887b3a0d87b",
       "size": 13891
+    },
+    {
+      "path": "rust/src/fb/open_perception_kit/metadata/text_prompt_group_generated.rs",
+      "sha256": "c727ec5e604f1003e767b0ec0ffc0c204e136b9ebd6844e27832be14a2a92289",
+      "size": 8089
+    },
+    {
+      "path": "rust/src/fb/open_perception_kit/metadata/text_prompt_inputs_generated.rs",
+      "sha256": "be3bc11104de3ee7b122b8bffe235a5f96b57429b3ad60d59c8a31f0f9fef399",
+      "size": 12888
+    },
+    {
+      "path": "rust/src/fb/open_perception_kit/metadata/text_prompt_payload_generated.rs",
+      "sha256": "1b84b11e8ea1d45ebabddd56d2bd72fb6e3738072fc24fc5b387c55e83e59358",
+      "size": 5659
     },
     {
       "path": "rust/src/fb/open_perception_kit/metadata/track_association_generated.rs",
@@ -839,6 +1014,26 @@
       "size": 8692
     },
     {
+      "path": "rust/src/fb/open_perception_kit/metadata/visual_prompt_box_generated.rs",
+      "sha256": "123884895c041b43e46d0f629fba8afe7aec7cf38e83ce8b0026cdfbd835cfa0",
+      "size": 7298
+    },
+    {
+      "path": "rust/src/fb/open_perception_kit/metadata/visual_prompt_group_generated.rs",
+      "sha256": "b9de71826655d44396ab44ca9e67ea4424426c20f5b28e33c7620752ec63d36b",
+      "size": 9252
+    },
+    {
+      "path": "rust/src/fb/open_perception_kit/metadata/visual_prompt_inputs_generated.rs",
+      "sha256": "c7d6c39ef7490e734db339130c1c4e8b218e83004d8cdf7a3cb5ba2bfdd661f6",
+      "size": 13071
+    },
+    {
+      "path": "rust/src/fb/open_perception_kit/metadata/visual_prompt_payload_generated.rs",
+      "sha256": "1f5da2de09438498ab9f86a25b03594bc75705ddbce974fa5579c528c96a0f4f",
+      "size": 7755
+    },
+    {
       "path": "rust/src/fb/open_perception_kit/metadata/voice_activity_detection_generated.rs",
       "sha256": "fea69f55126b077dbc3194cf9f870dc25d2ae4678ec4be5f60ec36ccdfc5c132",
       "size": 13791
@@ -875,12 +1070,12 @@
     },
     {
       "path": "rust/src/lib.rs",
-      "sha256": "8c9c395bb9963cc571a19d64981b976db47bc3f919525dcaccc59631943b5dbb",
-      "size": 62818
+      "sha256": "fcf347062613d0728f46379dd3fa149ad3f39c88f863f42f32ac6a44b446b734",
+      "size": 71354
     },
     {
       "path": "rust/tests/fixtures/opk-box-detections.hex",
-      "sha256": "047bc8b835017895e35c901c7c0908c03ffecf1f5c71517a658d5ebd241db2e0",
+      "sha256": "479873a5f81e2e40169e35e0aa6af6d750e32b867ac166cd6be2a01bf6c1fa26",
       "size": 1057
     },
     {
@@ -900,12 +1095,12 @@
     },
     {
       "path": "ts/dist/open_perception_kit/envelope.d.ts",
-      "sha256": "d196c6287f8d14d1d9233fff42deb67be5c945e13883fe158dfa716c64db50c7",
+      "sha256": "592081603d3bd293f68f0d4275a950fc6f13bc3f443e1ce57bd6811b080843ad",
       "size": 2868
     },
     {
       "path": "ts/dist/open_perception_kit/envelope.js",
-      "sha256": "a25cd4823b8d100dd7829236cd4f32540ffe21e5b0ca1c14d22fb6b1f2a8ff89",
+      "sha256": "5352189d0a31f375f7636bd8d9d1f5b122e5dc299f7203c42d0522a78ed5f369",
       "size": 14047
     },
     {
@@ -1017,6 +1212,26 @@
       "path": "ts/dist/open_perception_kit/fb/open-perception-kit/metadata/box-detections.js",
       "sha256": "891da0c33f968a44e4a91086d4452aac0357492ea930b52ddfb87d74314c2beb",
       "size": 5212
+    },
+    {
+      "path": "ts/dist/open_perception_kit/fb/open-perception-kit/metadata/box-prompt-inputs.d.ts",
+      "sha256": "8d412fce083252940878f8458e2dc2139413c1984651e6e5fd6194c47195b980",
+      "size": 2949
+    },
+    {
+      "path": "ts/dist/open_perception_kit/fb/open-perception-kit/metadata/box-prompt-inputs.js",
+      "sha256": "36ddb7d96f42e7504997111c51dc5cdde66bd584fff86c37dacd155ede7b42c3",
+      "size": 4667
+    },
+    {
+      "path": "ts/dist/open_perception_kit/fb/open-perception-kit/metadata/box-prompt-payload.d.ts",
+      "sha256": "7655eadbde08b29e5f561bf537154f11ffa101cdb15939373d1cdfcc7c2a7bbe",
+      "size": 2069
+    },
+    {
+      "path": "ts/dist/open_perception_kit/fb/open-perception-kit/metadata/box-prompt-payload.js",
+      "sha256": "12930c6c737f9fcd854939dd59805cbaaf69fa65165ff81b2d8a8c7cbdc2f227",
+      "size": 2794
     },
     {
       "path": "ts/dist/open_perception_kit/fb/open-perception-kit/metadata/camera-contact-result.d.ts",
@@ -1339,6 +1554,86 @@
       "size": 3961
     },
     {
+      "path": "ts/dist/open_perception_kit/fb/open-perception-kit/metadata/prompt-association.d.ts",
+      "sha256": "6834302efa555ca88be59a38612bc0aec4c8d49de2c0232516c585a5dc8945c6",
+      "size": 3943
+    },
+    {
+      "path": "ts/dist/open_perception_kit/fb/open-perception-kit/metadata/prompt-association.js",
+      "sha256": "dbf759de73b2d63e8895f5147acb1e7aaa486a1e58faba32e78bde544c64be86",
+      "size": 6990
+    },
+    {
+      "path": "ts/dist/open_perception_kit/fb/open-perception-kit/metadata/prompt-box.d.ts",
+      "sha256": "2248ced445f9a66b377e16cf30e5d13681cb297c212e04be6f060733cf0e32c0",
+      "size": 2220
+    },
+    {
+      "path": "ts/dist/open_perception_kit/fb/open-perception-kit/metadata/prompt-box.js",
+      "sha256": "584979b6a8ef7d5e1ed03cf1674addd170635812a82c0578f83c3d3ef66d92a2",
+      "size": 3565
+    },
+    {
+      "path": "ts/dist/open_perception_kit/fb/open-perception-kit/metadata/prompt-object-match.d.ts",
+      "sha256": "652148fa68a5b915adfb0388bb4ffaa2a5e3c93b2d1bf405f2f07fefa8d4d43a",
+      "size": 2260
+    },
+    {
+      "path": "ts/dist/open_perception_kit/fb/open-perception-kit/metadata/prompt-object-match.js",
+      "sha256": "8ef07b8edc578df0993c8cbfeab72ea23a5e3ee30c44080796fd8a8370e91c6a",
+      "size": 3180
+    },
+    {
+      "path": "ts/dist/open_perception_kit/fb/open-perception-kit/metadata/prompt-reference-encoding.d.ts",
+      "sha256": "16b9d27005f569580307f30e278656187ffc6ce92df158ddf290020045aec3aa",
+      "size": 868
+    },
+    {
+      "path": "ts/dist/open_perception_kit/fb/open-perception-kit/metadata/prompt-reference-encoding.js",
+      "sha256": "ce674256d50de78c63899b16b49e4cb98cf1b4cbb3918165be52b84593828ce3",
+      "size": 1177
+    },
+    {
+      "path": "ts/dist/open_perception_kit/fb/open-perception-kit/metadata/prompt-reference-image.d.ts",
+      "sha256": "0093cb5f7411c6a91c79c5829a38a6ea9557ea168c40af72becdc519070eb2f2",
+      "size": 2943
+    },
+    {
+      "path": "ts/dist/open_perception_kit/fb/open-perception-kit/metadata/prompt-reference-image.js",
+      "sha256": "1e01d00f4463fd23f2314c3e9c11a963153f9c9a7d28791c4041d27f8ce9e5c5",
+      "size": 5055
+    },
+    {
+      "path": "ts/dist/open_perception_kit/fb/open-perception-kit/metadata/request-application.d.ts",
+      "sha256": "934a64e24226db2a3cf852cffd41fefb04f50ccb34581099623d2a459ba65606",
+      "size": 855
+    },
+    {
+      "path": "ts/dist/open_perception_kit/fb/open-perception-kit/metadata/request-application.js",
+      "sha256": "22d2413504db6680b87fa252ae7c288a5e184d5f8fcab7fa713e45acd041c89c",
+      "size": 1084
+    },
+    {
+      "path": "ts/dist/open_perception_kit/fb/open-perception-kit/metadata/request-destination.d.ts",
+      "sha256": "9dcd5955fcf58dea722b7480227d2d417dab923b1b2df2617b4716420e0217d5",
+      "size": 2524
+    },
+    {
+      "path": "ts/dist/open_perception_kit/fb/open-perception-kit/metadata/request-destination.js",
+      "sha256": "95bb24a1f5003d99c1661c0bedf2f107bc8760877e191f56245e8a563b88d816",
+      "size": 3523
+    },
+    {
+      "path": "ts/dist/open_perception_kit/fb/open-perception-kit/metadata/request-envelope.d.ts",
+      "sha256": "11d0a6e80d5c278ef456d15c35f91b0a3c63795c1d5ea251423bf799331767bc",
+      "size": 2635
+    },
+    {
+      "path": "ts/dist/open_perception_kit/fb/open-perception-kit/metadata/request-envelope.js",
+      "sha256": "4a748906d1e4588e355a55c6707a2583196c5c451abb326bff1f5457a518d3b6",
+      "size": 4337
+    },
+    {
       "path": "ts/dist/open_perception_kit/fb/open-perception-kit/metadata/scope-timing.d.ts",
       "sha256": "98738f008e874c9767c90123376dbf3c0a15c09149fdef22f1b866d2b941fe36",
       "size": 2655
@@ -1387,6 +1682,36 @@
       "path": "ts/dist/open_perception_kit/fb/open-perception-kit/metadata/semantic-segmentation-masks.js",
       "sha256": "5dc084e37e86896efc8649bfadbb4913c619b2f6f3a74c541638a224e48c37bc",
       "size": 5389
+    },
+    {
+      "path": "ts/dist/open_perception_kit/fb/open-perception-kit/metadata/text-prompt-group.d.ts",
+      "sha256": "122b5f1970323f994e28f4943c0998215758e8efcb2a97465962575c2e192f7c",
+      "size": 2763
+    },
+    {
+      "path": "ts/dist/open_perception_kit/fb/open-perception-kit/metadata/text-prompt-group.js",
+      "sha256": "0951ffe505d8fcd455ad1e8b3cd2f9cd31dd74db011c80838ae43dd2523261f6",
+      "size": 3950
+    },
+    {
+      "path": "ts/dist/open_perception_kit/fb/open-perception-kit/metadata/text-prompt-inputs.d.ts",
+      "sha256": "bb37cd07f7ebd07e1970bf11c591e9224e0af77b30debaf687988fca144a0670",
+      "size": 2972
+    },
+    {
+      "path": "ts/dist/open_perception_kit/fb/open-perception-kit/metadata/text-prompt-inputs.js",
+      "sha256": "91c28591fc60756ca15b064c5264deffb5f6585f5fffa70c1761a6812df71691",
+      "size": 4689
+    },
+    {
+      "path": "ts/dist/open_perception_kit/fb/open-perception-kit/metadata/text-prompt-payload.d.ts",
+      "sha256": "3c7b154a9bd8bdd03476e8921b450c49197831b0237adc3e2ce02e5400bcdb92",
+      "size": 2375
+    },
+    {
+      "path": "ts/dist/open_perception_kit/fb/open-perception-kit/metadata/text-prompt-payload.js",
+      "sha256": "94f54938602d169f17934afc19ac05a070a4a1ce150284ce350d34660d74cf0f",
+      "size": 3475
     },
     {
       "path": "ts/dist/open_perception_kit/fb/open-perception-kit/metadata/track-association-kind.d.ts",
@@ -1509,6 +1834,46 @@
       "size": 4552
     },
     {
+      "path": "ts/dist/open_perception_kit/fb/open-perception-kit/metadata/visual-prompt-box.d.ts",
+      "sha256": "ec3c3ee9fa853f72432fdf8a2699ad46e2d93f1492c357747862ea900410429a",
+      "size": 2310
+    },
+    {
+      "path": "ts/dist/open_perception_kit/fb/open-perception-kit/metadata/visual-prompt-box.js",
+      "sha256": "ba95144f7a95a7c1674912f38998d53952aa67c13c0414d3becd3c1a2f07fbbc",
+      "size": 3685
+    },
+    {
+      "path": "ts/dist/open_perception_kit/fb/open-perception-kit/metadata/visual-prompt-group.d.ts",
+      "sha256": "3e41dc3b256bed9e0b604b97c69e9c68e8d94850ff64831c5383c0e91aad92b7",
+      "size": 2775
+    },
+    {
+      "path": "ts/dist/open_perception_kit/fb/open-perception-kit/metadata/visual-prompt-group.js",
+      "sha256": "29d9357e59d27eb6b35566b5e3ca958546275d534f5e0bb7dff6eed807aa93fc",
+      "size": 4312
+    },
+    {
+      "path": "ts/dist/open_perception_kit/fb/open-perception-kit/metadata/visual-prompt-inputs.d.ts",
+      "sha256": "146a7e80640cdaa3b5f6383939bed5a7fd9bc12ed00ed252b8a07ce12885dfc1",
+      "size": 3018
+    },
+    {
+      "path": "ts/dist/open_perception_kit/fb/open-perception-kit/metadata/visual-prompt-inputs.js",
+      "sha256": "dbd9be2a8b75b2ec43e8f86b0c79e80f5feacd50b3f7add6fa7e4d17bedd500e",
+      "size": 4733
+    },
+    {
+      "path": "ts/dist/open_perception_kit/fb/open-perception-kit/metadata/visual-prompt-payload.d.ts",
+      "sha256": "1da13e19392dcf343cfd1e86a662710b1572aa9fc891e65dfa81f111dc1aa29f",
+      "size": 3085
+    },
+    {
+      "path": "ts/dist/open_perception_kit/fb/open-perception-kit/metadata/visual-prompt-payload.js",
+      "sha256": "dd0f2b83b3638db941fcb3f7e63b6abc8e64eaa669ddb3bbf6a1f134b9673181",
+      "size": 4951
+    },
+    {
       "path": "ts/dist/open_perception_kit/fb/open-perception-kit/metadata/voice-activity-detection.d.ts",
       "sha256": "ec53805aa8f8961609dc5cbbefd3292b27d47f27039e773b83f9aceb1604b623",
       "size": 3709
@@ -1540,12 +1905,12 @@
     },
     {
       "path": "ts/dist/open_perception_kit/index.d.ts",
-      "sha256": "ee8ba7149a39f41c4fcad99aea8e01104693591fc9d190aa736d5a69e15c2206",
+      "sha256": "c587070d151a4a0caa77406dd0b390a03262dabc7c2d6bc09217c62a4003662e",
       "size": 1235
     },
     {
       "path": "ts/dist/open_perception_kit/index.js",
-      "sha256": "9c0e1fe3e798c5ec5ffeefba41ea366288160078577e3c9816ce008bfcdf55ad",
+      "sha256": "40acee143514b18626c7494fa476a7b3d6ef8b218ea8e8409ed21104df4551ac",
       "size": 1203
     },
     {
@@ -1555,17 +1920,17 @@
     },
     {
       "path": "ts/dist/open_perception_kit/registry.js",
-      "sha256": "8f0e5db0b2f1eaf930015552d1d37de65ed8f5e3b5bf25012c2f0b7259d39762",
-      "size": 16116
+      "sha256": "316d7a0fc00c71fb8315f02d782755f2a9a85fdef4e62a2d3a8eb31e2bdd9ad4",
+      "size": 19707
     },
     {
       "path": "ts/package.json",
-      "sha256": "9badeecdef7ebfe35cbd8477bfd89dea7b45cfce73346445586c0d5147be62cb",
+      "sha256": "9138c4db451deeda012b3454b762f363dc04cc1d741aab73be2190aad15de52e",
       "size": 880
     },
     {
       "path": "ts/src/open_perception_kit/envelope.ts",
-      "sha256": "34b2ee56c45b1cb05b59da456340f1ab03810fcc799e479d0f1afce6268485db",
+      "sha256": "143266fd6ff16669ec5d44cd3642834ef1e2c7aad375bf6512080c7220fc69bb",
       "size": 12726
     },
     {
@@ -1622,6 +1987,16 @@
       "path": "ts/src/open_perception_kit/fb/open-perception-kit/metadata/box-detections.ts",
       "sha256": "57ef9aa5ecadc91eccddec0c0255b331cac1d0b89944559da96c0d3d7f4649cf",
       "size": 5634
+    },
+    {
+      "path": "ts/src/open_perception_kit/fb/open-perception-kit/metadata/box-prompt-inputs.ts",
+      "sha256": "934d9912bad297ab466bc6e1270803b70683b15dc8fc509212dce53566c72038",
+      "size": 5056
+    },
+    {
+      "path": "ts/src/open_perception_kit/fb/open-perception-kit/metadata/box-prompt-payload.ts",
+      "sha256": "8a4a9c5f1fcf7732214ab35bbd4bdfeca470552d13a55ca6230ca188de9f85e6",
+      "size": 3150
     },
     {
       "path": "ts/src/open_perception_kit/fb/open-perception-kit/metadata/camera-contact-result.ts",
@@ -1784,6 +2159,46 @@
       "size": 4643
     },
     {
+      "path": "ts/src/open_perception_kit/fb/open-perception-kit/metadata/prompt-association.ts",
+      "sha256": "193cc73bdb16d079f6c66451147e33b93de4b9ac64f0937fd3629e73c2698bdd",
+      "size": 7641
+    },
+    {
+      "path": "ts/src/open_perception_kit/fb/open-perception-kit/metadata/prompt-box.ts",
+      "sha256": "2aad8227bee3f9316adfe44997b8cbd64315452d28351984eba8d26938104b32",
+      "size": 3790
+    },
+    {
+      "path": "ts/src/open_perception_kit/fb/open-perception-kit/metadata/prompt-object-match.ts",
+      "sha256": "321824070befb94ba0dfe514e2ab98084dd83ab0c71f3ab28524cd5542524ecb",
+      "size": 3612
+    },
+    {
+      "path": "ts/src/open_perception_kit/fb/open-perception-kit/metadata/prompt-reference-encoding.ts",
+      "sha256": "9e2e3a0482bdc032354166440962de305738853fd50a903c3f00f9c14c3ed6a9",
+      "size": 952
+    },
+    {
+      "path": "ts/src/open_perception_kit/fb/open-perception-kit/metadata/prompt-reference-image.ts",
+      "sha256": "9917c50eb5b3889dfa4d1fc2fc88eb726bc583fed0cf28fb8f3e4473f71f03b3",
+      "size": 5504
+    },
+    {
+      "path": "ts/src/open_perception_kit/fb/open-perception-kit/metadata/request-application.ts",
+      "sha256": "cf9415b47f8ffc9c485fd22f873ceb61fc146e07792befaeed4b562be8aa91fc",
+      "size": 941
+    },
+    {
+      "path": "ts/src/open_perception_kit/fb/open-perception-kit/metadata/request-destination.ts",
+      "sha256": "91153cb5422fe3fef2a6fc97be4751153a8119fd5b777c783d0684da0c3f1fe3",
+      "size": 4113
+    },
+    {
+      "path": "ts/src/open_perception_kit/fb/open-perception-kit/metadata/request-envelope.ts",
+      "sha256": "9bf97db9f3bb9591f675045865cd198687fd43d4c0527cd6df0d347299b9a749",
+      "size": 4620
+    },
+    {
       "path": "ts/src/open_perception_kit/fb/open-perception-kit/metadata/scope-timing.ts",
       "sha256": "b3155e37816bf5a41f400056274660f2e4296cd8a5e1528272cf51ee0b34ffd0",
       "size": 4539
@@ -1807,6 +2222,21 @@
       "path": "ts/src/open_perception_kit/fb/open-perception-kit/metadata/semantic-segmentation-masks.ts",
       "sha256": "e409187518964199ce6e1aeada59bde70c4f2a3530ade7aa038f6dc2a1829069",
       "size": 6013
+    },
+    {
+      "path": "ts/src/open_perception_kit/fb/open-perception-kit/metadata/text-prompt-group.ts",
+      "sha256": "b399936c4f4da2af875cf01bf3084d17fd043fc1521c9bc15982375757f0d047",
+      "size": 4656
+    },
+    {
+      "path": "ts/src/open_perception_kit/fb/open-perception-kit/metadata/text-prompt-inputs.ts",
+      "sha256": "d3d3d67dda5c48716f34d7972a74c25b2f2de47b1636768d97ccd720b9324a6f",
+      "size": 5090
+    },
+    {
+      "path": "ts/src/open_perception_kit/fb/open-perception-kit/metadata/text-prompt-payload.ts",
+      "sha256": "40194da87c433ff204384e08a51d38305722217078c52c28d4fcf2fdae1f9f9f",
+      "size": 3960
     },
     {
       "path": "ts/src/open_perception_kit/fb/open-perception-kit/metadata/track-association-kind.ts",
@@ -1869,6 +2299,26 @@
       "size": 4853
     },
     {
+      "path": "ts/src/open_perception_kit/fb/open-perception-kit/metadata/visual-prompt-box.ts",
+      "sha256": "aff67ea45ff858cf417e9e19bfb6ae799ea86bf6925581061f30993840b13a46",
+      "size": 3958
+    },
+    {
+      "path": "ts/src/open_perception_kit/fb/open-perception-kit/metadata/visual-prompt-group.ts",
+      "sha256": "16843efff35f05a0d2d7a7e76f8c4877df9efaa851b46d8755f33347bd9743c6",
+      "size": 4851
+    },
+    {
+      "path": "ts/src/open_perception_kit/fb/open-perception-kit/metadata/visual-prompt-inputs.ts",
+      "sha256": "75963d5f7c9e36b05ee0bb20dc91b3094166e0e224cd83b8e3c3a4e66815b9bf",
+      "size": 5158
+    },
+    {
+      "path": "ts/src/open_perception_kit/fb/open-perception-kit/metadata/visual-prompt-payload.ts",
+      "sha256": "b94ade40524ee727fbcb5488c2745edb01e1c36b49f494dba0fa37cc063488b7",
+      "size": 5683
+    },
+    {
       "path": "ts/src/open_perception_kit/fb/open-perception-kit/metadata/voice-activity-detection.ts",
       "sha256": "45bff4f0fdc928724439f9b01b9ade67a16ea50a2827b6335661daf63d23ce8d",
       "size": 7231
@@ -1885,13 +2335,13 @@
     },
     {
       "path": "ts/src/open_perception_kit/index.ts",
-      "sha256": "dfe2e7c42483a5941c490780a69a09f5023951f856ab277f9ead769aa4f43efb",
+      "sha256": "a1fd481a6be56b03767307255247bc66e6f011adc6b42e3e45ae62c13bba6dea",
       "size": 1216
     },
     {
       "path": "ts/src/open_perception_kit/registry.ts",
-      "sha256": "c70fb31723c4e6b92aa32900618a786af08000192174887c040d2e49a7095ce5",
-      "size": 16162
+      "sha256": "acbc6bbf0a8334203bba3d937e4f1a24eb7d694f9d76d81f838735c2f463da3f",
+      "size": 19689
     },
     {
       "path": "ts/tsconfig.json",
@@ -2207,7 +2657,7 @@
   "project_files": [
     {
       "path": "development/perception/meson.build",
-      "sha256": "0e20166b022deb929371548e2a3fb8f5466aae42289577710979edabeb81e8b5",
+      "sha256": "5a76a664588bcd078f736eb4a352a44582e0a90e8fad42d9cc7334ee6765be48",
       "size": 1977
     }
   ],
@@ -2216,7 +2666,7 @@
       "files": [
         {
           "path": "cmake/open_perception_kit.cmake",
-          "sha256": "416166466593250f20188d378443f86df88211fdd12691344a5bfb2c9220fa42",
+          "sha256": "d50bc289e3950e17c3e0ddcaf7b0ea19d76e9dc9be92f5221f562f5c85caf03e",
           "size": 3541
         },
         {
@@ -2228,6 +2678,11 @@
           "path": "fb/box_detections_generated.h",
           "sha256": "2001aaaa3f315f46aad8994661c04dda3620c6eb1f2a055440c21d388ab3b5d3",
           "size": 19000
+        },
+        {
+          "path": "fb/box_prompt_inputs_generated.h",
+          "sha256": "20238c1d9d2e3335ffdf0fcff7392280300d4ec7430418bf18f3f444f84606e5",
+          "size": 18851
         },
         {
           "path": "fb/camera_contacts_generated.h",
@@ -2290,6 +2745,16 @@
           "size": 21583
         },
         {
+          "path": "fb/prompt_association_generated.h",
+          "sha256": "95d3e6fbfe1ded7644c418271b739fc4b86a66a62fee8ea2762c505036160c15",
+          "size": 18871
+        },
+        {
+          "path": "fb/request_generated.h",
+          "sha256": "fb3bf362bae353cc597c500608973409a1b933606cef7734f3b442d5b8b8eaee",
+          "size": 13403
+        },
+        {
           "path": "fb/segmentation_masks_generated.h",
           "sha256": "c315e9c43189a42f206d4e374d955992b4a5846532f65b766a445b979fe6b1a6",
           "size": 18726
@@ -2298,6 +2763,11 @@
           "path": "fb/semantic_segmentation_masks_generated.h",
           "sha256": "7379645932329f59f6349bde91a5338edfa29361c4026de24cfa4d2a337e3337",
           "size": 20396
+        },
+        {
+          "path": "fb/text_prompt_inputs_generated.h",
+          "sha256": "6e8d97ed148e5cf6692c8e86d6be9848aa84e773eab06ba8b969cd3b99e87ecb",
+          "size": 21591
         },
         {
           "path": "fb/track_traces_generated.h",
@@ -2315,13 +2785,18 @@
           "size": 21149
         },
         {
+          "path": "fb/visual_prompt_inputs_generated.h",
+          "sha256": "2820ffdc05aa1a030041fb1f456bcfccef6d9bdd7a3c3b146739044cd65a55c1",
+          "size": 37401
+        },
+        {
           "path": "fb/voice_activity_detections_generated.h",
           "sha256": "0e1d2b0c95aaf246ab684a2ae6f92d15c4cc57439e3e8ce7beb1ac70b8966edd",
           "size": 22651
         },
         {
           "path": "meson/open_perception_kit/meson.build",
-          "sha256": "1761afceb44a0319436ac433624d961393444adefecde8fdbd9a5395824879e0",
+          "sha256": "f3e7828fa8e9fb4f9f2346f5a13173299b40b21f3e91c4a169ed742fad5a042f",
           "size": 3483
         },
         {
@@ -2331,13 +2806,13 @@
         },
         {
           "path": "open_perception_kit.h",
-          "sha256": "1fd5a0e36b90ac512d4e98009a3793b1cdbc9b16567c723ffc1fb6cf62b493c7",
-          "size": 37233
+          "sha256": "c198e9544ba9515498913194afeeeddef0cf40685015a225b67287cbdea6ba69",
+          "size": 40306
         },
         {
           "path": "python_bridge/open_perception_kit_python_bridge.cpp",
-          "sha256": "5123b458afd3637cf32100de2140c294d0d91ebf0e78a7d13a021b6e4cc6ca2c",
-          "size": 469392
+          "sha256": "c9cc17801b9a8706ff807afd4b0ceb3f5c6697dfa1ce036d5481fb5205e00838",
+          "size": 577174
         },
         {
           "path": "python_bridge/open_perception_kit_python_bridge.h",
@@ -2386,6 +2861,12 @@
           "payload_id": "0x2d1395bb212c11d8",
           "qualified_root_type": "open_perception_kit.metadata.BoxDetections",
           "schema": "box_detections.fbs"
+        },
+        {
+          "file_identifier": "BPRM",
+          "payload_id": "0x1bf1ebf263e3c1a1",
+          "qualified_root_type": "open_perception_kit.metadata.BoxPromptInputs",
+          "schema": "box_prompt_inputs.fbs"
         },
         {
           "file_identifier": "CCON",
@@ -2448,6 +2929,12 @@
           "schema": "pitch_estimates.fbs"
         },
         {
+          "file_identifier": "PRAS",
+          "payload_id": "0x4f37494ceede703f",
+          "qualified_root_type": "open_perception_kit.metadata.PromptAssociation",
+          "schema": "prompt_association.fbs"
+        },
+        {
           "file_identifier": "SGMS",
           "payload_id": "0x2b6a575fbd8e8e44",
           "qualified_root_type": "open_perception_kit.metadata.SegmentationMasks",
@@ -2460,6 +2947,12 @@
           "schema": "semantic_segmentation_masks.fbs"
         },
         {
+          "file_identifier": "TPRM",
+          "payload_id": "0x6a876f9a2e01b911",
+          "qualified_root_type": "open_perception_kit.metadata.TextPromptInputs",
+          "schema": "text_prompt_inputs.fbs"
+        },
+        {
           "file_identifier": "TRCE",
           "payload_id": "0x69ba3321ecdf68ab",
           "qualified_root_type": "open_perception_kit.metadata.TrackTraces",
@@ -2470,6 +2963,12 @@
           "payload_id": "0x63d9a55e589ccb48",
           "qualified_root_type": "open_perception_kit.metadata.TurnDetections",
           "schema": "turn_detections.fbs"
+        },
+        {
+          "file_identifier": "VPRM",
+          "payload_id": "0x184d15029dc9cd98",
+          "qualified_root_type": "open_perception_kit.metadata.VisualPromptInputs",
+          "schema": "visual_prompt_inputs.fbs"
         },
         {
           "file_identifier": "VACT",
@@ -2497,6 +2996,11 @@
           "path": "box_detections.fbs",
           "sha256": "938b0f830282c4ddaf870b81a0c5b7084b95360917a22d3dcd13df0bac87ff35",
           "size": 564
+        },
+        {
+          "path": "box_prompt_inputs.fbs",
+          "sha256": "33bdd02f3d7c4247e306d27a748123606ead85fa727c8d4bf3947cc2470cb32d",
+          "size": 634
         },
         {
           "path": "camera_contacts.fbs",
@@ -2554,6 +3058,16 @@
           "size": 1416
         },
         {
+          "path": "prompt_association.fbs",
+          "sha256": "8252d36a9e85ae532170a2fee1cd81dce0312ec00926551fa163570f6054d858",
+          "size": 924
+        },
+        {
+          "path": "request.fbs",
+          "sha256": "d802929e5d5c4ecb746cd5f99c5793c2a267701bd2721ad7cb0c62cecf34b93d",
+          "size": 474
+        },
+        {
           "path": "segmentation_masks.fbs",
           "sha256": "0c27afa034f80fb82f0891583c1122ff1d14483179856ad1705db577d72301f1",
           "size": 854
@@ -2562,6 +3076,11 @@
           "path": "semantic_segmentation_masks.fbs",
           "sha256": "74e901a9cd09c6b3f6699ff1d9f40ed7a0f957b5c60561b45b96e8a9ae646030",
           "size": 759
+        },
+        {
+          "path": "text_prompt_inputs.fbs",
+          "sha256": "41325dbef3bcb6ccd8febbda9d3f82c225e541cc74aabb9b92fab9a58e6af44b",
+          "size": 643
         },
         {
           "path": "track_traces.fbs",
@@ -2579,27 +3098,32 @@
           "size": 1152
         },
         {
+          "path": "visual_prompt_inputs.fbs",
+          "sha256": "2e1b2779f5bd46942581143e2d252d432ad41b107ac77f697e65de4ea05eefc5",
+          "size": 1173
+        },
+        {
           "path": "voice_activity_detections.fbs",
           "sha256": "56fc3fef8fa4f38b22162515fd18e4a22b16158f922f26d9113e18873e7bebe5",
           "size": 1082
         }
       ],
-      "schema_set_sha256": "1e57f74e21d07ac09615e74d4ac24fc7c36d9efd0c3a272b06d96844c1625b87",
+      "schema_set_sha256": "2e48ca4b9ae4c638d83aaf7bc7124ae24929ef4d568d7ec3b8f3fe2ce662bec7",
       "sdk": {
         "name": "open_perception_kit",
-        "version": "1.2.0"
+        "version": "1.3.0"
       }
     },
     "python": {
       "files": [
         {
           "path": "pyproject.toml",
-          "sha256": "960ba6385165f4e7f06f7d6b203d10bef0b193722ff4141c3b4d9b005dbf8566",
+          "sha256": "9f87cee5f3eeb8bb4a66aa4a84004d94113ed1bb9fe703779a821ac00a8c6da8",
           "size": 488
         },
         {
           "path": "src/open_perception_kit/__init__.py",
-          "sha256": "9e61b46a8b5bf6d1502af1d348d5321c6943d6ac07f83e5625c2c2916e3ced11",
+          "sha256": "cbee75e936533f3cc47a737336020ddeb80a19b2cbe6902486560b50971df726",
           "size": 506
         },
         {
@@ -2651,6 +3175,16 @@
           "path": "src/open_perception_kit/fb/open_perception_kit/metadata/BoxDetections.py",
           "sha256": "40634c881546e4bae346f610f3f14cdb860a7c629c13cf465d9e618324d42337",
           "size": 7200
+        },
+        {
+          "path": "src/open_perception_kit/fb/open_perception_kit/metadata/BoxPromptInputs.py",
+          "sha256": "04fd0471ee4951d16f23fcf0627d6407eb6b5c51c66bbc3cc896a8e9ff9704a8",
+          "size": 6029
+        },
+        {
+          "path": "src/open_perception_kit/fb/open_perception_kit/metadata/BoxPromptPayload.py",
+          "sha256": "b95f8098cf1f65d9291eb686c82484d650edc5b8db58b85155288a254f170370",
+          "size": 3325
         },
         {
           "path": "src/open_perception_kit/fb/open_perception_kit/metadata/CameraContact.py",
@@ -2813,6 +3347,46 @@
           "size": 4292
         },
         {
+          "path": "src/open_perception_kit/fb/open_perception_kit/metadata/PromptAssociation.py",
+          "sha256": "77945259bb218a45491acb629eb5dfeaf50676b8bbe1903670a1e022030b01e9",
+          "size": 10098
+        },
+        {
+          "path": "src/open_perception_kit/fb/open_perception_kit/metadata/PromptBox.py",
+          "sha256": "3b88332051eecd500136600db6867fc899a4df381f4c292e1c90f391fbb9702b",
+          "size": 4109
+        },
+        {
+          "path": "src/open_perception_kit/fb/open_perception_kit/metadata/PromptObjectMatch.py",
+          "sha256": "296a0afa483bdf318dc76dc232d6ab40d7f2857ae06c558e1033383763bc835a",
+          "size": 3548
+        },
+        {
+          "path": "src/open_perception_kit/fb/open_perception_kit/metadata/PromptReferenceEncoding.py",
+          "sha256": "4e66b5c36a614478cd033e35e0867179b45ad2af58f3e1fcb460b38529463f96",
+          "size": 161
+        },
+        {
+          "path": "src/open_perception_kit/fb/open_perception_kit/metadata/PromptReferenceImage.py",
+          "sha256": "0b1b7733c314bbe6c66454af40bb07465e586ec9fcf495a94bb41062111c6ed2",
+          "size": 6486
+        },
+        {
+          "path": "src/open_perception_kit/fb/open_perception_kit/metadata/RequestApplication.py",
+          "sha256": "d55b9fad5df152b7c74ff01135fff435a7bd3b336d8285a3fd0e85a4c6e6c383",
+          "size": 149
+        },
+        {
+          "path": "src/open_perception_kit/fb/open_perception_kit/metadata/RequestDestination.py",
+          "sha256": "f43cd05c9d0b13412d562963b5cbcf0a2659dae91f73959c5ceae41a3676722b",
+          "size": 3766
+        },
+        {
+          "path": "src/open_perception_kit/fb/open_perception_kit/metadata/RequestEnvelope.py",
+          "sha256": "f5bb75485ebe4aa0f42671e20cdf5046bf64daa32f5652d22614bf009d279c63",
+          "size": 5216
+        },
+        {
           "path": "src/open_perception_kit/fb/open_perception_kit/metadata/ScopeTiming.py",
           "sha256": "74d43fcf025c4cb04e57b2437c1609f571cc4751d8b4b3108f5cd4d425a0c226",
           "size": 4647
@@ -2836,6 +3410,21 @@
           "path": "src/open_perception_kit/fb/open_perception_kit/metadata/SemanticSegmentationMasks.py",
           "sha256": "7f394eb0ea965220476c295334cceb6403cf0c70d0987897828b681089d98a8b",
           "size": 7800
+        },
+        {
+          "path": "src/open_perception_kit/fb/open_perception_kit/metadata/TextPromptGroup.py",
+          "sha256": "44a024c90f3ca42055e43b18b6d3ff5863449f009f0a3d18eef9f346373bace1",
+          "size": 4552
+        },
+        {
+          "path": "src/open_perception_kit/fb/open_perception_kit/metadata/TextPromptInputs.py",
+          "sha256": "9e8de60c442e60d9fa04b62743742d1be1dd1f3e394cc664ef8a90a4ae809879",
+          "size": 6085
+        },
+        {
+          "path": "src/open_perception_kit/fb/open_perception_kit/metadata/TextPromptPayload.py",
+          "sha256": "6241ce637948b9c414acbaf369908825cf6305aa2d15d0610b86c6ab0e06caf1",
+          "size": 4750
         },
         {
           "path": "src/open_perception_kit/fb/open_perception_kit/metadata/TrackAssociation.py",
@@ -2898,6 +3487,26 @@
           "size": 5608
         },
         {
+          "path": "src/open_perception_kit/fb/open_perception_kit/metadata/VisualPromptBox.py",
+          "sha256": "bd83a162bdcb40b34477ff1d731acffd5f4c19198d946a7b48e6d9e8a0b50dd9",
+          "size": 4385
+        },
+        {
+          "path": "src/open_perception_kit/fb/open_perception_kit/metadata/VisualPromptGroup.py",
+          "sha256": "583b96240a52ac130d2550718c40b5c65b2882402f5509c26e4765a021973da8",
+          "size": 5758
+        },
+        {
+          "path": "src/open_perception_kit/fb/open_perception_kit/metadata/VisualPromptInputs.py",
+          "sha256": "39309d22f93c7b3940f959770b36790c34f6014b9151fa419ae5e74c90fb69e0",
+          "size": 6197
+        },
+        {
+          "path": "src/open_perception_kit/fb/open_perception_kit/metadata/VisualPromptPayload.py",
+          "sha256": "3e3ca3abc9ae7c21715c3638acd013bf5ffdcbba8c008ce721db443e85a05a96",
+          "size": 7626
+        },
+        {
           "path": "src/open_perception_kit/fb/open_perception_kit/metadata/VoiceActivityDetection.py",
           "sha256": "e5cfba521510aabd0102c97f572b17bcf792f16d3a19ebb40770906e611a1eba",
           "size": 8931
@@ -2949,12 +3558,12 @@
         },
         {
           "path": "src/open_perception_kit/registry.py",
-          "sha256": "c5c517e364254ff788db4f448e6e067c45e801eab02019df0a8b81aa86ee73b2",
-          "size": 6799
+          "sha256": "8eb3f40b3b724385b88c1890cc8bcbe7c74ad0d55a882f2752f8a78e2e99db1c",
+          "size": 8373
         },
         {
           "path": "src/open_perception_kit/sdk.py",
-          "sha256": "ef812a3ad625ab0ed17b830dd6eb5bc7de52df3ef95960c6715640214b52006d",
+          "sha256": "1380f39fbd2151aca1fed4d02aac3d5e320e922375b57022f1c87e47bfe9bc52",
           "size": 14823
         }
       ],
@@ -2991,6 +3600,12 @@
           "payload_id": "0x2d1395bb212c11d8",
           "qualified_root_type": "open_perception_kit.metadata.BoxDetections",
           "schema": "box_detections.fbs"
+        },
+        {
+          "file_identifier": "BPRM",
+          "payload_id": "0x1bf1ebf263e3c1a1",
+          "qualified_root_type": "open_perception_kit.metadata.BoxPromptInputs",
+          "schema": "box_prompt_inputs.fbs"
         },
         {
           "file_identifier": "CCON",
@@ -3053,6 +3668,12 @@
           "schema": "pitch_estimates.fbs"
         },
         {
+          "file_identifier": "PRAS",
+          "payload_id": "0x4f37494ceede703f",
+          "qualified_root_type": "open_perception_kit.metadata.PromptAssociation",
+          "schema": "prompt_association.fbs"
+        },
+        {
           "file_identifier": "SGMS",
           "payload_id": "0x2b6a575fbd8e8e44",
           "qualified_root_type": "open_perception_kit.metadata.SegmentationMasks",
@@ -3065,6 +3686,12 @@
           "schema": "semantic_segmentation_masks.fbs"
         },
         {
+          "file_identifier": "TPRM",
+          "payload_id": "0x6a876f9a2e01b911",
+          "qualified_root_type": "open_perception_kit.metadata.TextPromptInputs",
+          "schema": "text_prompt_inputs.fbs"
+        },
+        {
           "file_identifier": "TRCE",
           "payload_id": "0x69ba3321ecdf68ab",
           "qualified_root_type": "open_perception_kit.metadata.TrackTraces",
@@ -3075,6 +3702,12 @@
           "payload_id": "0x63d9a55e589ccb48",
           "qualified_root_type": "open_perception_kit.metadata.TurnDetections",
           "schema": "turn_detections.fbs"
+        },
+        {
+          "file_identifier": "VPRM",
+          "payload_id": "0x184d15029dc9cd98",
+          "qualified_root_type": "open_perception_kit.metadata.VisualPromptInputs",
+          "schema": "visual_prompt_inputs.fbs"
         },
         {
           "file_identifier": "VACT",
@@ -3095,7 +3728,7 @@
             "src/open_perception_kit/guest.pyi"
           ]
         },
-        "version": "1.2.0",
+        "version": "1.3.0",
         "wheel_tag": "py3-none-any"
       },
       "schema_files": [
@@ -3108,6 +3741,11 @@
           "path": "box_detections.fbs",
           "sha256": "938b0f830282c4ddaf870b81a0c5b7084b95360917a22d3dcd13df0bac87ff35",
           "size": 564
+        },
+        {
+          "path": "box_prompt_inputs.fbs",
+          "sha256": "33bdd02f3d7c4247e306d27a748123606ead85fa727c8d4bf3947cc2470cb32d",
+          "size": 634
         },
         {
           "path": "camera_contacts.fbs",
@@ -3165,6 +3803,16 @@
           "size": 1416
         },
         {
+          "path": "prompt_association.fbs",
+          "sha256": "8252d36a9e85ae532170a2fee1cd81dce0312ec00926551fa163570f6054d858",
+          "size": 924
+        },
+        {
+          "path": "request.fbs",
+          "sha256": "d802929e5d5c4ecb746cd5f99c5793c2a267701bd2721ad7cb0c62cecf34b93d",
+          "size": 474
+        },
+        {
           "path": "segmentation_masks.fbs",
           "sha256": "0c27afa034f80fb82f0891583c1122ff1d14483179856ad1705db577d72301f1",
           "size": 854
@@ -3173,6 +3821,11 @@
           "path": "semantic_segmentation_masks.fbs",
           "sha256": "74e901a9cd09c6b3f6699ff1d9f40ed7a0f957b5c60561b45b96e8a9ae646030",
           "size": 759
+        },
+        {
+          "path": "text_prompt_inputs.fbs",
+          "sha256": "41325dbef3bcb6ccd8febbda9d3f82c225e541cc74aabb9b92fab9a58e6af44b",
+          "size": 643
         },
         {
           "path": "track_traces.fbs",
@@ -3190,22 +3843,27 @@
           "size": 1152
         },
         {
+          "path": "visual_prompt_inputs.fbs",
+          "sha256": "2e1b2779f5bd46942581143e2d252d432ad41b107ac77f697e65de4ea05eefc5",
+          "size": 1173
+        },
+        {
           "path": "voice_activity_detections.fbs",
           "sha256": "56fc3fef8fa4f38b22162515fd18e4a22b16158f922f26d9113e18873e7bebe5",
           "size": 1082
         }
       ],
-      "schema_set_sha256": "1e57f74e21d07ac09615e74d4ac24fc7c36d9efd0c3a272b06d96844c1625b87",
+      "schema_set_sha256": "2e48ca4b9ae4c638d83aaf7bc7124ae24929ef4d568d7ec3b8f3fe2ce662bec7",
       "sdk": {
         "name": "open_perception_kit",
-        "version": "1.2.0"
+        "version": "1.3.0"
       }
     },
     "rust": {
       "files": [
         {
           "path": "Cargo.toml",
-          "sha256": "46a182bf57f4ff8996516e8db9ae0160098f892d48943560bff3b6a9d097b398",
+          "sha256": "1104cb590f1c2d8d540f06fc4212252ba2da6cb4b51551375c99e716096ddb1e",
           "size": 171
         },
         {
@@ -3252,6 +3910,16 @@
           "path": "src/fb/open_perception_kit/metadata/box_detections_generated.rs",
           "sha256": "e43f0247be9acc532f8e625cc24a81183c20210b2dba22867dbc0cb45e80370a",
           "size": 12262
+        },
+        {
+          "path": "src/fb/open_perception_kit/metadata/box_prompt_inputs_generated.rs",
+          "sha256": "8bc868ca9fe91727e6448dce2d71c067fca4da54fb1b4432846e196b9dddd614",
+          "size": 12116
+        },
+        {
+          "path": "src/fb/open_perception_kit/metadata/box_prompt_payload_generated.rs",
+          "sha256": "4c029b4c00a99f021afe00878eeb0e974fad6f47ed85f4865a10741ed2c45f76",
+          "size": 4334
         },
         {
           "path": "src/fb/open_perception_kit/metadata/camera_contact_generated.rs",
@@ -3350,8 +4018,8 @@
         },
         {
           "path": "src/fb/open_perception_kit/metadata/mod.rs",
-          "sha256": "52d918ef0a29b414830a1800476aa3a7c14646c2f75a65850445ea7b43b90fd0",
-          "size": 4609
+          "sha256": "ee21bb4339bdb40e723bbf235d547c9d7b9f9fba7283112786cf8095c7045713",
+          "size": 6002
         },
         {
           "path": "src/fb/open_perception_kit/metadata/object_embedding_generated.rs",
@@ -3419,6 +4087,46 @@
           "size": 7353
         },
         {
+          "path": "src/fb/open_perception_kit/metadata/prompt_association_generated.rs",
+          "sha256": "209de0393954fe538f645741405575b64e3bd9247baa6449f952865b7df1dc7e",
+          "size": 16355
+        },
+        {
+          "path": "src/fb/open_perception_kit/metadata/prompt_box_generated.rs",
+          "sha256": "64910cb25027914f0a7c9ecb3f5617c110f162d50bb243f42ed907c60f5ce660",
+          "size": 6254
+        },
+        {
+          "path": "src/fb/open_perception_kit/metadata/prompt_object_match_generated.rs",
+          "sha256": "3ec81a13fc36f3b527e2670101cb23cb4f983dfd33baeb88ac6786f476756571",
+          "size": 5570
+        },
+        {
+          "path": "src/fb/open_perception_kit/metadata/prompt_reference_encoding_generated.rs",
+          "sha256": "d858e840d969d3c6116516bca11d7bb859f9070a36a0d29f0feff22cf29a732e",
+          "size": 2953
+        },
+        {
+          "path": "src/fb/open_perception_kit/metadata/prompt_reference_image_generated.rs",
+          "sha256": "3bccc6a9e0d68a4d4ed302ecf1c53dd281b09f77d6aee6160cc1d83ad8f70d8b",
+          "size": 7849
+        },
+        {
+          "path": "src/fb/open_perception_kit/metadata/request_application_generated.rs",
+          "sha256": "92e1c6d20d7f4c4331ad02ff1e405f10f40b55ffffcc774168014e6ce7190938",
+          "size": 2784
+        },
+        {
+          "path": "src/fb/open_perception_kit/metadata/request_destination_generated.rs",
+          "sha256": "f087973b4f795d81176b784a6fd7ce0d768c901a0b2cbe89879970bdbb1877ff",
+          "size": 6418
+        },
+        {
+          "path": "src/fb/open_perception_kit/metadata/request_envelope_generated.rs",
+          "sha256": "642aced933c1711e706bf532062b628e96a38c3af359d4bcb079a78ff7e328c6",
+          "size": 8052
+        },
+        {
           "path": "src/fb/open_perception_kit/metadata/scope_timing_generated.rs",
           "sha256": "eead12992263c6cfcdabb5e3090966f6a5b06ece442b88c84ebd3c893f49be46",
           "size": 7342
@@ -3442,6 +4150,21 @@
           "path": "src/fb/open_perception_kit/metadata/semantic_segmentation_masks_generated.rs",
           "sha256": "85e8e9ff75cd21ff0ff29f0548c41d56afb061bcf21dd6201cc81ad493e64dc1",
           "size": 13210
+        },
+        {
+          "path": "src/fb/open_perception_kit/metadata/text_prompt_group_generated.rs",
+          "sha256": "90d960b29374e8b84cdf1382bd7a4930e7ba0a0b146a6b8a82bfcb92527d03e9",
+          "size": 7408
+        },
+        {
+          "path": "src/fb/open_perception_kit/metadata/text_prompt_inputs_generated.rs",
+          "sha256": "018d1d2339f707fe16dc81650f0917fa1af0622bd646c06d320a3f1039b05084",
+          "size": 12207
+        },
+        {
+          "path": "src/fb/open_perception_kit/metadata/text_prompt_payload_generated.rs",
+          "sha256": "bc3e8b2c1501d14e0721490f51ad3dd3694ebed46a2aa9880a378700a2f7898d",
+          "size": 4978
         },
         {
           "path": "src/fb/open_perception_kit/metadata/track_association_generated.rs",
@@ -3504,6 +4227,26 @@
           "size": 8011
         },
         {
+          "path": "src/fb/open_perception_kit/metadata/visual_prompt_box_generated.rs",
+          "sha256": "b8d1cc7cba696d10d55ba7002416bec9a13d6636a1bd583d793c6653bd72b517",
+          "size": 6617
+        },
+        {
+          "path": "src/fb/open_perception_kit/metadata/visual_prompt_group_generated.rs",
+          "sha256": "a5143189c27c64ba998b04335a4a912c4d7f2007d26364e2338ca3681a27c014",
+          "size": 8571
+        },
+        {
+          "path": "src/fb/open_perception_kit/metadata/visual_prompt_inputs_generated.rs",
+          "sha256": "0ca3100c44eb39d7fb7ef7f88394ab91735e75ab9256d76202400e9426ba6cf6",
+          "size": 12390
+        },
+        {
+          "path": "src/fb/open_perception_kit/metadata/visual_prompt_payload_generated.rs",
+          "sha256": "e6be6fe7db81b7ee66276372b60520863522fc876882a6fddd37350b7cae1423",
+          "size": 7074
+        },
+        {
           "path": "src/fb/open_perception_kit/metadata/voice_activity_detection_generated.rs",
           "sha256": "9c1676e729bf2199a69a179b9c200aa3512e2c58d036342ccce0010af4371288",
           "size": 13110
@@ -3540,8 +4283,8 @@
         },
         {
           "path": "src/lib.rs",
-          "sha256": "b95752aee31570637cb0bd662529348714a621f8c947c66f2ef4bdc68149c39f",
-          "size": 62137
+          "sha256": "b1c095a1a9bbe2c44ffb6ab8d77b13cf2f2e8c6e496e84e32fe43b875273d475",
+          "size": 70673
         }
       ],
       "flatbuffers_runtimes": [
@@ -3577,6 +4320,12 @@
           "payload_id": "0x2d1395bb212c11d8",
           "qualified_root_type": "open_perception_kit.metadata.BoxDetections",
           "schema": "box_detections.fbs"
+        },
+        {
+          "file_identifier": "BPRM",
+          "payload_id": "0x1bf1ebf263e3c1a1",
+          "qualified_root_type": "open_perception_kit.metadata.BoxPromptInputs",
+          "schema": "box_prompt_inputs.fbs"
         },
         {
           "file_identifier": "CCON",
@@ -3639,6 +4388,12 @@
           "schema": "pitch_estimates.fbs"
         },
         {
+          "file_identifier": "PRAS",
+          "payload_id": "0x4f37494ceede703f",
+          "qualified_root_type": "open_perception_kit.metadata.PromptAssociation",
+          "schema": "prompt_association.fbs"
+        },
+        {
           "file_identifier": "SGMS",
           "payload_id": "0x2b6a575fbd8e8e44",
           "qualified_root_type": "open_perception_kit.metadata.SegmentationMasks",
@@ -3651,6 +4406,12 @@
           "schema": "semantic_segmentation_masks.fbs"
         },
         {
+          "file_identifier": "TPRM",
+          "payload_id": "0x6a876f9a2e01b911",
+          "qualified_root_type": "open_perception_kit.metadata.TextPromptInputs",
+          "schema": "text_prompt_inputs.fbs"
+        },
+        {
           "file_identifier": "TRCE",
           "payload_id": "0x69ba3321ecdf68ab",
           "qualified_root_type": "open_perception_kit.metadata.TrackTraces",
@@ -3661,6 +4422,12 @@
           "payload_id": "0x63d9a55e589ccb48",
           "qualified_root_type": "open_perception_kit.metadata.TurnDetections",
           "schema": "turn_detections.fbs"
+        },
+        {
+          "file_identifier": "VPRM",
+          "payload_id": "0x184d15029dc9cd98",
+          "qualified_root_type": "open_perception_kit.metadata.VisualPromptInputs",
+          "schema": "visual_prompt_inputs.fbs"
         },
         {
           "file_identifier": "VACT",
@@ -3679,6 +4446,11 @@
           "path": "box_detections.fbs",
           "sha256": "938b0f830282c4ddaf870b81a0c5b7084b95360917a22d3dcd13df0bac87ff35",
           "size": 564
+        },
+        {
+          "path": "box_prompt_inputs.fbs",
+          "sha256": "33bdd02f3d7c4247e306d27a748123606ead85fa727c8d4bf3947cc2470cb32d",
+          "size": 634
         },
         {
           "path": "camera_contacts.fbs",
@@ -3736,6 +4508,16 @@
           "size": 1416
         },
         {
+          "path": "prompt_association.fbs",
+          "sha256": "8252d36a9e85ae532170a2fee1cd81dce0312ec00926551fa163570f6054d858",
+          "size": 924
+        },
+        {
+          "path": "request.fbs",
+          "sha256": "d802929e5d5c4ecb746cd5f99c5793c2a267701bd2721ad7cb0c62cecf34b93d",
+          "size": 474
+        },
+        {
           "path": "segmentation_masks.fbs",
           "sha256": "0c27afa034f80fb82f0891583c1122ff1d14483179856ad1705db577d72301f1",
           "size": 854
@@ -3744,6 +4526,11 @@
           "path": "semantic_segmentation_masks.fbs",
           "sha256": "74e901a9cd09c6b3f6699ff1d9f40ed7a0f957b5c60561b45b96e8a9ae646030",
           "size": 759
+        },
+        {
+          "path": "text_prompt_inputs.fbs",
+          "sha256": "41325dbef3bcb6ccd8febbda9d3f82c225e541cc74aabb9b92fab9a58e6af44b",
+          "size": 643
         },
         {
           "path": "track_traces.fbs",
@@ -3761,27 +4548,32 @@
           "size": 1152
         },
         {
+          "path": "visual_prompt_inputs.fbs",
+          "sha256": "2e1b2779f5bd46942581143e2d252d432ad41b107ac77f697e65de4ea05eefc5",
+          "size": 1173
+        },
+        {
           "path": "voice_activity_detections.fbs",
           "sha256": "56fc3fef8fa4f38b22162515fd18e4a22b16158f922f26d9113e18873e7bebe5",
           "size": 1082
         }
       ],
-      "schema_set_sha256": "1e57f74e21d07ac09615e74d4ac24fc7c36d9efd0c3a272b06d96844c1625b87",
+      "schema_set_sha256": "2e48ca4b9ae4c638d83aaf7bc7124ae24929ef4d568d7ec3b8f3fe2ce662bec7",
       "sdk": {
         "name": "open_perception_kit",
-        "version": "1.2.0"
+        "version": "1.3.0"
       }
     },
     "ts": {
       "files": [
         {
           "path": "package.json",
-          "sha256": "9e0ca0981a3bd7daea891fa8ba6a873c48776fa3ea0e41a24f9fba99e69a3437",
+          "sha256": "34fb3ddaccb089afc890476b94b240bec565ecb24ce2e932a9cb1d6122121360",
           "size": 750
         },
         {
           "path": "src/open_perception_kit/envelope.ts",
-          "sha256": "d1c30b6dc67e7e1bdab03939a9f31536845ce0a6e96a6636b265b4026ecc5f60",
+          "sha256": "ad62cdf7cf0ca93c162095b68ed29e810c99118906a33063843fd00846d56d5e",
           "size": 12045
         },
         {
@@ -3843,6 +4635,16 @@
           "path": "src/open_perception_kit/fb/open-perception-kit/metadata/box-detections.ts",
           "sha256": "5d6bb28443763a08e74b0dc5c92863a39cdf11b2e49193da4a82f9a5e5ca41b8",
           "size": 4953
+        },
+        {
+          "path": "src/open_perception_kit/fb/open-perception-kit/metadata/box-prompt-inputs.ts",
+          "sha256": "80a24781116ecf328b3c6f88897416617dc32b68f78a4fffcb64426ce956a510",
+          "size": 4375
+        },
+        {
+          "path": "src/open_perception_kit/fb/open-perception-kit/metadata/box-prompt-payload.ts",
+          "sha256": "240ccf32f51d4b3e3d1e22bfae99c0a5bc0be1b8a74136db7c6bf64aa7dcb0aa",
+          "size": 2469
         },
         {
           "path": "src/open_perception_kit/fb/open-perception-kit/metadata/camera-contact-result.ts",
@@ -4005,6 +4807,46 @@
           "size": 3962
         },
         {
+          "path": "src/open_perception_kit/fb/open-perception-kit/metadata/prompt-association.ts",
+          "sha256": "6085ea28e06ba1e3222d45657c2aa9c72bb55b1ab4452717fc78e11709a885fe",
+          "size": 6960
+        },
+        {
+          "path": "src/open_perception_kit/fb/open-perception-kit/metadata/prompt-box.ts",
+          "sha256": "4f6e4b88d133fd3dc65ae81c57adab8f6bd920373ee5a1740d9edec6a0be3791",
+          "size": 3109
+        },
+        {
+          "path": "src/open_perception_kit/fb/open-perception-kit/metadata/prompt-object-match.ts",
+          "sha256": "470fc9662e1f8de8393938535bc22c0f6ab9d4def07df1a6f1f822602f5de2c7",
+          "size": 2931
+        },
+        {
+          "path": "src/open_perception_kit/fb/open-perception-kit/metadata/prompt-reference-encoding.ts",
+          "sha256": "d25d6aa9b9a22d27e39de9eea903a3b26e40e765c43e15489765b7e5a7d474ce",
+          "size": 271
+        },
+        {
+          "path": "src/open_perception_kit/fb/open-perception-kit/metadata/prompt-reference-image.ts",
+          "sha256": "5d0ec1276578c0e907274df0c5771bba34fb1fc37ab8202a04558065fc64a434",
+          "size": 4823
+        },
+        {
+          "path": "src/open_perception_kit/fb/open-perception-kit/metadata/request-application.ts",
+          "sha256": "87f001c643faff3e03e0d7d9dedeb1621ae1b852b730853c77bc5c3f6c9a146d",
+          "size": 260
+        },
+        {
+          "path": "src/open_perception_kit/fb/open-perception-kit/metadata/request-destination.ts",
+          "sha256": "7f397a73d3e2d7fb7d85299880623adda13dcebb1fdad571cea49638dec07946",
+          "size": 3432
+        },
+        {
+          "path": "src/open_perception_kit/fb/open-perception-kit/metadata/request-envelope.ts",
+          "sha256": "ef5744bc1dc5edbdb83ebf51306ccde02d859bd7c4b2874bf65cbbda5d0ad39a",
+          "size": 3939
+        },
+        {
           "path": "src/open_perception_kit/fb/open-perception-kit/metadata/scope-timing.ts",
           "sha256": "617a76df12ea6ea6a89661560c8251635cf263838810f57bf8e18bad2039e972",
           "size": 3858
@@ -4028,6 +4870,21 @@
           "path": "src/open_perception_kit/fb/open-perception-kit/metadata/semantic-segmentation-masks.ts",
           "sha256": "3555eccd7da05a461971c4b1b89200fc4883f388ea5f8aeb9d04fbcce3bd9963",
           "size": 5332
+        },
+        {
+          "path": "src/open_perception_kit/fb/open-perception-kit/metadata/text-prompt-group.ts",
+          "sha256": "481c985d10022334f293871a5c5881b589faa0f5895da3899ae19642e77bc31c",
+          "size": 3975
+        },
+        {
+          "path": "src/open_perception_kit/fb/open-perception-kit/metadata/text-prompt-inputs.ts",
+          "sha256": "2e62cf5018637805894f061c1ffdb04d4db6593b09aea04a013eb42c082d987e",
+          "size": 4409
+        },
+        {
+          "path": "src/open_perception_kit/fb/open-perception-kit/metadata/text-prompt-payload.ts",
+          "sha256": "2d3de5831987c4661732bfa4cf9cec6d2a19382909afc34c6ccdd34fb246b1d5",
+          "size": 3279
         },
         {
           "path": "src/open_perception_kit/fb/open-perception-kit/metadata/track-association-kind.ts",
@@ -4090,6 +4947,26 @@
           "size": 4172
         },
         {
+          "path": "src/open_perception_kit/fb/open-perception-kit/metadata/visual-prompt-box.ts",
+          "sha256": "c5723d778c66b7c13b113341c5ef7e5faf502c8d1885958223c180a410bdb004",
+          "size": 3277
+        },
+        {
+          "path": "src/open_perception_kit/fb/open-perception-kit/metadata/visual-prompt-group.ts",
+          "sha256": "7b201bbc39d8cb89cd0e81ba85f1282c42e96e4c9482a014a5aaa393c87f28e6",
+          "size": 4170
+        },
+        {
+          "path": "src/open_perception_kit/fb/open-perception-kit/metadata/visual-prompt-inputs.ts",
+          "sha256": "543862f5045a20686ba8f783300853f527440ee1c07bfdd349d1844549b7bd4b",
+          "size": 4477
+        },
+        {
+          "path": "src/open_perception_kit/fb/open-perception-kit/metadata/visual-prompt-payload.ts",
+          "sha256": "3e72be6994c59388b27cfdc00b2eea896127212c8b1ea8ce16fff3f12623048d",
+          "size": 5002
+        },
+        {
           "path": "src/open_perception_kit/fb/open-perception-kit/metadata/voice-activity-detection.ts",
           "sha256": "75ec3135458659e9bc50e149cd24e38c6071a9eb0e3f6d5502fd4a71c9f69c56",
           "size": 6550
@@ -4101,13 +4978,13 @@
         },
         {
           "path": "src/open_perception_kit/index.ts",
-          "sha256": "db04927fc8cb61803e9f7afb7de671615e6d74da07cc2e927b6d084769680aff",
+          "sha256": "a7411593741cac82a9eae9293bb454b5cf7e02c4932bccfac7d08fa659e1c150",
           "size": 535
         },
         {
           "path": "src/open_perception_kit/registry.ts",
-          "sha256": "7a9e05d9b19769b65892008727695f31f9183c525ef69d6de35a8780bb6c9211",
-          "size": 15481
+          "sha256": "00a877a887561a2817f479f0d3c1e12bc3580d421ee120df53e83671ad86a258",
+          "size": 19008
         },
         {
           "path": "tsconfig.json",
@@ -4148,6 +5025,12 @@
           "payload_id": "0x2d1395bb212c11d8",
           "qualified_root_type": "open_perception_kit.metadata.BoxDetections",
           "schema": "box_detections.fbs"
+        },
+        {
+          "file_identifier": "BPRM",
+          "payload_id": "0x1bf1ebf263e3c1a1",
+          "qualified_root_type": "open_perception_kit.metadata.BoxPromptInputs",
+          "schema": "box_prompt_inputs.fbs"
         },
         {
           "file_identifier": "CCON",
@@ -4210,6 +5093,12 @@
           "schema": "pitch_estimates.fbs"
         },
         {
+          "file_identifier": "PRAS",
+          "payload_id": "0x4f37494ceede703f",
+          "qualified_root_type": "open_perception_kit.metadata.PromptAssociation",
+          "schema": "prompt_association.fbs"
+        },
+        {
           "file_identifier": "SGMS",
           "payload_id": "0x2b6a575fbd8e8e44",
           "qualified_root_type": "open_perception_kit.metadata.SegmentationMasks",
@@ -4222,6 +5111,12 @@
           "schema": "semantic_segmentation_masks.fbs"
         },
         {
+          "file_identifier": "TPRM",
+          "payload_id": "0x6a876f9a2e01b911",
+          "qualified_root_type": "open_perception_kit.metadata.TextPromptInputs",
+          "schema": "text_prompt_inputs.fbs"
+        },
+        {
           "file_identifier": "TRCE",
           "payload_id": "0x69ba3321ecdf68ab",
           "qualified_root_type": "open_perception_kit.metadata.TrackTraces",
@@ -4232,6 +5127,12 @@
           "payload_id": "0x63d9a55e589ccb48",
           "qualified_root_type": "open_perception_kit.metadata.TurnDetections",
           "schema": "turn_detections.fbs"
+        },
+        {
+          "file_identifier": "VPRM",
+          "payload_id": "0x184d15029dc9cd98",
+          "qualified_root_type": "open_perception_kit.metadata.VisualPromptInputs",
+          "schema": "visual_prompt_inputs.fbs"
         },
         {
           "file_identifier": "VACT",
@@ -4250,6 +5151,11 @@
           "path": "box_detections.fbs",
           "sha256": "938b0f830282c4ddaf870b81a0c5b7084b95360917a22d3dcd13df0bac87ff35",
           "size": 564
+        },
+        {
+          "path": "box_prompt_inputs.fbs",
+          "sha256": "33bdd02f3d7c4247e306d27a748123606ead85fa727c8d4bf3947cc2470cb32d",
+          "size": 634
         },
         {
           "path": "camera_contacts.fbs",
@@ -4307,6 +5213,16 @@
           "size": 1416
         },
         {
+          "path": "prompt_association.fbs",
+          "sha256": "8252d36a9e85ae532170a2fee1cd81dce0312ec00926551fa163570f6054d858",
+          "size": 924
+        },
+        {
+          "path": "request.fbs",
+          "sha256": "d802929e5d5c4ecb746cd5f99c5793c2a267701bd2721ad7cb0c62cecf34b93d",
+          "size": 474
+        },
+        {
           "path": "segmentation_masks.fbs",
           "sha256": "0c27afa034f80fb82f0891583c1122ff1d14483179856ad1705db577d72301f1",
           "size": 854
@@ -4315,6 +5231,11 @@
           "path": "semantic_segmentation_masks.fbs",
           "sha256": "74e901a9cd09c6b3f6699ff1d9f40ed7a0f957b5c60561b45b96e8a9ae646030",
           "size": 759
+        },
+        {
+          "path": "text_prompt_inputs.fbs",
+          "sha256": "41325dbef3bcb6ccd8febbda9d3f82c225e541cc74aabb9b92fab9a58e6af44b",
+          "size": 643
         },
         {
           "path": "track_traces.fbs",
@@ -4332,15 +5253,20 @@
           "size": 1152
         },
         {
+          "path": "visual_prompt_inputs.fbs",
+          "sha256": "2e1b2779f5bd46942581143e2d252d432ad41b107ac77f697e65de4ea05eefc5",
+          "size": 1173
+        },
+        {
           "path": "voice_activity_detections.fbs",
           "sha256": "56fc3fef8fa4f38b22162515fd18e4a22b16158f922f26d9113e18873e7bebe5",
           "size": 1082
         }
       ],
-      "schema_set_sha256": "1e57f74e21d07ac09615e74d4ac24fc7c36d9efd0c3a272b06d96844c1625b87",
+      "schema_set_sha256": "2e48ca4b9ae4c638d83aaf7bc7124ae24929ef4d568d7ec3b8f3fe2ce662bec7",
       "sdk": {
         "name": "open_perception_kit",
-        "version": "1.2.0"
+        "version": "1.3.0"
       }
     }
   }

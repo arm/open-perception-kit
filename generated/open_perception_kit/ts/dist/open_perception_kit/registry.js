@@ -19,6 +19,7 @@
 import { ByteBuffer } from 'flatbuffers';
 import { AudioWindows as AudioWindows_7964581217120819572, AudioWindowsT as AudioWindowsT_7964581217120819572 } from './fb/open-perception-kit/metadata/audio-windows.js';
 import { BoxDetections as BoxDetections_3248104387212218840, BoxDetectionsT as BoxDetectionsT_3248104387212218840 } from './fb/open-perception-kit/metadata/box-detections.js';
+import { BoxPromptInputs as BoxPromptInputs_2013649934701805985, BoxPromptInputsT as BoxPromptInputsT_2013649934701805985 } from './fb/open-perception-kit/metadata/box-prompt-inputs.js';
 import { CameraContacts as CameraContacts_7630654510173219138, CameraContactsT as CameraContactsT_7630654510173219138 } from './fb/open-perception-kit/metadata/camera-contacts.js';
 import { Classifications as Classifications_3375056508603945320, ClassificationsT as ClassificationsT_3375056508603945320 } from './fb/open-perception-kit/metadata/classifications.js';
 import { FrameContext as FrameContext_5246681475592864076, FrameContextT as FrameContextT_5246681475592864076 } from './fb/open-perception-kit/metadata/frame-context.js';
@@ -29,15 +30,20 @@ import { ObjectTracks as ObjectTracks_5316059591418463553, ObjectTracksT as Obje
 import { PerformanceMeasurements as PerformanceMeasurements_2630163151625760217, PerformanceMeasurementsT as PerformanceMeasurementsT_2630163151625760217 } from './fb/open-perception-kit/metadata/performance-measurements.js';
 import { PersonPresences as PersonPresences_7550522492754457054, PersonPresencesT as PersonPresencesT_7550522492754457054 } from './fb/open-perception-kit/metadata/person-presences.js';
 import { PitchEstimates as PitchEstimates_4206868447697726802, PitchEstimatesT as PitchEstimatesT_4206868447697726802 } from './fb/open-perception-kit/metadata/pitch-estimates.js';
+import { PromptAssociation as PromptAssociation_5708111647489290303, PromptAssociationT as PromptAssociationT_5708111647489290303 } from './fb/open-perception-kit/metadata/prompt-association.js';
 import { SegmentationMasks as SegmentationMasks_3128408959875976772, SegmentationMasksT as SegmentationMasksT_3128408959875976772 } from './fb/open-perception-kit/metadata/segmentation-masks.js';
 import { SemanticSegmentationMasks as SemanticSegmentationMasks_133049182594848948, SemanticSegmentationMasksT as SemanticSegmentationMasksT_133049182594848948 } from './fb/open-perception-kit/metadata/semantic-segmentation-masks.js';
+import { TextPromptInputs as TextPromptInputs_7676226797863811345, TextPromptInputsT as TextPromptInputsT_7676226797863811345 } from './fb/open-perception-kit/metadata/text-prompt-inputs.js';
 import { TrackTraces as TrackTraces_7618457940451616939, TrackTracesT as TrackTracesT_7618457940451616939 } from './fb/open-perception-kit/metadata/track-traces.js';
 import { TurnDetections as TurnDetections_7194963704333257544, TurnDetectionsT as TurnDetectionsT_7194963704333257544 } from './fb/open-perception-kit/metadata/turn-detections.js';
+import { VisualPromptInputs as VisualPromptInputs_1751078931098357144, VisualPromptInputsT as VisualPromptInputsT_1751078931098357144 } from './fb/open-perception-kit/metadata/visual-prompt-inputs.js';
 import { VoiceActivityDetections as VoiceActivityDetections_4750671262425495264, VoiceActivityDetectionsT as VoiceActivityDetectionsT_4750671262425495264 } from './fb/open-perception-kit/metadata/voice-activity-detections.js';
 const decode_7964581217120819572 = (blob) => AudioWindows_7964581217120819572.getRootAsAudioWindows(new ByteBuffer(blob)).unpack();
 const verify_7964581217120819572 = (blob) => AudioWindows_7964581217120819572.bufferHasIdentifier(new ByteBuffer(blob));
 const decode_3248104387212218840 = (blob) => BoxDetections_3248104387212218840.getRootAsBoxDetections(new ByteBuffer(blob)).unpack();
 const verify_3248104387212218840 = (blob) => BoxDetections_3248104387212218840.bufferHasIdentifier(new ByteBuffer(blob));
+const decode_2013649934701805985 = (blob) => BoxPromptInputs_2013649934701805985.getRootAsBoxPromptInputs(new ByteBuffer(blob)).unpack();
+const verify_2013649934701805985 = (blob) => BoxPromptInputs_2013649934701805985.bufferHasIdentifier(new ByteBuffer(blob));
 const decode_7630654510173219138 = (blob) => CameraContacts_7630654510173219138.getRootAsCameraContacts(new ByteBuffer(blob)).unpack();
 const verify_7630654510173219138 = (blob) => CameraContacts_7630654510173219138.bufferHasIdentifier(new ByteBuffer(blob));
 const decode_3375056508603945320 = (blob) => Classifications_3375056508603945320.getRootAsClassifications(new ByteBuffer(blob)).unpack();
@@ -58,14 +64,20 @@ const decode_7550522492754457054 = (blob) => PersonPresences_7550522492754457054
 const verify_7550522492754457054 = (blob) => PersonPresences_7550522492754457054.bufferHasIdentifier(new ByteBuffer(blob));
 const decode_4206868447697726802 = (blob) => PitchEstimates_4206868447697726802.getRootAsPitchEstimates(new ByteBuffer(blob)).unpack();
 const verify_4206868447697726802 = (blob) => PitchEstimates_4206868447697726802.bufferHasIdentifier(new ByteBuffer(blob));
+const decode_5708111647489290303 = (blob) => PromptAssociation_5708111647489290303.getRootAsPromptAssociation(new ByteBuffer(blob)).unpack();
+const verify_5708111647489290303 = (blob) => PromptAssociation_5708111647489290303.bufferHasIdentifier(new ByteBuffer(blob));
 const decode_3128408959875976772 = (blob) => SegmentationMasks_3128408959875976772.getRootAsSegmentationMasks(new ByteBuffer(blob)).unpack();
 const verify_3128408959875976772 = (blob) => SegmentationMasks_3128408959875976772.bufferHasIdentifier(new ByteBuffer(blob));
 const decode_133049182594848948 = (blob) => SemanticSegmentationMasks_133049182594848948.getRootAsSemanticSegmentationMasks(new ByteBuffer(blob)).unpack();
 const verify_133049182594848948 = (blob) => SemanticSegmentationMasks_133049182594848948.bufferHasIdentifier(new ByteBuffer(blob));
+const decode_7676226797863811345 = (blob) => TextPromptInputs_7676226797863811345.getRootAsTextPromptInputs(new ByteBuffer(blob)).unpack();
+const verify_7676226797863811345 = (blob) => TextPromptInputs_7676226797863811345.bufferHasIdentifier(new ByteBuffer(blob));
 const decode_7618457940451616939 = (blob) => TrackTraces_7618457940451616939.getRootAsTrackTraces(new ByteBuffer(blob)).unpack();
 const verify_7618457940451616939 = (blob) => TrackTraces_7618457940451616939.bufferHasIdentifier(new ByteBuffer(blob));
 const decode_7194963704333257544 = (blob) => TurnDetections_7194963704333257544.getRootAsTurnDetections(new ByteBuffer(blob)).unpack();
 const verify_7194963704333257544 = (blob) => TurnDetections_7194963704333257544.bufferHasIdentifier(new ByteBuffer(blob));
+const decode_1751078931098357144 = (blob) => VisualPromptInputs_1751078931098357144.getRootAsVisualPromptInputs(new ByteBuffer(blob)).unpack();
+const verify_1751078931098357144 = (blob) => VisualPromptInputs_1751078931098357144.bufferHasIdentifier(new ByteBuffer(blob));
 const decode_4750671262425495264 = (blob) => VoiceActivityDetections_4750671262425495264.getRootAsVoiceActivityDetections(new ByteBuffer(blob)).unpack();
 const verify_4750671262425495264 = (blob) => VoiceActivityDetections_4750671262425495264.bufferHasIdentifier(new ByteBuffer(blob));
 export const _TYPE_REGISTRY = new Map([
@@ -84,6 +96,14 @@ export const _TYPE_REGISTRY = new Map([
             file_identifier: 'BDET',
             decode: decode_3248104387212218840,
             verify: verify_3248104387212218840,
+        }],
+    [2013649934701805985n, {
+            name: 'open_perception_kit::metadata::BoxPromptInputs',
+            root_type: 'BoxPromptInputs',
+            qualified_root_type: 'open_perception_kit.metadata.BoxPromptInputs',
+            file_identifier: 'BPRM',
+            decode: decode_2013649934701805985,
+            verify: verify_2013649934701805985,
         }],
     [7630654510173219138n, {
             name: 'open_perception_kit::metadata::CameraContacts',
@@ -165,6 +185,14 @@ export const _TYPE_REGISTRY = new Map([
             decode: decode_4206868447697726802,
             verify: verify_4206868447697726802,
         }],
+    [5708111647489290303n, {
+            name: 'open_perception_kit::metadata::PromptAssociation',
+            root_type: 'PromptAssociation',
+            qualified_root_type: 'open_perception_kit.metadata.PromptAssociation',
+            file_identifier: 'PRAS',
+            decode: decode_5708111647489290303,
+            verify: verify_5708111647489290303,
+        }],
     [3128408959875976772n, {
             name: 'open_perception_kit::metadata::SegmentationMasks',
             root_type: 'SegmentationMasks',
@@ -180,6 +208,14 @@ export const _TYPE_REGISTRY = new Map([
             file_identifier: 'SSGM',
             decode: decode_133049182594848948,
             verify: verify_133049182594848948,
+        }],
+    [7676226797863811345n, {
+            name: 'open_perception_kit::metadata::TextPromptInputs',
+            root_type: 'TextPromptInputs',
+            qualified_root_type: 'open_perception_kit.metadata.TextPromptInputs',
+            file_identifier: 'TPRM',
+            decode: decode_7676226797863811345,
+            verify: verify_7676226797863811345,
         }],
     [7618457940451616939n, {
             name: 'open_perception_kit::metadata::TrackTraces',
@@ -197,6 +233,14 @@ export const _TYPE_REGISTRY = new Map([
             decode: decode_7194963704333257544,
             verify: verify_7194963704333257544,
         }],
+    [1751078931098357144n, {
+            name: 'open_perception_kit::metadata::VisualPromptInputs',
+            root_type: 'VisualPromptInputs',
+            qualified_root_type: 'open_perception_kit.metadata.VisualPromptInputs',
+            file_identifier: 'VPRM',
+            decode: decode_1751078931098357144,
+            verify: verify_1751078931098357144,
+        }],
     [4750671262425495264n, {
             name: 'open_perception_kit::metadata::VoiceActivityDetections',
             root_type: 'VoiceActivityDetections',
@@ -209,6 +253,7 @@ export const _TYPE_REGISTRY = new Map([
 export const _CLASS_TO_ID = new Map([
     [AudioWindowsT_7964581217120819572, 7964581217120819572n],
     [BoxDetectionsT_3248104387212218840, 3248104387212218840n],
+    [BoxPromptInputsT_2013649934701805985, 2013649934701805985n],
     [CameraContactsT_7630654510173219138, 7630654510173219138n],
     [ClassificationsT_3375056508603945320, 3375056508603945320n],
     [FrameContextT_5246681475592864076, 5246681475592864076n],
@@ -219,9 +264,12 @@ export const _CLASS_TO_ID = new Map([
     [PerformanceMeasurementsT_2630163151625760217, 2630163151625760217n],
     [PersonPresencesT_7550522492754457054, 7550522492754457054n],
     [PitchEstimatesT_4206868447697726802, 4206868447697726802n],
+    [PromptAssociationT_5708111647489290303, 5708111647489290303n],
     [SegmentationMasksT_3128408959875976772, 3128408959875976772n],
     [SemanticSegmentationMasksT_133049182594848948, 133049182594848948n],
+    [TextPromptInputsT_7676226797863811345, 7676226797863811345n],
     [TrackTracesT_7618457940451616939, 7618457940451616939n],
     [TurnDetectionsT_7194963704333257544, 7194963704333257544n],
+    [VisualPromptInputsT_1751078931098357144, 1751078931098357144n],
     [VoiceActivityDetectionsT_4750671262425495264, 4750671262425495264n],
 ]);

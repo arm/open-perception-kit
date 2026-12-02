@@ -32,6 +32,14 @@ _TYPE_REGISTRY = {
         'qualified_root_type': 'open_perception_kit.metadata.BoxDetections',
         'file_identifier': 'BDET',
     },
+    2013649934701805985: {
+        'name': 'open_perception_kit::metadata::BoxPromptInputs',
+        'module': 'open_perception_kit.fb.open_perception_kit.metadata.BoxPromptInputs',
+        'root_type': 'BoxPromptInputs',
+        'native_type': 'BoxPromptInputsT',
+        'qualified_root_type': 'open_perception_kit.metadata.BoxPromptInputs',
+        'file_identifier': 'BPRM',
+    },
     7630654510173219138: {
         'name': 'open_perception_kit::metadata::CameraContacts',
         'module': 'open_perception_kit.fb.open_perception_kit.metadata.CameraContacts',
@@ -112,6 +120,14 @@ _TYPE_REGISTRY = {
         'qualified_root_type': 'open_perception_kit.metadata.PitchEstimates',
         'file_identifier': 'PTCH',
     },
+    5708111647489290303: {
+        'name': 'open_perception_kit::metadata::PromptAssociation',
+        'module': 'open_perception_kit.fb.open_perception_kit.metadata.PromptAssociation',
+        'root_type': 'PromptAssociation',
+        'native_type': 'PromptAssociationT',
+        'qualified_root_type': 'open_perception_kit.metadata.PromptAssociation',
+        'file_identifier': 'PRAS',
+    },
     3128408959875976772: {
         'name': 'open_perception_kit::metadata::SegmentationMasks',
         'module': 'open_perception_kit.fb.open_perception_kit.metadata.SegmentationMasks',
@@ -128,6 +144,14 @@ _TYPE_REGISTRY = {
         'qualified_root_type': 'open_perception_kit.metadata.SemanticSegmentationMasks',
         'file_identifier': 'SSGM',
     },
+    7676226797863811345: {
+        'name': 'open_perception_kit::metadata::TextPromptInputs',
+        'module': 'open_perception_kit.fb.open_perception_kit.metadata.TextPromptInputs',
+        'root_type': 'TextPromptInputs',
+        'native_type': 'TextPromptInputsT',
+        'qualified_root_type': 'open_perception_kit.metadata.TextPromptInputs',
+        'file_identifier': 'TPRM',
+    },
     7618457940451616939: {
         'name': 'open_perception_kit::metadata::TrackTraces',
         'module': 'open_perception_kit.fb.open_perception_kit.metadata.TrackTraces',
@@ -143,6 +167,14 @@ _TYPE_REGISTRY = {
         'native_type': 'TurnDetectionsT',
         'qualified_root_type': 'open_perception_kit.metadata.TurnDetections',
         'file_identifier': 'TURN',
+    },
+    1751078931098357144: {
+        'name': 'open_perception_kit::metadata::VisualPromptInputs',
+        'module': 'open_perception_kit.fb.open_perception_kit.metadata.VisualPromptInputs',
+        'root_type': 'VisualPromptInputs',
+        'native_type': 'VisualPromptInputsT',
+        'qualified_root_type': 'open_perception_kit.metadata.VisualPromptInputs',
+        'file_identifier': 'VPRM',
     },
     4750671262425495264: {
         'name': 'open_perception_kit::metadata::VoiceActivityDetections',
