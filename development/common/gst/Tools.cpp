@@ -18,8 +18,45 @@
 #include "Tools.h"
 #include "mediaio/GstVideoFrame.h"
 
+#include <atomic>
+#include <memory>
+
 using namespace gst;
 
+GstElement *Tools::topPipeline(GstElement *const element) {
+    if (!element) {
+        return nullptr;
+    }
+    auto *parent = gst_element_get_parent(element);
+    while (parent && !GST_IS_PIPELINE(parent)) {
+        auto *const next = gst_object_get_parent(parent);
+        gst_object_unref(parent);
+        parent = next;
+    }
+    return parent ? GST_ELEMENT(parent) : nullptr;
+}
+
+std::uint64_t Tools::logPipelineId(GstElement *const element) {
+    g_autoptr(GstElement) pipeline = topPipeline(element);
+    if (!pipeline) {
+        return 0;
+    }
+    static const auto key = g_quark_from_static_string("opk-log-pipeline-id");
+    static std::atomic<std::uint64_t> nextId{1};
+    auto *const object = G_OBJECT(pipeline);
+    const auto *id = static_cast<const std::uint64_t *>(g_object_get_qdata(object, key));
+    if (!id) {
+        auto candidate =
+            std::make_unique<std::uint64_t>(nextId.fetch_add(1, std::memory_order_relaxed));
+        const auto destroy = [](gpointer value) { delete static_cast<std::uint64_t *>(value); };
+        if (g_object_replace_qdata(object, key, nullptr, candidate.get(), destroy, nullptr)) {
+            id = candidate.release();
+        } else {
+            id = static_cast<const std::uint64_t *>(g_object_get_qdata(object, key));
+        }
+    }
+    return *id;
+}
 GstCaps *Tools::transformVideoCaps(const GstPadDirection direction,
                                    GstCaps *const caps,
                                    GstCaps *const filter,

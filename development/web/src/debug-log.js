@@ -19,27 +19,96 @@ import { copyTextWithFeedback, setCopyButtonAvailable } from './copy-utils.js?v=
 
 const copyButton = document.getElementById('copyDebugLogBtn');
 const logEl = document.getElementById('log');
+const stageMenu = document.getElementById('logInferenceStage');
 const MAX_RUNTIME_ROWS = 1024;
 const runtimeRows = [];
+const excludedSources = new Set();
+const excludedSeverities = new Set();
+const modelStageNames = new Map();
+let stageLabels = new Map();
+let selectedStageId = '';
 
-function appendLogLine(container, source, severity, message, time) {
+function applyRowVisibility(row) {
+    const {source, severity, stageId} = row.dataset;
+    row.hidden = excludedSources.has(source) || excludedSeverities.has(severity) ||
+        (selectedStageId !== '' && stageId !== selectedStageId);
+}
+
+function appendLogLine(container, {source, severity, message, timestampMs, stageId}) {
     const line = document.createElement('div');
-    line.className = 'log-line' + (severity === 'Error' ? ' error' : '');
+    line.className = 'log-line';
+    line.dataset.source = source;
+    line.dataset.severity = severity;
     const timestamp = document.createElement('span');
-    timestamp.textContent = `[${time}]`;
+    const time = new Date(timestampMs);
+    timestamp.textContent = `[${source === 'WebRTC' ? time.toLocaleTimeString() : time.toISOString()}]`;
     const tag = document.createElement('span');
     tag.className = 'log-tag';
-    tag.textContent = `${source} · ${severity}`;
+    const level = document.createElement('span');
+    level.className = 'log-severity';
+    level.textContent = severity === 'Warn' ? 'Warning' : severity;
+    tag.append(source, ' · ', level);
+    if (stageId) {
+        line.dataset.stageId = stageId;
+        const stage = document.createElement('span');
+        stage.className = 'log-stage';
+        stage.textContent = ` · ${stageLabels.get(stageId) || stageId}`;
+        tag.append(stage);
+    }
     line.append(timestamp, ' ', tag, ' ', message);
+    applyRowVisibility(line);
     container.append(line);
     return line;
+}
+
+function refreshStages() {
+    if (!stageMenu) return;
+
+    const stages = new Map(modelStageNames);
+    for (const row of runtimeRows) {
+        const {stageId} = row.dataset;
+        if (stageId && !stages.has(stageId)) stages.set(stageId, stageId);
+    }
+    if (selectedStageId && !stages.has(selectedStageId)) stages.set(selectedStageId, selectedStageId);
+
+    const nameCounts = new Map();
+    for (const name of stages.values()) {
+        nameCounts.set(name, (nameCounts.get(name) || 0) + 1);
+    }
+    const labels = new Map(Array.from(stages, ([id, name]) =>
+        [id, nameCounts.get(name) > 1 && name !== id ? `${name} (${id})` : name]));
+    const current = Array.from(stageMenu.options).slice(1);
+    if (current.length === labels.size &&
+        current.every(option => labels.get(option.value) === option.text)) return;
+
+    stageLabels = labels;
+    stageMenu.replaceChildren(new Option('All stages', ''),
+        ...Array.from(labels, ([id, label]) => new Option(label, id)));
+    stageMenu.value = selectedStageId;
+    for (const row of runtimeRows) {
+        const {stageId} = row.dataset;
+        if (stageId) row.querySelector('.log-stage').textContent = ` · ${labels.get(stageId)}`;
+    }
+}
+
+function setModelStages(event) {
+    modelStageNames.clear();
+    for (const model of event.detail || []) {
+        const id = model.stageId;
+        if (typeof id !== 'string' || !id) continue;
+        const displayName = typeof model.displayName === 'string' ? model.displayName.trim() : '';
+        const name = typeof model.name === 'string' ? model.name.trim() : '';
+        modelStageNames.set(id, displayName || name || id);
+    }
+    refreshStages();
 }
 
 export function appendWebRtcLog(message, type = 'info') {
     if (logEl) {
         const severity = type === 'error' ? 'Error' : 'Info';
-        appendLogLine(logEl, 'WebRTC', severity, String(message), new Date().toLocaleTimeString());
+        appendLogLine(logEl, {source: 'WebRTC', severity, message: String(message), timestampMs: Date.now()});
         logEl.scrollTop = logEl.scrollHeight;
+        updateCopyButtonState();
     }
     console[type === 'error' ? 'error' : 'log']('[WebRTC UI]', message);
 }
@@ -51,55 +120,61 @@ export function appendRuntimeLogs({reset, records, droppedRecords}) {
         for (const row of runtimeRows.splice(0)) row.remove();
     }
     const rows = document.createDocumentFragment();
+    const source = 'OPK runtime';
     if (Number.isSafeInteger(droppedRecords) && droppedRecords > 0) {
         const noun = droppedRecords === 1 ? 'record' : 'records';
-        runtimeRows.push(appendLogLine(rows, 'OPK runtime', 'Warn',
-            `Skipped ${droppedRecords} runtime log ${noun}`, new Date().toISOString()));
+        runtimeRows.push(appendLogLine(rows, {source, severity: 'Warn',
+            message: `Skipped ${droppedRecords} runtime log ${noun}`, timestampMs: Date.now()}));
     }
     for (const record of records.slice(-MAX_RUNTIME_ROWS)) {
         if (!record || typeof record.timestampMs !== 'number' ||
             typeof record.message !== 'string' ||
             !['Error', 'Warn', 'Notice', 'Info', 'Debug'].includes(record.severity)) continue;
-        const time = new Date(record.timestampMs);
-        if (!Number.isFinite(time.getTime())) continue;
-        runtimeRows.push(appendLogLine(rows, 'OPK runtime', record.severity,
-            record.message, time.toISOString()));
+        const {severity, timestampMs, message} = record;
+        if (!Number.isFinite(new Date(timestampMs).getTime())) continue;
+        const stageId = typeof record.stageId === 'string' ? record.stageId : undefined;
+        runtimeRows.push(appendLogLine(rows, {source, severity, timestampMs, message, stageId}));
     }
     for (const row of runtimeRows.splice(0, Math.max(0, runtimeRows.length - MAX_RUNTIME_ROWS))) {
         row.remove();
     }
     logEl.append(rows);
+    refreshStages();
     logEl.scrollTop = logEl.scrollHeight;
-}
-
-function getLogText() {
-    if (!logEl) return '';
-
-    return Array.from(logEl.querySelectorAll('.log-line'))
-        .map((line) => line.textContent.trim())
-        .filter(Boolean)
-        .join('\n');
+    updateCopyButtonState();
 }
 
 async function copyLog() {
-    if (!copyButton) return;
-
-    const logText = getLogText();
-    await copyTextWithFeedback(copyButton, logText, 'Copy');
+    const visible = logEl?.querySelectorAll('.log-line:not([hidden])') || [];
+    const text = Array.from(visible, line => line.textContent.trim()).join('\n');
+    await copyTextWithFeedback(copyButton, text, 'Copy');
 }
 
 function updateCopyButtonState() {
-    setCopyButtonAvailable(copyButton, !!logEl?.querySelector('.log-line'));
+    setCopyButtonAvailable(copyButton, !!logEl?.querySelector('.log-line:not([hidden])'));
 }
 
-copyButton?.addEventListener('click', copyLog);
+function applyFilters() {
+    for (const row of logEl?.children || []) applyRowVisibility(row);
+    updateCopyButtonState();
+}
 
-if (logEl) {
-    new MutationObserver(updateCopyButtonState).observe(logEl, {
-        childList: true,
-        subtree: true,
-        characterData: true,
+for (const button of document.querySelectorAll('[data-log-severity], [data-log-source]')) {
+    const {logSeverity, logSource} = button.dataset;
+    const exclusions = logSeverity ? excludedSeverities : excludedSources;
+    const value = logSeverity || logSource;
+    button.addEventListener('click', () => {
+        const pressed = !exclusions.delete(value);
+        if (pressed) exclusions.add(value);
+        button.setAttribute('aria-pressed', String(pressed));
+        applyFilters();
     });
 }
-
+stageMenu?.addEventListener('change', () => {
+    selectedStageId = stageMenu.value;
+    refreshStages();
+    applyFilters();
+});
+window.addEventListener('models-change', setModelStages);
+copyButton?.addEventListener('click', copyLog);
 updateCopyButtonState();

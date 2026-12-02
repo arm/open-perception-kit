@@ -804,8 +804,9 @@ foreach endpoint : ['control', 'webrtc', 'runtime-logs']
       opkinferpre.full_path(),
       endpoint,
       gstopkinfer.full_path(),
+      qos_delay_op.full_path(),
     ],
-    depends : [opkinferpre, gstopkinfer],
+    depends : [opkinferpre, gstopkinfer, qos_delay_op],
     is_parallel : false,
     timeout : 20,
   )

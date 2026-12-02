@@ -18,17 +18,19 @@
 
 from collections import deque
 from contextlib import ExitStack
+import ctypes
 import json
 import os
 from pathlib import Path
 import sys
+from tempfile import TemporaryDirectory
 from threading import Event
 from time import monotonic, sleep
 
 import gi
 from gi.repository import GLib, GObject
 
-from pipeline_test_utils import load_gstreamer_plugins, release_pipeline
+from pipeline_test_utils import load_gstreamer_plugins, release_pipeline, write_test_opchain
 from opksink_configured_ports_test import PORT_PROPERTIES, reserve_ports
 
 MODEL_TOGGLE_BURST_SIZE = 16
@@ -66,6 +68,7 @@ def check_runtime_logs(session, pipeline, gst):
     sink = pipeline.get_by_name("sink")
     log_port = sink.get_property("runtime-log-port")
     subscription = json.dumps({"type": "subscribe_runtime_logs"})
+    canonical_stage = "detector-canonical"
 
     def connect(port):
         socket = connect_websocket(session, port, path="/ws")
@@ -73,13 +76,18 @@ def check_runtime_logs(session, pipeline, gst):
         socket.connect("message", lambda _, kind, data: reports.append(json.loads(data.get_data())))
         return socket, reports
 
-    def log_opchain_error(marker):
-        stage = gst.ElementFactory.make("opkinfer")
+    def log_opchain_error(marker, owner, *, stage_id=None):
+        stage = gst.ElementFactory.make("opkinfer", "setup-stage")
+        if stage_id is not None:
+            stage.set_property("infer-id", stage_id)
         stage.set_property("opchain-path", f"/nonexistent/opk-log-test/{marker}.json")
+        stage.set_locked_state(True)
+        assert owner.add(stage)
         try:
             assert stage.set_state(gst.State.PAUSED) == gst.StateChangeReturn.FAILURE
         finally:
             stage.set_state(gst.State.NULL)
+            owner.remove(stage)
 
     def batches(reports):
         return [report for report in reports if report.get("type") == "runtime_logs"]
@@ -88,6 +96,28 @@ def check_runtime_logs(session, pipeline, gst):
         prefix = f"Error while setting up op-chain [/nonexistent/opk-log-test/{marker}"
         return [record for batch in batches(reports) for record in batch["records"]
                 if record["message"].startswith(prefix)]
+
+    def inference_errors(reports):
+        return [record for batch in batches(reports) for record in batch["records"]
+                if record["severity"] == "Error" and "runtime-inference-failure" in record["message"]]
+
+    def trigger_inference_error(reports):
+        with TemporaryDirectory() as directory:
+            descriptor = write_test_opchain(
+                directory, "runtime-inference", {"process-error": "runtime-inference-failure"}
+            )
+            stage = gst.parse_bin_from_description(
+                "videotestsrc num-buffers=1 ! video/x-raw,format=BGRA,width=32,height=32 ! "
+                f'opkinfer name=inference-stage infer-id={canonical_stage} opchain-path="{descriptor}" ! '
+                "fakesink async=false", False
+            )
+            assert pipeline.add(stage)
+            try:
+                assert stage.sync_state_with_parent()
+                wait_for(lambda: inference_errors(reports), "live inference error")
+            finally:
+                stage.set_state(gst.State.NULL)
+                pipeline.remove(stage)
 
     def send_overrun_burst(control, marker):
         # Each malformed command emits two Debug records. The last command logs a
@@ -104,40 +134,60 @@ def check_runtime_logs(session, pipeline, gst):
         return [batch for batch in batches(reports) if "droppedRecords" in batch]
 
     initial_marker = "runtime-replay-before-subscribe"
-    log_opchain_error(initial_marker)
+    log_opchain_error(initial_marker, pipeline, stage_id=canonical_stage)
+    fallback_marker = "runtime-fallback-stage-id"
+    log_opchain_error(fallback_marker, pipeline)
     control, control_reports = connect(sink.get_property("ctrl-port"))
     client, reports = connect(log_port)
     try:
         control.send_text(subscription)
         client.send_text(subscription)
-        wait_for(lambda: records(reports, initial_marker), "initial runtime replay")
+        wait_for(lambda: records(reports, fallback_marker), "initial runtime replay")
         assert batches(reports)[0]["reset"] is True
         assert "droppedRecords" not in batches(reports)[0]
         [initial] = records(reports, initial_marker)
         assert initial["severity"] == "Error"
+        assert initial["stageId"] == canonical_stage
+        [fallback] = records(reports, fallback_marker)
+        assert fallback["stageId"] == "setup-stage"
         assert isinstance(initial["timestampMs"], int) and initial["timestampMs"] > 0
         assert any("pipeline_state" in report for report in control_reports)
 
         live_marker = "runtime-live-after-subscribe"
         client.send_text(json.dumps({"type": "change_pipeline_state", "state": "READY"}))
-        log_opchain_error(live_marker + "x" * 1500)
+        log_opchain_error(live_marker + "x" * 1500, pipeline, stage_id=canonical_stage)
         wait_for(lambda: records(reports, live_marker), "live runtime log")
         assert batches(reports)[-1]["reset"] is False
         assert "droppedRecords" not in batches(reports)[-1]
         [live] = records(reports, live_marker)
+        assert live["stageId"] == canonical_stage
         assert len(live["message"].encode("utf-8")) == 1024
         assert live["timestampMs"] >= initial["timestampMs"]
         assert pipeline.get_state(0)[1] == gst.State.PLAYING
+
+        other_pipeline = gst.Pipeline.new(None)
+        foreign_marker = "other-pipeline-with-same-stage-id"
+        log_opchain_error(foreign_marker, other_pipeline, stage_id=canonical_stage)
+        wait_for(lambda: records(reports, foreign_marker), "process-wide foreign log")
+        [foreign] = records(reports, foreign_marker)
+        assert "stageId" not in foreign
+
+        trigger_inference_error(reports)
+        [inference] = inference_errors(reports)
+        assert inference["stageId"] == canonical_stage
 
         client.close(1000, "test runtime replay on reconnect")
         wait_for(lambda: client.get_state() == Soup.WebsocketState.CLOSED, "old log socket closure")
         client, reports = connect(log_port)
         client.send_text(subscription)
-        wait_for(lambda: records(reports, live_marker), "runtime replay after reconnect")
+        wait_for(lambda: inference_errors(reports), "runtime replay after reconnect")
         assert batches(reports)[0]["reset"] is True
         assert "droppedRecords" not in batches(reports)[0]
         assert records(reports, initial_marker) == [initial]
+        assert records(reports, fallback_marker) == [fallback]
         assert records(reports, live_marker) == [live]
+        assert records(reports, foreign_marker) == [foreign]
+        assert inference_errors(reports) == [inference]
 
         unsubscribed, unsubscribed_reports = connect(log_port)
         try:
@@ -430,6 +480,7 @@ def check_model_edit_lifecycle(gst, port_properties):
             )
             model_parent = pipeline if stop_on_removal else pipeline.get_by_name("second-group")
             model = model_parent.get_by_name("shared-model")
+            model.set_property("infer-id", "edit-canonical-stage")
             sink = pipeline.get_by_name("sink")
             for name, port in zip(port_properties, ports):
                 sink.set_property(name, port)
@@ -452,6 +503,9 @@ def check_model_edit_lifecycle(gst, port_properties):
                 websocket.connect("message", receive, index)
                 sockets.append(websocket)
             wait_for(lambda: all(reports), "both browser snapshots")
+            stage_ids = {model["stageId"] for model in reports[0][-1]["models"]}
+            assert stage_ids == ({"edit-canonical-stage"} if stop_on_removal
+                                 else {"shared-model", "edit-canonical-stage"})
             editor = reports[0][-1]["model_editor"]
             group_ids = [group["id"] for group in editor["modelGroups"]]
             assert len(set(group_ids)) == len(group_ids), "Nested groups must have distinct IDs"
@@ -623,10 +677,11 @@ def check_messages():
     gi.require_version("Soup", "3.0")
     from gi.repository import Soup
 
-    plugin, endpoint, inference_plugin = sys.argv[1:]
+    plugin, endpoint, inference_plugin, test_op = sys.argv[1:]
     if endpoint == "runtime-logs":
         os.environ["OPK_LOG_LEVEL"] = "5"
         os.environ["OPK_LOG_TARGETS"] = "none"
+        ctypes.CDLL(test_op)
     gst = load_gstreamer_plugins([Path(plugin), Path(inference_plugin)])
     port_properties = PORT_PROPERTIES
     with ExitStack() as reservations:

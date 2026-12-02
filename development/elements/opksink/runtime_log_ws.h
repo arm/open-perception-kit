@@ -34,7 +34,7 @@
 
 class RuntimeLogWebSocket {
   public:
-    void start(const std::uint16_t port);
+    void start(const std::uint16_t port, const std::uint64_t pipelineId);
     void stop();
 
   private:
@@ -54,6 +54,7 @@ class RuntimeLogWebSocket {
     std::unique_ptr<Server> m_server;
     std::unique_ptr<asio::steady_timer> m_timer;
     std::thread m_thread;
+    std::uint64_t m_pipelineId{0};
     // All session access runs on the server thread until stop() joins it.
     std::map<ConnectionId, Session, std::owner_less<ConnectionId>> m_sessions;
 };

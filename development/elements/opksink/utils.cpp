@@ -19,27 +19,10 @@
 #include <gst/gstpipeline.h>
 
 #include "Log.h"
+#include "gst/Tools.h"
 #include "gst/gstbin.h"
 #include "gst/gstelement.h"
 #include "utils.h"
-
-GstElement *get_top_pipeline(GstElement *elem) {
-    if (!elem)
-        return nullptr;
-
-    GstElement *cur = elem;
-    GstElement *parent = GST_ELEMENT(gst_element_get_parent(cur)); // ref
-    while (parent) {
-        if (GST_IS_PIPELINE(parent)) {
-            return parent; // return with ref held
-        }
-        // move up
-        GstElement *next = GST_ELEMENT(gst_element_get_parent(parent)); // ref
-        gst_object_unref(parent);                                       // drop current parent ref
-        parent = next;
-    }
-    return nullptr;
-}
 
 GstElement *get_element_by_name(GstElement *top_level, const std::string &element_name) {
     // GST_IS_ELEMENT() is a macro performing a type check with no side effects
@@ -170,7 +153,7 @@ void dump_sink_pads(GstElement *element) {
 void dump_pipeline_graph(GstElement *element, const std::string &file_name) {
 
 #ifndef NDEBUG
-    GstElement *pipeline = get_top_pipeline(GST_ELEMENT(element));
+    GstElement *pipeline = gst::Tools::topPipeline(GST_ELEMENT(element));
     GST_DEBUG_BIN_TO_DOT_FILE_WITH_TS(
         GST_BIN(pipeline), GST_DEBUG_GRAPH_SHOW_ALL, file_name.c_str());
     gst_object_unref(pipeline);

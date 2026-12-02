@@ -17,6 +17,7 @@
 
 #pragma once
 
+#include <cstdint>
 #include <gst/allocators/gstdmabuf.h>
 #include <gst/base/gstbasetransform.h>
 #include <gst/gst.h>
@@ -26,6 +27,12 @@
 namespace gst {
 
 struct Tools {
+
+    // Returns the containing pipeline with a reference owned by the caller.
+    static GstElement *topPipeline(GstElement *const element);
+
+    // Returns an identity unique for the lifetime of the containing pipeline, or zero.
+    static std::uint64_t logPipelineId(GstElement *const element);
 
     static constexpr const char *supportedVideoCaps =
         "video/x-raw, format={BGRA,RGB,I420,NV12,YUY2}; "

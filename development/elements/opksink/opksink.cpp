@@ -33,6 +33,7 @@ g++ -fPIC -shared -o libgstopksink.so opksink.cpp \
 
 #include "Log.h"
 #include "gst/ResultRequirementEvent.h"
+#include "gst/Tools.h"
 #include "http_server.h"
 #include "model_manager.h"
 #include "opksink.h"
@@ -165,7 +166,8 @@ nlohmann::json PipelineStateReporter::report() const {
     if (self_) {
         GstState currentState = GST_STATE_NULL;
         GstState pendingState = GST_STATE_NULL;
-        g_autoptr(GstElement) pipelineContainingOpksink = get_top_pipeline(GST_ELEMENT(self_));
+        g_autoptr(GstElement) pipelineContainingOpksink =
+            gst::Tools::topPipeline(GST_ELEMENT(self_));
         if (pipelineContainingOpksink) {
             gst_element_get_state(pipelineContainingOpksink, &currentState, &pendingState, 0);
         } else {
@@ -217,7 +219,7 @@ static bool gst_opk_sink_resolve_metadata(GstOpkSink *self) {
         return true;
     }
 
-    GstElement *const pipeline = get_top_pipeline(GST_ELEMENT(self));
+    GstElement *const pipeline = gst::Tools::topPipeline(GST_ELEMENT(self));
     if (!pipeline) {
         return true;
     }
@@ -318,7 +320,8 @@ static bool gst_opk_sink_start_servers(GstOpkSink *self) {
             if (!private_data->runtime_log_websocket) {
                 private_data->runtime_log_websocket = std::make_unique<RuntimeLogWebSocket>();
             }
-            private_data->runtime_log_websocket->start(self->runtime_log_port);
+            private_data->runtime_log_websocket->start(
+                self->runtime_log_port, gst::Tools::logPipelineId(GST_ELEMENT(self)));
             started = true;
         } else {
             GST_ELEMENT_ERROR(
@@ -352,7 +355,7 @@ static bool gst_opk_sink_start_servers(GstOpkSink *self) {
 }
 
 static bool gst_opk_sink_is_only_sink(GstOpkSink *const self) {
-    g_autoptr(GstElement) pipeline = get_top_pipeline(GST_ELEMENT(self));
+    g_autoptr(GstElement) pipeline = gst::Tools::topPipeline(GST_ELEMENT(self));
     if (!pipeline) {
         return true;
     }
@@ -636,7 +639,7 @@ static void gst_opk_sink_release_pad(GstElement *element, GstPad *pad) {
 
 static void gst_opk_sink_stop_pipeline_async(GstElement *element, gpointer user_data) {
     auto *self = reinterpret_cast<GstOpkSink *>(element);
-    GstElement *top = get_top_pipeline(element);
+    GstElement *top = gst::Tools::topPipeline(element);
 
     // GST_IS_ELEMENT() is a macro performing a type check with no side effects
     if (top && GST_IS_ELEMENT(top)) { // NOSONAR

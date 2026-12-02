@@ -36,13 +36,16 @@ Logger::~Logger() {
     m_worker.join();
 }
 
-void Logger::write(const Level level, std::string &&message) {
+void Logger::write(const Level level,
+                   std::string &&message,
+                   const std::shared_ptr<const StageContext> &stage) {
     {
         std::lock_guard lock(m_bufferMutex);
         const auto timestampMs = std::chrono::duration_cast<std::chrono::milliseconds>(
                                      std::chrono::system_clock::now().time_since_epoch())
                                      .count();
-        m_records[m_nextSequence % BufferCapacity] = {level, std::move(message), timestampMs};
+        m_records[m_nextSequence % BufferCapacity] = {
+            level, std::move(message), timestampMs, stage};
         ++m_nextSequence;
         // If the producer lapped dispatch, the oldest pending record has been overwritten.
         m_nextDispatchSequence = std::max(m_nextDispatchSequence, oldestRetainedSequence());
@@ -110,8 +113,10 @@ ReplayBatch Logger::readReplay(const std::optional<std::uint64_t> nextSequence,
     batch.records.reserve(count);
     for (auto sequence = start; sequence < start + count; ++sequence) {
         const auto &record = m_records[sequence % BufferCapacity];
-        batch.records.push_back(
-            {record.m_level, record.m_timestampMs, record.m_message.substr(0, maxMessageBytes)});
+        batch.records.push_back({record.m_level,
+                                 record.m_timestampMs,
+                                 record.m_message.substr(0, maxMessageBytes),
+                                 record.m_stage});
     }
     batch.nextSequence = start + count;
     return batch;

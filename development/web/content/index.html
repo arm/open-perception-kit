@@ -267,6 +267,23 @@ limitations under the License.
                                     <span class="icon" data-icon="copy" aria-hidden="true"></span>
                                 </button>
                             </div>
+                            <div class="debug-log-filters">
+                                <div class="debug-log-filter-group" role="group" aria-labelledby="logSeverityLabel">
+                                    <span id="logSeverityLabel">Severity</span>
+                                    <button type="button" data-log-severity="Info" aria-pressed="false" title="Exclude informational logs">Info</button>
+                                    <button type="button" data-log-severity="Warn" aria-pressed="false" title="Exclude warnings">Warning</button>
+                                    <button type="button" data-log-severity="Error" aria-pressed="false" title="Exclude errors">Error</button>
+                                </div>
+                                <div class="debug-log-filter-group" role="group" aria-labelledby="logSourceLabel">
+                                    <span id="logSourceLabel">Source</span>
+                                    <button type="button" data-log-source="WebRTC" aria-pressed="false" title="Exclude WebRTC logs">WebRTC</button>
+                                    <button type="button" data-log-source="OPK runtime" aria-pressed="false" title="Exclude OPK runtime logs">OPK runtime</button>
+                                </div>
+                                <label class="debug-log-filter-group">
+                                    <span>Inference stage</span>
+                                    <select id="logInferenceStage"><option value="">All stages</option></select>
+                                </label>
+                            </div>
                             <div id="log" class="log wfr-txt-code--sm"></div>
                         </div>
                     </div>

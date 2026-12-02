@@ -43,7 +43,9 @@ class Logger {
     Logger(Logger &&) = delete;
     Logger &operator=(Logger &&) = delete;
 
-    void write(const Level level, std::string &&message);
+    void write(const Level level,
+               std::string &&message,
+               const std::shared_ptr<const StageContext> &stage = {});
     std::vector<TargetType> getEnabledTargets();
     bool setTargetState(TargetType type, bool enabled);
     ReplayBatch readReplay(const std::optional<std::uint64_t> nextSequence,
