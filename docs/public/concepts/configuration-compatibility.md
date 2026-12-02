@@ -49,7 +49,7 @@ Migrate each operation according to its selected responsibility:
 | Inference backends | `inference` |
 | GenericImagePreprocess, PaddleOcrPreprocess | `image-preprocess` |
 | GenericAudioPreprocess, TurnDetector | `audio-preprocess` |
-| Vendor conditioning tensor writer | `input-preprocess` |
+| BoxPromptPreprocess | `input-preprocess` |
 | GenericPostprocess, terminal PythonScript | `postprocess` |
 | Intermediate PythonScript, other intermediate work | `intermediate-process` |
 

@@ -381,8 +381,8 @@ reference dimension to 2048, and aggregate RGB bytes to 16 MiB per revision. Gro
 IDs/display names are at most 128 bytes and descriptions at most 1024 bytes. NUL,
 invalid UTF-8, empty IDs, duplicate IDs and empty/whitespace-only descriptions are
 rejected. Text packets are at most 64 KiB; visual packets at most 16 MiB + 64 KiB.
-These are defensive host defaults, not measured device requirements. Box requests retain their
-4096-byte packet limit. Encoder token bounds are additional model
+These are defensive host defaults, not measured device requirements. MobileSAM's
+4096-byte packet limit is unchanged. Encoder token bounds are additional model
 constraints; preparation must fail explicitly rather than truncate a category.
 
 Validation operates on verified wire views before copying. Reference count and
