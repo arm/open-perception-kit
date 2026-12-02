@@ -33,6 +33,8 @@
 
 namespace opk::op {
 
+enum class StageRole;
+
 /**
  * @brief Scheduler signal returned by an operation after process() completes.
  */
@@ -63,11 +65,40 @@ struct OpInterfaceInference {
     virtual uint8_t *getTensorDataAddress(size_t index) const = 0;
 };
 
+/// Marks an operation that selects work and controls execution of an inference stage.
+struct OpInterfaceController {
+    virtual ~OpInterfaceController() = default;
+};
+
 /// Exposes the scheduled PCM window required by the immediately following inference Op.
 struct OpInterfaceAudioPreprocessor {
     virtual ~OpInterfaceAudioPreprocessor() = default;
     /// Scheduled PCM samples per execution; successive windows may overlap.
     virtual size_t getRequiredAudioSamples() const = 0;
+};
+
+/// Views into an Op's configured storage, valid until reconfiguration or destruction.
+struct InferenceInputBinding {
+    std::string_view inferenceInstance;
+    std::string_view sourceName;
+    std::span<const size_t> tensorIndices;
+};
+
+/// Primary image writer: publishes the actual source/crop/resize/padding in inferenceInfo.image.
+/// The binding identifies the image tensor, unlike a cooperating conditioning-only writer.
+struct OpInterfaceImageInputPreprocessor {
+    virtual ~OpInterfaceImageInputPreprocessor() = default;
+    virtual InferenceInputBinding getImageInputBinding() const = 0;
+};
+
+/// Cooperating input writer between primary image preparation and inference.
+/// Implementations preserve the selected media, crops, image geometry and other input storage.
+/// Only declared tensor inputs may be written; output views and prompt-consumption state may
+/// change.
+struct OpInterfaceInferenceInputPreprocessor {
+    virtual ~OpInterfaceInferenceInputPreprocessor() = default;
+    /// Available after configure(), before bind() is called on this operation.
+    virtual InferenceInputBinding getInputBinding() const = 0;
 };
 
 /** @brief Identifies a preprocessing Op that has only a CPU implementation. */
@@ -173,6 +204,9 @@ struct Op {
     producerInfo(std::string_view inferElementId,
                  std::string_view implementation,
                  std::string_view fallbackComponent) const;
+
+    /// Checks the interfaces required by a declared use, not its position in the chain.
+    bool supportsStageRole(const StageRole role) const;
 
     std::string libName;    ///< Name of the shared library providing this operation.
     std::string opName;     ///< Name of the operation class within the library.

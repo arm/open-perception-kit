@@ -35,6 +35,11 @@
 
 using namespace opk::stdop;
 
+opk::op::InferenceInputBinding GenericImagePreprocessOp::getImageInputBinding() const {
+    // An empty target selects the adjacent inference operation.
+    return {{}, inputImageSourceName, {&inputImageTensorIndex, 1}};
+}
+
 namespace {
 
 bool isYuvPixelFormat(opk::RawImagePixelFormat format) noexcept {

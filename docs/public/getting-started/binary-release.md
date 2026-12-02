@@ -56,7 +56,7 @@ the SDK and descriptor schemas:
 - `share/opk/open-perception-kit/` contains the open-perception-kit ZIP, checksum, and
   provenance sidecar;
 - `share/opk/schemas/json/` contains all descriptor JSON Schema versions
-  copied from the released source, including Model and OpChain v2.
+  copied from the released source, including Model v2 and OpChain v3.
 
 The descriptor schemas are direct OPK package content, separate from the SDK
 ZIP. The archive includes the PythonScript type stub and generated Python SDK

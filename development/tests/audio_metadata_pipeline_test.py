@@ -39,13 +39,13 @@ class AudioMetadataPipelineTest(unittest.TestCase):
             with self.subTest(rate=rate, buffer_samples=buffer_samples), tempfile.TemporaryDirectory() as temporary:
                 directory = Path(temporary)
                 descriptor = directory / "opchain.json"
-                descriptor.write_text(json.dumps({"version": "2.0.0", "name": "keyword-window-test",
+                descriptor.write_text(json.dumps({"version": "3.0.0", "name": "keyword-window-test",
                                                   "description": "Real preprocessing and keyword parsing with deterministic model scores",
                                                   "ops": [
-                                                      {"id": "opk-std-ops/GenericAudioPreprocess", "attributes": {}},
-                                                      {"id": "opk-test-audio-window/Window", "attributes": {
+                                                      {"id": "opk-std-ops/audio-preprocess/GenericAudioPreprocess", "attributes": {}},
+                                                      {"id": "opk-test-audio-window/inference/Window", "attributes": {
                                                           "trace": str(directory / "trace.txt"), "window": 512, "preprocessed": True, "keyword": True}},
-                                                      {"id": "opk-std-ops/GenericPostprocess", "instanceId": "output", "attributes": {
+                                                      {"id": "opk-std-ops/postprocess/GenericPostprocess", "instanceId": "output", "attributes": {
                                                           "parser": "KeywordClassificationParser", "outputTensorIndex": 0, "activation": "none",
                                                           "confidenceThreshold": .6, "labels": ["open", None, "close", "hold"], "labelSet": "test:commands-v1"}},
                                                   ]}))
@@ -114,9 +114,9 @@ class AudioMetadataPipelineTest(unittest.TestCase):
             directory = Path(temporary)
             trace = directory / "windows.txt"
             descriptor = directory / "opchain.json"
-            descriptor.write_text(json.dumps({"version": "2.0.0", "name": "audio-source-test",
+            descriptor.write_text(json.dumps({"version": "3.0.0", "name": "audio-source-test",
                                               "description": "Original buffers remain distinct from normalized windows",
-                                              "ops": [{"id": "opk-test-audio-window/Window", "attributes": {"trace": str(trace), "window": 512}}]}))
+                                              "ops": [{"id": "opk-test-audio-window/inference/Window", "attributes": {"trace": str(trace), "window": 512}}]}))
             output = directory / "results.ndjson"
             process = run_file_pipeline([
                 "audiotestsrc", "num-buffers=2", "samplesperbuffer=256", "wave=sine", "!",
