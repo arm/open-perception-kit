@@ -703,6 +703,8 @@ for arg in sys.argv:
             "config/models/yamnet-esc/yamnet.data*",
             "config/models/yamnet-esc/metadata.json",
             "config/models/yamnet-esc/labels.txt",
+            "config/models/mobile-sam-int8-executorch/sample_input.jpg",
+            "config/models/mobile-sam-int8-executorch/segmentation.reference",
         ]
         rules = [
             line
@@ -712,7 +714,7 @@ for arg in sys.argv:
         self.assertEqual(rules, expected)
         dockerignore = (REPO_ROOT / ".dockerignore").read_text().splitlines()
         self.assertIn("config/models/licenses/", dockerignore)
-        for pattern in expected[-3:] + ["**/.opk-model-archive-*"]:
+        for pattern in expected[-5:] + ["**/.opk-model-archive-*"]:
             self.assertIn(pattern, dockerignore)
         self.assertIn("**/.opk-model-archive-*/", (REPO_ROOT / ".gitignore").read_text().splitlines())
         for pattern in ("**/*.bin", "**/*.bin.part", "**/*.hef", "**/*.onnx", "**/*.onnx.data", "**/*.pte", "**/*.vgf", "**/*.vgf.part", "**/*.onnx.part", "**/*.pte.part"):

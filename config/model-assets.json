@@ -37,5 +37,13 @@
         "sha256": "8e1267a120c1932b7273c0d0e0c5529edbb9a35512b437b1c8982baa59047051"
       }
     }
+  },
+  "mobile-sam-int8-executorch/sample_input.jpg": {
+    "url": "https://huggingface.co/Arm/mobile-sam-int8-xnnpack-executorch/resolve/cced0b5344c7f01c731df32955290adf1fe7eae1/sample_input.jpg",
+    "sha256": "c9719da827a2bb88eef5f38531084fbfe60e31217a545ef941edf55e7a6653c1"
+  },
+  "mobile-sam-int8-executorch/segmentation.reference": {
+    "url": "https://huggingface.co/Arm/mobile-sam-int8-xnnpack-executorch/raw/cced0b5344c7f01c731df32955290adf1fe7eae1/segmentation.json",
+    "sha256": "02482c201bcd65d9e6fb006bd30ab91b847e7dab6f417df07d618b879b5f1157"
   }
 }

@@ -171,3 +171,7 @@ config/models/yamnet-esc/yamnet.data*
 config/models/yamnet-esc/metadata.json
 config/models/yamnet-esc/labels.txt
 **/.opk-model-archive-*/
+
+# Downloaded MobileSAM reference fixtures.
+config/models/mobile-sam-int8-executorch/sample_input.jpg
+config/models/mobile-sam-int8-executorch/segmentation.reference
