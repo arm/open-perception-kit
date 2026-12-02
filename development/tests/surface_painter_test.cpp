@@ -1092,8 +1092,10 @@ TEST(DebugOverlayRendererTest, ClassificationsRequireUniqueValidDeclaredSubjects
                 open_perception_kit::makeBoundingBox(10, 10, mode == "invalid-box" ? 0 : 20, 20);
             box->box->space = std::make_unique<ImageSpaceT>();
             box->box->space->frame_id = 1;
-            box->box->space->width = box->box->space->extent_width = 320;
-            box->box->space->height = box->box->space->extent_height = 180;
+            box->box->space->width = 320;
+            box->box->space->height = 180;
+            box->box->space->extent_width = box->box->space->width;
+            box->box->space->extent_height = box->box->space->height;
             if (mode.find("track") != std::string_view::npos) {
                 ObjectTracksT tracks;
                 auto track = std::make_unique<ObjectTrackT>();

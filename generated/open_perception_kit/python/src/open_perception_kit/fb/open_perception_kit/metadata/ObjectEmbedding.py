@@ -18,6 +18,7 @@
 # namespace: metadata
 
 import open_perception_kit.fb.open_perception_kit.metadata.EmbeddingSpace
+from typing import List, Optional
 import open_perception_kit.fb.open_perception_kit.metadata.ObjectMeta
 import flatbuffers
 from flatbuffers.compat import import_numpy
@@ -52,8 +53,8 @@ class ObjectEmbedding(object):
         o = flatbuffers.number_types.UOffsetTFlags.py_type(self._tab.Offset(4))
         if o != 0:
             x = self._tab.Indirect(o + self._tab.Pos)
-            from open_perception_kit.fb.open_perception_kit.metadata.ObjectMeta import ObjectMeta
-            obj = ObjectMeta()
+            import open_perception_kit.fb.open_perception_kit.metadata.ObjectMeta
+            obj = open_perception_kit.fb.open_perception_kit.metadata.ObjectMeta.ObjectMeta()
             obj.Init(self._tab.Bytes, x)
             return obj
         return None
@@ -90,8 +91,8 @@ class ObjectEmbedding(object):
         o = flatbuffers.number_types.UOffsetTFlags.py_type(self._tab.Offset(8))
         if o != 0:
             x = self._tab.Indirect(o + self._tab.Pos)
-            from open_perception_kit.fb.open_perception_kit.metadata.EmbeddingSpace import EmbeddingSpace
-            obj = EmbeddingSpace()
+            import open_perception_kit.fb.open_perception_kit.metadata.EmbeddingSpace
+            obj = open_perception_kit.fb.open_perception_kit.metadata.EmbeddingSpace.EmbeddingSpace()
             obj.Init(self._tab.Bytes, x)
             return obj
         return None
@@ -158,12 +159,6 @@ def ObjectEmbeddingEnd(builder):
 
 def End(builder):
     return ObjectEmbeddingEnd(builder)
-
-
-try:
-    from typing import List, Optional
-except:
-    pass
 
 
 class ObjectEmbeddingT(object):

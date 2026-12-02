@@ -55,17 +55,11 @@ makeWindow(const opk::AudioInferenceMetadata &audio) {
 
 inline const open_perception_kit::metadata::AudioWindowT *
 findWindow(const open_perception_kit::FrameResults &results, const uint64_t id) {
-    if (!open_perception_kit::validClassificationSubject(results, id))
+    const auto subject = open_perception_kit::findClassificationSubject(results, id);
+    if (!subject)
         return nullptr;
-    const open_perception_kit::metadata::AudioWindowT *found = nullptr;
-    results.for_each<open_perception_kit::metadata::AudioWindowsT>([&](const auto &payload) {
-        for (const auto &window : payload.windows) {
-            if (window && window->object && window->object->id == id) {
-                found = window.get();
-            }
-        }
-    });
-    return found;
+    const auto window = std::get_if<const open_perception_kit::metadata::AudioWindowT *>(&*subject);
+    return window ? *window : nullptr;
 }
 inline bool valid(const open_perception_kit::metadata::VoiceActivityDetectionT &value) noexcept {
     return validWindow(value) && value.speech_active.has_value() && value.speech_probability &&

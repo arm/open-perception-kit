@@ -15,7 +15,7 @@
 
 def valid_audio_window(window: dict) -> bool:
     def unsigned(value): return type(value) is int and 0 <= value <= 0xffffffffffffffff
-    if (window.get("ambiguousAudioWindow") or window.get("ambiguousAudioSession")
+    if (window.get("ambiguousAudioWindow") or window.get("ambiguousAudioSession") or window.get("ambiguousSubject")
             or not unsigned(window.get("id")) or window["id"] == 0
             or not isinstance(window.get("sourceId"), str) or not window["sourceId"]
             or not isinstance(window.get("sessionId"), str) or not window["sessionId"]

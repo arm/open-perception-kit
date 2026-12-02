@@ -18,6 +18,7 @@
 # namespace: metadata
 
 import open_perception_kit.fb.open_perception_kit.metadata.ImageSpace
+from typing import Optional
 import flatbuffers
 from flatbuffers.compat import import_numpy
 np = import_numpy()
@@ -75,8 +76,8 @@ class BoundingBox(object):
         o = flatbuffers.number_types.UOffsetTFlags.py_type(self._tab.Offset(12))
         if o != 0:
             x = self._tab.Indirect(o + self._tab.Pos)
-            from open_perception_kit.fb.open_perception_kit.metadata.ImageSpace import ImageSpace
-            obj = ImageSpace()
+            import open_perception_kit.fb.open_perception_kit.metadata.ImageSpace
+            obj = open_perception_kit.fb.open_perception_kit.metadata.ImageSpace.ImageSpace()
             obj.Init(self._tab.Bytes, x)
             return obj
         return None
@@ -151,12 +152,6 @@ def BoundingBoxEnd(builder):
 
 def End(builder):
     return BoundingBoxEnd(builder)
-
-
-try:
-    from typing import Optional
-except:
-    pass
 
 
 class BoundingBoxT(object):

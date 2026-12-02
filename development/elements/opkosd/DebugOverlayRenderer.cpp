@@ -849,7 +849,7 @@ void drawImageClassifications(opk::raster::SurfacePainter &painter,
             int &bottomOffset = alignRight ? rightBottomOffset : leftBottomOffset;
             for (const auto &classification : payload.classifications) {
                 if (classification && (!classification->subject_id ||
-                                       open_perception_kit::validClassificationSubject(
+                                       open_perception_kit::findClassificationSubject(
                                            frameResults, *classification->subject_id))) {
                     bottomOffset += drawClassificationList(
                         painter, surface, alignRight, bottomOffset, heading, *classification);

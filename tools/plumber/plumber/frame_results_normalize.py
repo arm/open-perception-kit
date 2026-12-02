@@ -515,6 +515,10 @@ def _resolve_subjects(snapshot: FrameResultsSnapshot) -> None:
                 subjects.setdefault(item["data"]["id"], []).append((key, item))
                 if item["item_type"] == "VideoFrame":
                     frame_counts[key] = frame_counts.get(key, 0) + 1
+    for candidates in subjects.values():
+        for _, item in candidates:
+            if item["item_type"] == "AudioWindow":
+                item["data"]["ambiguousSubject"] = len(candidates) != 1
     for payload in snapshot.payloads.values():
         for item in payload.items:
             if item["item_type"] not in ("Classification", "CameraContact", "PersonPresence", "GazeMeasurement", "ObjectEmbedding", "ObjectTrack"):

@@ -257,9 +257,11 @@ trigger turn inference.
 
 Current Model and OpChain readers use format 2.0.0; see
 [configuration compatibility](../public/concepts/configuration-compatibility.md).
-The optional classification audio-window field is part of the unreleased SDK 1.0
-development snapshot. Existing VAD/turn payload fields and algorithms are unchanged;
-native plugins and generated SDK consumers must be rebuilt from matching inputs.
+SDK 1.2 adds the `AudioWindows` payload. `Classification.subject_id` references
+an observation in that payload in the same packet; the published classification
+table has no embedded audio-window field. Consumers must retain the referenced
+windows with their assessments. Existing VAD/turn payload fields and algorithms
+are unchanged; rebuild native plugins and generated SDK consumers from matching inputs.
 
 - [Kernel tests](../../development/tests/cpu_log_mel_spectrogram_test.cpp) compare
   independent Torch references, both layouts, rolling eviction/reset, silence,

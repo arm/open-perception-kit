@@ -347,6 +347,10 @@ export function decodeFrameResultsMessage(message) {
         if (!subjects.has(item.data.uuid)) subjects.set(item.data.uuid, []);
         subjects.get(item.data.uuid).push(item);
     }
+    for (const candidates of subjects.values()) {
+        if (candidates.length > 1) for (const item of candidates)
+            if (item.type === 'AudioWindow') item.data.ambiguousSubject = true;
+    }
     for (const output of layers) for (const item of output.detections) {
         if (item.type !== 'Classification' || item.data.subjectUuid == null) continue;
         const candidates = subjects.get(item.data.subjectUuid) || [];

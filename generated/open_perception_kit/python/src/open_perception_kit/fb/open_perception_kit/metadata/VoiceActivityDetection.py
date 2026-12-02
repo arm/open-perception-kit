@@ -18,6 +18,7 @@
 # namespace: metadata
 
 import open_perception_kit.fb.open_perception_kit.metadata.ObjectMeta
+from typing import Optional
 import flatbuffers
 from flatbuffers.compat import import_numpy
 np = import_numpy()
@@ -51,8 +52,8 @@ class VoiceActivityDetection(object):
         o = flatbuffers.number_types.UOffsetTFlags.py_type(self._tab.Offset(4))
         if o != 0:
             x = self._tab.Indirect(o + self._tab.Pos)
-            from open_perception_kit.fb.open_perception_kit.metadata.ObjectMeta import ObjectMeta
-            obj = ObjectMeta()
+            import open_perception_kit.fb.open_perception_kit.metadata.ObjectMeta
+            obj = open_perception_kit.fb.open_perception_kit.metadata.ObjectMeta.ObjectMeta()
             obj.Init(self._tab.Bytes, x)
             return obj
         return None
@@ -185,12 +186,6 @@ def VoiceActivityDetectionEnd(builder):
 
 def End(builder):
     return VoiceActivityDetectionEnd(builder)
-
-
-try:
-    from typing import Optional
-except:
-    pass
 
 
 class VoiceActivityDetectionT(object):

@@ -260,16 +260,18 @@ const metadata::BoundingBoxT *findSubjectBox(const FrameResults &frameResults, c
     return count == 1U ? box : nullptr;
 }
 
-bool validClassificationSubject(const FrameResults &frameResults, const uint64_t id) {
+std::optional<ClassificationSubject> findClassificationSubject(const FrameResults &frameResults,
+                                                               const uint64_t id) {
     // ponytail: linear lookup per classification; index packets if large batches become costly.
     if (id == 0U)
-        return false;
+        return std::nullopt;
     std::size_t matches = 0;
-    bool usable = false;
+    std::optional<ClassificationSubject> subject;
     const auto check = [&](const auto &item, const auto &validate) {
         if (item && item->object && item->object->id == id) {
             ++matches;
-            usable = validate(*item);
+            if (validate(*item))
+                subject = item.get();
         }
     };
     const auto validBox = [](const auto &item) {
@@ -295,9 +297,10 @@ bool validClassificationSubject(const FrameResults &frameResults, const uint64_t
         });
         // Original audio buffers are not analyzed-window subjects, but their IDs
         // must not collide with a declared window or image observation.
-        check(payload.audio, [](const auto &) { return false; });
+        if (payload.audio && payload.audio->object && payload.audio->object->id == id)
+            ++matches;
     });
-    return matches == 1 && usable;
+    return matches == 1 ? subject : std::nullopt;
 }
 
 std::optional<std::array<double, 4>> projectBoundingBox(const metadata::BoundingBoxT &box,

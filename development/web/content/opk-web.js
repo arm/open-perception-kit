@@ -3143,7 +3143,7 @@ function validWindowBounds(data) {
   return start == null && end == null || unsigned(start) && unsigned(end) && BigInt(start) < BigInt(end);
 }
 function validAudioWindow(window2) {
-  return window2 != null && unsigned(window2.uuid) && BigInt(window2.uuid) > 0n && typeof window2.sourceId === "string" && window2.sourceId.length > 0 && typeof window2.sessionId === "string" && window2.sessionId.length > 0 && unsigned(window2.segmentIndex) && BigInt(window2.segmentIndex) > 0n && Number.isInteger(window2.sampleRateHz) && window2.sampleRateHz > 0 && window2.sampleRateHz <= 4294967295 && typeof window2.discontinuity === "boolean" && validWindowBounds(window2);
+  return window2 != null && !window2.ambiguousSubject && unsigned(window2.uuid) && BigInt(window2.uuid) > 0n && typeof window2.sourceId === "string" && window2.sourceId.length > 0 && typeof window2.sessionId === "string" && window2.sessionId.length > 0 && unsigned(window2.segmentIndex) && BigInt(window2.segmentIndex) > 0n && Number.isInteger(window2.sampleRateHz) && window2.sampleRateHz > 0 && window2.sampleRateHz <= 4294967295 && typeof window2.discontinuity === "boolean" && validWindowBounds(window2);
 }
 function validAudioResult(data, probability, decision) {
   const score = data[probability];
@@ -3160,11 +3160,15 @@ var audioAssessments = /* @__PURE__ */ new Map();
 var disabledModels = /* @__PURE__ */ new Set();
 var isAudioAssessment = (layer2, item) => ["AudioWindows", "VoiceActivityDetections", "TurnDetections"].includes(layer2.payloadType) || layer2.payloadType === "Classifications" && item?.data?.subject?.type === "AudioWindow";
 var audioWindow = (item) => item?.type === "AudioWindow" ? item.data : item?.data?.subject?.type === "AudioWindow" ? item.data.subject.data : null;
+function resetWindow(item) {
+  const window2 = audioWindow(item);
+  return validAudioWindow(window2) && (item.type === "AudioWindow" || item.data.subject?.valid === true) ? window2 : null;
+}
 function audioEpochs(layers) {
   const epochs = /* @__PURE__ */ new Map();
   for (const layer2 of layers) for (const item of layer2.detections || []) {
-    const window2 = audioWindow(item);
-    if (!window2?.sourceId) continue;
+    const window2 = resetWindow(item);
+    if (!window2) continue;
     if (!epochs.has(window2.sourceId)) epochs.set(window2.sourceId, /* @__PURE__ */ new Set());
     epochs.get(window2.sourceId).add(JSON.stringify([window2.sessionId, String(window2.segmentIndex)]));
   }
@@ -3415,7 +3419,7 @@ window.addEventListener("metadata-message", (event) => {
         if (!isAudioAssessment(layer2, item)) continue;
         const window2 = audioWindow(item);
         if (window2) {
-          if (!window2.discontinuity || !window2.sourceId) continue;
+          if (!window2.discontinuity || !resetWindow(item)) continue;
           resetSources2.add(window2.sourceId);
           if (inferId) resetElements.add(inferId);
         } else if (item.data?.discontinuity) {
@@ -10339,6 +10343,12 @@ function decodeFrameResultsMessage(message) {
     if (!item.data.uuid || item.data.uuid === "0") continue;
     if (!subjects.has(item.data.uuid)) subjects.set(item.data.uuid, []);
     subjects.get(item.data.uuid).push(item);
+  }
+  for (const candidates of subjects.values()) {
+    if (candidates.length > 1) {
+      for (const item of candidates)
+        if (item.type === "AudioWindow") item.data.ambiguousSubject = true;
+    }
   }
   for (const output of layers) for (const item of output.detections) {
     if (item.type !== "Classification" || item.data.subjectUuid == null) continue;

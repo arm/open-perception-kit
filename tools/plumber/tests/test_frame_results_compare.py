@@ -230,6 +230,30 @@ class FrameResultsCompareTests(unittest.TestCase):
             invalid = packet(mode)
             self.assertFalse(compare_frame_results_frame(self.args, invalid, invalid)[0], mode)
 
+    def test_standalone_audio_windows_reject_packet_local_id_collisions(self):
+        def packet(ids, separate=False, spatial_collision=False):
+            result = FrameResults()
+            windows = [AudioWindowT(object=ObjectMetaT(id=identity), sourceId="audio/pcm", sessionId="run",
+                                    segmentIndex=1, sampleRateHz=16000, windowStartSample=index * 256,
+                                    windowEndSample=index * 256 + 512) for index, identity in enumerate(ids)]
+            for index, group in enumerate(([window] for window in windows) if separate else [windows]):
+                result.add(AudioWindowsT(layer=LayerInfoT(producer=ProducerInfoT(
+                    instanceId=f"audio/{index}", component="test")), windows=group))
+            if spatial_collision:
+                result.add(FrameContextT(video=VideoFrameContextT(
+                    object=ObjectMetaT(id=ids[0]), originalWidth=100, originalHeight=100)))
+            return frame_results_frame(FrameResults(result.serialize()))
+
+        for separate in (False, True):
+            with self.subTest(separate=separate):
+                valid = packet([5, 6], separate)
+                self.assertTrue(compare_frame_results_frame(self.args, valid, packet([15, 16], separate))[0])
+                duplicate = packet([5, 5], separate)
+                self.assertFalse(compare_frame_results_frame(self.args, valid, duplicate)[0])
+                self.assertFalse(compare_frame_results_frame(self.args, duplicate, duplicate)[0])
+        collision = packet([5, 6], spatial_collision=True)
+        self.assertFalse(compare_frame_results_frame(self.args, collision, collision)[0])
+
     def test_subjectless_keyword_classifications_preserve_identity_and_subject_checks(self):
         def frame(subject=None, producer="keywords/output", parent=0, **changes):
             result = FrameResults()

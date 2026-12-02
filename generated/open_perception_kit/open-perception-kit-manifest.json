@@ -180,23 +180,23 @@
     },
     {
       "path": "python/src/open_perception_kit/fb/open_perception_kit/metadata/AudioFrameContext.py",
-      "sha256": "a70dc7f2be1857e402437a6e5b3850ad5bfd4672fa5170e7acac8df9f04a6dbb",
-      "size": 8752
+      "sha256": "956fc520459c16ce384286c08a086c8c243f6bdffdfe37c482b19a61c7557cd8",
+      "size": 8771
     },
     {
       "path": "python/src/open_perception_kit/fb/open_perception_kit/metadata/AudioWindow.py",
-      "sha256": "2ee106e897d7a7653248416b495b96a10dc7a09bc56bf45213673874733d3406",
-      "size": 10327
+      "sha256": "56f934e599824060ad86fc106218992a0656c598153722606a9df6a0c9fabe85",
+      "size": 10346
     },
     {
       "path": "python/src/open_perception_kit/fb/open_perception_kit/metadata/AudioWindows.py",
-      "sha256": "c31e95305b65352a67f9a0f82b0d32be9c2f89d210dacc8f2bdf674212f9d562",
-      "size": 7747
+      "sha256": "fd29bf688a1ada55f537a34323b78ea7652afbbd94d8aa75df25016d0da37928",
+      "size": 7813
     },
     {
       "path": "python/src/open_perception_kit/fb/open_perception_kit/metadata/BitmapData.py",
-      "sha256": "14b4d33f6b4df39d42bb482620c7ab659034475295b32f91fcd071d3b235d014",
-      "size": 7591
+      "sha256": "377691c02a67924e72b20b31cdc23f4a91f3fdc2b266e0b2facdbdf19f03d441",
+      "size": 7610
     },
     {
       "path": "python/src/open_perception_kit/fb/open_perception_kit/metadata/BitmapEncoding.py",
@@ -205,43 +205,43 @@
     },
     {
       "path": "python/src/open_perception_kit/fb/open_perception_kit/metadata/BoundingBox.py",
-      "sha256": "9723950d04d8d5b367aba0ef0a55745482c31d16ac0072a119ac8681b57aa5c0",
-      "size": 6378
+      "sha256": "8830bffb891b4310f5432005cca4265fa0699dcd9f0de8c728310fe21b9fb6b9",
+      "size": 6397
     },
     {
       "path": "python/src/open_perception_kit/fb/open_perception_kit/metadata/BoxDetection.py",
-      "sha256": "a765b7ae8791d49e78073e55cdffb87650f64644a6a1c62c2ecf780985f12ef1",
-      "size": 7068
+      "sha256": "24ea64a59fd96151cf8bd0662cfd77592ef6943f5b4bcbef27f9e5f44955a6a3",
+      "size": 7134
     },
     {
       "path": "python/src/open_perception_kit/fb/open_perception_kit/metadata/BoxDetections.py",
-      "sha256": "91919f866390c04a6fa520766712a0929aa4133249e79ccb361a868c7790daca",
-      "size": 7920
+      "sha256": "0146771401e193802fe24790f6b753999710cbcccdfe9db1272ea843a7ffb846",
+      "size": 7986
     },
     {
       "path": "python/src/open_perception_kit/fb/open_perception_kit/metadata/CameraContact.py",
-      "sha256": "eb5299e07b2e1ddbae8e181ac310304c875fe8ecb97fdad6121477f883436339",
-      "size": 5931
+      "sha256": "b45dfad4d2c72ecae2b700f7aeec6fbde4732fa61cc923ad9918c0391979710b",
+      "size": 5997
     },
     {
       "path": "python/src/open_perception_kit/fb/open_perception_kit/metadata/CameraContactResult.py",
-      "sha256": "7ab6ab6795470c9c4fef0d2fe5d82916c9c585c5a30397343ac609c3cb59111d",
-      "size": 5028
+      "sha256": "6d685a0fb320ace67ddf9185633a773a5558584f328fcbbd2decd54abfaed467",
+      "size": 5000
     },
     {
       "path": "python/src/open_perception_kit/fb/open_perception_kit/metadata/CameraContacts.py",
-      "sha256": "42e4c7868039ac51264a4a33aa82ce11ccc79b8ef5fc292cabfcf2fbef4b05c5",
-      "size": 7913
+      "sha256": "8616bfbc31a3728e8515721271449a7f88e1e3c282b003aec4d280433615f171",
+      "size": 7979
     },
     {
       "path": "python/src/open_perception_kit/fb/open_perception_kit/metadata/Classification.py",
-      "sha256": "9843ea53fe03f59f0770099ed0101a8b886806e1df01b78e5286ace40fd76e68",
-      "size": 8785
+      "sha256": "b939054291efd15de5d846304cc66bebf53bd2f401bd3f84738057960ee45c95",
+      "size": 8851
     },
     {
       "path": "python/src/open_perception_kit/fb/open_perception_kit/metadata/ClassificationCandidate.py",
-      "sha256": "ca08b0c82ae6539d2b34f2749bd2e8dd1ccd5b9274bfd07a696d7e4fcd7ed1ec",
-      "size": 5143
+      "sha256": "ffd3185e8ee89e5bb5bbe06947e4777dd5439b60870c1a456a03271a94446ba8",
+      "size": 5115
     },
     {
       "path": "python/src/open_perception_kit/fb/open_perception_kit/metadata/ClassificationKind.py",
@@ -250,8 +250,8 @@
     },
     {
       "path": "python/src/open_perception_kit/fb/open_perception_kit/metadata/Classifications.py",
-      "sha256": "8c76b6afe197525781ec7e2310cb47f2568b829dae57c4b951389ab62257a11d",
-      "size": 8230
+      "sha256": "7c8b43493f77dda1df8df0d78c50a5d4b0a9c608f8f9061740d9ae3a5c29d5a8",
+      "size": 8296
     },
     {
       "path": "python/src/open_perception_kit/fb/open_perception_kit/metadata/CoordinateUnits.py",
@@ -270,13 +270,13 @@
     },
     {
       "path": "python/src/open_perception_kit/fb/open_perception_kit/metadata/FrameContext.py",
-      "sha256": "7f11df19708b65b6f4a446adbadb093132929435c158bef39a2fbe2a66b41547",
-      "size": 7735
+      "sha256": "6598ce0af84566426438dcc942405e860797a0ba8a282f1b405f844aa6cd3003",
+      "size": 7848
     },
     {
       "path": "python/src/open_perception_kit/fb/open_perception_kit/metadata/FrameRate.py",
-      "sha256": "b7f67132d8f11c6bc04c040e1ef6cd19ab37212ba80d72c7915004a77c0c97b0",
-      "size": 3191
+      "sha256": "6e78237c3659a64dec332fc089f49d1baa1f0582da471db45423ef7781fbbd86",
+      "size": 3163
     },
     {
       "path": "python/src/open_perception_kit/fb/open_perception_kit/metadata/GazeAngles.py",
@@ -285,13 +285,13 @@
     },
     {
       "path": "python/src/open_perception_kit/fb/open_perception_kit/metadata/GazeMeasurement.py",
-      "sha256": "7021a2da55bd8137b41c6cc3d8ee58eb1164d3fa669321c80e3a53ad60573ced",
-      "size": 6615
+      "sha256": "959237f16408bf2856ba214198df4097333f488aed7dca7a38164d2e329c6c86",
+      "size": 6681
     },
     {
       "path": "python/src/open_perception_kit/fb/open_perception_kit/metadata/GazeMeasurements.py",
-      "sha256": "82da4f80471be6dfa3663451ae40413a8d6a97c3e20361b3f0ceb27a1679cdc7",
-      "size": 8187
+      "sha256": "12a0998da5c8f23948c4060ae2da95e9887138bf9b162cebd2637fd611af792c",
+      "size": 8253
     },
     {
       "path": "python/src/open_perception_kit/fb/open_perception_kit/metadata/ImageSpace.py",
@@ -300,28 +300,28 @@
     },
     {
       "path": "python/src/open_perception_kit/fb/open_perception_kit/metadata/InstanceSegmentationMask.py",
-      "sha256": "fbb23033fc5d2cc593fe66251a8df9ec2383d1593697b9b258aad3d81e2a1a47",
-      "size": 9089
+      "sha256": "7c572f584fb3a128482a86646808bd74ce5878b2fe24dfdb6023b5215bcf5415",
+      "size": 9202
     },
     {
       "path": "python/src/open_perception_kit/fb/open_perception_kit/metadata/InstanceSegmentationMasks.py",
-      "sha256": "5472c4bca01d2ac561e58e0e22d3b79377468c1c069706726bba1f2f57794021",
-      "size": 8520
+      "sha256": "45c183ecf4696ff39b23e8e9629209647df7af613979d3bbbe32623919ee6de6",
+      "size": 8586
     },
     {
       "path": "python/src/open_perception_kit/fb/open_perception_kit/metadata/LayerInfo.py",
-      "sha256": "fea9f3fb751f160a0f0bab0b94f4f0281acc6d2173e8bfd2b9d3abce54e7a795",
-      "size": 8399
+      "sha256": "54ce7d14de3b167d56f764308a0fefac6bd0ac8763f854564a9a462b948835ef",
+      "size": 8418
     },
     {
       "path": "python/src/open_perception_kit/fb/open_perception_kit/metadata/ObjectEmbedding.py",
-      "sha256": "7ffe2b6dc610af778568ba2c6e70a1875259bfcfeba1c0309b4482b7abe54924",
-      "size": 8270
+      "sha256": "31cabb1262262840cd808688928b6c2f144cfa3acce07deae23fe9d0a3bd00e1",
+      "size": 8336
     },
     {
       "path": "python/src/open_perception_kit/fb/open_perception_kit/metadata/ObjectEmbeddings.py",
-      "sha256": "783d1be4b0ac07c934fd2b92d8610d826813e71024e4909a2a89b99b0c2962bd",
-      "size": 8115
+      "sha256": "0a5e5827846f5d3d89159061304bf85074dee592a384eca45d19e309d62fb023",
+      "size": 8181
     },
     {
       "path": "python/src/open_perception_kit/fb/open_perception_kit/metadata/ObjectMeta.py",
@@ -330,13 +330,13 @@
     },
     {
       "path": "python/src/open_perception_kit/fb/open_perception_kit/metadata/ObjectTrack.py",
-      "sha256": "8f5a367ac30e95097607efa66be8f2af03925628b5aa6f5b8e4f0d4256575504",
-      "size": 12369
+      "sha256": "c7f162c0eea624191f9f0353c661632af170afd56fbc160ddfe32791425b033b",
+      "size": 12576
     },
     {
       "path": "python/src/open_perception_kit/fb/open_perception_kit/metadata/ObjectTracks.py",
-      "sha256": "cd5ecf83b3ea28719b4f7d44e3e3a2a80cc95bfb8cd93f933d2a7a708509e8f8",
-      "size": 8427
+      "sha256": "f84c3bd93f33ebce0a945d9792c86a80ccf4a72a63ea5a0de2da2fa38bb85390",
+      "size": 8493
     },
     {
       "path": "python/src/open_perception_kit/fb/open_perception_kit/metadata/OpacityMeaning.py",
@@ -345,33 +345,33 @@
     },
     {
       "path": "python/src/open_perception_kit/fb/open_perception_kit/metadata/PerformanceMeasurements.py",
-      "sha256": "a03151270687a1b0b6bfd772dd5d8422f4fa8139e2bbf28cd55a666410f2fc71",
-      "size": 10672
+      "sha256": "64b108b515cf1d6cf092e1c0ae44b4b21c46562c7b6c5440db2dd1cc268e26d1",
+      "size": 10785
     },
     {
       "path": "python/src/open_perception_kit/fb/open_perception_kit/metadata/PersonPresence.py",
-      "sha256": "fff481bcfa16c1d7232baee50583c6d02093a9013c676c848ecb36945996cfc9",
-      "size": 5982
+      "sha256": "b63ae4c2497a44ed9711e492b9b596933f7263be018d15ac5a158fdd859cddf6",
+      "size": 6048
     },
     {
       "path": "python/src/open_perception_kit/fb/open_perception_kit/metadata/PersonPresenceResult.py",
-      "sha256": "48b47601dfc4db4dcddcac98c35a4f06bdd417607decce9c6136eb7d1226a5fe",
-      "size": 4983
+      "sha256": "101a2daea5b4fdce77c41cbfc65d3c99660b4365444c576232b26dd9dffefb7d",
+      "size": 4955
     },
     {
       "path": "python/src/open_perception_kit/fb/open_perception_kit/metadata/PersonPresences.py",
-      "sha256": "1734f77fb099ff208735aaa0b57d9c09a86ff87c869407bcaf2030b492231f01",
-      "size": 8014
+      "sha256": "f7095c24be9233c97b11477d5d50ee76edddb7fe63c522d1dc603019cd85a9cc",
+      "size": 8080
     },
     {
       "path": "python/src/open_perception_kit/fb/open_perception_kit/metadata/PitchEstimate.py",
-      "sha256": "da8216a5879c88e18b22e0ecf3d675a502fe5def8ee14cd64dc13f5332896557",
-      "size": 9516
+      "sha256": "d8297e5c783abefcaf8e30204d284201ce2fb723099ee8da37a68e0f2580e2ee",
+      "size": 9535
     },
     {
       "path": "python/src/open_perception_kit/fb/open_perception_kit/metadata/PitchEstimates.py",
-      "sha256": "2a48fc53c5c480f987d4f75ce24e621492a6dc415164ca2e431eea8ce4f44da8",
-      "size": 7949
+      "sha256": "063ee3d8dc1e56e526f57189f70b21ace23f1b7637c6aa70ad1f18a17a0f6cdb",
+      "size": 8015
     },
     {
       "path": "python/src/open_perception_kit/fb/open_perception_kit/metadata/ProducerInfo.py",
@@ -380,33 +380,33 @@
     },
     {
       "path": "python/src/open_perception_kit/fb/open_perception_kit/metadata/ScopeTiming.py",
-      "sha256": "c9efcb61dcb21538bacfdaa733a763b9acc5887505de2bc34a235fb4b8406283",
-      "size": 5316
+      "sha256": "957b4e5161fa14e8a68771836bdd9f209b6f6d0dc96e62492947f6eca674f6bd",
+      "size": 5288
     },
     {
       "path": "python/src/open_perception_kit/fb/open_perception_kit/metadata/SegmentationMask.py",
-      "sha256": "cd6ba0e32b9343f356ac9968c10e34f7da8af4da873a75614b792f3702f13a9a",
-      "size": 5937
+      "sha256": "032b458a30f5882e02bb3badce4fd7197f9144bbced5399f63e681d352661f08",
+      "size": 6003
     },
     {
       "path": "python/src/open_perception_kit/fb/open_perception_kit/metadata/SegmentationMasks.py",
-      "sha256": "28dee37825595483516c1974562b1025addce67429c15a98d95ab8e62783d69d",
-      "size": 8000
+      "sha256": "d0b953c96c3d7e6e9939bd78da9ded8f1aa7b4fa28d1ee9064f78ae38506f432",
+      "size": 8066
     },
     {
       "path": "python/src/open_perception_kit/fb/open_perception_kit/metadata/SemanticSegmentationMask.py",
-      "sha256": "6586ca4ad6e9210ebbae9b4a0363e26a9e5eab3f596f774ce3a7905a30745485",
-      "size": 7167
+      "sha256": "aad9107a80ba9c41cbbe1c6073f8c894750931d7b27dcb8aad3f381ace6dd6fa",
+      "size": 7233
     },
     {
       "path": "python/src/open_perception_kit/fb/open_perception_kit/metadata/SemanticSegmentationMasks.py",
-      "sha256": "9468a53f7c90c0dbadc8cc5317a9270c298b7d6498d5f27587adcfb75d8ac1c9",
-      "size": 8520
+      "sha256": "546ce33972abb0734421582dd561cf9f898daa1376af566325450e2b18262dee",
+      "size": 8586
     },
     {
       "path": "python/src/open_perception_kit/fb/open_perception_kit/metadata/TrackAssociation.py",
-      "sha256": "763502d30d80b3280ac6b0f741b94bbb459ce2d167e1ac59a0c5cd921ca74446",
-      "size": 3780
+      "sha256": "f4abe4ff67e9ba0a8fcb1193e3522862d5bd5707abf6bd428f2fcbe9b1022b3f",
+      "size": 3752
     },
     {
       "path": "python/src/open_perception_kit/fb/open_perception_kit/metadata/TrackAssociationKind.py",
@@ -425,18 +425,18 @@
     },
     {
       "path": "python/src/open_perception_kit/fb/open_perception_kit/metadata/TrackTrace.py",
-      "sha256": "1f246d57159afc026bff8379e70961cdc63eff915e2e8e14ff5cad284794c4de",
-      "size": 8861
+      "sha256": "910bd3f8a0aa67ab93f722bd39c75d5adae052a91afb970ddc28f703786070d4",
+      "size": 9021
     },
     {
       "path": "python/src/open_perception_kit/fb/open_perception_kit/metadata/TrackTracePoint.py",
-      "sha256": "85c810518bbb1e97a8b6500bcaa539aebca63288b03d5b6885266d383cdf082e",
-      "size": 4912
+      "sha256": "98c20498d14a38b2f655e16f9041e7b6d908d36c12cbf9602d7a58a5a7b4389f",
+      "size": 4931
     },
     {
       "path": "python/src/open_perception_kit/fb/open_perception_kit/metadata/TrackTraces.py",
-      "sha256": "ecd753682cf990c6c7b202035a8b256b91f8574723fd1d2745ec4658389483d9",
-      "size": 7646
+      "sha256": "7c70430ce1aba0fb9c322540348d20705d44332247c53a375ca3c36f07355210",
+      "size": 7712
     },
     {
       "path": "python/src/open_perception_kit/fb/open_perception_kit/metadata/TrackingSample.py",
@@ -450,28 +450,28 @@
     },
     {
       "path": "python/src/open_perception_kit/fb/open_perception_kit/metadata/TurnDetection.py",
-      "sha256": "3c00cf83845cf5ad0ed4224e05dff48bff0d48df5b7480767f4d8b25fee17cd8",
-      "size": 8991
+      "sha256": "5585656d982576d68ca8a12cd4f30c40e24e5308d2093811fd54e1ad23b550b8",
+      "size": 9010
     },
     {
       "path": "python/src/open_perception_kit/fb/open_perception_kit/metadata/TurnDetections.py",
-      "sha256": "3814976de811da0b52a3f4b6e08c8346b3ec09abf31130d7dfe4c87bafbd0f14",
-      "size": 7985
+      "sha256": "f00d9ef1a870afc58c5eb023ea3a360bbe1db6ae4937634ef4fefaa47536bb00",
+      "size": 8051
     },
     {
       "path": "python/src/open_perception_kit/fb/open_perception_kit/metadata/VideoFrameContext.py",
-      "sha256": "b81dada25eea897f774a061913645405a73ad8b6c856c384c37c4f9b0add1d60",
-      "size": 6301
+      "sha256": "3b6cb3b1d97287aec123d659af68fdef97ab6f7aef3e752289f0de9f7c77bfc7",
+      "size": 6320
     },
     {
       "path": "python/src/open_perception_kit/fb/open_perception_kit/metadata/VoiceActivityDetection.py",
-      "sha256": "a4be8d1b0ebc87593d650f027c0e137520b56673f8a04255629ca5dd3673f7ea",
-      "size": 9624
+      "sha256": "aeddcfae453924aaf4ee70a64b7a84326ce25e6be0f65505361a545bf56ea4f1",
+      "size": 9643
     },
     {
       "path": "python/src/open_perception_kit/fb/open_perception_kit/metadata/VoiceActivityDetections.py",
-      "sha256": "f65a3a4d26810f02e1defb196f5f517522352aa5bd018d8782adecf1d28ff674",
-      "size": 8570
+      "sha256": "0d2c66b99e831f5ed9fb6841121d8dc6013d895e53437457768f658c038be2cd",
+      "size": 8636
     },
     {
       "path": "python/src/open_perception_kit/fb/open_perception_kit/metadata/__init__.py",
@@ -490,13 +490,13 @@
     },
     {
       "path": "python/src/open_perception_kit/internalfb/WireEnvelope.py",
-      "sha256": "f4060a3af4e33e6ada9201d26c4263e01dfb86217f6dabf537184c91b40a4cf0",
-      "size": 8132
+      "sha256": "e7c560854621e70b79c9b293fc7669d7ca70221b434e28ac027e64f68bcbc5bf",
+      "size": 8130
     },
     {
       "path": "python/src/open_perception_kit/internalfb/WirePayload.py",
-      "sha256": "b8863000ef390f87fdb3b70974bd54191acb160663fa9b4d5ca08445b3133f16",
-      "size": 5383
+      "sha256": "14e48c90efb03046b34c8da4aab4bc0fb3896f3f14e9d6f644d291a9056b56e5",
+      "size": 5355
     },
     {
       "path": "python/src/open_perception_kit/internalfb/__init__.py",
@@ -2136,8 +2136,8 @@
     "tools": [
       {
         "path": "tools/perception/generate.py",
-        "sha256": "7db7e57e5c2c0ad5634afd797a8e2a154fbd6ca8503d8c81ca3a4aa85fd3c25a",
-        "size": 48975
+        "sha256": "f0dc0be00d893bc45eaab93f440fa32835ba410d2019563a47587dd6f88df3af",
+        "size": 50115
       },
       {
         "path": "tools/perception/artifacts.py",
@@ -2191,6 +2191,7 @@
     "copyright_headers": "SPDX-FileCopyrightText: Copyright 2026 Arm Limited and/or its affiliates",
     "cpp_formatter": "clang-format version 23.1.5",
     "cpp_verifier_api": "non-template",
+    "python_bindings": "module-imports-and-required-typing",
     "python_formatter": "autopep8 2.3.2 (pycodestyle: 2.15.0)",
     "rust": {
       "flatbuffers_runtime": "25.12.19",

@@ -18,6 +18,7 @@
 # namespace: metadata
 
 import open_perception_kit.fb.open_perception_kit.metadata.FrameRate
+from typing import List, Optional
 import open_perception_kit.fb.open_perception_kit.metadata.ScopeTiming
 import open_perception_kit.fb.open_perception_kit.metadata.ProducerInfo
 import flatbuffers
@@ -76,8 +77,8 @@ class PerformanceMeasurements(object):
             x = self._tab.Vector(o)
             x += flatbuffers.number_types.UOffsetTFlags.py_type(j) * 4
             x = self._tab.Indirect(x)
-            from open_perception_kit.fb.open_perception_kit.metadata.ScopeTiming import ScopeTiming
-            obj = ScopeTiming()
+            import open_perception_kit.fb.open_perception_kit.metadata.ScopeTiming
+            obj = open_perception_kit.fb.open_perception_kit.metadata.ScopeTiming.ScopeTiming()
             obj.Init(self._tab.Bytes, x)
             return obj
         return None
@@ -99,8 +100,8 @@ class PerformanceMeasurements(object):
         o = flatbuffers.number_types.UOffsetTFlags.py_type(self._tab.Offset(12))
         if o != 0:
             x = self._tab.Indirect(o + self._tab.Pos)
-            from open_perception_kit.fb.open_perception_kit.metadata.FrameRate import FrameRate
-            obj = FrameRate()
+            import open_perception_kit.fb.open_perception_kit.metadata.FrameRate
+            obj = open_perception_kit.fb.open_perception_kit.metadata.FrameRate.FrameRate()
             obj.Init(self._tab.Bytes, x)
             return obj
         return None
@@ -110,8 +111,8 @@ class PerformanceMeasurements(object):
         o = flatbuffers.number_types.UOffsetTFlags.py_type(self._tab.Offset(14))
         if o != 0:
             x = self._tab.Indirect(o + self._tab.Pos)
-            from open_perception_kit.fb.open_perception_kit.metadata.ProducerInfo import ProducerInfo
-            obj = ProducerInfo()
+            import open_perception_kit.fb.open_perception_kit.metadata.ProducerInfo
+            obj = open_perception_kit.fb.open_perception_kit.metadata.ProducerInfo.ProducerInfo()
             obj.Init(self._tab.Bytes, x)
             return obj
         return None
@@ -187,12 +188,6 @@ def PerformanceMeasurementsEnd(builder):
 
 def End(builder):
     return PerformanceMeasurementsEnd(builder)
-
-
-try:
-    from typing import List, Optional
-except:
-    pass
 
 
 class PerformanceMeasurementsT(object):

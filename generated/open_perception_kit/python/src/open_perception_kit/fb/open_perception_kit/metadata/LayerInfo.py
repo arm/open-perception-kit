@@ -18,6 +18,7 @@
 # namespace: metadata
 
 import open_perception_kit.fb.open_perception_kit.metadata.ProducerInfo
+from typing import Optional
 import flatbuffers
 from flatbuffers.compat import import_numpy
 np = import_numpy()
@@ -89,8 +90,8 @@ class LayerInfo(object):
         o = flatbuffers.number_types.UOffsetTFlags.py_type(self._tab.Offset(16))
         if o != 0:
             x = self._tab.Indirect(o + self._tab.Pos)
-            from open_perception_kit.fb.open_perception_kit.metadata.ProducerInfo import ProducerInfo
-            obj = ProducerInfo()
+            import open_perception_kit.fb.open_perception_kit.metadata.ProducerInfo
+            obj = open_perception_kit.fb.open_perception_kit.metadata.ProducerInfo.ProducerInfo()
             obj.Init(self._tab.Bytes, x)
             return obj
         return None
@@ -166,12 +167,6 @@ def LayerInfoEnd(builder):
 
 def End(builder):
     return LayerInfoEnd(builder)
-
-
-try:
-    from typing import Optional
-except:
-    pass
 
 
 class LayerInfoT(object):

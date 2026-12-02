@@ -34,11 +34,17 @@ const isAudioAssessment = (layer, item) => ['AudioWindows', 'VoiceActivityDetect
 const audioWindow = item => item?.type === 'AudioWindow' ? item.data
     : item?.data?.subject?.type === 'AudioWindow' ? item.data.subject.data : null;
 
+function resetWindow(item) {
+    const window = audioWindow(item);
+    return validAudioWindow(window) && (item.type === 'AudioWindow' || item.data.subject?.valid === true)
+        ? window : null;
+}
+
 function audioEpochs(layers) {
     const epochs = new Map();
     for (const layer of layers) for (const item of layer.detections || []) {
-        const window = audioWindow(item);
-        if (!window?.sourceId) continue;
+        const window = resetWindow(item);
+        if (!window) continue;
         if (!epochs.has(window.sourceId)) epochs.set(window.sourceId, new Set());
         epochs.get(window.sourceId).add(JSON.stringify([window.sessionId, String(window.segmentIndex)]));
     }
@@ -328,7 +334,7 @@ window.addEventListener('metadata-message', (event) => {
                 if (!isAudioAssessment(layer, item)) continue;
                 const window = audioWindow(item);
                 if (window) {
-                    if (!window.discontinuity || !window.sourceId) continue;
+                    if (!window.discontinuity || !resetWindow(item)) continue;
                     resetSources.add(window.sourceId);
                     if (inferId) resetElements.add(inferId);
                 } else if (item.data?.discontinuity) {

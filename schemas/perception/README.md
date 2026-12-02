@@ -106,6 +106,10 @@ OPK generation preserves the existing concrete C++ verifier signatures: upstream
 25.12.19 emits templates that would otherwise break callers taking verifier
 function/member addresses. Raw FlowData receipts are verified before this
 compatibility postprocessing, which is recorded in the OPK generation receipt.
+Python binding postprocessing likewise runs after raw receipt verification: local
+accessors use module imports consistently with the object API, and `typing` is
+imported directly because it is part of every supported Python runtime. Generated
+imports do not silently swallow interpreter exceptions.
 SDK 1.2.0 adds `AudioWindows` observations. Classifications reference them through
 the existing `subject_id` field; no audio-specific member is added to the
 published `Classification` table. Windows and their assessments travel in the

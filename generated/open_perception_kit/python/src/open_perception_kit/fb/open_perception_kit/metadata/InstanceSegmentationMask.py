@@ -18,6 +18,7 @@
 # namespace: metadata
 
 import open_perception_kit.fb.open_perception_kit.metadata.BitmapData
+from typing import Optional
 import open_perception_kit.fb.open_perception_kit.metadata.ObjectMeta
 import open_perception_kit.fb.open_perception_kit.metadata.BoundingBox
 import flatbuffers
@@ -53,8 +54,8 @@ class InstanceSegmentationMask(object):
         o = flatbuffers.number_types.UOffsetTFlags.py_type(self._tab.Offset(4))
         if o != 0:
             x = self._tab.Indirect(o + self._tab.Pos)
-            from open_perception_kit.fb.open_perception_kit.metadata.ObjectMeta import ObjectMeta
-            obj = ObjectMeta()
+            import open_perception_kit.fb.open_perception_kit.metadata.ObjectMeta
+            obj = open_perception_kit.fb.open_perception_kit.metadata.ObjectMeta.ObjectMeta()
             obj.Init(self._tab.Bytes, x)
             return obj
         return None
@@ -64,8 +65,8 @@ class InstanceSegmentationMask(object):
         o = flatbuffers.number_types.UOffsetTFlags.py_type(self._tab.Offset(6))
         if o != 0:
             x = self._tab.Indirect(o + self._tab.Pos)
-            from open_perception_kit.fb.open_perception_kit.metadata.BitmapData import BitmapData
-            obj = BitmapData()
+            import open_perception_kit.fb.open_perception_kit.metadata.BitmapData
+            obj = open_perception_kit.fb.open_perception_kit.metadata.BitmapData.BitmapData()
             obj.Init(self._tab.Bytes, x)
             return obj
         return None
@@ -89,8 +90,8 @@ class InstanceSegmentationMask(object):
         o = flatbuffers.number_types.UOffsetTFlags.py_type(self._tab.Offset(12))
         if o != 0:
             x = self._tab.Indirect(o + self._tab.Pos)
-            from open_perception_kit.fb.open_perception_kit.metadata.BoundingBox import BoundingBox
-            obj = BoundingBox()
+            import open_perception_kit.fb.open_perception_kit.metadata.BoundingBox
+            obj = open_perception_kit.fb.open_perception_kit.metadata.BoundingBox.BoundingBox()
             obj.Init(self._tab.Bytes, x)
             return obj
         return None
@@ -165,12 +166,6 @@ def InstanceSegmentationMaskEnd(builder):
 
 def End(builder):
     return InstanceSegmentationMaskEnd(builder)
-
-
-try:
-    from typing import Optional
-except:
-    pass
 
 
 class InstanceSegmentationMaskT(object):

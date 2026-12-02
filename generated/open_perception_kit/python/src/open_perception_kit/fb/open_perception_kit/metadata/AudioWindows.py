@@ -18,6 +18,7 @@
 # namespace: metadata
 
 import open_perception_kit.fb.open_perception_kit.metadata.AudioWindow
+from typing import List, Optional
 import open_perception_kit.fb.open_perception_kit.metadata.LayerInfo
 import flatbuffers
 from flatbuffers.compat import import_numpy
@@ -66,8 +67,8 @@ class AudioWindows(object):
         o = flatbuffers.number_types.UOffsetTFlags.py_type(self._tab.Offset(8))
         if o != 0:
             x = self._tab.Indirect(o + self._tab.Pos)
-            from open_perception_kit.fb.open_perception_kit.metadata.LayerInfo import LayerInfo
-            obj = LayerInfo()
+            import open_perception_kit.fb.open_perception_kit.metadata.LayerInfo
+            obj = open_perception_kit.fb.open_perception_kit.metadata.LayerInfo.LayerInfo()
             obj.Init(self._tab.Bytes, x)
             return obj
         return None
@@ -79,8 +80,8 @@ class AudioWindows(object):
             x = self._tab.Vector(o)
             x += flatbuffers.number_types.UOffsetTFlags.py_type(j) * 4
             x = self._tab.Indirect(x)
-            from open_perception_kit.fb.open_perception_kit.metadata.AudioWindow import AudioWindow
-            obj = AudioWindow()
+            import open_perception_kit.fb.open_perception_kit.metadata.AudioWindow
+            obj = open_perception_kit.fb.open_perception_kit.metadata.AudioWindow.AudioWindow()
             obj.Init(self._tab.Bytes, x)
             return obj
         return None
@@ -152,12 +153,6 @@ def AudioWindowsEnd(builder):
 
 def End(builder):
     return AudioWindowsEnd(builder)
-
-
-try:
-    from typing import List, Optional
-except:
-    pass
 
 
 class AudioWindowsT(object):

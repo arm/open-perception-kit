@@ -18,6 +18,7 @@
 # namespace: metadata
 
 import open_perception_kit.fb.open_perception_kit.metadata.LayerInfo
+from typing import List, Optional
 import open_perception_kit.fb.open_perception_kit.metadata.ObjectTrack
 import flatbuffers
 from flatbuffers.compat import import_numpy
@@ -66,8 +67,8 @@ class ObjectTracks(object):
         o = flatbuffers.number_types.UOffsetTFlags.py_type(self._tab.Offset(8))
         if o != 0:
             x = self._tab.Indirect(o + self._tab.Pos)
-            from open_perception_kit.fb.open_perception_kit.metadata.LayerInfo import LayerInfo
-            obj = LayerInfo()
+            import open_perception_kit.fb.open_perception_kit.metadata.LayerInfo
+            obj = open_perception_kit.fb.open_perception_kit.metadata.LayerInfo.LayerInfo()
             obj.Init(self._tab.Bytes, x)
             return obj
         return None
@@ -79,8 +80,8 @@ class ObjectTracks(object):
             x = self._tab.Vector(o)
             x += flatbuffers.number_types.UOffsetTFlags.py_type(j) * 4
             x = self._tab.Indirect(x)
-            from open_perception_kit.fb.open_perception_kit.metadata.ObjectTrack import ObjectTrack
-            obj = ObjectTrack()
+            import open_perception_kit.fb.open_perception_kit.metadata.ObjectTrack
+            obj = open_perception_kit.fb.open_perception_kit.metadata.ObjectTrack.ObjectTrack()
             obj.Init(self._tab.Bytes, x)
             return obj
         return None
@@ -167,12 +168,6 @@ def ObjectTracksEnd(builder):
 
 def End(builder):
     return ObjectTracksEnd(builder)
-
-
-try:
-    from typing import List, Optional
-except:
-    pass
 
 
 class ObjectTracksT(object):

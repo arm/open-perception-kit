@@ -18,6 +18,7 @@
 # namespace: metadata
 
 import open_perception_kit.fb.open_perception_kit.metadata.AudioFrameContext
+from typing import Optional
 import open_perception_kit.fb.open_perception_kit.metadata.VideoFrameContext
 import open_perception_kit.fb.open_perception_kit.metadata.LayerInfo
 import flatbuffers
@@ -67,8 +68,8 @@ class FrameContext(object):
         o = flatbuffers.number_types.UOffsetTFlags.py_type(self._tab.Offset(8))
         if o != 0:
             x = self._tab.Indirect(o + self._tab.Pos)
-            from open_perception_kit.fb.open_perception_kit.metadata.LayerInfo import LayerInfo
-            obj = LayerInfo()
+            import open_perception_kit.fb.open_perception_kit.metadata.LayerInfo
+            obj = open_perception_kit.fb.open_perception_kit.metadata.LayerInfo.LayerInfo()
             obj.Init(self._tab.Bytes, x)
             return obj
         return None
@@ -78,8 +79,8 @@ class FrameContext(object):
         o = flatbuffers.number_types.UOffsetTFlags.py_type(self._tab.Offset(10))
         if o != 0:
             x = self._tab.Indirect(o + self._tab.Pos)
-            from open_perception_kit.fb.open_perception_kit.metadata.VideoFrameContext import VideoFrameContext
-            obj = VideoFrameContext()
+            import open_perception_kit.fb.open_perception_kit.metadata.VideoFrameContext
+            obj = open_perception_kit.fb.open_perception_kit.metadata.VideoFrameContext.VideoFrameContext()
             obj.Init(self._tab.Bytes, x)
             return obj
         return None
@@ -89,8 +90,8 @@ class FrameContext(object):
         o = flatbuffers.number_types.UOffsetTFlags.py_type(self._tab.Offset(12))
         if o != 0:
             x = self._tab.Indirect(o + self._tab.Pos)
-            from open_perception_kit.fb.open_perception_kit.metadata.AudioFrameContext import AudioFrameContext
-            obj = AudioFrameContext()
+            import open_perception_kit.fb.open_perception_kit.metadata.AudioFrameContext
+            obj = open_perception_kit.fb.open_perception_kit.metadata.AudioFrameContext.AudioFrameContext()
             obj.Init(self._tab.Bytes, x)
             return obj
         return None
@@ -150,12 +151,6 @@ def FrameContextEnd(builder):
 
 def End(builder):
     return FrameContextEnd(builder)
-
-
-try:
-    from typing import Optional
-except:
-    pass
 
 
 class FrameContextT(object):

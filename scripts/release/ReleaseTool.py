@@ -517,6 +517,7 @@ def validate_schema_tree(root: Path) -> set[Path]:
     from referencing import Registry
     from referencing.exceptions import Unresolvable
     from referencing.jsonschema import DRAFT202012
+    from urllib.parse import urljoin
 
     files = payload_files(root)
     if not files:
@@ -532,6 +533,24 @@ def validate_schema_tree(root: Path) -> set[Path]:
         except SchemaError as error:
             fail(f"Invalid descriptor schema {path}: {error.message}")
         resources[path.resolve().as_uri()] = DRAFT202012.create_resource(document)
+
+    # Claim retrieval URIs as well as canonical IDs before the registry can
+    # overwrite either. Only schema-valued children establish resource scopes.
+    owners = {uri: (resource.contents, uri) for uri, resource in resources.items()}
+    for uri, resource in resources.items():
+        pending = [(resource, uri)]
+        index = 0
+        while pending:
+            current, base = pending.pop()
+            origin = f"{uri} (subschema {index})"
+            index += 1
+            if current.id() is not None:
+                base = urljoin(base, current.id()).rstrip("#")
+                previous = owners.get(base)
+                if previous is not None and previous[0] is not current.contents:
+                    fail(f"Duplicate schema resource {base!r}: {previous[1]} and {origin}")
+                owners[base] = (current.contents, origin)
+            pending.extend((child, base) for child in current.subresources())
 
     # The registry has no retrieval callback: references must resolve entirely
     # within the packaged resources, never from the network or other local files.

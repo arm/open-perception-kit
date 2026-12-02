@@ -17,6 +17,7 @@
 
 # namespace: metadata
 
+from typing import Optional
 import flatbuffers
 from flatbuffers.compat import import_numpy
 np = import_numpy()
@@ -75,12 +76,6 @@ def FrameRateEnd(builder):
 
 def End(builder):
     return FrameRateEnd(builder)
-
-
-try:
-    from typing import Optional
-except:
-    pass
 
 
 class FrameRateT(object):

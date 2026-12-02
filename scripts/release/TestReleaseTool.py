@@ -1247,6 +1247,38 @@ class ReleaseToolTests(unittest.TestCase):
                     with self.assertRaisesRegex(RuntimeError, "Unresolved"):
                         release_tool.validate_schema_tree(schemas)
 
+    def test_rejects_colliding_schema_resource_ids(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            schemas = Path(temporary)
+            first, second = schemas / "first.json", schemas / "second.json"
+            duplicate = "https://example.test/shared"
+            for document in (
+                {"$id": duplicate, "type": "string"},
+                {"$id": "https://example.test/base", "$defs": {
+                    "embedded": {"$id": "shared", "type": "string"}}},
+                {"$id": second.as_uri(), "type": "string"},
+            ):
+                with self.subTest(document=document):
+                    release_tool.write_json(first, document)
+                    release_tool.write_json(second, {"$id": duplicate, "type": "number"})
+                    with self.assertRaisesRegex(RuntimeError, "Duplicate schema resource") as error:
+                        release_tool.validate_schema_tree(schemas)
+                    self.assertIn("first.json", str(error.exception))
+                    self.assertIn("second.json", str(error.exception))
+            second.unlink()
+            release_tool.write_json(first, {"$id": "https://example.test/root", "$defs": {
+                "a": {"$id": "shared", "type": "string"},
+                "b": {"$id": "./shared#", "type": "number"}}})
+            with self.assertRaisesRegex(RuntimeError, "Duplicate schema resource"):
+                release_tool.validate_schema_tree(schemas)
+            # Identical relative names in different scopes are distinct. Instance
+            # data is not a schema resource, even if it contains an apparent $id.
+            release_tool.write_json(first, {"$id": "https://example.test/a/", "$defs": {
+                "child": {"$id": "shared"}}, "examples": [{"$id": duplicate}, {"$id": duplicate}]})
+            release_tool.write_json(second, {"$id": "https://example.test/b/", "$defs": {
+                "child": {"$id": "shared"}}})
+            release_tool.validate_schema_tree(schemas)
+
     def test_validates_perception_sdk_triplet(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)

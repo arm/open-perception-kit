@@ -374,6 +374,10 @@ test('classifications resolve independent audio subjects without coupling candid
         assert.equal(validAudioWindow({...data, ...changes}), false);
     }
     const collision = new FrameContextT(1, 0, null, new VideoFrameContextT(new ObjectMetaT(window.object.id), 100n, 100n));
+    for (const frame of [decode([window, window]), decode([window], window.object.id, [collision])]) {
+        const windows = frame.layers.find(item => item.payloadType === 'AudioWindows').detections;
+        assert.ok(windows.every(item => !validAudioWindow(item.data)), 'colliding standalone windows cannot reset sources');
+    }
     for (const frame of [decode([]), decode([window, window]), decode([window], 0n), decode([window], 7n),
         decode([Object.assign(new AudioWindowT(), window, {sampleRateHz: 0})]), decode([window], window.object.id, [collision])]) {
         const [invalid, invalidEmpty] = assessments(frame);
@@ -592,6 +596,21 @@ test('renders, copies and retains audio assessments until their source resets or
                 assert.ok(renderedText().includes('source-b'));
                 assert.ok(renderedText().includes('source-rebound'));
                 assert.ok(!renderedText().includes('source-a'));
+            }
+        });
+        await t.test('invalid windows cannot reset another producer on the same source', () => {
+            for (const changes of [{sampleRateHz: 0, segmentIndex: '2'},
+                {sampleRateHz: 0, discontinuity: true}, {ambiguousSubject: true, segmentIndex: '2'}]) {
+                for (const standalone of [false, true]) {
+                    listeners.get('pipeline-stopped')();
+                    send([keyword]);
+                    const invalid = {...keyword, model: 'invalid', producer: {instanceId: 'other/output'},
+                        detections: [{type: 'Classification', data: {...keyword.detections[0].data,
+                            subject: {type: 'AudioWindow', valid: false, data: {...keywordWindow, discontinuity: false, ...changes}}}}]};
+                    send([standalone ? windowLayer(invalid) : invalid]);
+                    send([]);
+                    assert.ok(renderedText().includes('Open command'), JSON.stringify({changes, standalone}));
+                }
             }
         });
         send([voice]);

@@ -17,6 +17,7 @@
 
 # namespace: metadata
 
+from typing import Optional
 import flatbuffers
 from flatbuffers.compat import import_numpy
 np = import_numpy()
@@ -105,12 +106,6 @@ def PersonPresenceResultEnd(builder):
 
 def End(builder):
     return PersonPresenceResultEnd(builder)
-
-
-try:
-    from typing import Optional
-except:
-    pass
 
 
 class PersonPresenceResultT(object):

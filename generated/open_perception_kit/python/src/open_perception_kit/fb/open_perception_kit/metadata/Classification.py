@@ -18,6 +18,7 @@
 # namespace: metadata
 
 import open_perception_kit.fb.open_perception_kit.metadata.ClassificationCandidate
+from typing import List, Optional
 import open_perception_kit.fb.open_perception_kit.metadata.ObjectMeta
 import flatbuffers
 from flatbuffers.compat import import_numpy
@@ -52,8 +53,8 @@ class Classification(object):
         o = flatbuffers.number_types.UOffsetTFlags.py_type(self._tab.Offset(4))
         if o != 0:
             x = self._tab.Indirect(o + self._tab.Pos)
-            from open_perception_kit.fb.open_perception_kit.metadata.ObjectMeta import ObjectMeta
-            obj = ObjectMeta()
+            import open_perception_kit.fb.open_perception_kit.metadata.ObjectMeta
+            obj = open_perception_kit.fb.open_perception_kit.metadata.ObjectMeta.ObjectMeta()
             obj.Init(self._tab.Bytes, x)
             return obj
         return None
@@ -65,8 +66,8 @@ class Classification(object):
             x = self._tab.Vector(o)
             x += flatbuffers.number_types.UOffsetTFlags.py_type(j) * 4
             x = self._tab.Indirect(x)
-            from open_perception_kit.fb.open_perception_kit.metadata.ClassificationCandidate import ClassificationCandidate
-            obj = ClassificationCandidate()
+            import open_perception_kit.fb.open_perception_kit.metadata.ClassificationCandidate
+            obj = open_perception_kit.fb.open_perception_kit.metadata.ClassificationCandidate.ClassificationCandidate()
             obj.Init(self._tab.Bytes, x)
             return obj
         return None
@@ -167,12 +168,6 @@ def ClassificationEnd(builder):
 
 def End(builder):
     return ClassificationEnd(builder)
-
-
-try:
-    from typing import List, Optional
-except:
-    pass
 
 
 class ClassificationT(object):

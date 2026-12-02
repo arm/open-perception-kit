@@ -18,6 +18,7 @@
 # namespace: metadata
 
 import open_perception_kit.fb.open_perception_kit.metadata.BoundingBox
+from typing import Optional
 import open_perception_kit.fb.open_perception_kit.metadata.TrackingSample
 import open_perception_kit.fb.open_perception_kit.metadata.TrackIdentity
 import open_perception_kit.fb.open_perception_kit.metadata.TrackAssociation
@@ -55,8 +56,8 @@ class ObjectTrack(object):
         o = flatbuffers.number_types.UOffsetTFlags.py_type(self._tab.Offset(4))
         if o != 0:
             x = self._tab.Indirect(o + self._tab.Pos)
-            from open_perception_kit.fb.open_perception_kit.metadata.ObjectMeta import ObjectMeta
-            obj = ObjectMeta()
+            import open_perception_kit.fb.open_perception_kit.metadata.ObjectMeta
+            obj = open_perception_kit.fb.open_perception_kit.metadata.ObjectMeta.ObjectMeta()
             obj.Init(self._tab.Bytes, x)
             return obj
         return None
@@ -73,8 +74,8 @@ class ObjectTrack(object):
         o = flatbuffers.number_types.UOffsetTFlags.py_type(self._tab.Offset(8))
         if o != 0:
             x = self._tab.Indirect(o + self._tab.Pos)
-            from open_perception_kit.fb.open_perception_kit.metadata.TrackIdentity import TrackIdentity
-            obj = TrackIdentity()
+            import open_perception_kit.fb.open_perception_kit.metadata.TrackIdentity
+            obj = open_perception_kit.fb.open_perception_kit.metadata.TrackIdentity.TrackIdentity()
             obj.Init(self._tab.Bytes, x)
             return obj
         return None
@@ -84,8 +85,8 @@ class ObjectTrack(object):
         o = flatbuffers.number_types.UOffsetTFlags.py_type(self._tab.Offset(10))
         if o != 0:
             x = self._tab.Indirect(o + self._tab.Pos)
-            from open_perception_kit.fb.open_perception_kit.metadata.BoundingBox import BoundingBox
-            obj = BoundingBox()
+            import open_perception_kit.fb.open_perception_kit.metadata.BoundingBox
+            obj = open_perception_kit.fb.open_perception_kit.metadata.BoundingBox.BoundingBox()
             obj.Init(self._tab.Bytes, x)
             return obj
         return None
@@ -116,8 +117,8 @@ class ObjectTrack(object):
         o = flatbuffers.number_types.UOffsetTFlags.py_type(self._tab.Offset(18))
         if o != 0:
             x = self._tab.Indirect(o + self._tab.Pos)
-            from open_perception_kit.fb.open_perception_kit.metadata.TrackAssociation import TrackAssociation
-            obj = TrackAssociation()
+            import open_perception_kit.fb.open_perception_kit.metadata.TrackAssociation
+            obj = open_perception_kit.fb.open_perception_kit.metadata.TrackAssociation.TrackAssociation()
             obj.Init(self._tab.Bytes, x)
             return obj
         return None
@@ -127,8 +128,8 @@ class ObjectTrack(object):
         o = flatbuffers.number_types.UOffsetTFlags.py_type(self._tab.Offset(20))
         if o != 0:
             x = self._tab.Indirect(o + self._tab.Pos)
-            from open_perception_kit.fb.open_perception_kit.metadata.TrackingSample import TrackingSample
-            obj = TrackingSample()
+            import open_perception_kit.fb.open_perception_kit.metadata.TrackingSample
+            obj = open_perception_kit.fb.open_perception_kit.metadata.TrackingSample.TrackingSample()
             obj.Init(self._tab.Bytes, x)
             return obj
         return None
@@ -235,12 +236,6 @@ def ObjectTrackEnd(builder):
 
 def End(builder):
     return ObjectTrackEnd(builder)
-
-
-try:
-    from typing import Optional
-except:
-    pass
 
 
 class ObjectTrackT(object):

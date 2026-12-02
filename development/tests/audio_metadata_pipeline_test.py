@@ -15,6 +15,7 @@
 
 import base64
 import json
+import math
 import os
 from pathlib import Path
 import sys
@@ -84,11 +85,20 @@ class AudioMetadataPipelineTest(unittest.TestCase):
                                             [candidate.classId for candidate in item.candidates or []]))
                 self.assertEqual(len(sessions), 1)
                 self.assertEqual(len(assessments), 5)
+                processing_rate = 16000
+                sample_period_ns = 1_000_000_000 // processing_rate
+                # The causal sinc resampler uses cutoff=0.9*min(1, output/input)
+                # and radius=ceil(16/cutoff). Output j reconstructs source position
+                # (j+1)*input/output - 1 - radius. At 48 kHz the radius is 54:
+                # round(55*1e9/48000) - 62500 = 1083333 ns. 16 kHz bypasses it.
+                radius = math.ceil(16 / (0.9 * min(1, processing_rate / rate)))
+                delay = 0 if rate == processing_rate else (
+                    ((radius + 1) * 1_000_000_000 + rate // 2) // rate - sample_period_ns)
                 for index, assessment in enumerate(assessments):
                     start = index * 256
-                    delay = 0 if rate == 16000 else 1083333
-                    start_pts = start * 62500 - delay
-                    expected_pts = (None, None) if start_pts < 0 else (start_pts, (start + 512) * 62500 - delay)
+                    start_pts = start * sample_period_ns - delay
+                    expected_pts = (None, None) if start_pts < 0 else (
+                        start_pts, (start + 512) * sample_period_ns - delay)
                     self.assertEqual(assessment, (start, start + 512, *expected_pts,
                                                   index == 0, [0] if index % 3 == 0 else []))
                 if rate == 16000:

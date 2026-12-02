@@ -17,6 +17,7 @@
 
 # namespace: metadata
 
+from typing import Optional
 import flatbuffers
 from flatbuffers.compat import import_numpy
 np = import_numpy()
@@ -105,12 +106,6 @@ def ClassificationCandidateEnd(builder):
 
 def End(builder):
     return ClassificationCandidateEnd(builder)
-
-
-try:
-    from typing import Optional
-except:
-    pass
 
 
 class ClassificationCandidateT(object):

@@ -18,6 +18,7 @@
 # namespace: metadata
 
 import open_perception_kit.fb.open_perception_kit.metadata.BitmapData
+from typing import Optional
 import open_perception_kit.fb.open_perception_kit.metadata.ObjectMeta
 import flatbuffers
 from flatbuffers.compat import import_numpy
@@ -52,8 +53,8 @@ class SemanticSegmentationMask(object):
         o = flatbuffers.number_types.UOffsetTFlags.py_type(self._tab.Offset(4))
         if o != 0:
             x = self._tab.Indirect(o + self._tab.Pos)
-            from open_perception_kit.fb.open_perception_kit.metadata.ObjectMeta import ObjectMeta
-            obj = ObjectMeta()
+            import open_perception_kit.fb.open_perception_kit.metadata.ObjectMeta
+            obj = open_perception_kit.fb.open_perception_kit.metadata.ObjectMeta.ObjectMeta()
             obj.Init(self._tab.Bytes, x)
             return obj
         return None
@@ -63,8 +64,8 @@ class SemanticSegmentationMask(object):
         o = flatbuffers.number_types.UOffsetTFlags.py_type(self._tab.Offset(6))
         if o != 0:
             x = self._tab.Indirect(o + self._tab.Pos)
-            from open_perception_kit.fb.open_perception_kit.metadata.BitmapData import BitmapData
-            obj = BitmapData()
+            import open_perception_kit.fb.open_perception_kit.metadata.BitmapData
+            obj = open_perception_kit.fb.open_perception_kit.metadata.BitmapData.BitmapData()
             obj.Init(self._tab.Bytes, x)
             return obj
         return None
@@ -130,12 +131,6 @@ def SemanticSegmentationMaskEnd(builder):
 
 def End(builder):
     return SemanticSegmentationMaskEnd(builder)
-
-
-try:
-    from typing import Optional
-except:
-    pass
 
 
 class SemanticSegmentationMaskT(object):
