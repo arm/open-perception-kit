@@ -1114,3 +1114,12 @@ prompt_codec_tests = executable(
   link_with : [common],
 )
 test('prompt_codec_tests', prompt_codec_tests)
+
+image_resize_tests = executable(
+  'image_resize_tests',
+  ['image_resize_test.cpp'],
+  include_directories : [common_include],
+  dependencies : [gtest_main_dep, gtest_dep, opk_deps],
+  link_with : [common],
+)
+test('image_resize_tests', image_resize_tests)

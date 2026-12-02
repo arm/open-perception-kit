@@ -78,7 +78,7 @@ struct ModelInput {
      * @brief Tries to extract image width/height from a 4D tensor shape.
      * @param outWidth Output width.
      * @param outHeight Output height.
-     * @return True when the shape looks like a 1/3-channel image tensor.
+     * @return True for positive image dimensions consistent with the declared channel layout.
      */
     bool tryGetImageTensorSize(size_t &outWidth, size_t &outHeight) const;
 };
