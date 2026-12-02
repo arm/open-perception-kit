@@ -89,9 +89,22 @@ from `/opk-config.js` and reconnects independently of the control socket.
 It sends `{"type":"subscribe_runtime_logs"}` each time the log socket opens.
 The server sends `runtime_logs` batches with a `reset` flag and a
 `records` array containing `timestampMs` (Unix milliseconds),
-`severity`, and `message`. The first batch and the first batch after a subscriber
-falls behind the 1,024-record ring reset the browser's runtime rows. The browser
-keeps its WebRTC rows and copies the displayed text from both sources.
+`severity`, and `message`. Only the first batch after each subscription sets
+`reset: true`. It clears the browser's runtime rows and starts replay from the
+oldest retained record, even if the ring is empty. Later batches continue in
+order while the subscriber's cursor is retained.
+
+If the cursor is overwritten in the 1,024-record ring, the next batch delivers
+the newest 64 records in order with `reset: false` and a positive integer
+`droppedRecords`. The count covers every record skipped between the subscriber's
+cursor and the first record delivered, including retained records bypassed to
+catch up. The field is omitted on batches without a gap. A batch rejected by the
+send queue or a send error leaves the cursor at the last accepted position.
+
+On an overrun, the browser inserts one warning row before the delivered records.
+The warning counts toward the runtime row limit. Earlier runtime rows remain
+until normal eviction, and WebRTC rows stay visible. Copy includes the displayed
+text from both sources and the warning.
 
 Playback commands use `{"type":"change_pipeline_state","state":"PLAYING"}` with
 `PLAYING`, `PAUSED`, or `READY`. Commands run on one FIFO worker outside the

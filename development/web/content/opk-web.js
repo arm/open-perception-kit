@@ -699,12 +699,22 @@ function appendWebRtcLog(message, type = "info") {
   }
   console[type === "error" ? "error" : "log"]("[WebRTC UI]", message);
 }
-function appendRuntimeLogs({ reset, records }) {
+function appendRuntimeLogs({ reset, records, droppedRecords }) {
   if (!logEl || !Array.isArray(records)) return;
   if (reset) {
     for (const row of runtimeRows.splice(0)) row.remove();
   }
   const rows = document.createDocumentFragment();
+  if (Number.isSafeInteger(droppedRecords) && droppedRecords > 0) {
+    const noun = droppedRecords === 1 ? "record" : "records";
+    runtimeRows.push(appendLogLine(
+      rows,
+      "OPK runtime",
+      "Warn",
+      `Skipped ${droppedRecords} runtime log ${noun}`,
+      (/* @__PURE__ */ new Date()).toISOString()
+    ));
+  }
   for (const record of records.slice(-MAX_RUNTIME_ROWS)) {
     if (!record || typeof record.timestampMs !== "number" || typeof record.message !== "string" || !["Error", "Warn", "Notice", "Info", "Debug"].includes(record.severity)) continue;
     const time = new Date(record.timestampMs);

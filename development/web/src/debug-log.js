@@ -44,13 +44,18 @@ export function appendWebRtcLog(message, type = 'info') {
     console[type === 'error' ? 'error' : 'log']('[WebRTC UI]', message);
 }
 
-export function appendRuntimeLogs({reset, records}) {
+export function appendRuntimeLogs({reset, records, droppedRecords}) {
     if (!logEl || !Array.isArray(records)) return;
 
     if (reset) {
         for (const row of runtimeRows.splice(0)) row.remove();
     }
     const rows = document.createDocumentFragment();
+    if (Number.isSafeInteger(droppedRecords) && droppedRecords > 0) {
+        const noun = droppedRecords === 1 ? 'record' : 'records';
+        runtimeRows.push(appendLogLine(rows, 'OPK runtime', 'Warn',
+            `Skipped ${droppedRecords} runtime log ${noun}`, new Date().toISOString()));
+    }
     for (const record of records.slice(-MAX_RUNTIME_ROWS)) {
         if (!record || typeof record.timestampMs !== 'number' ||
             typeof record.message !== 'string' ||

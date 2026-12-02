@@ -91,13 +91,21 @@ ReplayBatch Logger::readReplay(const std::optional<std::uint64_t> nextSequence,
                                const std::size_t maxMessageBytes) {
     std::lock_guard lock(m_bufferMutex);
     const auto oldest = oldestRetainedSequence();
-    const bool reset = !nextSequence || *nextSequence < oldest;
-    const auto start = reset ? oldest : *nextSequence;
-    ReplayBatch batch{.nextSequence = start, .reset = reset, .records = {}};
-    if (start >= m_nextSequence) {
+    ReplayBatch batch{
+        .nextSequence = nextSequence.value_or(oldest), .reset = !nextSequence, .records = {}};
+    if (maxRecords == 0 || batch.nextSequence >= m_nextSequence) {
         return batch;
     }
 
+    if (batch.nextSequence < oldest) {
+        const auto newestBatchStart =
+            m_nextSequence - std::min<std::uint64_t>(maxRecords, m_nextSequence);
+        const auto resume = std::max(oldest, newestBatchStart);
+        batch.droppedRecords = resume - batch.nextSequence;
+        batch.nextSequence = resume;
+    }
+
+    const auto start = batch.nextSequence;
     const auto count = std::min<std::uint64_t>(maxRecords, m_nextSequence - start);
     batch.records.reserve(count);
     for (auto sequence = start; sequence < start + count; ++sequence) {

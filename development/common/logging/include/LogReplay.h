@@ -36,10 +36,12 @@ struct ReplayRecord {
 struct ReplayBatch {
     std::uint64_t nextSequence{0};
     bool reset{false};
+    std::uint64_t droppedRecords{0};
     std::vector<ReplayRecord> records;
 };
 
-// A missing or overwritten sequence starts a replay at the oldest retained record.
+// A missing sequence starts at the oldest retained record. An overwritten sequence skips to the
+// newest batch and reports how many records were skipped.
 ReplayBatch readReplay(const std::optional<std::uint64_t> nextSequence,
                        const std::size_t maxRecords,
                        const std::size_t maxMessageBytes);
