@@ -83,14 +83,23 @@ diagnostics. Subscribers receive records from the entire OPK process that pass
 the configured log level. The logger also dispatches records to its configured
 output targets.
 
+The browser uses timestamp, source, severity, message, and available stage
+identity for each row. The Info, Warning, and Error buttons exclude matching
+entries from both sources until pressed again. The Source buttons exclude
+entries from the selected source. The Inference stage menu matches the
+effective `infer-id`, which defaults to the element name. It uses the names shown
+in the Model Selector and includes stage IDs found in retained rows. All stages
+includes WebRTC and unattributed records. Copy reads the visible rows.
+
 The runtime log server listens on TCP port `8005` at `/ws`. Set
 `runtime-log-port` in NULL to override it. The browser reads `runtimeLogPort`
 from `/opk-config.js` and reconnects independently of the control socket.
 It sends `{"type":"subscribe_runtime_logs"}` each time the log socket opens.
 The server sends `runtime_logs` batches with a `reset` flag and a
 `records` array containing `timestampMs` (Unix milliseconds),
-`severity`, and `message`. Only the first batch after each subscription sets
-`reset: true`. It clears the browser's runtime rows and starts replay from the
+`severity`, `message`, and an optional `stageId`. The server exposes a record's
+stage ID to clients of the stage's own pipeline. Only the first batch after each
+subscription sets `reset: true`. It clears the browser's runtime rows and starts replay from the
 oldest retained record, even if the ring is empty. Later batches continue in
 order while the subscriber's cursor is retained.
 
@@ -103,8 +112,8 @@ send queue or a send error leaves the cursor at the last accepted position.
 
 On an overrun, the browser inserts one warning row before the delivered records.
 The warning counts toward the runtime row limit. Earlier runtime rows remain
-until normal eviction, and WebRTC rows stay visible. Copy includes the displayed
-text from both sources and the warning.
+until normal eviction. The browser applies the current filters to new records,
+the overrun warning, and replayed rows.
 
 Playback commands use `{"type":"change_pipeline_state","state":"PLAYING"}` with
 `PLAYING`, `PAUSED`, or `READY`. Commands run on one FIFO worker outside the

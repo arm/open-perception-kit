@@ -17,7 +17,7 @@
 
 #pragma once
 
-#include "LogTypes.h"
+#include "LogReplay.h"
 
 #include <cstdint>
 #include <memory>
@@ -30,6 +30,7 @@ struct Record {
     Level m_level{Level::Off};
     std::string m_message;
     std::int64_t m_timestampMs{0};
+    std::shared_ptr<const StageContext> m_stage;
 };
 
 class Target {

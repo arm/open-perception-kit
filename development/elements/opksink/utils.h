@@ -21,7 +21,6 @@
 
 #include <string>
 
-GstElement *get_top_pipeline(GstElement *elem);
 GstElement *get_element_by_name(GstElement *top_level, const std::string &element_name);
 GstElement *get_element_by_type(GstElement *top_level, const std::string &type_name);
 

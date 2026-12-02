@@ -21,16 +21,35 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <memory>
 #include <optional>
 #include <string>
 #include <vector>
 
 namespace opk::log {
 
+struct StageContext {
+    std::uint64_t pipelineId;
+    std::string stageId;
+};
+
+// Applies the stage to synchronous OPK log calls on the current thread.
+class ScopedStageLog {
+  public:
+    explicit ScopedStageLog(std::shared_ptr<const StageContext> stage);
+    ~ScopedStageLog();
+    ScopedStageLog(const ScopedStageLog &) = delete;
+    ScopedStageLog &operator=(const ScopedStageLog &) = delete;
+
+  private:
+    std::shared_ptr<const StageContext> m_previous;
+};
+
 struct ReplayRecord {
     Level level;
     std::int64_t timestampMs;
     std::string message;
+    std::shared_ptr<const StageContext> stage;
 };
 
 struct ReplayBatch {

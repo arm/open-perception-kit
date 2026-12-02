@@ -58,6 +58,7 @@ class DelayOp final : public opk::op::Op,
     }
 
     opk::Result<void> configure(const opk::AttributeMap &attributes) override {
+        processError_ = attributes.getStringOrDefault("process-error", "");
         provided_ = {attributes.getStringOrDefault("provided-payload-type", "")};
         required_ = {"input",
                      attributes.getStringOrDefault("required-payload-type", ""),
@@ -77,6 +78,9 @@ class DelayOp final : public opk::op::Op,
     }
 
     opk::Result<opk::op::OpSignal> process(opk::op::OpChainContext &) override {
+        if (!processError_.empty()) {
+            return tl::unexpected(OPK_ERROR(opk::ErrorFlag::InvalidData, processError_));
+        }
         {
             std::unique_lock lock(gateMutex_);
             if (blockNextProcess_) {
@@ -127,6 +131,7 @@ class DelayOp final : public opk::op::Op,
     }
 
   private:
+    std::string processError_;
     opk::OutputCapability provided_;
     opk::InputReference required_;
     DelayOpHandle *handle_ = nullptr;

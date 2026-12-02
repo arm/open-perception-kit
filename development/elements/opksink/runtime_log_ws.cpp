@@ -37,7 +37,8 @@ constexpr std::array kLogSeverityNames{"Off", "Error", "Warn", "Notice", "Info",
 
 } // namespace
 
-void RuntimeLogWebSocket::start(const std::uint16_t port) {
+void RuntimeLogWebSocket::start(const std::uint16_t port, const std::uint64_t pipelineId) {
+    m_pipelineId = pipelineId;
     auto server = std::make_unique<Server>();
     server->init_asio();
     server->clear_access_channels(websocketpp::log::alevel::all);
@@ -140,16 +141,30 @@ void RuntimeLogWebSocket::report() {
                     record.message.erase(colorEnd, opk::log::color::ResetColor.size());
                 }
             }
-            records.push_back({{"timestampMs", record.timestampMs},
-                               {"severity", kLogSeverityNames.at(static_cast<int>(record.level))},
-                               {"message", std::move(record.message)}});
+            json entry{{"timestampMs", record.timestampMs},
+                       {"severity", kLogSeverityNames.at(static_cast<int>(record.level))},
+                       {"message", std::move(record.message)}};
+            if (m_pipelineId != 0 && record.stage && record.stage->pipelineId == m_pipelineId) {
+                entry["stageId"] = record.stage->stageId;
+            }
+            records.push_back(std::move(entry));
         }
         json report{
             {"type", "runtime_logs"}, {"reset", batch.reset}, {"records", std::move(records)}};
         if (batch.droppedRecords > 0) {
             report["droppedRecords"] = batch.droppedRecords;
         }
-        const auto encoded = report.dump(-1, ' ', false, json::error_handler_t::replace);
+        auto &wireRecords = report["records"];
+        auto encoded = report.dump(-1, ' ', false, json::error_handler_t::replace);
+        // A long stage ID can make a full batch exceed the existing queue budget.
+        while (encoded.size() > kRuntimeLogQueueBytes) {
+            if (wireRecords.size() > 1) {
+                wireRecords.erase(wireRecords.begin() + wireRecords.size() / 2, wireRecords.end());
+            } else {
+                wireRecords.front().erase("stageId");
+            }
+            encoded = report.dump(-1, ' ', false, json::error_handler_t::replace);
+        }
 
         websocketpp::lib::error_code error;
         const auto connection = m_server->get_con_from_hdl(id, error);
@@ -158,7 +173,7 @@ void RuntimeLogWebSocket::report() {
         }
         m_server->send(id, encoded, websocketpp::frame::opcode::text, error);
         if (!error) {
-            session.nextSequence = batch.nextSequence;
+            session.nextSequence = batch.nextSequence - (batch.records.size() - wireRecords.size());
         }
     }
 }

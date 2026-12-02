@@ -557,7 +557,7 @@ test('the log socket reconnects independently and Copy includes both log sources
   const gap = log.locator('.log-line').filter({hasText: 'Skipped 42 runtime log records'});
   const newest = log.locator('.log-line').filter({hasText: latest.message});
   await expect(log.locator('.log-line').filter({hasText: /Skipped 42 runtime log records|runtime after overrun/}))
-    .toHaveText([/OPK runtime · Warn Skipped 42 runtime log records/, /runtime after overrun/]);
+    .toHaveText([/OPK runtime · Warning Skipped 42 runtime log records/, /runtime after overrun/]);
   await expect(error).toBeVisible();
   await expect(warning).toBeVisible();
   await expect(log.getByText(replayed.message, {exact: false})).toBeVisible();
@@ -591,6 +591,289 @@ test('the log socket reconnects independently and Copy includes both log sources
   logSocket.send(batch(false, [], 1));
   await expect(log.locator('.log-line').filter({hasText: /Skipped .* runtime log record/}))
     .toHaveText([/Skipped 1 runtime log record$/]);
+});
+
+test('Debug log exclusions and inference stage apply to visible rows, replay and Copy', async ({page, context}) => {
+  const timestampMs = Date.UTC(2026, 0, 2, 3, 4, 5, 678);
+  const records = [
+    {severity: 'Warn', stageId: 'camera-a', message: 'Camera A warning'},
+    {severity: 'Error', stageId: 'camera-a', message: 'Camera A error'},
+    {severity: 'Info', stageId: 'camera-a', message: 'Camera A info'},
+    {severity: 'Error', stageId: 'camera-b', message: 'Camera B error'},
+    {severity: 'Notice', stageId: 'removed-stage', message: 'Retired stage notice'},
+    {severity: 'Error', message: 'Unattributed OPK error'},
+    {severity: 'Debug', message: 'OPK debug detail'},
+  ].map(record => ({...record, timestampMs}));
+  const requests = {control: [], logs: []};
+  let logSocket;
+  let sentSignalingFixture = false;
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await page.routeWebSocket('**/ws', async ws => {
+    const port = Number(new URL(ws.url()).port);
+    const config = page.evaluate(() => window.OPK_CONFIG);
+    ws.onMessage(async message => {
+      const {ctrlPort, runtimeLogPort} = await config;
+      if (port === ctrlPort) requests.control.push(JSON.parse(message));
+      if (port !== runtimeLogPort) return;
+      const request = JSON.parse(message);
+      requests.logs.push(request);
+      if (request.type !== 'subscribe_runtime_logs') return;
+      logSocket = ws;
+      const replay = requests.logs.length === 1 ? records : [
+        ...records, {timestampMs, severity: 'Warn', stageId: 'camera-a', message: 'Replayed warning'},
+      ];
+      ws.send(JSON.stringify({type: 'runtime_logs', reset: true, records: replay}));
+    });
+    const {ctrlPort, wsPort} = await config;
+    if (port === ctrlPort) {
+      ws.send(JSON.stringify({
+        pipeline_state: {audio: false, microphone: false, playing: true, state: 'PLAYING'},
+        models: [
+          {element_name: 'model-1', displayName: 'Detector', stageId: 'camera-a'},
+          {element_name: 'model-2', displayName: 'Detector', stageId: 'camera-b'},
+          {element_name: 'model-3', displayName: 'Classifier', stageId: 'quiet-stage'},
+        ],
+      }));
+    }
+    if (port === wsPort && !sentSignalingFixture) {
+      sentSignalingFixture = true;
+      ws.send(JSON.stringify({type: 'WebRTC fixture'}));
+      ws.send('{');
+    }
+  });
+  await page.goto('/', {waitUntil: 'domcontentloaded'});
+  await page.getByRole('button', {name: 'Show debug log'}).click();
+
+  const findRow = message => page.locator('#log .log-line').filter({hasText: message});
+  const warning = findRow('Camera A warning');
+  const error = findRow('Camera A error');
+  const info = findRow('Camera A info');
+  const otherStage = findRow('Camera B error');
+  const retired = findRow('Retired stage notice');
+  const unattributed = findRow('Unattributed OPK error');
+  const debug = findRow('OPK debug detail');
+  const signaling = findRow('Received signaling message: WebRTC fixture');
+  const webrtcError = findRow(/WebRTC · Error Invalid signaling message:/);
+  const severities = page.getByRole('group', {name: 'Severity'});
+  const sources = page.getByRole('group', {name: 'Source'});
+  const infoButton = severities.getByRole('button', {name: 'Info'});
+  const warnButton = severities.getByRole('button', {name: 'Warning'});
+  const errorButton = severities.getByRole('button', {name: 'Error'});
+  const rtcButton = sources.getByRole('button', {name: 'WebRTC'});
+  const runtimeButton = sources.getByRole('button', {name: 'OPK runtime'});
+  const stages = page.getByRole('combobox', {name: 'Inference stage'});
+  for (const button of [infoButton, warnButton, errorButton, rtcButton, runtimeButton]) {
+    await expect(button).toHaveAttribute('aria-pressed', 'false');
+  }
+  await expect(stages).toHaveValue('');
+  await expect(stages.locator('option[value="camera-a"]')).toHaveText('Detector (camera-a)');
+  await expect(stages.locator('option[value="camera-b"]')).toHaveText('Detector (camera-b)');
+  await expect(stages.locator('option[value="removed-stage"]')).toHaveText('removed-stage');
+  await expect(stages.locator('option[value="quiet-stage"]')).toHaveText('Classifier');
+  await expect(warning).toContainText('OPK runtime · Warning · Detector (camera-a)');
+  await expect(webrtcError).toBeVisible();
+
+  await expect(info).toBeVisible();
+  await expect(signaling).toBeVisible();
+  await infoButton.press('Space');
+  await expect(infoButton).toHaveAttribute('aria-pressed', 'true');
+  await expect(infoButton).toHaveCSS('text-decoration-line', 'line-through');
+  await expect(info).toBeHidden();
+  await expect(signaling).toBeHidden();
+  await expect(warning).toBeVisible();
+  await expect(webrtcError).toBeVisible();
+
+  await warnButton.focus();
+  await page.keyboard.press('Space');
+  await expect(warnButton).toHaveAttribute('aria-pressed', 'true');
+  await expect(warnButton).toHaveCSS('text-decoration-line', 'line-through');
+  await expect(warning).toBeHidden();
+  await expect(info).toBeHidden();
+  await expect(error).toBeVisible();
+  await warnButton.click();
+  await expect(warning).toBeVisible();
+  await expect(info).toBeHidden();
+  await infoButton.click();
+  await expect(info).toBeVisible();
+  await expect(signaling).toBeVisible();
+
+  await errorButton.click();
+  for (const row of [error, otherStage, unattributed, webrtcError]) await expect(row).toBeHidden();
+  for (const row of [warning, info, debug, retired, signaling]) await expect(row).toBeVisible();
+  await errorButton.press('Enter');
+  await expect(webrtcError).toBeVisible();
+
+  await rtcButton.click();
+  await expect(signaling).toBeHidden();
+  await expect(debug).toBeVisible();
+  await rtcButton.click();
+  await runtimeButton.click();
+  await expect(signaling).toBeVisible();
+  await expect(info).toBeHidden();
+  await runtimeButton.click();
+
+  await stages.selectOption('removed-stage');
+  await expect(retired).toBeVisible();
+  await expect(info).toBeHidden();
+  await stages.selectOption('camera-a');
+  await warnButton.click();
+  await errorButton.click();
+  await expect(info).toBeVisible();
+  for (const row of [warning, error, otherStage, unattributed, retired, signaling]) {
+    await expect(row).toBeHidden();
+  }
+  await runtimeButton.click();
+  await expect(page.locator('#copyDebugLogBtn')).toBeDisabled();
+  await runtimeButton.click();
+  await page.getByRole('button', {name: 'Copy debug log'}).click();
+  await expect(page.getByRole('button', {name: 'Copied', exact: true})).toBeVisible();
+  const copied = await page.evaluate(() => navigator.clipboard.readText());
+  expect(copied).toBe((await info.textContent()).trim());
+
+  await infoButton.click();
+  await expect(page.locator('#copyDebugLogBtn')).toBeDisabled();
+  await logSocket.close();
+  await expect.poll(() => requests.logs).toEqual([
+    {type: 'subscribe_runtime_logs'}, {type: 'subscribe_runtime_logs'},
+  ]);
+  await expect(findRow('Replayed warning')).toHaveCount(1);
+  await expect(findRow('Replayed warning')).toBeHidden();
+  await expect(stages).toHaveValue('camera-a');
+  await expect(infoButton).toHaveAttribute('aria-pressed', 'true');
+  await expect(warnButton).toHaveAttribute('aria-pressed', 'true');
+  await expect(errorButton).toHaveAttribute('aria-pressed', 'true');
+  await expect(info).toHaveCount(1);
+  await expect(info).toBeHidden();
+  await expect(warning).toBeHidden();
+  await expect(signaling).toHaveCount(1);
+  await expect(signaling).toBeHidden();
+  await stages.selectOption('');
+  await expect(signaling).toBeHidden();
+  await expect(unattributed).toBeHidden();
+  await errorButton.click();
+  await expect(unattributed).toBeVisible();
+  await expect(otherStage).toBeVisible();
+  await page.locator('#copyDebugLogBtn').click();
+  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toContain('Unattributed OPK error');
+  const copiedWithoutInfo = await page.evaluate(() => navigator.clipboard.readText());
+  expect(copiedWithoutInfo).not.toContain('Camera A info');
+  expect(copiedWithoutInfo).not.toContain('Received signaling message: WebRTC fixture');
+  await infoButton.click();
+  await expect(info).toBeVisible();
+  await expect(signaling).toBeVisible();
+  expect(requests.control).toEqual([]);
+});
+
+test('Debug log filters use the theme button styles and wrap in a narrow panel', async ({page}) => {
+  await page.setViewportSize({width: 1200, height: 800});
+  await page.emulateMedia({reducedMotion: 'reduce'});
+  await page.routeWebSocket('**/ws', ws => {
+    const port = Number(new URL(ws.url()).port);
+    const runtimePort = page.evaluate(() => window.OPK_CONFIG.runtimeLogPort);
+    ws.onMessage(async message => {
+      if (port !== await runtimePort || JSON.parse(message).type !== 'subscribe_runtime_logs') return;
+      const timestampMs = Date.now();
+      ws.send(JSON.stringify({
+        type: 'runtime_logs', reset: true, records: [
+          {timestampMs, severity: 'Warn', message: 'Theme warning fixture'},
+          {timestampMs, severity: 'Error', message: 'Theme error fixture'},
+        ],
+      }));
+    });
+  });
+  await page.goto('/', {waitUntil: 'domcontentloaded'});
+  await page.getByRole('button', {name: 'Show debug log'}).click();
+
+  const panel = page.locator('[data-debug-log-section]');
+  const filters = panel.locator('.debug-log-filters');
+  const info = filters.getByRole('button', {name: 'Info'});
+  const warning = filters.getByRole('button', {name: 'Warning'});
+  const warningRow = panel.locator('.log-line').filter({hasText: 'Theme warning fixture'});
+  const errorRow = panel.locator('.log-line').filter({hasText: 'Theme error fixture'});
+
+  const secondaryColors = [];
+  for (const colorScheme of ['light', 'dark']) {
+    await page.emulateMedia({colorScheme, reducedMotion: 'reduce'});
+    await page.mouse.move(0, 0);
+    const colors = await page.evaluate(() => {
+      const probe = document.body.appendChild(document.createElement('span'));
+      const resolve = token => {
+        probe.style.color = `var(--wfr-${token})`;
+        return getComputedStyle(probe).color;
+      };
+      const result = {
+        included: resolve('bg-interactive-secondary-default'),
+        includedHover: resolve('bg-interactive-secondary-hover'),
+        includedText: resolve('txt-interactive-default'),
+        includedHoverText: resolve('txt-interactive-hover'),
+        excluded: resolve('bg-interactive-primary-default'),
+        excludedHover: resolve('bg-interactive-primary-hover'),
+        excludedText: resolve('txt-interactive-accent-default'),
+        excludedHoverText: resolve('txt-interactive-accent-hover'),
+        focus: resolve('bdr-focus'),
+        warning: resolve('txt-system-warning'),
+        error: resolve('txt-system-danger'),
+      };
+      probe.remove();
+      return result;
+    });
+    secondaryColors.push(colors.included);
+    await expect(warningRow.locator('.log-severity')).toHaveCSS('color', colors.warning);
+    await expect(errorRow.locator('.log-severity')).toHaveCSS('color', colors.error);
+    await expect(warning).toHaveAttribute('aria-pressed', 'false');
+    await expect(warning).toHaveCSS('background-color', colors.included);
+    await expect(warning).toHaveCSS('color', colors.includedText);
+    await warning.hover();
+    await expect(warning).toHaveCSS('background-color', colors.includedHover);
+    await expect(warning).toHaveCSS('color', colors.includedHoverText);
+
+    await page.mouse.move(0, 0);
+    await info.focus();
+    await page.keyboard.press('Tab');
+    await expect(warning).toBeFocused();
+    await expect(warning).toHaveCSS('outline-style', 'solid');
+    await expect(warning).toHaveCSS('outline-color', colors.focus);
+    await page.keyboard.press('Space');
+    await expect(warning).toHaveAttribute('aria-pressed', 'true');
+    await expect(warning).toHaveCSS('background-color', colors.excluded);
+    await expect(warning).toHaveCSS('color', colors.excludedText);
+    await expect(warning).toHaveCSS('text-decoration-line', 'line-through');
+    await expect(warningRow).toBeHidden();
+    await expect(errorRow).toBeVisible();
+
+    await warning.hover();
+    await expect(warning).toHaveCSS('background-color', colors.excludedHover);
+    await expect(warning).toHaveCSS('color', colors.excludedHoverText);
+    await warning.click();
+    await expect(warningRow).toBeVisible();
+  }
+  expect(new Set(secondaryColors).size).toBe(2);
+
+  const divider = page.locator('[data-bottom-column-resize="inference-debug"]');
+  const {x, y, width, height} = await divider.boundingBox();
+  await page.mouse.move(x + width / 2, y + height / 2);
+  await page.mouse.down();
+  await page.mouse.move(1199, y + height / 2, {steps: 10});
+  await page.mouse.up();
+  await expect.poll(async () => (await panel.boundingBox()).width).toBeLessThan(250);
+  expect(await filters.evaluate(toolbar => {
+    const bounds = toolbar.getBoundingClientRect();
+    const controls = [...toolbar.querySelectorAll('button, select')].map(el => el.getBoundingClientRect());
+    return {
+      wrapped: new Set(controls.map(rect => rect.top)).size > 1,
+      fits: controls.every(rect => rect.left >= bounds.left - 1 && rect.right <= bounds.right + 1),
+    };
+  })).toEqual({wrapped: true, fits: true});
+  const stage = filters.getByRole('combobox', {name: 'Inference stage'});
+  await stage.scrollIntoViewIfNeeded();
+  await expect(stage).toBeInViewport({ratio: 1});
+  await expect.poll(() => panel.evaluate(el => el.scrollTop)).toBeGreaterThan(0);
+  const log = panel.locator('#log');
+  await log.scrollIntoViewIfNeeded();
+  await expect(log).toBeInViewport({ratio: 1});
+  await warning.click();
+  await expect(warningRow).toBeHidden();
+  await expect(errorRow).toBeVisible();
 });
 
 test('Wafer controls work in both themes with keyboard and persisted overlays', async ({ page }, testInfo) => {
