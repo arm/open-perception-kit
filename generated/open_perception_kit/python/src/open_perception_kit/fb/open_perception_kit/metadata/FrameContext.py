@@ -68,7 +68,6 @@ class FrameContext(object):
         o = flatbuffers.number_types.UOffsetTFlags.py_type(self._tab.Offset(8))
         if o != 0:
             x = self._tab.Indirect(o + self._tab.Pos)
-            import open_perception_kit.fb.open_perception_kit.metadata.LayerInfo
             obj = open_perception_kit.fb.open_perception_kit.metadata.LayerInfo.LayerInfo()
             obj.Init(self._tab.Bytes, x)
             return obj
@@ -79,7 +78,6 @@ class FrameContext(object):
         o = flatbuffers.number_types.UOffsetTFlags.py_type(self._tab.Offset(10))
         if o != 0:
             x = self._tab.Indirect(o + self._tab.Pos)
-            import open_perception_kit.fb.open_perception_kit.metadata.VideoFrameContext
             obj = open_perception_kit.fb.open_perception_kit.metadata.VideoFrameContext.VideoFrameContext()
             obj.Init(self._tab.Bytes, x)
             return obj
@@ -90,7 +88,6 @@ class FrameContext(object):
         o = flatbuffers.number_types.UOffsetTFlags.py_type(self._tab.Offset(12))
         if o != 0:
             x = self._tab.Indirect(o + self._tab.Pos)
-            import open_perception_kit.fb.open_perception_kit.metadata.AudioFrameContext
             obj = open_perception_kit.fb.open_perception_kit.metadata.AudioFrameContext.AudioFrameContext()
             obj.Init(self._tab.Bytes, x)
             return obj

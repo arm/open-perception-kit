@@ -54,7 +54,6 @@ class InstanceSegmentationMask(object):
         o = flatbuffers.number_types.UOffsetTFlags.py_type(self._tab.Offset(4))
         if o != 0:
             x = self._tab.Indirect(o + self._tab.Pos)
-            import open_perception_kit.fb.open_perception_kit.metadata.ObjectMeta
             obj = open_perception_kit.fb.open_perception_kit.metadata.ObjectMeta.ObjectMeta()
             obj.Init(self._tab.Bytes, x)
             return obj
@@ -65,7 +64,6 @@ class InstanceSegmentationMask(object):
         o = flatbuffers.number_types.UOffsetTFlags.py_type(self._tab.Offset(6))
         if o != 0:
             x = self._tab.Indirect(o + self._tab.Pos)
-            import open_perception_kit.fb.open_perception_kit.metadata.BitmapData
             obj = open_perception_kit.fb.open_perception_kit.metadata.BitmapData.BitmapData()
             obj.Init(self._tab.Bytes, x)
             return obj
@@ -90,7 +88,6 @@ class InstanceSegmentationMask(object):
         o = flatbuffers.number_types.UOffsetTFlags.py_type(self._tab.Offset(12))
         if o != 0:
             x = self._tab.Indirect(o + self._tab.Pos)
-            import open_perception_kit.fb.open_perception_kit.metadata.BoundingBox
             obj = open_perception_kit.fb.open_perception_kit.metadata.BoundingBox.BoundingBox()
             obj.Init(self._tab.Bytes, x)
             return obj

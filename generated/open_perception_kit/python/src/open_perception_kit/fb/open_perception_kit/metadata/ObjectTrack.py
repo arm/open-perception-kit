@@ -56,7 +56,6 @@ class ObjectTrack(object):
         o = flatbuffers.number_types.UOffsetTFlags.py_type(self._tab.Offset(4))
         if o != 0:
             x = self._tab.Indirect(o + self._tab.Pos)
-            import open_perception_kit.fb.open_perception_kit.metadata.ObjectMeta
             obj = open_perception_kit.fb.open_perception_kit.metadata.ObjectMeta.ObjectMeta()
             obj.Init(self._tab.Bytes, x)
             return obj
@@ -74,7 +73,6 @@ class ObjectTrack(object):
         o = flatbuffers.number_types.UOffsetTFlags.py_type(self._tab.Offset(8))
         if o != 0:
             x = self._tab.Indirect(o + self._tab.Pos)
-            import open_perception_kit.fb.open_perception_kit.metadata.TrackIdentity
             obj = open_perception_kit.fb.open_perception_kit.metadata.TrackIdentity.TrackIdentity()
             obj.Init(self._tab.Bytes, x)
             return obj
@@ -85,7 +83,6 @@ class ObjectTrack(object):
         o = flatbuffers.number_types.UOffsetTFlags.py_type(self._tab.Offset(10))
         if o != 0:
             x = self._tab.Indirect(o + self._tab.Pos)
-            import open_perception_kit.fb.open_perception_kit.metadata.BoundingBox
             obj = open_perception_kit.fb.open_perception_kit.metadata.BoundingBox.BoundingBox()
             obj.Init(self._tab.Bytes, x)
             return obj
@@ -117,7 +114,6 @@ class ObjectTrack(object):
         o = flatbuffers.number_types.UOffsetTFlags.py_type(self._tab.Offset(18))
         if o != 0:
             x = self._tab.Indirect(o + self._tab.Pos)
-            import open_perception_kit.fb.open_perception_kit.metadata.TrackAssociation
             obj = open_perception_kit.fb.open_perception_kit.metadata.TrackAssociation.TrackAssociation()
             obj.Init(self._tab.Bytes, x)
             return obj
@@ -128,7 +124,6 @@ class ObjectTrack(object):
         o = flatbuffers.number_types.UOffsetTFlags.py_type(self._tab.Offset(20))
         if o != 0:
             x = self._tab.Indirect(o + self._tab.Pos)
-            import open_perception_kit.fb.open_perception_kit.metadata.TrackingSample
             obj = open_perception_kit.fb.open_perception_kit.metadata.TrackingSample.TrackingSample()
             obj.Init(self._tab.Bytes, x)
             return obj

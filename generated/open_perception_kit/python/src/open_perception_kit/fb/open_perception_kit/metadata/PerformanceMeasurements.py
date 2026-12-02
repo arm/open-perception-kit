@@ -77,7 +77,6 @@ class PerformanceMeasurements(object):
             x = self._tab.Vector(o)
             x += flatbuffers.number_types.UOffsetTFlags.py_type(j) * 4
             x = self._tab.Indirect(x)
-            import open_perception_kit.fb.open_perception_kit.metadata.ScopeTiming
             obj = open_perception_kit.fb.open_perception_kit.metadata.ScopeTiming.ScopeTiming()
             obj.Init(self._tab.Bytes, x)
             return obj
@@ -100,7 +99,6 @@ class PerformanceMeasurements(object):
         o = flatbuffers.number_types.UOffsetTFlags.py_type(self._tab.Offset(12))
         if o != 0:
             x = self._tab.Indirect(o + self._tab.Pos)
-            import open_perception_kit.fb.open_perception_kit.metadata.FrameRate
             obj = open_perception_kit.fb.open_perception_kit.metadata.FrameRate.FrameRate()
             obj.Init(self._tab.Bytes, x)
             return obj
@@ -111,7 +109,6 @@ class PerformanceMeasurements(object):
         o = flatbuffers.number_types.UOffsetTFlags.py_type(self._tab.Offset(14))
         if o != 0:
             x = self._tab.Indirect(o + self._tab.Pos)
-            import open_perception_kit.fb.open_perception_kit.metadata.ProducerInfo
             obj = open_perception_kit.fb.open_perception_kit.metadata.ProducerInfo.ProducerInfo()
             obj.Init(self._tab.Bytes, x)
             return obj

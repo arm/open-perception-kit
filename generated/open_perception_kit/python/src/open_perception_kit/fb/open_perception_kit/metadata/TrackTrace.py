@@ -55,7 +55,6 @@ class TrackTrace(object):
         o = flatbuffers.number_types.UOffsetTFlags.py_type(self._tab.Offset(4))
         if o != 0:
             x = self._tab.Indirect(o + self._tab.Pos)
-            import open_perception_kit.fb.open_perception_kit.metadata.ObjectMeta
             obj = open_perception_kit.fb.open_perception_kit.metadata.ObjectMeta.ObjectMeta()
             obj.Init(self._tab.Bytes, x)
             return obj
@@ -66,7 +65,6 @@ class TrackTrace(object):
         o = flatbuffers.number_types.UOffsetTFlags.py_type(self._tab.Offset(6))
         if o != 0:
             x = self._tab.Indirect(o + self._tab.Pos)
-            import open_perception_kit.fb.open_perception_kit.metadata.TrackIdentity
             obj = open_perception_kit.fb.open_perception_kit.metadata.TrackIdentity.TrackIdentity()
             obj.Init(self._tab.Bytes, x)
             return obj
@@ -79,7 +77,6 @@ class TrackTrace(object):
             x = self._tab.Vector(o)
             x += flatbuffers.number_types.UOffsetTFlags.py_type(j) * 4
             x = self._tab.Indirect(x)
-            import open_perception_kit.fb.open_perception_kit.metadata.TrackTracePoint
             obj = open_perception_kit.fb.open_perception_kit.metadata.TrackTracePoint.TrackTracePoint()
             obj.Init(self._tab.Bytes, x)
             return obj
@@ -102,7 +99,6 @@ class TrackTrace(object):
         o = flatbuffers.number_types.UOffsetTFlags.py_type(self._tab.Offset(10))
         if o != 0:
             x = self._tab.Indirect(o + self._tab.Pos)
-            import open_perception_kit.fb.open_perception_kit.metadata.ImageSpace
             obj = open_perception_kit.fb.open_perception_kit.metadata.ImageSpace.ImageSpace()
             obj.Init(self._tab.Bytes, x)
             return obj

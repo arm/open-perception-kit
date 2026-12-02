@@ -67,7 +67,6 @@ class PitchEstimates(object):
         o = flatbuffers.number_types.UOffsetTFlags.py_type(self._tab.Offset(8))
         if o != 0:
             x = self._tab.Indirect(o + self._tab.Pos)
-            import open_perception_kit.fb.open_perception_kit.metadata.LayerInfo
             obj = open_perception_kit.fb.open_perception_kit.metadata.LayerInfo.LayerInfo()
             obj.Init(self._tab.Bytes, x)
             return obj
@@ -80,7 +79,6 @@ class PitchEstimates(object):
             x = self._tab.Vector(o)
             x += flatbuffers.number_types.UOffsetTFlags.py_type(j) * 4
             x = self._tab.Indirect(x)
-            import open_perception_kit.fb.open_perception_kit.metadata.PitchEstimate
             obj = open_perception_kit.fb.open_perception_kit.metadata.PitchEstimate.PitchEstimate()
             obj.Init(self._tab.Bytes, x)
             return obj
