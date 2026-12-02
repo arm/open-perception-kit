@@ -116,6 +116,8 @@ using explicit roles. Setup checks every role against the loaded operation's
 interfaces. Built-in attribute schemas also reject incompatible roles. No role is
 inferred from an operation name or its position.
 
+Between image preprocessing and inference, only cooperating input preprocessors
+are permitted, with matching bindings and nonoverlapping inputs verified at runtime.
 Intermediate operations do not replace required stage positions. A PythonScript
 must select `postprocess` when it supplies the terminal result, or
 `intermediate-process` when it transforms data between inference and that result.

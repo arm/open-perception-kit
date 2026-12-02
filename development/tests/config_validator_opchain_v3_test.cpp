@@ -670,6 +670,122 @@ TEST(ConfigValidator, OpChainV3ValidatesEffectiveThresholdOrder) {
     EXPECT_TRUE(opk::config::validateOpChainSemantics(descriptor).ok());
 }
 
+TEST(ConfigValidator, GenericImageSamplingAcceptsNearestAndBilinear) {
+    const auto path = std::filesystem::path{OPK_REPOSITORY_ROOT} /
+                      "config/models/ultraface-rfb-320/opchain.json";
+    std::ifstream input(path);
+    ASSERT_TRUE(input);
+    auto document = nlohmann::json::parse(input);
+    EXPECT_FALSE(document["ops"][1]["attributes"].contains("sampling"));
+    ASSERT_TRUE(opk::config::validateOpChainJson(document.dump(), path.string()));
+    for (const auto *const sampling : {"nearest", "bilinear"}) {
+        document["ops"][1]["attributes"]["sampling"] = sampling;
+        EXPECT_TRUE(opk::config::validateOpChainJson(document.dump(), path.string()));
+    }
+    document["ops"][1]["attributes"]["sampling"] = "unknown";
+    EXPECT_FALSE(opk::config::validateOpChainJson(document.dump(), path.string()));
+}
+
+TEST(ConfigValidator, ExplicitImageBindingDefersCustomInputCapabilitiesToRuntime) {
+    const auto path = std::filesystem::path{OPK_REPOSITORY_ROOT} /
+                      "config/models/ultraface-rfb-320/opchain.json";
+    std::ifstream input(path);
+    ASSERT_TRUE(input);
+    auto document = nlohmann::json::parse(input);
+    auto &ops = document["ops"];
+    ops[1]["attributes"]["inferenceInstance"] = "query";
+    ops[2]["instanceId"] = "query";
+    const nlohmann::json vendorInput{{"id", "custom/input-preprocess/InputPreprocessor"},
+                                     {"attributes", nlohmann::json::object()}};
+    ops.insert(ops.begin() + 2, vendorInput);
+    const auto contents = document.dump();
+    const auto sourcePath = path.string();
+    const auto validation = opk::config::validateOpChainJson(contents, sourcePath);
+    EXPECT_TRUE(validation);
+
+    auto descriptor = builtInStage();
+    descriptor.ops[1].attributes.set("inferenceInstance", "query");
+    descriptor.ops[2].instanceId = "query";
+    descriptor.ops.insert(
+        descriptor.ops.begin() + 2,
+        {"custom/InputPreprocessor", std::nullopt, {}, {}, opk::op::StageRole::InputPreprocess});
+    EXPECT_TRUE(opk::config::validateOpChainSemantics(descriptor).ok());
+    descriptor.ops.insert(descriptor.ops.begin() + 2,
+                          {"custom/AnotherInputPreprocessor",
+                           std::nullopt,
+                           {},
+                           {},
+                           opk::op::StageRole::InputPreprocess});
+    EXPECT_TRUE(opk::config::validateOpChainSemantics(descriptor).ok());
+    auto invalid = descriptor;
+    invalid.ops[1].attributes = opk::AttributeMap{};
+    EXPECT_TRUE(
+        hasRule(opk::config::validateOpChainSemantics(invalid), "opchain.v3.builtin-stage"));
+    invalid = descriptor;
+    invalid.ops[1].attributes.set("inferenceInstance", "other");
+    EXPECT_TRUE(
+        hasRule(opk::config::validateOpChainSemantics(invalid), "opchain.v3.builtin-stage"));
+    invalid = descriptor;
+    invalid.ops[2].loopId = 1;
+    EXPECT_TRUE(
+        hasRule(opk::config::validateOpChainSemantics(invalid), "opchain.v3.builtin-stage"));
+    invalid = descriptor;
+    invalid.ops[2].id = "opk-std-ops/GenericImagePreprocess";
+    invalid.ops[2].role = opk::op::StageRole::ImagePreprocess;
+    EXPECT_TRUE(
+        hasRule(opk::config::validateOpChainSemantics(invalid), "opchain.v3.builtin-stage"));
+}
+
+TEST(ConfigValidator, CooperatingInputWritersCanTargetAnImplicitInferenceInstance) {
+    auto descriptor = builtInStage();
+    const auto secondStage = builtInStage();
+    descriptor.ops.insert(descriptor.ops.end(), secondStage.ops.begin(), secondStage.ops.end());
+    descriptor.ops[2].instanceId = "first";
+    descriptor.ops[5].attributes.set("inferenceInstance", "opk-future-ops-Inference-1");
+    descriptor.ops.insert(
+        descriptor.ops.begin() + 6,
+        {"vendor/InputWriter", std::nullopt, {}, {}, opk::op::StageRole::InputPreprocess});
+    EXPECT_TRUE(opk::config::validateOpChainSemantics(descriptor).ok());
+    descriptor.ops[5].attributes.set("inferenceInstance", "first");
+    EXPECT_TRUE(
+        hasRule(opk::config::validateOpChainSemantics(descriptor), "opchain.v3.builtin-stage"));
+}
+
+TEST(ConfigValidator, VendorInputChecksAreDeferredToBinding) {
+    auto descriptor = builtInStage();
+    descriptor.ops[1].attributes.set("inferenceInstance", "query");
+    descriptor.ops[2].instanceId = "query";
+    opk::op::OpChainDescriptor::Op writer{
+        "vendor/InputWriter", std::nullopt, {}, {}, opk::op::StageRole::InputPreprocess};
+    writer.attributes.set("inferenceInstance", "query");
+    writer.attributes.set("inputTensorIndex", int64_t{1});
+    descriptor.ops.insert(descriptor.ops.begin() + 2, writer);
+    EXPECT_TRUE(opk::config::validateOpChainSemantics(descriptor).ok());
+
+    auto invalid = descriptor;
+    invalid.ops[1].attributes.set("inferenceInstance", "other");
+    EXPECT_TRUE(
+        hasRule(opk::config::validateOpChainSemantics(invalid), "opchain.v3.builtin-stage"));
+    invalid = descriptor;
+    invalid.ops[2].attributes.set("inputTensorIndex", int64_t{0});
+    EXPECT_TRUE(opk::config::validateOpChainSemantics(invalid).ok());
+    invalid = descriptor;
+    invalid.ops[2].attributes.set("inputImageSourceName", "other");
+    EXPECT_TRUE(opk::config::validateOpChainSemantics(invalid).ok());
+    invalid = descriptor;
+    invalid.ops[2].attributes.set("inferenceInstance", "other");
+    EXPECT_TRUE(opk::config::validateOpChainSemantics(invalid).ok());
+    invalid = descriptor;
+    std::swap(invalid.ops[2], invalid.ops[3]);
+    EXPECT_FALSE(opk::config::validateOpChainSemantics(invalid).ok());
+    invalid = descriptor;
+    for (auto &op : invalid.ops) {
+        op.loopId = 1;
+    }
+    EXPECT_TRUE(
+        hasRule(opk::config::validateOpChainSemantics(invalid), "opchain.v3.builtin-stage"));
+}
+
 } // namespace
 
 TEST(ConfigValidator, UltraFaceLogitsUseOpChain2Contract) {
@@ -686,6 +802,51 @@ TEST(ConfigValidator, UltraFaceLogitsUseOpChain2Contract) {
 
     document["ops"][0]["attributes"]["scoresAreLogits"] = "true";
     EXPECT_FALSE(opk::config::validateOpChainJson(document.dump(), "opchain.json"));
+}
+
+TEST(ConfigValidator, QueryStageKeepsExplicitImageBindingAndTerminalContract) {
+    auto descriptor = builtInStage();
+    descriptor.ops[1].id = "custom/Image";
+    descriptor.ops[1].role = opk::op::StageRole::ImagePreprocess;
+    descriptor.ops[1].attributes.set("inferenceInstance", "query");
+    descriptor.ops[2].instanceId = "query";
+    descriptor.ops[3].id = "custom/Results";
+    descriptor.ops[3].role = opk::op::StageRole::Postprocess;
+    descriptor.ops.insert(descriptor.ops.begin() + 2,
+                          {"vendor/PromptPack",
+                           std::nullopt,
+                           {},
+                           {},
+                           opk::op::StageRole::InputPreprocess});
+    descriptor.ops.insert(descriptor.ops.begin(),
+                          {"vendor/PromptPrepare",
+                           std::nullopt,
+                           {},
+                           {},
+                           opk::op::StageRole::IntermediateProcess});
+    EXPECT_TRUE(opk::config::validateOpChainSemantics(descriptor).ok());
+
+    auto invalid = descriptor;
+    invalid.ops[2].attributes = opk::AttributeMap{};
+    EXPECT_TRUE(
+        hasRule(opk::config::validateOpChainSemantics(invalid), "opchain.v3.builtin-stage"));
+    invalid = descriptor;
+    invalid.ops[2].attributes.set("inferenceInstance", "other");
+    EXPECT_TRUE(
+        hasRule(opk::config::validateOpChainSemantics(invalid), "opchain.v3.builtin-stage"));
+    invalid = descriptor;
+    invalid.ops.back().id = "custom/NotTerminal";
+    invalid.ops.back().role = opk::op::StageRole::IntermediateProcess;
+    EXPECT_TRUE(
+        hasRule(opk::config::validateOpChainSemantics(invalid), "opchain.v3.builtin-stage"));
+    invalid = descriptor;
+    invalid.ops.insert(invalid.ops.end() - 1, invalid.ops.back());
+    EXPECT_TRUE(
+        hasRule(opk::config::validateOpChainSemantics(invalid), "opchain.v3.builtin-stage"));
+    invalid = descriptor;
+    invalid.ops[3].role = opk::op::StageRole::ImagePreprocess;
+    EXPECT_TRUE(
+        hasRule(opk::config::validateOpChainSemantics(invalid), "opchain.v3.builtin-stage"));
 }
 
 TEST(ConfigValidator, ExplicitIntermediateRoleDoesNotReplaceStageContracts) {
@@ -715,20 +876,4 @@ TEST(ConfigValidator, ExplicitRolesClassifyCustomStageNames) {
         descriptor.ops[index].id = "custom/Implementation" + std::to_string(index);
     }
     EXPECT_TRUE(opk::config::validateOpChainSemantics(descriptor).ok());
-}
-
-TEST(ConfigValidator, GenericImageSamplingAcceptsNearestAndBilinear) {
-    const auto path = std::filesystem::path{OPK_REPOSITORY_ROOT} /
-                      "config/models/ultraface-rfb-320/opchain.json";
-    std::ifstream input(path);
-    ASSERT_TRUE(input);
-    auto document = nlohmann::json::parse(input);
-    EXPECT_FALSE(document["ops"][1]["attributes"].contains("sampling"));
-    ASSERT_TRUE(opk::config::validateOpChainJson(document.dump(), path.string()));
-    for (const auto *const sampling : {"nearest", "bilinear"}) {
-        document["ops"][1]["attributes"]["sampling"] = sampling;
-        EXPECT_TRUE(opk::config::validateOpChainJson(document.dump(), path.string()));
-    }
-    document["ops"][1]["attributes"]["sampling"] = "unknown";
-    EXPECT_FALSE(opk::config::validateOpChainJson(document.dump(), path.string()));
 }

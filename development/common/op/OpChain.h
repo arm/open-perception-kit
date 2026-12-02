@@ -45,6 +45,10 @@ class OpChain {
     std::vector<opk::op::Op *> opPtrs;
     std::unique_ptr<ExecutionSelection> executionSelection;
     void clear();
+    size_t firstWorkerIndexForLoop(const size_t index, const size_t loopId) const;
+    size_t nextIndexAfterLoop(size_t index, const size_t loopId) const;
+    static opk::Result<OpSignal>
+    executeStage(Op &op, OpChainContext &context, const bool inference);
 
   public:
     OpChain();
@@ -84,6 +88,12 @@ class OpChain {
     getRequiredInputs(const std::string_view inferId,
                       const std::vector<opk::InputBinding> &bindings = {}) const;
     opk::Result<void> validateInputBindings(const std::vector<opk::InputBinding> &bindings) const;
+    /// Copies configured restrictions; contained identifiers have static storage duration.
+    std::vector<PromptConsumerCapability>
+    promptCapabilities(const std::string_view instanceId, const std::string_view sourceName) const;
+    bool acceptsPrompt(const opk::PromptFormat format,
+                       const std::string_view instanceId,
+                       const std::string_view sourceName) const;
     /// PCM window required by the bound inference inputs; zero means no audio input.
     /// PCM and preprocessed log-mel inputs require static, agreeing PCM windows.
     /// Audio chains must be unlooped.
