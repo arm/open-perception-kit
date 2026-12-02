@@ -1689,10 +1689,16 @@ class GeneratedSdkTests(unittest.TestCase):
                 self.assertFalse(imports & from_imports)
                 self.assertFalse(any(isinstance(node, ast.ExceptHandler) and node.type is None for node in nodes))
         # Exercise both generated accessors (local imports) and object unpacking
-        # (module-qualified imports) in a fresh interpreter.
-        subprocess.run([sys.executable, "-c", f"""
+        # (module-qualified imports) without relying on installed site packages.
+        supplied = release_package.perception_generate.CONTAINER_ARTIFACT_DIR / config.flatbuffers_wheel.filename
+        with tempfile.TemporaryDirectory(prefix="opk-binding-runtime-") as temporary:
+            wheel = release_artifacts.acquire_artifact(
+                config.flatbuffers_wheel, Path(temporary),
+                supplied=supplied if supplied.exists() else None,
+            )
+            subprocess.run([sys.executable, "-I", "-S", "-B", "-c", f"""
 import sys
-sys.path.insert(0, {str(package)!r})
+sys.path[:0] = [{str(package)!r}, {str(wheel)!r}]
 from open_perception_kit.packet import Envelope, decode
 from open_perception_kit.fb.open_perception_kit.metadata.AudioWindow import AudioWindowT
 from open_perception_kit.fb.open_perception_kit.metadata.AudioWindows import AudioWindowsT
