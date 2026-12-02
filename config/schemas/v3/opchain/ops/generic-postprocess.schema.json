@@ -820,6 +820,19 @@
           "default": false
         }
       }
+    },
+    "mobileSamMask": {
+      "title": "MobileSamMaskParser attributes v3",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "parser"
+      ],
+      "properties": {
+        "parser": {
+          "const": "MobileSamMaskParser"
+        }
+      }
     }
   },
   "if": {
@@ -905,6 +918,9 @@
           },
           {
             "$ref": "#/$defs/audioEventClassification"
+          },
+          {
+            "$ref": "#/$defs/mobileSamMask"
           }
         ]
       }

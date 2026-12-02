@@ -686,26 +686,30 @@ TEST(ConfigValidator, GenericImageSamplingAcceptsNearestAndBilinear) {
     EXPECT_FALSE(opk::config::validateOpChainJson(document.dump(), path.string()));
 }
 
+TEST(ConfigValidator, MobileSamSelectsBilinearSampling) {
+    const auto path = std::filesystem::path{OPK_REPOSITORY_ROOT} /
+                      "config/models/mobile-sam-int8-executorch/opchain.json";
+    std::ifstream input(path);
+    ASSERT_TRUE(input);
+    const auto document = nlohmann::json::parse(input);
+    EXPECT_EQ(document["ops"][1]["attributes"]["sampling"], "bilinear");
+}
+
 TEST(ConfigValidator, ExplicitImageBindingDefersCustomInputCapabilitiesToRuntime) {
     const auto path = std::filesystem::path{OPK_REPOSITORY_ROOT} /
-                      "config/models/ultraface-rfb-320/opchain.json";
+                      "config/models/mobile-sam-int8-executorch/opchain.json";
     std::ifstream input(path);
     ASSERT_TRUE(input);
     auto document = nlohmann::json::parse(input);
-    auto &ops = document["ops"];
-    ops[1]["attributes"]["inferenceInstance"] = "query";
-    ops[2]["instanceId"] = "query";
-    const nlohmann::json vendorInput{{"id", "custom/input-preprocess/InputPreprocessor"},
-                                     {"attributes", nlohmann::json::object()}};
-    ops.insert(ops.begin() + 2, vendorInput);
+    document["ops"][2]["id"] = "custom/input-preprocess/InputPreprocessor";
     const auto contents = document.dump();
     const auto sourcePath = path.string();
     const auto validation = opk::config::validateOpChainJson(contents, sourcePath);
     EXPECT_TRUE(validation);
 
     auto descriptor = builtInStage();
-    descriptor.ops[1].attributes.set("inferenceInstance", "query");
-    descriptor.ops[2].instanceId = "query";
+    descriptor.ops[1].attributes.set("inferenceInstance", "sam");
+    descriptor.ops[2].instanceId = "sam";
     descriptor.ops.insert(
         descriptor.ops.begin() + 2,
         {"custom/InputPreprocessor", std::nullopt, {}, {}, opk::op::StageRole::InputPreprocess});
@@ -751,15 +755,18 @@ TEST(ConfigValidator, CooperatingInputWritersCanTargetAnImplicitInferenceInstanc
         hasRule(opk::config::validateOpChainSemantics(descriptor), "opchain.v3.builtin-stage"));
 }
 
-TEST(ConfigValidator, VendorInputChecksAreDeferredToBinding) {
+TEST(ConfigValidator, BoxSpecificCrossOperationChecksAreDeferredToBinding) {
     auto descriptor = builtInStage();
-    descriptor.ops[1].attributes.set("inferenceInstance", "query");
-    descriptor.ops[2].instanceId = "query";
-    opk::op::OpChainDescriptor::Op writer{
-        "vendor/InputWriter", std::nullopt, {}, {}, opk::op::StageRole::InputPreprocess};
-    writer.attributes.set("inferenceInstance", "query");
-    writer.attributes.set("inputTensorIndex", int64_t{1});
-    descriptor.ops.insert(descriptor.ops.begin() + 2, writer);
+    descriptor.ops[1].attributes.set("inferenceInstance", "sam");
+    descriptor.ops[2].instanceId = "sam";
+    opk::op::OpChainDescriptor::Op box{"opk-std-ops/BoxPromptPreprocess",
+                                       std::nullopt,
+                                       {},
+                                       {},
+                                       opk::op::StageRole::InputPreprocess};
+    box.attributes.set("inferenceInstance", "sam");
+    box.attributes.set("inputBoxTensorIndex", int64_t{1});
+    descriptor.ops.insert(descriptor.ops.begin() + 2, box);
     EXPECT_TRUE(opk::config::validateOpChainSemantics(descriptor).ok());
 
     auto invalid = descriptor;
@@ -767,7 +774,7 @@ TEST(ConfigValidator, VendorInputChecksAreDeferredToBinding) {
     EXPECT_TRUE(
         hasRule(opk::config::validateOpChainSemantics(invalid), "opchain.v3.builtin-stage"));
     invalid = descriptor;
-    invalid.ops[2].attributes.set("inputTensorIndex", int64_t{0});
+    invalid.ops[2].attributes.set("inputBoxTensorIndex", int64_t{0});
     EXPECT_TRUE(opk::config::validateOpChainSemantics(invalid).ok());
     invalid = descriptor;
     invalid.ops[2].attributes.set("inputImageSourceName", "other");
@@ -784,6 +791,27 @@ TEST(ConfigValidator, VendorInputChecksAreDeferredToBinding) {
     }
     EXPECT_TRUE(
         hasRule(opk::config::validateOpChainSemantics(invalid), "opchain.v3.builtin-stage"));
+}
+
+TEST(ConfigValidator, MobileSamDescriptorAndPromptAttributesUsePublishedFormat) {
+    const auto path = std::filesystem::path{OPK_REPOSITORY_ROOT} /
+                      "config/models/mobile-sam-int8-executorch/opchain.json";
+    std::ifstream file(path);
+    ASSERT_TRUE(file);
+    const auto original = nlohmann::json::parse(file);
+    const auto valid = opk::config::validateOpChainJson(original.dump());
+    ASSERT_TRUE(valid) << valid.error().toText();
+    EXPECT_TRUE(opk::config::validateOpChainSemantics(*valid).ok());
+    for (const auto &attributes :
+         {nlohmann::json{{"inferenceInstance", "sam"}},
+          nlohmann::json{{"inferenceInstance", "sam"}, {"inputBoxTensorIndex", -1}},
+          nlohmann::json{{"inferenceInstance", "sam"}, {"inputBoxTensorIndex", 16}},
+          nlohmann::json{
+              {"inferenceInstance", "sam"}, {"inputBoxTensorIndex", 1}, {"unknown", 0}}}) {
+        auto invalid = original;
+        invalid["ops"][2]["attributes"] = attributes;
+        EXPECT_FALSE(opk::config::validateOpChainJson(invalid.dump()));
+    }
 }
 
 } // namespace
