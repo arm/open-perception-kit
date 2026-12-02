@@ -47,7 +47,7 @@ partition "Startup and module setup" {
   fork
     :`opkinfer::start()` allocates members\nand reads `opchain-path`;
     :`OpChain::setupFromFile(opchain.json)`\nparses `OpChainDescriptor` JSON;
-    :For each `library/op` entry,\n`OpRef::bind()` loads the shared library,\nresolves factory symbols,\ncreates the Op instance,\nand runs `configure(attributes)`;
+    :For each `library/role/op` entry,\n`OpRef::bind()` loads the shared library,\nresolves factory symbols,\ncreates the Op instance,\nand runs `configure(attributes)`;
     :Inference Op `configure()` loads\n`model.json` and backend runtime state;
     :`OpChain::bind()` wires dependencies,\nvalidates grouped `loopId`;
     :Emit `opk-model-register` downstream;

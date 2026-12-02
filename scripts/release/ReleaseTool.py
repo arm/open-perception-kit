@@ -67,9 +67,9 @@ MLWL_LEGAL_NOTICES = (
     "patches/0001-vulkan-device-compatibility.patch",
 )
 MLWL_RUNTIME_LIBRARY = "libmlworkloadlib.so"
-ONNX_INFERENCE_OP = "opk-onnx-ops/Inference"
+ONNX_INFERENCE_OP = "opk-onnx-ops/inference/Inference"
 ONNX_MODEL_SUFFIX = ".onnx"
-EXECUTORCH_INFERENCE_OP = "opk-executorch-ops/Inference"
+EXECUTORCH_INFERENCE_OP = "opk-executorch-ops/inference/Inference"
 EXECUTORCH_MODEL_SUFFIX = ".pte"
 RELEASE_MODELS = {
     "mobilegaze-mobilenet-v2": (ONNX_INFERENCE_OP, ONNX_MODEL_SUFFIX),
@@ -690,7 +690,7 @@ def validate_release_payload(package_root: Path, repo_root: Path | None) -> None
             fail(f"Packaged model payload must contain only configuration files: {path}")
     packaged_schema_root = package_root / "share/opk/schemas/json"
     schemas = validate_schema_tree(packaged_schema_root)
-    required = {Path("v1/pipeline.schema.json"), Path("v2/model.schema.json"), Path("v2/opchain.schema.json")}
+    required = {Path("v1/pipeline.schema.json"), Path("v2/model.schema.json"), Path("v3/opchain.schema.json")}
     missing = required - schemas
     if missing:
         fail(f"Required descriptor schemas are missing: {sorted(str(path) for path in missing)}")

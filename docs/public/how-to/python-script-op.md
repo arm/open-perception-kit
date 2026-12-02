@@ -22,7 +22,7 @@ limitations under the License.
 
 # Run a stateful Python script in an OpChain
 
-Use `opk-python-ops/PythonScript` when a trusted Python script needs to inspect
+Use `opk-python-ops/postprocess/PythonScript` when a trusted Python script needs to inspect
 inference output tensors or append schema-defined data to `FrameResults`. The
 script runs inside the pipeline process and is loaded once for each Op instance,
 so module globals persist between calls.
@@ -58,11 +58,13 @@ interpreter; it does not reinitialize or take ownership of that interpreter.
 
 ## Configure the Op
 
-Add the operation at the required position in an OpChain:
+In an OpChain with version `3.0.0`, explicitly select `postprocess` when the script
+produces the stage result, or `intermediate-process` when another postprocessor follows.
+For a terminal script:
 
 ```json
 {
-  "id": "opk-python-ops/PythonScript",
+  "id": "opk-python-ops/postprocess/PythonScript",
   "instanceId": "python-classifier",
   "attributes": {
     "script": "scripts/process.py",
@@ -79,7 +81,7 @@ changing a script.
 `instanceId` is optional, but assigning one gives payloads a stable producer
 identity even if the operation order changes.
 
-OpChain format `2.0.0` supports payload-only `providedOutputs` and named
+OpChain format `3.0.0` supports payload-only `providedOutputs` and named
 `requiredInputs`. An output declares `payloadType`, for example
 `open_perception_kit.metadata.BoxDetections`. An input also declares `inputId`
 and optionally `sourceOp` (an earlier Op's `instanceId`) or `producerId` (a concrete
@@ -97,7 +99,7 @@ Place the operation after inference to receive output tensors. It may also be
 used elsewhere in the chain, in which case `tensors` is empty when no inference
 outputs are available. A PythonScript operation may be the terminal
 postprocessor for an inference stage when it appends all required FrameResults
-itself. It may instead appear before `opk-std-ops/GenericPostprocess` when Python
+itself. Use `opk-python-ops/intermediate-process/PythonScript` before `opk-std-ops/postprocess/GenericPostprocess` when Python
 and native postprocessing both need the same inference outputs.
 
 ## Implement the script
@@ -180,7 +182,7 @@ observe memory reused by the next inference and eventually become unsafe.
 ## Run the checked-in BlazeFace demonstration
 
 The checked-in `development/examples/byom-blazeface` example uses
-`opk-python-ops/PythonScript` after ONNX inference for model-specific
+`opk-python-ops/postprocess/PythonScript` after ONNX inference for model-specific
 postprocessing. Build with Python operations enabled, then run it from the
 official development container:
 

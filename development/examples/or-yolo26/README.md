@@ -17,7 +17,7 @@ limitations under the License.
 
 # OR YOLO26 prototype
 
-`opk-or-ops/Inference` loads a trusted native runtime library selected by
+`opk-or-ops/inference/Inference` loads a trusted native runtime library selected by
 `runtimeLibrary` in `model.json`. `modelFile` selects the network, independently.
 Both paths resolve relative to the descriptor; absolute paths are preserved.
 Model descriptor version 1.3 adds this optional field. Existing ONNX, ExecuTorch
@@ -70,7 +70,7 @@ before configuring Meson or building an OPK container.
 
 The provider and runtime must agree on the exact interface version (currently 10).
 The plugin resolves `or_get_api`; rebuild libraries previously exporting
-`lrt_get_api`. OpChains select `opk-or-ops/Inference`, and the Meson option is
+`lrt_get_api`. OpChains select `opk-or-ops/inference/Inference`, and the Meson option is
 `or_runtime`.
 
 Prototype limits: static Float32 tensors, rank 1–8, stateless networks, synchronous

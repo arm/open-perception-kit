@@ -1,5 +1,5 @@
 {
-  "version": "2.0.0",
+  "version": "3.0.1",
   "name": "BYOM BlazeFace JSON",
   "displayName": "BYOM BlazeFace JSON",
   "task": "Face detection",
@@ -7,24 +7,24 @@
   "description": "BlazeFace inference with caller-owned JSON postprocessing.",
   "ops": [
     {
-      "id": "opk-std-ops/InferenceController",
+      "id": "opk-std-ops/controller/InferenceController",
       "attributes": {}
     },
     {
-      "id": "opk-std-ops/GenericImagePreprocess",
+      "id": "opk-std-ops/image-preprocess/GenericImagePreprocess",
       "attributes": {
         "inputImageTensorIndex": 0,
         "inputImageSourceName": "pipelineVideoFrame"
       }
     },
     {
-      "id": "opk-onnx-ops/Inference",
+      "id": "opk-onnx-ops/inference/Inference",
       "attributes": {
         "modelDescriptor": "model.json"
       }
     },
     {
-      "id": "opk-python-ops/PythonScript",
+      "id": "opk-python-ops/postprocess/PythonScript",
       "instanceId": "blazeface-json-postprocessor",
       "attributes": {
         "script": "postprocess.py"

@@ -140,13 +140,13 @@ After running a recipe by clicking `Run Recipe`, you will get the measurement re
 
 ## ONNX thread tuning
 
-Set `intraOpNumThreads` in an `opk-onnx-ops/Inference` Op's attributes to
+Set `intraOpNumThreads` in an `opk-onnx-ops/inference/Inference` Op's attributes to
 control parallel work within individual ONNX operators. Set `interOpNumThreads`
 to control parallel execution of independent operators within that model:
 
 ```json
 {
-  "id": "opk-onnx-ops/Inference",
+  "id": "opk-onnx-ops/inference/Inference",
   "attributes": {
     "modelDescriptor": "model.json",
     "intraOpNumThreads": 2,

@@ -17,7 +17,7 @@ limitations under the License.
 
 # MLWL inference
 
-`opk-mlwl-ops/Inference` runs VGF models through the ML Workload Library for
+`opk-mlwl-ops/inference/Inference` runs VGF models through the ML Workload Library for
 Vulkan. Use `modelDescriptor` as with the other backends; preprocessing and
 postprocessing stay in the OpChain.
 

@@ -1,5 +1,5 @@
 {
-  "version": "2.1.0",
+  "version": "3.0.0",
   "name": "YamNet",
   "displayName": "YAMNet audio events",
   "task": "Audio event classification",
@@ -7,7 +7,7 @@
   "description": "Classifies overlapping mono 16 kHz audio windows with independent event probabilities.",
   "ops": [
     {
-      "id": "opk-std-ops/GenericAudioPreprocess",
+      "id": "opk-std-ops/audio-preprocess/GenericAudioPreprocess",
       "attributes": {
         "inputAudioTensorIndex": 0,
         "logMel": {
@@ -29,13 +29,13 @@
       }
     },
     {
-      "id": "opk-onnx-ops/Inference",
+      "id": "opk-onnx-ops/inference/Inference",
       "attributes": {
         "modelDescriptor": "model.json"
       }
     },
     {
-      "id": "opk-std-ops/GenericPostprocess",
+      "id": "opk-std-ops/postprocess/GenericPostprocess",
       "attributes": {
         "parser": "AudioEventClassificationParser",
         "labelSet": "audioset:yamnet-521",

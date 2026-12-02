@@ -218,11 +218,13 @@ TEST(ConfigValidator, CompatibleMinorAndPatchVersionsSurviveRoundTrips) {
             {"dynamicOutput", true},
             {"inputTensors",
              {{{"shape", {1}}, {"dataKind", "RawTensorData"}, {"valueType", "Float32"}}}}};
-        const nlohmann::json opchain{
-            {"version", version},
-            {"name", "Chain"},
-            {"description", "Version test"},
-            {"ops", {{{"id", "custom/Operation"}, {"attributes", nlohmann::json::object()}}}}};
+        const auto chainVersion = "3" + std::string(version).substr(1);
+        const nlohmann::json opchain{{"version", chainVersion},
+                                     {"name", "Chain"},
+                                     {"description", "Version test"},
+                                     {"ops",
+                                      {{{"id", "custom/intermediate-process/Operation"},
+                                        {"attributes", nlohmann::json::object()}}}}};
         const auto pipelineVersion = "1" + std::string(version).substr(1);
         const nlohmann::json pipeline{{"version", pipelineVersion},
                                       {"description", "Version test"},
@@ -234,7 +236,7 @@ TEST(ConfigValidator, CompatibleMinorAndPatchVersionsSurviveRoundTrips) {
         ASSERT_TRUE(chainResult) << chainResult.error().toText();
         ASSERT_TRUE(pipelineResult) << pipelineResult.error().toText();
         EXPECT_EQ(nlohmann::json(*modelResult).at("version"), version);
-        EXPECT_EQ(nlohmann::json(*chainResult).at("version"), version);
+        EXPECT_EQ(nlohmann::json(*chainResult).at("version"), chainVersion);
         EXPECT_EQ(pipelineResult->at("version"), pipelineVersion);
     }
 }
@@ -310,10 +312,10 @@ TEST(ConfigValidator, TypedValidationRejectsMismatchedRoutingFilename) {
     })",
                                                       "opchain.json");
     const auto opchain = opk::config::validateOpChainJson(R"({
-        "version": "2.0.0",
+        "version": "3.0.0",
         "name": "opchain",
         "description": "Routing test.",
-        "ops": [{"id": "custom/Operation", "attributes": {}}]
+        "ops": [{"id": "custom/intermediate-process/Operation", "attributes": {}}]
     })",
                                                           "model.json");
 
@@ -343,11 +345,11 @@ TEST(ConfigValidator, SchemasRejectValuesThatCannotProjectToFiniteFloat) {
         }]
     })");
     const auto gamma = opk::config::validateOpChainJson(R"({
-        "version": "2.0.0",
+        "version": "3.0.0",
         "name": "large-gamma",
         "description": "Reject gamma that narrows to infinity.",
         "ops": [{
-            "id": "opk-std-ops/GenericPostprocess",
+            "id": "opk-std-ops/postprocess/GenericPostprocess",
             "attributes": {"parser": "PaddleOcrDetectionParser", "gamma": 1e308}
         }]
     })");
@@ -367,11 +369,12 @@ TEST(ConfigValidator, ModelAndOpChainSemanticsRejectControlCharactersInNames) {
         {"dynamicOutput", true},
         {"inputTensors",
          {{{"shape", {1}}, {"dataKind", "RawTensorData"}, {"valueType", "Float32"}}}}};
-    nlohmann::json opchain{
-        {"version", "2.0.0"},
-        {"name", "opchain"},
-        {"description", "Control-character test."},
-        {"ops", {{{"id", "custom/Operation"}, {"attributes", nlohmann::json::object()}}}}};
+    nlohmann::json opchain{{"version", "3.0.0"},
+                           {"name", "opchain"},
+                           {"description", "Control-character test."},
+                           {"ops",
+                            {{{"id", "custom/intermediate-process/Operation"},
+                              {"attributes", nlohmann::json::object()}}}}};
 
     for (const std::string &control :
          {std::string{"\0", 1}, std::string{"\x7f", 1}, std::string{"\xc2\x80", 2}}) {
@@ -399,13 +402,13 @@ TEST(ConfigValidator, CanonicalModelAndOpChainSerializationRevalidates) {
         ]
     })");
     const auto opchain = opk::config::validateOpChainJson(R"({
-        "version": "2.0.0",
+        "version": "3.0.0",
         "name": "roundtrip-opchain",
         "description": "Round-trip a custom operation.",
         "displayName": "Round-trip model",
         "task": "Contract validation",
         "runtime": "CustomRT",
-        "ops": [{"id": "custom/Operation", "attributes": {"nested": [1, true, null]}}]
+        "ops": [{"id": "custom/intermediate-process/Operation", "attributes": {"nested": [1, true, null]}}]
     })");
 
     ASSERT_TRUE(model) << model.error().toText();
@@ -427,14 +430,15 @@ TEST(ConfigValidator, CanonicalModelAndOpChainSerializationRevalidates) {
 }
 
 TEST(ConfigValidator, OpChainDisplayMetadataUsesNonEmptyStrings) {
-    nlohmann::json opchain{
-        {"version", "2.0.0"},
-        {"name", "display-metadata"},
-        {"description", "Validate optional display metadata."},
-        {"displayName", "Display name"},
-        {"task", "Object detection"},
-        {"runtime", "ONNX"},
-        {"ops", {{{"id", "custom/Operation"}, {"attributes", nlohmann::json::object()}}}}};
+    nlohmann::json opchain{{"version", "3.0.0"},
+                           {"name", "display-metadata"},
+                           {"description", "Validate optional display metadata."},
+                           {"displayName", "Display name"},
+                           {"task", "Object detection"},
+                           {"runtime", "ONNX"},
+                           {"ops",
+                            {{{"id", "custom/intermediate-process/Operation"},
+                              {"attributes", nlohmann::json::object()}}}}};
 
     EXPECT_TRUE(opk::config::validateOpChainJson(opchain.dump()));
 
@@ -456,16 +460,17 @@ TEST(ConfigValidator, SemanticsRejectEmbeddedNullAtRuntimeStringBoundaries) {
         {"dynamicOutput", true},
         {"inputTensors",
          {{{"shape", {1}}, {"dataKind", "RawTensorData"}, {"valueType", "Float32"}}}}};
-    nlohmann::json opchain{
-        {"version", "2.0.0"},
-        {"name", "opchain"},
-        {"description", "Runtime boundary controls."},
-        {"ops", {{{"id", "custom/Operation"}, {"attributes", nlohmann::json::object()}}}}};
+    nlohmann::json opchain{{"version", "3.0.0"},
+                           {"name", "opchain"},
+                           {"description", "Runtime boundary controls."},
+                           {"ops",
+                            {{{"id", "custom/intermediate-process/Operation"},
+                              {"attributes", nlohmann::json::object()}}}}};
 
     const auto modelResult = opk::config::validateModelJson(model.dump());
-    opchain["ops"][0]["id"] = "custom/" + embeddedNull;
+    opchain["ops"][0]["id"] = "custom/intermediate-process/" + embeddedNull;
     const auto opIdResult = opk::config::validateOpChainJson(opchain.dump());
-    opchain["ops"][0] = {{"id", "opk-future-ops/Inference"},
+    opchain["ops"][0] = {{"id", "opk-future-ops/inference/Inference"},
                          {"attributes", {{"modelDescriptor", embeddedNull}}}};
     const auto modelDescriptorResult = opk::config::validateOpChainJson(opchain.dump());
 
@@ -473,17 +478,17 @@ TEST(ConfigValidator, SemanticsRejectEmbeddedNullAtRuntimeStringBoundaries) {
     ASSERT_FALSE(opIdResult);
     ASSERT_FALSE(modelDescriptorResult);
     EXPECT_TRUE(hasRule(modelResult.error(), "model.v2.model-file-control"));
-    EXPECT_TRUE(hasRule(opIdResult.error(), "opchain.v2.op-id-control"));
-    EXPECT_TRUE(hasRule(modelDescriptorResult.error(), "opchain.v2.model-descriptor-control"));
+    EXPECT_TRUE(hasRule(opIdResult.error(), "opchain.v3.op-id-control"));
+    EXPECT_TRUE(hasRule(modelDescriptorResult.error(), "opchain.v3.model-descriptor-control"));
 }
 
 TEST(ConfigValidator, PcmWindowNormalizationContract) {
     nlohmann::json document{
-        {"version", "2.2.0"},
+        {"version", "3.0.0"},
         {"name", "pcm-normalization"},
         {"description", "Normalize scheduled PCM windows"},
         {"ops",
-         {{{"id", "opk-std-ops/GenericAudioPreprocess"},
+         {{{"id", "opk-std-ops/audio-preprocess/GenericAudioPreprocess"},
            {"attributes", {{"pcmNormalization", {{"kind", "window"}, {"epsilon", 1e-10}}}}}}}}};
     EXPECT_TRUE(opk::config::validateOpChainJson(document.dump()));
     auto &attributes = document["ops"][0]["attributes"];
@@ -501,11 +506,11 @@ TEST(ConfigValidator, PcmWindowNormalizationContract) {
 }
 
 TEST(ConfigValidator, AudioEventParserRequiresIndependentActivationAndPositiveTopK) {
-    nlohmann::json document{{"version", "2.1.0"},
+    nlohmann::json document{{"version", "3.0.0"},
                             {"name", "events"},
                             {"description", "Audio event classification"},
                             {"ops",
-                             {{{"id", "opk-std-ops/GenericPostprocess"},
+                             {{{"id", "opk-std-ops/postprocess/GenericPostprocess"},
                                {"attributes",
                                 {{"parser", "AudioEventClassificationParser"},
                                  {"labelSet", "test:audio-events"},
@@ -582,10 +587,10 @@ TEST(ConfigValidator, PitchParserRequiresExplicitGridDecoderAndThresholds) {
                               {"minimumRms", 0.001}};
     const auto valid = [](const nlohmann::json &a) {
         const nlohmann::json doc{
-            {"version", "2.3.0"},
+            {"version", "3.0.0"},
             {"name", "pitch"},
             {"description", "Pitch estimation"},
-            {"ops", {{{"id", "opk-std-ops/GenericPostprocess"}, {"attributes", a}}}}};
+            {"ops", {{{"id", "opk-std-ops/postprocess/GenericPostprocess"}, {"attributes", a}}}}};
         return static_cast<bool>(opk::config::validateOpChainJson(doc.dump()));
     };
     EXPECT_TRUE(valid(attributes));
@@ -624,7 +629,7 @@ TEST(ConfigValidator, PitchFrequencyLimitsRequireMaximumAtLeastMinimum) {
         }
         ASSERT_FALSE(result);
         ASSERT_EQ(result.error().issues.size(), 1u) << result.error().toText();
-        EXPECT_EQ(result.error().issues[0].rule, "opchain.v2.pitch-frequency-order");
+        EXPECT_EQ(result.error().issues[0].rule, "opchain.v3.pitch-frequency-order");
         EXPECT_EQ(result.error().issues[0].phase, opk::config::ValidationPhase::Descriptor);
         EXPECT_EQ(result.error().issues[0].instanceLocation, "/ops/2/attributes/maxFrequencyHz");
     }
@@ -640,9 +645,9 @@ TEST(ConfigValidator, YamnetIntegerAttributesRejectDecimalAndExponentNotation) {
         const char *rule;
     };
     for (const auto &test :
-         {Case{"/ops/2/attributes/outputTensorIndex", "opchain.v2.audio-parser-integer"},
-          Case{"/ops/2/attributes/topK", "opchain.v2.audio-parser-integer"},
-          Case{"/ops/0/attributes/logMel/frameCount", "opchain.v2.log-mel-integer"}}) {
+         {Case{"/ops/2/attributes/outputTensorIndex", "opchain.v3.audio-parser-integer"},
+          Case{"/ops/2/attributes/topK", "opchain.v3.audio-parser-integer"},
+          Case{"/ops/0/attributes/logMel/frameCount", "opchain.v3.log-mel-integer"}}) {
         const nlohmann::json::json_pointer pointer(test.location);
         const auto integer = original.at(pointer).dump();
         for (const auto *const suffix : {".0", "e0"}) {
