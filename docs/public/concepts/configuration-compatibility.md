@@ -49,9 +49,9 @@ Migrate each operation according to its selected responsibility:
 | Inference backends | `inference` |
 | GenericImagePreprocess, PaddleOcrPreprocess | `image-preprocess` |
 | GenericAudioPreprocess, TurnDetector | `audio-preprocess` |
-| BoxPromptPreprocess | `input-preprocess` |
-| GenericPostprocess, terminal PythonScript | `postprocess` |
-| Intermediate PythonScript, other intermediate work | `intermediate-process` |
+| BoxPromptPreprocess, YoloePromptPack | `input-preprocess` |
+| GenericPostprocess, YoloeInstancePostprocess, terminal PythonScript | `postprocess` |
+| YoloePromptPrepare, YoloePromptCollect, intermediate PythonScript, other intermediate work | `intermediate-process` |
 
 Set the chain's version to `3.0.0` after assigning all roles. Preserve its attributes,
 instance identities, bindings and loop IDs. Update custom operations to expose the

@@ -16,8 +16,27 @@
  */
 
 #include "Inference.h"
+#include <algorithm>
 #include <climits>
+#include <cmath>
+#include <cstdlib>
+#include <cstring>
+#include <filesystem>
 #include <gtest/gtest.h>
+
+namespace {
+class OnnxDynamicInput : public testing::Test {
+  protected:
+    std::filesystem::path assets;
+    void SetUp() override {
+        const char *const directory = std::getenv("OPK_QUERY_TEST_ASSETS");
+        if (!directory) {
+            GTEST_SKIP() << "Set OPK_QUERY_TEST_ASSETS to qualified dynamic ONNX fixtures";
+        }
+        assets = directory;
+    }
+};
+} // namespace
 
 TEST(OnnxInputStorage, DynamicShapeChangesAreAtomicAndRespectGraphAndByteBounds) {
     opk::onnx::Inference inference;
@@ -52,4 +71,41 @@ TEST(OnnxInputStorage, DynamicShapeChangesAreAtomicAndRespectGraphAndByteBounds)
     EXPECT_NE(inference.getInputTensorDataAddress(0), bound);
     ASSERT_TRUE(
         inference.resizeInputTensor(0, opk::Shape(1, 16, 512), opk::Dtype::Float32, MaxBytes));
+}
+
+TEST_F(OnnxDynamicInput, EncodersUseSharedBackendWithDynamicGroupsAndOriginalGraphMetadata) {
+    for (const bool visual : {false, true}) {
+        opk::onnx::Inference backend;
+        const auto setup = backend.setupFromJson(
+            (assets / (visual ? "model-visual-encoder.json" : "model-text-encoder.json")).string(),
+            2,
+            1);
+        ASSERT_TRUE(setup) << setup.error().info;
+        const size_t index = visual ? 1 : 0;
+        const auto declaredShape = visual ? opk::Shape(1, -1, 80, 80) : opk::Shape(-1, 77);
+        for (const int groups : {1, 4, 16, 1}) {
+            const auto shape = visual ? opk::Shape(1, groups, 80, 80) : opk::Shape(groups, 77);
+            const auto resized =
+                backend.resizeInputTensor(index,
+                                          shape,
+                                          visual ? opk::Dtype::Float32 : opk::Dtype::Int64,
+                                          16 * 80 * 80 * sizeof(float));
+            ASSERT_TRUE(resized) << resized.error().info;
+            EXPECT_EQ(backend.getDeclaredModel().inputs[index].shape, declaredShape);
+            EXPECT_EQ(backend.getModel().inputs[index].shape, shape);
+            if (visual) {
+                std::memset(backend.getInputTensorDataAddress(0), 0, 3 * 640 * 640 * sizeof(float));
+            }
+            const size_t bytes =
+                visual ? groups * 80 * 80 * sizeof(float) : groups * 77 * sizeof(int64_t);
+            std::memset(backend.getInputTensorDataAddress(index), 0, bytes);
+            const auto inferred = backend.inference();
+            ASSERT_TRUE(inferred) << inferred.error().info;
+            EXPECT_EQ(backend.getOutputTensorFinalShape(0), opk::Shape(1, groups, 512));
+            const auto *const data =
+                reinterpret_cast<const float *>(backend.getOutputTensorDataAddress(0));
+            EXPECT_TRUE(std::all_of(
+                data, data + groups * 512, [](const float value) { return std::isfinite(value); }));
+        }
+    }
 }
