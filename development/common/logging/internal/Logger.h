@@ -17,6 +17,7 @@
 
 #pragma once
 
+#include "LogReplay.h"
 #include "Targets.h"
 
 #include <array>
@@ -42,9 +43,12 @@ class Logger {
     Logger(Logger &&) = delete;
     Logger &operator=(Logger &&) = delete;
 
-    void write(Level level, std::string &&message);
+    void write(const Level level, std::string &&message);
     std::vector<TargetType> getEnabledTargets();
     bool setTargetState(TargetType type, bool enabled);
+    ReplayBatch readReplay(const std::optional<std::uint64_t> nextSequence,
+                           const std::size_t maxRecords,
+                           const std::size_t maxMessageBytes);
 
     /// Waits until every record accepted before this call has been dispatched or overwritten by
     /// the drop-oldest buffer policy, then flushes the enabled targets. A sequence boundary is used
@@ -54,10 +58,7 @@ class Logger {
     void flush();
 
   private:
-    // Adds the record to the log buffer
-    void appendRecord(Record &&record);
-    // reads out the oldest record from the log buffer
-    Record takeOldestRecord();
+    std::uint64_t oldestRetainedSequence() const;
     // Return true if the records before the boundary parameter are all written out to the log
     // targets.
     bool recordsBeforeBoundaryProcessed(std::uint64_t boundary) const;
@@ -83,8 +84,8 @@ class Logger {
     // Buffer for the logs
     std::array<Record, BufferCapacity> m_records;
 
-    std::size_t m_oldestRecordIndex{0};
-    std::size_t m_bufferedRecordCount{0};
+    // Dispatch advances independently of retention. A slot is reused after one lap of the ring.
+    std::uint64_t m_nextDispatchSequence{0};
     std::uint64_t m_nextSequence{0};
     bool m_recordInProgress{false};
     std::uint64_t m_inFlightSequence{0};

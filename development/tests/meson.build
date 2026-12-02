@@ -795,7 +795,7 @@ test(
   timeout : 90,
 )
 test('gst_video_buffer_tests', gst_video_buffer_tests)
-foreach endpoint : ['control', 'webrtc']
+foreach endpoint : ['control', 'webrtc', 'runtime-logs']
   test(
     'opksink_websocket_json_' + endpoint,
     gst_python,

@@ -608,6 +608,143 @@ function resolveWebRtcIceConfig(opkConfig = {}) {
   };
 }
 
+// development/web/src/copy-utils.js?v=icon-copy-buttons-20260608
+async function writeClipboard(text2) {
+  if (navigator.clipboard?.writeText) {
+    try {
+      await navigator.clipboard.writeText(text2);
+      return;
+    } catch {
+    }
+  }
+  const buffer = document.createElement("textarea");
+  buffer.value = text2;
+  buffer.readOnly = true;
+  buffer.style.position = "fixed";
+  buffer.style.opacity = "0";
+  document.body.appendChild(buffer);
+  const activeElement = document.activeElement;
+  let copied = false;
+  try {
+    buffer.focus();
+    buffer.select();
+    copied = document.execCommand("copy");
+  } finally {
+    buffer.remove();
+    activeElement?.focus?.();
+  }
+  if (!copied) throw new Error("Clipboard write failed");
+}
+function setButtonIcon(button2, iconName) {
+  const icon2 = button2?.querySelector("[data-icon]");
+  if (!icon2)
+    return;
+  icon2.dataset.icon = iconName;
+}
+function setButtonFeedback(button2, state, label) {
+  button2.dataset.copyState = state;
+  button2.setAttribute("aria-label", label);
+  button2.title = label;
+  setButtonIcon(button2, state === "copied" ? "check" : "copy");
+}
+async function copyTextWithFeedback(button2, text2, emptyText = "Empty") {
+  if (!button2) return;
+  if (!String(text2 || "").trim()) return;
+  const originalLabel = button2.getAttribute("aria-label") || button2.title || "Copy";
+  if (button2.copyFeedbackTimer) {
+    clearTimeout(button2.copyFeedbackTimer);
+    button2.copyFeedbackTimer = null;
+  }
+  button2.dataset.copyState = "copying";
+  try {
+    await writeClipboard(text2);
+    setButtonFeedback(button2, text2 ? "copied" : "empty", text2 ? "Copied" : emptyText);
+  } catch (error) {
+    console.debug("Clipboard copy failed", error);
+    setButtonFeedback(button2, "failed", "Copy failed");
+  }
+  button2.copyFeedbackTimer = setTimeout(() => {
+    setButtonFeedback(button2, "idle", originalLabel);
+    button2.copyFeedbackTimer = null;
+  }, 1500);
+}
+function setCopyButtonAvailable(button2, available2) {
+  if (!button2) return;
+  button2.disabled = !available2;
+  button2.setAttribute("aria-disabled", available2 ? "false" : "true");
+}
+
+// development/web/src/debug-log.js
+var copyButton = document.getElementById("copyDebugLogBtn");
+var logEl = document.getElementById("log");
+var MAX_RUNTIME_ROWS = 1024;
+var runtimeRows = [];
+function appendLogLine(container, source, severity, message, time) {
+  const line = document.createElement("div");
+  line.className = "log-line" + (severity === "Error" ? " error" : "");
+  const timestamp = document.createElement("span");
+  timestamp.textContent = `[${time}]`;
+  const tag = document.createElement("span");
+  tag.className = "log-tag";
+  tag.textContent = `${source} \xB7 ${severity}`;
+  line.append(timestamp, " ", tag, " ", message);
+  container.append(line);
+  return line;
+}
+function appendWebRtcLog(message, type = "info") {
+  if (logEl) {
+    const severity = type === "error" ? "Error" : "Info";
+    appendLogLine(logEl, "WebRTC", severity, String(message), (/* @__PURE__ */ new Date()).toLocaleTimeString());
+    logEl.scrollTop = logEl.scrollHeight;
+  }
+  console[type === "error" ? "error" : "log"]("[WebRTC UI]", message);
+}
+function appendRuntimeLogs({ reset, records }) {
+  if (!logEl || !Array.isArray(records)) return;
+  if (reset) {
+    for (const row of runtimeRows.splice(0)) row.remove();
+  }
+  const rows = document.createDocumentFragment();
+  for (const record of records.slice(-MAX_RUNTIME_ROWS)) {
+    if (!record || typeof record.timestampMs !== "number" || typeof record.message !== "string" || !["Error", "Warn", "Notice", "Info", "Debug"].includes(record.severity)) continue;
+    const time = new Date(record.timestampMs);
+    if (!Number.isFinite(time.getTime())) continue;
+    runtimeRows.push(appendLogLine(
+      rows,
+      "OPK runtime",
+      record.severity,
+      record.message,
+      time.toISOString()
+    ));
+  }
+  for (const row of runtimeRows.splice(0, Math.max(0, runtimeRows.length - MAX_RUNTIME_ROWS))) {
+    row.remove();
+  }
+  logEl.append(rows);
+  logEl.scrollTop = logEl.scrollHeight;
+}
+function getLogText() {
+  if (!logEl) return "";
+  return Array.from(logEl.querySelectorAll(".log-line")).map((line) => line.textContent.trim()).filter(Boolean).join("\n");
+}
+async function copyLog() {
+  if (!copyButton) return;
+  const logText = getLogText();
+  await copyTextWithFeedback(copyButton, logText, "Copy");
+}
+function updateCopyButtonState() {
+  setCopyButtonAvailable(copyButton, !!logEl?.querySelector(".log-line"));
+}
+copyButton?.addEventListener("click", copyLog);
+if (logEl) {
+  new MutationObserver(updateCopyButtonState).observe(logEl, {
+    childList: true,
+    subtree: true,
+    characterData: true
+  });
+}
+updateCopyButtonState();
+
 // development/web/src/webrtc.js
 var video = document.getElementById("video");
 var statusPill = document.getElementById("status-pill");
@@ -616,7 +753,6 @@ var statusSubtextEl = document.getElementById("status-subtext");
 var statusLineEl = document.getElementById("status-line");
 var overlay = document.getElementById("video-overlay");
 var overlayText = document.getElementById("overlay-text");
-var logEl = document.getElementById("log");
 function setStatus(state, label, subtext) {
   if (statusPill) {
     statusPill.classList.remove("connecting", "connected", "reconnecting", "disconnected", "stopped");
@@ -651,16 +787,6 @@ function setStatusLine(text2) {
     statusLineEl.textContent = text2;
   }
 }
-function appendLog(message, type = "info") {
-  const div = document.createElement("div");
-  div.className = "log-line" + (type === "error" ? " error" : "");
-  const time = (/* @__PURE__ */ new Date()).toLocaleTimeString();
-  div.innerHTML = `<span>[${time}]</span> <span class="log-tag">${type === "error" ? "ERR" : "LOG"}</span>`;
-  div.append(String(message));
-  logEl.appendChild(div);
-  logEl.scrollTop = logEl.scrollHeight;
-  console[type === "error" ? "error" : "log"]("[WebRTC UI]", message);
-}
 var WS_PROTO = location.protocol === "https:" ? "wss" : "ws";
 var WS_HOST = location.hostname;
 var WS_PORT = window.OPK_CONFIG && window.OPK_CONFIG.wsPort || (location.port || (location.protocol === "https:" ? 443 : 80));
@@ -672,14 +798,14 @@ var client = createWebRtcClient({
   signalingUrl: SIGNALING_URL,
   ...WEBRTC_TIMING_CONFIG,
   ...WEBRTC_ICE_CONFIG,
-  logger: appendLog,
+  logger: appendWebRtcLog,
   onStatus: setStatus,
   onVideoFrame: (message) => {
     window.dispatchEvent(new CustomEvent("video-frame-metadata", { detail: message }));
   },
   onRemoteTrack: (track) => {
     if (track.kind === "audio")
-      appendLog("Audio track attached. If muted=false, you should hear sound.");
+      appendWebRtcLog("Audio track attached. If muted=false, you should hear sound.");
   },
   WebSocketFactory: (url) => new WebSocket(url),
   RTCPeerConnectionFactory: (options) => new RTCPeerConnection(options),
@@ -2642,72 +2768,6 @@ videoFeedButton?.addEventListener("click", () => {
   setVideoFeedHidden(!videoFeedHidden);
 });
 
-// development/web/src/copy-utils.js?v=icon-copy-buttons-20260608
-async function writeClipboard(text2) {
-  if (navigator.clipboard?.writeText) {
-    try {
-      await navigator.clipboard.writeText(text2);
-      return;
-    } catch {
-    }
-  }
-  const buffer = document.createElement("textarea");
-  buffer.value = text2;
-  buffer.readOnly = true;
-  buffer.style.position = "fixed";
-  buffer.style.opacity = "0";
-  document.body.appendChild(buffer);
-  const activeElement = document.activeElement;
-  let copied = false;
-  try {
-    buffer.focus();
-    buffer.select();
-    copied = document.execCommand("copy");
-  } finally {
-    buffer.remove();
-    activeElement?.focus?.();
-  }
-  if (!copied) throw new Error("Clipboard write failed");
-}
-function setButtonIcon(button2, iconName) {
-  const icon2 = button2?.querySelector("[data-icon]");
-  if (!icon2)
-    return;
-  icon2.dataset.icon = iconName;
-}
-function setButtonFeedback(button2, state, label) {
-  button2.dataset.copyState = state;
-  button2.setAttribute("aria-label", label);
-  button2.title = label;
-  setButtonIcon(button2, state === "copied" ? "check" : "copy");
-}
-async function copyTextWithFeedback(button2, text2, emptyText = "Empty") {
-  if (!button2) return;
-  if (!String(text2 || "").trim()) return;
-  const originalLabel = button2.getAttribute("aria-label") || button2.title || "Copy";
-  if (button2.copyFeedbackTimer) {
-    clearTimeout(button2.copyFeedbackTimer);
-    button2.copyFeedbackTimer = null;
-  }
-  button2.dataset.copyState = "copying";
-  try {
-    await writeClipboard(text2);
-    setButtonFeedback(button2, text2 ? "copied" : "empty", text2 ? "Copied" : emptyText);
-  } catch (error) {
-    console.debug("Clipboard copy failed", error);
-    setButtonFeedback(button2, "failed", "Copy failed");
-  }
-  button2.copyFeedbackTimer = setTimeout(() => {
-    setButtonFeedback(button2, "idle", originalLabel);
-    button2.copyFeedbackTimer = null;
-  }, 1500);
-}
-function setCopyButtonAvailable(button2, available2) {
-  if (!button2) return;
-  button2.disabled = !available2;
-  button2.setAttribute("aria-disabled", available2 ? "false" : "true");
-}
-
 // development/web/src/performance-low-pass.js
 var DISPLAY_INTERVAL_MS = 1e3;
 var SMOOTHING_WEIGHT = 0.5;
@@ -2808,7 +2868,7 @@ function formatPerformanceLines(measurement) {
 
 // development/web/src/performance-metrics.js
 var body = document.getElementById("performanceMetricsBody");
-var copyButton = document.getElementById("copyPerformanceMetricsBtn");
+var copyButton2 = document.getElementById("copyPerformanceMetricsBtn");
 var currentRows = [];
 var filterMetrics = createPerformanceLowPass();
 function createCell(text2, className) {
@@ -2836,7 +2896,7 @@ function renderMetricRow(metric) {
 function renderRows(rows) {
   if (!body) return;
   currentRows = rows;
-  updateCopyButtonState();
+  updateCopyButtonState2();
   body.replaceChildren(...rows.length ? rows.map(renderMetricRow) : [renderEmptyRow()]);
 }
 function renderPerformanceMetrics(performance2) {
@@ -2844,8 +2904,8 @@ function renderPerformanceMetrics(performance2) {
   const rows = filterMetrics(performanceRows(measurements));
   if (rows !== null) renderRows(rows);
 }
-function updateCopyButtonState() {
-  setCopyButtonAvailable(copyButton, currentRows.length > 0);
+function updateCopyButtonState2() {
+  setCopyButtonAvailable(copyButton2, currentRows.length > 0);
 }
 function getMetricsText() {
   if (!currentRows.length) return "";
@@ -2854,15 +2914,15 @@ function getMetricsText() {
     ...currentRows.map((row) => `${row.stage}	${formatMetricValue(row.current, row.unit)}	${formatMetricValue(row.p95, row.unit)}`)
   ].join("\n");
 }
-copyButton?.addEventListener("click", () => {
-  copyTextWithFeedback(copyButton, getMetricsText());
+copyButton2?.addEventListener("click", () => {
+  copyTextWithFeedback(copyButton2, getMetricsText());
 });
 window.addEventListener("metadata-message", (event) => {
   if (event.detail?.performance) {
     renderPerformanceMetrics(event.detail.performance);
   }
 });
-updateCopyButtonState();
+updateCopyButtonState2();
 
 // generated/open_perception_kit/ts/dist/open_perception_kit/fb/open-perception-kit/metadata/track-observation-state.js
 var TrackObservationState;
@@ -3136,7 +3196,7 @@ function wrapDegrees(value) {
 
 // development/web/src/inference-output.js
 var body2 = document.getElementById("inferenceOutputBody");
-var copyButton2 = document.getElementById("copyInferenceOutputBtn");
+var copyButton3 = document.getElementById("copyInferenceOutputBtn");
 var currentLayers = [];
 var latestOutput = null;
 var audioAssessments = /* @__PURE__ */ new Map();
@@ -3295,13 +3355,13 @@ function renderInferenceOutput(output) {
   latestOutput = output || latestOutput;
   if (window.OPK_FEED_PAUSED) {
     currentLayers = [];
-    updateCopyButtonState2();
+    updateCopyButtonState3();
     body2.replaceChildren(renderEmpty("Inference paused."));
     return;
   }
   const layers = Array.isArray(output?.layers) ? output.layers.filter((layer2) => layer2.payloadType) : [];
   currentLayers = layers;
-  updateCopyButtonState2();
+  updateCopyButtonState3();
   if (output?.decodeError) {
     body2.replaceChildren(renderEmpty(`Metadata unavailable: ${output.decodeError}`));
     return;
@@ -3319,8 +3379,8 @@ function copyableLayers() {
     return layer2.status === "empty" || layer2.status === "invalid" || detections.length > 0;
   });
 }
-function updateCopyButtonState2() {
-  setCopyButtonAvailable(copyButton2, copyableLayers().length > 0);
+function updateCopyButtonState3() {
+  setCopyButtonAvailable(copyButton3, copyableLayers().length > 0);
 }
 function getInferenceText() {
   const layers = copyableLayers();
@@ -3338,8 +3398,8 @@ function getInferenceText() {
     return lines.join("\n");
   }).join("\n\n");
 }
-copyButton2?.addEventListener("click", () => {
-  copyTextWithFeedback(copyButton2, getInferenceText());
+copyButton3?.addEventListener("click", () => {
+  copyTextWithFeedback(copyButton3, getInferenceText());
 });
 window.addEventListener("metadata-message", (event) => {
   const layers = event.detail?.inference_output?.layers;
@@ -3378,32 +3438,38 @@ window.addEventListener("feed-pause-change", () => {
   if (window.OPK_FEED_PAUSED) resetAudioAssessments();
   else renderInferenceOutput(latestOutput);
 });
-updateCopyButtonState2();
-
-// development/web/src/debug-log.js
-var copyButton3 = document.getElementById("copyDebugLogBtn");
-var logEl2 = document.getElementById("log");
-function getLogText() {
-  if (!logEl2) return "";
-  return Array.from(logEl2.querySelectorAll(".log-line")).map((line) => line.textContent.trim()).filter(Boolean).join("\n");
-}
-async function copyLog() {
-  if (!copyButton3) return;
-  const logText = getLogText();
-  await copyTextWithFeedback(copyButton3, logText, "Copy");
-}
-function updateCopyButtonState3() {
-  setCopyButtonAvailable(copyButton3, !!getLogText());
-}
-copyButton3?.addEventListener("click", copyLog);
-if (logEl2) {
-  new MutationObserver(updateCopyButtonState3).observe(logEl2, {
-    childList: true,
-    subtree: true,
-    characterData: true
-  });
-}
 updateCopyButtonState3();
+
+// development/web/src/runtime-log-ws.js
+var port = window.OPK_CONFIG?.runtimeLogPort;
+var protocol = location.protocol === "https:" ? "wss:" : "ws:";
+var subscription = JSON.stringify({ type: "subscribe_runtime_logs" });
+var initialReconnectDelayMs = 1e3;
+var maxReconnectDelayMs = 15e3;
+var reconnectDelayMs = initialReconnectDelayMs;
+function connect() {
+  const socket2 = new WebSocket(`${protocol}//${location.hostname}:${port}/ws`);
+  socket2.onopen = () => {
+    reconnectDelayMs = initialReconnectDelayMs;
+    socket2.send(subscription);
+  };
+  socket2.onmessage = (event) => {
+    let data;
+    try {
+      data = JSON.parse(event.data);
+    } catch {
+      return;
+    }
+    if (data?.type === "runtime_logs") {
+      appendRuntimeLogs(data);
+    }
+  };
+  socket2.onclose = () => {
+    window.setTimeout(connect, reconnectDelayMs);
+    reconnectDelayMs = Math.min(reconnectDelayMs * 1.2, maxReconnectDelayMs);
+  };
+}
+if (port) connect();
 
 // development/web/.opk-web-build/flatbuffers/mjs/constants.js
 var SIZEOF_SHORT = 2;
@@ -9737,9 +9803,9 @@ function metadataUrl() {
   if (config.metadataUrl) {
     return config.metadataUrl;
   }
-  const port = config.metadataPort || DEFAULT_METADATA_PORT;
+  const port2 = config.metadataPort || DEFAULT_METADATA_PORT;
   const endpoint = config.metadataEndpoint || "/ws";
-  return `${WS_PROTO2}://${WS_HOST2}:${port}${endpoint}`;
+  return `${WS_PROTO2}://${WS_HOST2}:${port2}${endpoint}`;
 }
 function normaliseInferenceOutput(frameResults, decodeError) {
   const layers = Array.isArray(frameResults?.layers) ? frameResults.layers : [];
@@ -9808,7 +9874,7 @@ window.addEventListener("video-frame-metadata", (event) => {
 });
 var socket = null;
 var reconnectDelay = RECONNECT_DELAY_MS;
-function connect() {
+function connect2() {
   if (socket && (socket.readyState === WebSocket.OPEN || socket.readyState === WebSocket.CONNECTING)) {
     return;
   }
@@ -9827,11 +9893,11 @@ function connect() {
     window.dispatchEvent(new CustomEvent("metadata-connection", { detail: { connected: false } }));
     window.setTimeout(() => {
       reconnectDelay = Math.min(reconnectDelay * BACKOFF_FACTOR, RECONNECT_DELAY_MAX_MS);
-      connect();
+      connect2();
     }, reconnectDelay);
   };
 }
-connect();
+connect2();
 
 // development/web/src/overlay-drawing.js
 function createCoordinateMapper({ canvasWidth, canvasHeight, videoWidth, videoHeight, perception }) {

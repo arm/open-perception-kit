@@ -19,6 +19,7 @@
 from collections import deque
 from contextlib import ExitStack
 import json
+import os
 from pathlib import Path
 import sys
 from threading import Event
@@ -28,7 +29,7 @@ import gi
 from gi.repository import GLib, GObject
 
 from pipeline_test_utils import load_gstreamer_plugins, release_pipeline
-from opksink_configured_ports_test import reserve_ports
+from opksink_configured_ports_test import PORT_PROPERTIES, reserve_ports
 
 MODEL_TOGGLE_BURST_SIZE = 16
 CROSS_MODEL_TOGGLE_PAIR_COUNT = 100
@@ -47,16 +48,104 @@ def wait_for(predicate, context="WebSocket activity"):
         GLib.source_remove(timer)
 
 
-def connect_websocket(session, port, context="WebSocket connection"):
+def connect_websocket(session, port, context="WebSocket connection", *, path="/"):
     from gi.repository import Soup
 
-    request = Soup.Message.new("GET", f"ws://127.0.0.1:{port}/")
+    request = Soup.Message.new("GET", f"ws://127.0.0.1:{port}{path}")
     connected = []
     session.websocket_connect_async(
         request, None, None, 0, None, lambda _, result: connected.append(result)
     )
     wait_for(lambda: connected, context)
     return session.websocket_connect_finish(connected[0])
+
+
+def check_runtime_logs(session, pipeline, gst):
+    from gi.repository import Soup
+
+    sink = pipeline.get_by_name("sink")
+    log_port = sink.get_property("runtime-log-port")
+    subscription = json.dumps({"type": "subscribe_runtime_logs"})
+
+    def connect(port):
+        socket = connect_websocket(session, port, path="/ws")
+        reports = []
+        socket.connect("message", lambda _, kind, data: reports.append(json.loads(data.get_data())))
+        return socket, reports
+
+    def log_opchain_error(marker):
+        stage = gst.ElementFactory.make("opkinfer")
+        stage.set_property("opchain-path", f"/nonexistent/opk-log-test/{marker}.json")
+        try:
+            assert stage.set_state(gst.State.PAUSED) == gst.StateChangeReturn.FAILURE
+        finally:
+            stage.set_state(gst.State.NULL)
+
+    def batches(reports):
+        return [report for report in reports if report.get("type") == "runtime_logs"]
+
+    def records(reports, marker):
+        prefix = f"Error while setting up op-chain [/nonexistent/opk-log-test/{marker}"
+        return [record for batch in batches(reports) for record in batch["records"]
+                if record["message"].startswith(prefix)]
+
+    initial_marker = "runtime-replay-before-subscribe"
+    log_opchain_error(initial_marker)
+    control, control_reports = connect(sink.get_property("ctrl-port"))
+    client, reports = connect(log_port)
+    try:
+        control.send_text(subscription)
+        client.send_text(subscription)
+        wait_for(lambda: records(reports, initial_marker), "initial runtime replay")
+        assert batches(reports)[0]["reset"] is True
+        [initial] = records(reports, initial_marker)
+        assert initial["severity"] == "Error"
+        assert isinstance(initial["timestampMs"], int) and initial["timestampMs"] > 0
+        assert any("pipeline_state" in report for report in control_reports)
+
+        live_marker = "runtime-live-after-subscribe"
+        client.send_text(json.dumps({"type": "change_pipeline_state", "state": "READY"}))
+        log_opchain_error(live_marker + "x" * 1500)
+        wait_for(lambda: records(reports, live_marker), "live runtime log")
+        assert batches(reports)[-1]["reset"] is False
+        [live] = records(reports, live_marker)
+        assert len(live["message"].encode("utf-8")) == 1024
+        assert live["timestampMs"] >= initial["timestampMs"]
+        assert pipeline.get_state(0)[1] == gst.State.PLAYING
+
+        client.close(1000, "test runtime replay on reconnect")
+        wait_for(lambda: client.get_state() == Soup.WebsocketState.CLOSED, "old log socket closure")
+        client, reports = connect(log_port)
+        client.send_text(subscription)
+        wait_for(lambda: records(reports, live_marker), "runtime replay after reconnect")
+        assert batches(reports)[0]["reset"] is True
+        assert records(reports, initial_marker) == [initial]
+        assert records(reports, live_marker) == [live]
+
+        unsubscribed, unsubscribed_reports = connect(log_port)
+        try:
+            # Each malformed command emits two Debug records. The log subscriber can only
+            # receive 64 per timer tick, so this drives its established cursor out of the ring.
+            for _ in range(1600):
+                control.send_text("{")
+            wait_for(lambda: any(batch["reset"] for batch in batches(reports)[1:]),
+                     "runtime replay reset after the subscriber falls behind")
+            log_opchain_error("runtime-recovered-after-wrap")
+            wait_for(lambda: records(reports, "runtime-recovered-after-wrap"),
+                     "latest log after the ring wraps")
+            reset = next(batch for batch in batches(reports)[1:] if batch["reset"])
+            assert len(reset["records"]) == 64
+            assert all(record["severity"] == "Debug" for record in reset["records"])
+            assert all("\x1b" not in record["message"] for record in reset["records"])
+            assert not batches(control_reports)
+            assert all(report.get("type") == "runtime_logs" for report in reports)
+            assert not batches(unsubscribed_reports)
+        finally:
+            unsubscribed.close(1000, "done")
+    finally:
+        control.close(1000, "done")
+        if client.get_state() == Soup.WebsocketState.OPEN:
+            client.close(1000, "done")
 
 
 def create_sdp_offer(gst):
@@ -519,8 +608,11 @@ def check_messages():
     from gi.repository import Soup
 
     plugin, endpoint, inference_plugin = sys.argv[1:]
+    if endpoint == "runtime-logs":
+        os.environ["OPK_LOG_LEVEL"] = "5"
+        os.environ["OPK_LOG_TARGETS"] = "none"
     gst = load_gstreamer_plugins([Path(plugin), Path(inference_plugin)])
-    port_properties = ("http-port", "ws-port", "ctrl-port")
+    port_properties = PORT_PROPERTIES
     with ExitStack() as reservations:
         ports, _ = reserve_ports(reservations, len(port_properties))
         pipeline = gst.parse_launch(
@@ -545,6 +637,8 @@ def check_messages():
         if endpoint == "control":
             check_model_registration(session, pipeline, gst)
             check_control(session, pipeline, gst)
+        elif endpoint == "runtime-logs":
+            check_runtime_logs(session, pipeline, gst)
         else:
             check_webrtc(session, pipeline, gst)
     finally:

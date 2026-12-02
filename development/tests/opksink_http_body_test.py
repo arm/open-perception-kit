@@ -38,7 +38,7 @@ def request(port: int, target: str, headers: tuple[str, ...] = ()) -> bytes:
 def main() -> None:
     gst = load_gstreamer_plugins([Path(sys.argv[1])])
     with ExitStack() as reservations:
-        sockets = [reservations.enter_context(socket.socket()) for _ in range(3)]
+        sockets = [reservations.enter_context(socket.socket()) for _ in range(4)]
         for listener in sockets:
             listener.bind(("127.0.0.1", 0))
         ports = [listener.getsockname()[1] for listener in sockets]
@@ -47,7 +47,7 @@ def main() -> None:
             "videotestsrc is-live=true ! "
             "video/x-raw,format=I420,width=160,height=120,framerate=5/1 ! "
             f"opksink host=127.0.0.1 http-port={ports[0]} "
-            f"ws-port={ports[1]} ctrl-port={ports[2]}"
+            f"ws-port={ports[1]} ctrl-port={ports[2]} runtime-log-port={ports[3]}"
         )
     try:
         assert pipeline.set_state(gst.State.PLAYING) != gst.StateChangeReturn.FAILURE

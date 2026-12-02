@@ -484,6 +484,91 @@ test('signaling diagnostics render as text', async ({ page }) => {
   }
 });
 
+test('the log socket reconnects independently and Copy includes both log sources', async ({ page, context }) => {
+  const timestampMs = Date.UTC(2026, 0, 2, 3, 4, 5, 678);
+  const initial = {timestampMs, severity: 'Error', message: '<em>runtime failure</em>'};
+  const live = {timestampMs: timestampMs + 1000, severity: 'Warn', message: 'runtime live warning'};
+  const replayed = {timestampMs: timestampMs + 2000, severity: 'Notice', message: 'runtime on reconnect'};
+  const signalingMessage = 'Received signaling message: signaling stays';
+  const batch = (reset, records) => JSON.stringify({type: 'runtime_logs', reset, records});
+  const controlRequests = [];
+  const stateReport = state => JSON.stringify({
+    pipeline_state: {state, pending: '', playing: state === 'PLAYING', audio: false, microphone: false},
+    models: [],
+  });
+  let logSocket;
+  let subscriptions = 0;
+  let controlConnections = 0;
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await page.routeWebSocket('**/ws', async ws => {
+    const port = Number(new URL(ws.url()).port);
+    const config = page.evaluate(() => window.OPK_CONFIG);
+    ws.onMessage(async message => {
+      const {ctrlPort, runtimeLogPort} = await config;
+      const request = JSON.parse(message);
+      if (port === runtimeLogPort && request.type === 'subscribe_runtime_logs') {
+        logSocket = ws;
+        subscriptions += 1;
+        ws.send(batch(true, subscriptions === 1 ? [initial] : [initial, live, replayed]));
+      }
+      if (port === ctrlPort) {
+        controlRequests.push(request);
+        if (request.type === 'change_pipeline_state') ws.send(stateReport(request.state));
+      }
+    });
+    const {ctrlPort, wsPort} = await config;
+    if (port === ctrlPort) {
+      controlConnections += 1;
+      ws.send(stateReport('PLAYING'));
+    }
+    if (port === wsPort) {
+      ws.send(JSON.stringify({type: 'signaling stays'}));
+    }
+  });
+  await page.goto('/', {waitUntil: 'domcontentloaded'});
+  await page.getByRole('button', {name: 'Show debug log'}).click();
+
+  const log = page.locator('#log');
+  const error = log.locator('.log-line').filter({hasText: initial.message});
+  const warning = log.locator('.log-line').filter({hasText: live.message});
+  const signaling = log.locator('.log-line').filter({hasText: signalingMessage});
+  await expect(error).toHaveText('[2026-01-02T03:04:05.678Z] OPK runtime · Error <em>runtime failure</em>');
+  await expect(error.locator('em')).toHaveCount(0);
+  await expect(signaling).toContainText('WebRTC · Info');
+  logSocket.send(batch(false, [live]));
+  await expect(warning).toHaveCount(1);
+
+  const pause = page.getByRole('button', {name: 'Pause pipeline'});
+  await expect(pause).toBeEnabled();
+  await logSocket.close();
+  await pause.click();
+  await expect.poll(() => controlRequests).toEqual([{type: 'change_pipeline_state', state: 'PAUSED'}]);
+  await expect(page.getByRole('button', {name: 'Play pipeline'})).toBeEnabled();
+  await expect.poll(() => subscriptions).toBe(2);
+  expect(controlConnections).toBe(1);
+  await expect(log).toContainText(replayed.message);
+  await expect(error).toHaveCount(1);
+  await expect(warning).toHaveCount(1);
+  await expect(signaling).toHaveCount(1);
+  await page.getByRole('button', {name: 'Copy debug log'}).click();
+  await expect(page.getByRole('button', {name: 'Copied', exact: true})).toBeVisible();
+  const copied = await page.evaluate(() => navigator.clipboard.readText());
+  expect(copied).toContain(await error.textContent());
+  expect(copied).toContain(await warning.textContent());
+  expect(copied).toContain(await signaling.textContent());
+
+  for (let offset = 0; offset < 1024; offset += 64) {
+    logSocket.send(batch(false, Array.from({length: 64}, (_, index) => ({
+      timestampMs, severity: 'Debug', message: `bounded row ${offset + index}`,
+    }))));
+  }
+  await expect(log.getByText('bounded row 1023', {exact: false})).toHaveCount(1);
+  await expect(log.locator('.log-tag').filter({hasText: 'OPK runtime'})).toHaveCount(1024);
+  await expect(error).toHaveCount(0);
+  await expect(warning).toHaveCount(0);
+  await expect(signaling).toHaveCount(1);
+});
+
 test('Wafer controls work in both themes with keyboard and persisted overlays', async ({ page }, testInfo) => {
   await page.routeWebSocket('**/ws', () => {});
   await page.emulateMedia({ colorScheme: 'dark' });

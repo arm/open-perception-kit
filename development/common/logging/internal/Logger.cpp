@@ -18,6 +18,7 @@
 #include "Logger.h"
 
 #include <algorithm>
+#include <chrono>
 #include <exception>
 #include <utility>
 
@@ -35,10 +36,16 @@ Logger::~Logger() {
     m_worker.join();
 }
 
-void Logger::write(Level level, std::string &&message) {
+void Logger::write(const Level level, std::string &&message) {
     {
         std::lock_guard lock(m_bufferMutex);
-        appendRecord(Record{level, std::move(message), m_nextSequence++});
+        const auto timestampMs = std::chrono::duration_cast<std::chrono::milliseconds>(
+                                     std::chrono::system_clock::now().time_since_epoch())
+                                     .count();
+        m_records[m_nextSequence % BufferCapacity] = {level, std::move(message), timestampMs};
+        ++m_nextSequence;
+        // If the producer lapped dispatch, the oldest pending record has been overwritten.
+        m_nextDispatchSequence = std::max(m_nextDispatchSequence, oldestRetainedSequence());
     }
     m_recordsAvailable.notify_one();
 }
@@ -79,47 +86,52 @@ void Logger::flush() {
     flushEnabledTargets();
 }
 
-void Logger::appendRecord(Record &&record) {
-    if (m_bufferedRecordCount == BufferCapacity) {
-        m_records[m_oldestRecordIndex] = std::move(record);
-        m_oldestRecordIndex = (m_oldestRecordIndex + 1) % BufferCapacity;
-        return;
+ReplayBatch Logger::readReplay(const std::optional<std::uint64_t> nextSequence,
+                               const std::size_t maxRecords,
+                               const std::size_t maxMessageBytes) {
+    std::lock_guard lock(m_bufferMutex);
+    const auto oldest = oldestRetainedSequence();
+    const bool reset = !nextSequence || *nextSequence < oldest;
+    const auto start = reset ? oldest : *nextSequence;
+    ReplayBatch batch{.nextSequence = start, .reset = reset, .records = {}};
+    if (start >= m_nextSequence) {
+        return batch;
     }
 
-    const std::size_t insertionIndex =
-        (m_oldestRecordIndex + m_bufferedRecordCount) % BufferCapacity;
-    m_records[insertionIndex] = std::move(record);
-    ++m_bufferedRecordCount;
+    const auto count = std::min<std::uint64_t>(maxRecords, m_nextSequence - start);
+    batch.records.reserve(count);
+    for (auto sequence = start; sequence < start + count; ++sequence) {
+        const auto &record = m_records[sequence % BufferCapacity];
+        batch.records.push_back(
+            {record.m_level, record.m_timestampMs, record.m_message.substr(0, maxMessageBytes)});
+    }
+    batch.nextSequence = start + count;
+    return batch;
 }
 
-Record Logger::takeOldestRecord() {
-    Record oldestRecord = std::move(m_records[m_oldestRecordIndex]);
-    m_oldestRecordIndex = (m_oldestRecordIndex + 1) % BufferCapacity;
-    --m_bufferedRecordCount;
-    return oldestRecord;
+std::uint64_t Logger::oldestRetainedSequence() const {
+    return m_nextSequence - std::min<std::uint64_t>(m_nextSequence, BufferCapacity);
 }
 
 bool Logger::recordsBeforeBoundaryProcessed(std::uint64_t boundary) const {
     const bool earlierRecordInFlight = m_recordInProgress && m_inFlightSequence < boundary;
-    const bool earlierRecordBuffered =
-        m_bufferedRecordCount > 0 && m_records[m_oldestRecordIndex].m_sequence < boundary;
-    return !earlierRecordInFlight && !earlierRecordBuffered;
+    return !earlierRecordInFlight && m_nextDispatchSequence >= boundary;
 }
 
 void Logger::processRecords() {
     while (true) {
         std::unique_lock bufferLock(m_bufferMutex);
-        m_recordsAvailable.wait(bufferLock,
-                                [this] { return m_stopRequested || m_bufferedRecordCount > 0; });
-        // Graceful shutdown. When the desctructor is called, first every available log in the
-        // buffer is written out and only then the worker is finished.
-        if (m_stopRequested && m_bufferedRecordCount == 0) {
+        m_recordsAvailable.wait(bufferLock, [this] {
+            return m_stopRequested || m_nextDispatchSequence < m_nextSequence;
+        });
+        // Drain pending records before shutdown.
+        if (m_nextDispatchSequence == m_nextSequence) {
             break;
         }
 
-        Record record = takeOldestRecord();
+        const Record record = m_records[m_nextDispatchSequence % BufferCapacity];
         m_recordInProgress = true;
-        m_inFlightSequence = record.m_sequence;
+        m_inFlightSequence = m_nextDispatchSequence++;
         bufferLock.unlock();
 
         writeToEnabledTargets(record);

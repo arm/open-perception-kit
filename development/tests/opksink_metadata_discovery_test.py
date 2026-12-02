@@ -25,7 +25,7 @@ import sys
 import unittest
 from urllib.request import urlopen
 
-from opksink_configured_ports_test import check_released_ports, reserve_ports
+from opksink_configured_ports_test import PORT_PROPERTIES, check_released_ports, reserve_ports
 from pipeline_test_utils import load_gstreamer_plugins, release_pipeline
 
 
@@ -38,10 +38,10 @@ class MetadataDiscoveryTest(unittest.TestCase):
         self.listeners = {}
 
     def make_sink(self):
-        ports, listeners = reserve_ports(self.reservations, 3)
+        ports, listeners = reserve_ports(self.reservations, len(PORT_PROPERTIES))
         sink = self.gst.ElementFactory.make("opksink", None)
         self.assertIsNotNone(sink)
-        for name, port in zip(("http-port", "ws-port", "ctrl-port"), ports):
+        for name, port in zip(PORT_PROPERTIES, ports):
             sink.set_property(name, port)
         self.listeners[sink] = listeners
         return sink, ports
@@ -175,7 +175,7 @@ class MetadataDiscoveryTest(unittest.TestCase):
         detail = f"{error.message} {debug}"
         self.assertIn("metadata-port", detail)
         self.assertRegex(detail.lower(), "ambig|multiple|more than one")
-        self.assertEqual(connections_at_error, [[errno.ECONNREFUSED] * 3])
+        self.assertEqual(connections_at_error, [[errno.ECONNREFUSED] * len(ports)])
         check_released_ports(ports)
 
         release_pipeline(pipeline, self.gst)
