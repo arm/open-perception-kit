@@ -318,6 +318,33 @@ void TextDisplay::appendLines(std::vector<std::string> &lines,
 }
 
 void TextDisplay::appendLines(std::vector<std::string> &lines,
+                              const open_perception_kit::metadata::AudioWindowsT &payload) {
+    lines.push_back(fmt::format(
+        "AudioWindows: {} windows={}", layerLabel(payload.layer.get()), payload.windows.size()));
+    for (const auto &window : payload.windows) {
+        if (!window) {
+            lines.emplace_back("  audio window: <null>");
+            continue;
+        }
+        lines.push_back(fmt::format(
+            "  audio window: {} source={} session={} segment={} rate_hz={} samples=[{},{}) "
+            "pts=[{},{}) discontinuity={} valid={}",
+            objectLabel(window->object.get()),
+            window->source_id,
+            window->session_id,
+            window->segment_index,
+            window->sample_rate_hz,
+            window->window_start_sample,
+            window->window_end_sample,
+            window->window_start_ts_ns ? std::to_string(*window->window_start_ts_ns)
+                                       : "unavailable",
+            window->window_end_ts_ns ? std::to_string(*window->window_end_ts_ns) : "unavailable",
+            window->discontinuity,
+            opk::audio_results::valid(*window)));
+    }
+}
+
+void TextDisplay::appendLines(std::vector<std::string> &lines,
                               const open_perception_kit::metadata::CameraContactsT &payload) {
     lines.push_back(fmt::format(
         "CameraContacts: {} count={}", layerLabel(payload.layer.get()), payload.contacts.size()));

@@ -152,6 +152,7 @@ packets without compatible producer metadata are rejected before comparison.
 
 ```text
 FrameContextT
+AudioWindowsT
 BoxDetectionsT
 ClassificationsT
 CameraContactsT
@@ -186,7 +187,12 @@ The declared classification kind selects category identity or literal recognized
 text; missing fields never select a different kind. Contact and presence compare
 their explicit semantic decisions, not raw model indices or uncalibrated scores.
 All three families resolve `subjectId` independently of derivation parents and
-compare the corresponding subject source and geometry. Missing, duplicate or
+compare the corresponding subject source and geometry. Classifications can also
+reference an `AudioWindows` observation in the same packet: compare its logical
+source, segment, rate, sample bounds, optional PTS and discontinuity, not its
+packet-local object ID or run-local session token. Multiple sessions per logical
+source and duplicate window addresses within one producer group are ambiguous.
+Missing, duplicate or
 invalid references fail comparison; swapping outcomes between subjects fails.
 Payload and subject grouping includes producer component and instance identity.
 Whole-frame results require one addressable video frame per source group;

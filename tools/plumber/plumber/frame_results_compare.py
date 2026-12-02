@@ -27,6 +27,7 @@ from . import distance_seg_map as dsm
 from . import distance_track_trace as dtt
 from . import distance_video_frame as dvf
 from . import distance_gaze as dg
+from .audio_windows import valid_audio_window, distance_audio_window
 from .tracking import distance_object_track, valid_track, valid_trace
 from .frame_results_decode import FrameResultsFrame
 from .frame_results_normalize import PayloadKey, PayloadSnapshot, normalize_frame_results
@@ -44,6 +45,7 @@ class DistanceSpec:
 DISTANCE_SPECS: dict[str, DistanceSpec] = {
     "VideoFrame": DistanceSpec(dvf.distance_video_frame, threshold=0.1, skip=True),
     "AudioFrame": DistanceSpec(dvf.distance_video_frame, threshold=0.1, skip=True),
+    "AudioWindow": DistanceSpec(distance_audio_window, threshold=0.0),
     "BoxDetection": DistanceSpec(dr.distance_rect, threshold=dr.GEOMETRY_THRESHOLD),
     "ObjectTrack": DistanceSpec(distance_object_track, threshold=dr.GEOMETRY_THRESHOLD),
     "GazeMeasurement": DistanceSpec(dg.distance_gaze, threshold=dg.ANGLE_DISTANCE_THRESHOLD),
@@ -79,6 +81,8 @@ def _item_context(item: dict) -> dict | None:
         return item if dsm.valid_mask(item) else None
     if item.get("item_type") == "BoxDetection":
         return item if item.get("data", {}).get("spatialValid") else None
+    if item.get("item_type") == "AudioWindow":
+        return item if valid_audio_window(item["data"]) else None
     if dc.is_subjectless_categorical(item):
         # Keyword classifications are scoped by their payload producer, not image geometry.
         return item

@@ -17,6 +17,7 @@
 
 #include "opk/FrameResults.h"
 
+#include "opk/AudioResults.h"
 #include "opk/Tools.h"
 #include "opk/Tracking.h"
 
@@ -257,6 +258,49 @@ const metadata::BoundingBoxT *findSubjectBox(const FrameResults &frameResults, c
         }
     });
     return count == 1U ? box : nullptr;
+}
+
+std::optional<ClassificationSubject> findClassificationSubject(const FrameResults &frameResults,
+                                                               const uint64_t id) {
+    // ponytail: linear lookup per classification; index packets if large batches become costly.
+    if (id == 0U)
+        return std::nullopt;
+    std::size_t matches = 0;
+    std::optional<ClassificationSubject> subject;
+    const auto check = [&](const auto &item, const auto &validate) {
+        if (item && item->object && item->object->id == id) {
+            ++matches;
+            if (validate(*item))
+                subject = item.get();
+        }
+    };
+    const auto validBox = [](const auto &item) {
+        return item.box && item.box->space &&
+               projectBoundingBox(*item.box, item.box->space->width, item.box->space->height)
+                   .has_value();
+    };
+    frameResults.for_each<metadata::BoxDetectionsT>([&](const auto &payload) {
+        for (const auto &item : payload.detections)
+            check(item, validBox);
+    });
+    frameResults.for_each<metadata::ObjectTracksT>([&](const auto &payload) {
+        for (const auto &item : payload.tracks)
+            check(item, [](const auto &track) { return opk::tracking::validTrack(track); });
+    });
+    frameResults.for_each<metadata::AudioWindowsT>([&](const auto &payload) {
+        for (const auto &item : payload.windows)
+            check(item, [](const auto &window) { return opk::audio_results::valid(window); });
+    });
+    frameResults.for_each<metadata::FrameContextT>([&](const auto &payload) {
+        check(payload.video, [](const auto &frame) {
+            return frame.original_width > 0 && frame.original_height > 0;
+        });
+        // Original audio buffers are not analyzed-window subjects, but their IDs
+        // must not collide with a declared window or image observation.
+        if (payload.audio && payload.audio->object && payload.audio->object->id == id)
+            ++matches;
+    });
+    return matches == 1 ? subject : std::nullopt;
 }
 
 std::optional<std::array<double, 4>> projectBoundingBox(const metadata::BoundingBoxT &box,

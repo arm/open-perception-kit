@@ -17,6 +17,7 @@
 
 # namespace: metadata
 
+from typing import Optional
 import flatbuffers
 from flatbuffers.compat import import_numpy
 np = import_numpy()
@@ -120,12 +121,6 @@ def ScopeTimingEnd(builder):
 
 def End(builder):
     return ScopeTimingEnd(builder)
-
-
-try:
-    from typing import Optional
-except:
-    pass
 
 
 class ScopeTimingT(object):

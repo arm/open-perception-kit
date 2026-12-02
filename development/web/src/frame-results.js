@@ -30,7 +30,8 @@ import {SegmentationMasksT} from '../../../generated/open_perception_kit/ts/dist
 import {SemanticSegmentationMasksT} from '../../../generated/open_perception_kit/ts/dist/open_perception_kit/fb/open-perception-kit/metadata/semantic-segmentation-masks.js';
 import {maskData} from './mask-data.js';
 import {usableEmbedding} from './embedding-data.js';
-import {validAudioResult} from './audio-data.js';
+import {validAudioResult, validAudioWindow} from './audio-data.js';
+import {AudioWindowsT} from '../../../generated/open_perception_kit/ts/dist/open_perception_kit/fb/open-perception-kit/metadata/audio-windows.js';
 import {VoiceActivityDetectionsT} from '../../../generated/open_perception_kit/ts/dist/open_perception_kit/fb/open-perception-kit/metadata/voice-activity-detections.js';
 import {TurnDetectionsT} from '../../../generated/open_perception_kit/ts/dist/open_perception_kit/fb/open-perception-kit/metadata/turn-detections.js';
 import {identityData, sampleData, validTrack, validTrace, trackLabel} from './tracking-data.js';
@@ -210,6 +211,16 @@ export function decodeFrameResultsMessage(message) {
     const layers = [];
     const performance = [];
 
+    addPayloadLayers(envelope, AudioWindowsT, 'AudioWindows', payload => payload.windows.map(item => ({
+        type: 'AudioWindow', data: {...objectData(item.object),
+            sourceId: text(item.sourceId), sessionId: text(item.sessionId),
+            segmentIndex: identifier(item.segmentIndex), sampleRateHz: item.sampleRateHz,
+            windowStartSample: identifier(item.windowStartSample), windowEndSample: identifier(item.windowEndSample),
+            windowStartTsNs: item.windowStartTsNs == null ? null : identifier(item.windowStartTsNs),
+            windowEndTsNs: item.windowEndTsNs == null ? null : identifier(item.windowEndTsNs),
+            discontinuity: item.discontinuity},
+    })), layers);
+
     addPayloadLayers(envelope, FrameContextT, 'FrameContext', (payload) => {
         const detections = [];
         if (payload.video) {
@@ -328,6 +339,27 @@ export function decodeFrameResultsMessage(message) {
             producer: data.producer});
     }
 
+    // Resolve packet-local observation references before retaining or displaying results.
+    const subjects = new Map();
+    for (const output of layers) for (const item of output.detections) {
+        if (!['AudioWindow', 'AudioFrame', 'VideoFrame', 'Rect'].includes(item.type)) continue;
+        if (!item.data.uuid || item.data.uuid === '0') continue;
+        if (!subjects.has(item.data.uuid)) subjects.set(item.data.uuid, []);
+        subjects.get(item.data.uuid).push(item);
+    }
+    for (const candidates of subjects.values()) {
+        if (candidates.length > 1) for (const item of candidates)
+            if (item.type === 'AudioWindow') item.data.ambiguousSubject = true;
+    }
+    for (const output of layers) for (const item of output.detections) {
+        if (item.type !== 'Classification' || item.data.subjectUuid == null) continue;
+        const candidates = subjects.get(item.data.subjectUuid) || [];
+        const subject = candidates.length === 1 ? candidates[0] : null;
+        const valid = subject?.type === 'AudioWindow' ? validAudioWindow(subject.data)
+            : subject?.type === 'VideoFrame' ? subject.data.originalWidth > 0 && subject.data.originalHeight > 0
+                : subject?.type === 'Rect' && subject.data.spatialValid && subject.data.trackingValid !== false;
+        item.data.subject = subject ? {type: subject.type, data: subject.data, valid: Boolean(valid)} : null;
+    }
     return {
         frame_counter: Number.isInteger(message.frame_counter) ? message.frame_counter : undefined,
         frame_results: {layers, performance, unsupportedPayloadCount: envelope.size() - layers.length},

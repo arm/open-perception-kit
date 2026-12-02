@@ -17,6 +17,7 @@
 
 # namespace: metadata
 
+from typing import Optional
 import flatbuffers
 from flatbuffers.compat import import_numpy
 np = import_numpy()
@@ -86,12 +87,6 @@ def TrackAssociationEnd(builder):
 
 def End(builder):
     return TrackAssociationEnd(builder)
-
-
-try:
-    from typing import Optional
-except:
-    pass
 
 
 class TrackAssociationT(object):

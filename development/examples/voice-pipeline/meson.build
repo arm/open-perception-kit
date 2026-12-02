@@ -19,6 +19,6 @@ voice_pipeline = executable(
   build_rpath: '$ORIGIN/',
   include_directories: [runtime_include, common_include],
   dependencies: [fmt_dep, tl_expected_dep, open_perception_kit_dep],
-  link_with: [opk_runtime],
+  link_with: [opk_runtime, common],
   install: false,
 )

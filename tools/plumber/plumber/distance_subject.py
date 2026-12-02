@@ -14,6 +14,7 @@
 # limitations under the License.
 
 from .distance_rect import distance_rect
+from .audio_windows import distance_audio_window
 
 
 def same_track(a, b):
@@ -29,6 +30,8 @@ def distance_subject(gt_item, out_item, gt_subject, out_subject):
     if (gt_subject is None or out_subject is None or gt_item.get("subject_source") is None
             or gt_item["subject_source"] != out_item.get("subject_source")):
         return 1.0
+    if gt_subject["item_type"] == out_subject["item_type"] == "AudioWindow":
+        return distance_audio_window(gt_subject, out_subject)
     if gt_subject["item_type"] == out_subject["item_type"] == "VideoFrame":
         # Resolution permits only one addressable frame per producer/source
         # group in each packet; ambiguous groups never reach this branch.

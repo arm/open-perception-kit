@@ -20,6 +20,8 @@ from typing import Any
 import math
 
 from .frame_results_sdk import FrameResults
+from .audio_windows import valid_audio_window
+from open_perception_kit.fb.open_perception_kit.metadata.AudioWindows import AudioWindowsT
 
 from open_perception_kit.fb.open_perception_kit.metadata.PitchEstimates import PitchEstimatesT
 from open_perception_kit.fb.open_perception_kit.metadata.BoxDetections import BoxDetectionsT
@@ -493,15 +495,30 @@ def _normalize_payload_collection(
         )
 
 
+def _normalize_audio_window(window: Any) -> dict[str, Any]:
+    return {"item_type": "AudioWindow", "data": {
+        **_object_data(window.object), "sourceId": _text(window.sourceId), "sessionId": _text(window.sessionId),
+        "segmentIndex": int(window.segmentIndex), "sampleRateHz": int(window.sampleRateHz),
+        "windowStartSample": int(window.windowStartSample), "windowEndSample": int(window.windowEndSample),
+        "windowStartTsNs": None if window.windowStartTsNs is None else int(window.windowStartTsNs),
+        "windowEndTsNs": None if window.windowEndTsNs is None else int(window.windowEndTsNs),
+        "discontinuity": bool(window.discontinuity),
+    }}
+
+
 def _resolve_subjects(snapshot: FrameResultsSnapshot) -> None:
     subjects = {}
     frame_counts = {}
     for key, payload in snapshot.payloads.items():
         for item in payload.items:
-            if item["item_type"] in ("BoxDetection", "ObjectTrack", "VideoFrame") and item["data"]["id"]:
+            if item["item_type"] in ("BoxDetection", "ObjectTrack", "VideoFrame", "AudioFrame", "AudioWindow") and item["data"]["id"]:
                 subjects.setdefault(item["data"]["id"], []).append((key, item))
                 if item["item_type"] == "VideoFrame":
                     frame_counts[key] = frame_counts.get(key, 0) + 1
+    for candidates in subjects.values():
+        for _, item in candidates:
+            if item["item_type"] == "AudioWindow":
+                item["data"]["ambiguousSubject"] = len(candidates) != 1
     for payload in snapshot.payloads.values():
         for item in payload.items:
             if item["item_type"] not in ("Classification", "CameraContact", "PersonPresence", "GazeMeasurement", "ObjectEmbedding", "ObjectTrack"):
@@ -516,6 +533,10 @@ def _resolve_subjects(snapshot: FrameResultsSnapshot) -> None:
                 continue
             key, subject = candidates[0]
             data = subject["data"]
+            if subject["item_type"] == "AudioWindow":
+                if item["item_type"] == "Classification" and valid_audio_window(data):
+                    item["subject"], item["subject_source"] = subject, astuple(key)
+                continue
             # Observation IDs are packet-local. Multiple frames in one source
             # group do not establish a cross-packet correspondence by themselves.
             valid = (frame_counts[key] == 1 and data["originalWidth"] > 0 and data["originalHeight"] > 0
@@ -523,6 +544,28 @@ def _resolve_subjects(snapshot: FrameResultsSnapshot) -> None:
             if valid:
                 item["subject"] = subject
                 item["subject_source"] = astuple(key)
+
+
+def _validate_audio_window_addresses(snapshot: FrameResultsSnapshot) -> None:
+    sessions = {}
+    assessments = []
+    for payload in snapshot.payloads.values():
+        windows = {}
+        for item in payload.items:
+            data = item["data"]
+            if item["item_type"] != "AudioWindow":
+                continue
+            window = data
+            assessments.append(data)
+            sessions.setdefault(window["sourceId"], set()).add(window["sessionId"])
+            address = tuple(window[key] for key in (
+                "sourceId", "sessionId", "segmentIndex", "sampleRateHz", "windowStartSample", "windowEndSample"))
+            windows.setdefault(address, []).append(data)
+        for entries in windows.values():
+            for data in entries:
+                data["ambiguousAudioWindow"] = len(entries) != 1
+    for data in assessments:
+        data["ambiguousAudioSession"] = len(sessions[data["sourceId"]]) != 1
 
 
 def normalize_frame_results(frame_results: FrameResults, frame_counter: int | None = None) -> FrameResultsSnapshot:
@@ -534,6 +577,10 @@ def normalize_frame_results(frame_results: FrameResults, frame_counter: int | No
     _normalize_payload_collection(
         frame_results, snapshot, PitchEstimatesT,
         "open_perception_kit.metadata.PitchEstimates", "estimates", _normalize_pitch,
+    )
+    _normalize_payload_collection(
+        frame_results, snapshot, AudioWindowsT,
+        "open_perception_kit.metadata.AudioWindows", "windows", _normalize_audio_window,
     )
     _normalize_payload_collection(
         frame_results, snapshot, BoxDetectionsT,
@@ -580,6 +627,7 @@ def normalize_frame_results(frame_results: FrameResults, frame_counter: int | No
         frame_results, snapshot, TrackTracesT,
         "open_perception_kit.metadata.TrackTraces", "traces", _normalize_track_trace,
     )
+    _validate_audio_window_addresses(snapshot)
     _resolve_subjects(snapshot)
     tracks, traces, sessions = {}, {}, {}
     for payload in snapshot.payloads.values():

@@ -1011,6 +1011,116 @@ TEST(DebugOverlayRendererTest, DrawsClassificationListsLeftAndRightInAllSupporte
     }
 }
 
+TEST(DebugOverlayRendererTest, ClassificationsRequireUniqueValidDeclaredSubjects) {
+    using namespace open_perception_kit::metadata;
+    const auto cases = std::to_array<std::pair<std::string_view, bool>>({
+        {"subjectless", true},
+        {"missing", false},
+        {"zero", false},
+        {"valid-window", true},
+        {"invalid-window", false},
+        {"duplicate-window", false},
+        {"cross-type-collision", false},
+        {"valid-frame", true},
+        {"invalid-frame", false},
+        {"valid-box", true},
+        {"invalid-box", false},
+        {"valid-track", true},
+        {"invalid-track", false},
+        {"raw-audio", false},
+        {"raw-audio-window-collision", false},
+    });
+    for (const auto &[mode, expected] : cases) {
+        SCOPED_TRACE(mode);
+        open_perception_kit::FrameResults results;
+        ClassificationsT classifications;
+        const auto producer =
+            open_perception_kit::makeProducerInfo("classifier", "test", "Commands");
+        classifications.layer = open_perception_kit::makeLayerInfo({.producer = producer.get()});
+        auto value = std::make_unique<ClassificationT>();
+        value->kind = ClassificationKind::Categorical;
+        value->label_set = "test:commands";
+        if (mode != "subjectless")
+            value->subject_id = mode == "zero" ? 0 : 42;
+        auto candidate = std::make_unique<ClassificationCandidateT>();
+        candidate->class_id = 0;
+        candidate->confidence = 0.9f;
+        candidate->text = "open";
+        value->candidates.push_back(std::move(candidate));
+        classifications.classifications.push_back(std::move(value));
+        results.add(std::move(classifications));
+        if (mode.find("window") != std::string_view::npos || mode == "cross-type-collision") {
+            AudioWindowsT windows;
+            auto window = std::make_unique<AudioWindowT>();
+            window->object = open_perception_kit::makeObjectMeta(42);
+            window->source_id = "test/pcm";
+            window->session_id = "run";
+            window->segment_index = 1;
+            window->sample_rate_hz = mode == "invalid-window" ? 0 : 16000;
+            window->window_end_sample = 512;
+            if (mode == "duplicate-window") {
+                auto invalid = std::make_unique<AudioWindowT>(*window);
+                invalid->sample_rate_hz = 0;
+                windows.windows.push_back(std::move(invalid));
+            }
+            windows.windows.push_back(std::move(window));
+            results.add(std::move(windows));
+        }
+        if (mode.find("frame") != std::string_view::npos || mode == "cross-type-collision") {
+            FrameContextT frame;
+            frame.video = std::make_unique<VideoFrameContextT>();
+            frame.video->object = open_perception_kit::makeObjectMeta(42);
+            frame.video->original_width = mode == "invalid-frame" ? 0 : 320;
+            frame.video->original_height = 180;
+            results.add(std::move(frame));
+        }
+        if (mode.find("raw-audio") != std::string_view::npos) {
+            FrameContextT frame;
+            frame.audio = std::make_unique<AudioFrameContextT>();
+            frame.audio->object = open_perception_kit::makeObjectMeta(42);
+            frame.audio->original_frequency = 16000;
+            frame.audio->original_channels = 1;
+            frame.audio->original_sample_count = 512;
+            results.add(std::move(frame));
+        }
+        if (mode.find("box") != std::string_view::npos ||
+            mode.find("track") != std::string_view::npos) {
+            BoxDetectionsT boxes;
+            auto box = std::make_unique<BoxDetectionT>();
+            box->object = open_perception_kit::makeObjectMeta(42);
+            box->box =
+                open_perception_kit::makeBoundingBox(10, 10, mode == "invalid-box" ? 0 : 20, 20);
+            box->box->space = std::make_unique<ImageSpaceT>();
+            box->box->space->frame_id = 1;
+            box->box->space->width = 320;
+            box->box->space->height = 180;
+            box->box->space->extent_width = box->box->space->width;
+            box->box->space->extent_height = box->box->space->height;
+            if (mode.find("track") != std::string_view::npos) {
+                ObjectTracksT tracks;
+                auto track = std::make_unique<ObjectTrackT>();
+                track->object = std::move(box->object);
+                track->box = std::move(box->box);
+                track->identity = testTrackIdentity(mode == "invalid-track" ? 0 : 7);
+                track->sample = testTrackingSample(1);
+                tracks.tracks.push_back(std::move(track));
+                results.add(std::move(tracks));
+            } else {
+                boxes.detections.push_back(std::move(box));
+                results.add(std::move(boxes));
+            }
+        }
+        auto surface = makeSurface(RawImagePixelFormat::Bgra, 320, 180);
+        opk::osd::DebugOverlayRequest request;
+        request.surface = {surface.format, surface.width, surface.height, planeSpan(surface)};
+        request.options.boxProducers = std::vector<std::string>{};
+        request.frameResults = &results;
+        ASSERT_EQ(opk::osd::drawDebugOverlay(request), opk::osd::DebugOverlayStatus::Drawn);
+        EXPECT_EQ(activeAreaChanged(surface), expected);
+        expectPaddingUnchanged(surface);
+    }
+}
+
 TEST(DebugOverlayRendererTest, EmptyClassificationDoesNotPaintAHeading) {
     open_perception_kit::FrameResults results;
     open_perception_kit::metadata::ClassificationsT payload;

@@ -18,27 +18,34 @@
 #pragma once
 
 #include "open_perception_kit.h"
+#include "opk/AudioResults.h"
+#include "opk/ClassificationScores.h"
 
 #include <fmt/format.h>
 
 namespace voice_pipeline {
 
 inline void printKeywords(const open_perception_kit::container::envelope &results) {
-    results.for_each<open_perception_kit::metadata::ClassificationsT>([](const auto &payload) {
-        if (!payload.layer || !payload.layer->producer ||
-            payload.layer->producer->instance_id != "keywords/opk-std-ops-GenericPostprocess-0")
-            return;
-        for (const auto &classification : payload.classifications) {
-            if (!classification)
-                continue;
-            for (const auto &candidate : classification->candidates) {
-                if (candidate && candidate->confidence)
-                    fmt::print("\r\033[2KKEYWORD {:?} ({:.1f}%)\n",
-                               candidate->text,
-                               static_cast<double>(*candidate->confidence) * 100.0);
+    results.for_each<open_perception_kit::metadata::ClassificationsT>(
+        [&results](const auto &payload) {
+            if (!payload.layer || !payload.layer->producer ||
+                payload.layer->producer->instance_id != "keywords/opk-std-ops-GenericPostprocess-0")
+                return;
+            for (const auto &classification : payload.classifications) {
+                if (!classification)
+                    continue;
+                if (classification->subject_id &&
+                    !opk::audio_results::findWindow(results, *classification->subject_id))
+                    continue;
+                for (const auto &candidate : classification->candidates) {
+                    if (candidate && candidate->confidence &&
+                        opk::classification::validCandidate(*classification, *candidate))
+                        fmt::print("\r\033[2KKEYWORD {:?} ({:.1f}%)\n",
+                                   candidate->text,
+                                   static_cast<double>(*candidate->confidence) * 100.0);
+                }
             }
-        }
-    });
+        });
 }
 
 } // namespace voice_pipeline

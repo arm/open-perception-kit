@@ -106,6 +106,15 @@ OPK generation preserves the existing concrete C++ verifier signatures: upstream
 25.12.19 emits templates that would otherwise break callers taking verifier
 function/member addresses. Raw FlowData receipts are verified before this
 compatibility postprocessing, which is recorded in the OPK generation receipt.
+Python binding postprocessing likewise runs after raw receipt verification:
+accessors reuse existing module imports, retaining local imports only when needed, and `typing` is
+imported directly because it is part of every supported Python runtime. Generated
+imports do not silently swallow interpreter exceptions.
+SDK 1.2.0 adds `AudioWindows` observations. Classifications reference them through
+the existing `subject_id` field; no audio-specific member is added to the
+published `Classification` table. Windows and their assessments travel in the
+same packet. The PR-only embedded-window proposal was not a published contract.
+
 Apply the schema compatibility impact to the SDK version:
 
 - Increment **MAJOR** for an incompatible generated API or semantic contract,
@@ -164,10 +173,11 @@ IDs remain stable, but public APIs and semantics may change, so review and test
 shared edits as schema-set-wide changes.
 
 `LayerInfo.producer`, when present, identifies the concrete runtime producer.
-Its instance ID is unique within the running pipeline, its component is the
-canonical Op or element type, and its implementation is the configured parser,
-script, or processing implementation. Consumers must use these values for
-provenance and diagnostics only, not for semantic payload routing.
+Its instance ID is unique within the running pipeline and, together with the SDK
+payload type, addresses an output. Its component is the canonical Op or element
+type, and its implementation is the configured parser, script, or processing
+implementation. Component/implementation names provide provenance and diagnostics;
+they do not substitute for payload types or concrete output addresses.
 
 ## Add a New Payload
 

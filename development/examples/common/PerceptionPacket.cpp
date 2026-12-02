@@ -80,7 +80,9 @@ bool validatePayloadBlobAsType(const open_perception_kit::internalfb::WirePayloa
 bool validateKnownPayloadBlob(const open_perception_kit::internalfb::WirePayload &payload,
                               std::size_t payloadIndex,
                               std::string &error) {
-    return validatePayloadBlobAsType<open_perception_kit::metadata::BoxDetectionsT>(
+    return validatePayloadBlobAsType<open_perception_kit::metadata::AudioWindowsT>(
+               payload, payloadIndex, error) ||
+           validatePayloadBlobAsType<open_perception_kit::metadata::BoxDetectionsT>(
                payload, payloadIndex, error) ||
            validatePayloadBlobAsType<open_perception_kit::metadata::VoiceActivityDetectionsT>(
                payload, payloadIndex, error) ||

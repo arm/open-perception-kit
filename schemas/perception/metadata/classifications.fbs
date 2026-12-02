@@ -23,6 +23,7 @@ table Classification {
   kind:ClassificationKind = Unspecified;
   // Input observation, independent of derivation. Image consumers resolve a
   // unique VideoFrameContext, BoxDetection or ObjectTrack in this packet.
+  // Audio consumers resolve an AudioWindow observation in the same packet.
   subject_id:ulong = null;
 }
 

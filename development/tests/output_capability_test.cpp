@@ -59,9 +59,11 @@ TEST(OutputCapabilities, ParsersAdvertiseOnlySdkPayloadTypes) {
     for (const auto &[parser, output] : outputs) {
         opk::AttributeMap attrs;
         ASSERT_TRUE(op->configure(attrs.set("parser", parser)));
-        EXPECT_EQ(provider->getProvidedOutputs(),
-                  output.payloadType.empty() ? std::vector<opk::OutputCapability>{}
-                                             : std::vector<opk::OutputCapability>{output});
+        auto expected = output.payloadType.empty() ? std::vector<opk::OutputCapability>{}
+                                                   : std::vector<opk::OutputCapability>{output};
+        if (std::string_view(parser) == "KeywordClassificationParser")
+            expected.push_back(outputCapability<AudioWindowsT>());
+        EXPECT_EQ(provider->getProvidedOutputs(), expected);
         if (!output.payloadType.empty())
             EXPECT_TRUE(opk::isKnownPayloadType(output.payloadType));
     }

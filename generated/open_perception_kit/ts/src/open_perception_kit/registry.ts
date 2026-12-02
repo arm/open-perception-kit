@@ -17,6 +17,7 @@
 // Generated file. Do not edit.
 // SDK users: change schemas or generator inputs, then regenerate this file.
 import { ByteBuffer } from 'flatbuffers';
+import { AudioWindows as AudioWindows_7964581217120819572, AudioWindowsT as AudioWindowsT_7964581217120819572 } from './fb/open-perception-kit/metadata/audio-windows.js';
 import { BoxDetections as BoxDetections_3248104387212218840, BoxDetectionsT as BoxDetectionsT_3248104387212218840 } from './fb/open-perception-kit/metadata/box-detections.js';
 import { CameraContacts as CameraContacts_7630654510173219138, CameraContactsT as CameraContactsT_7630654510173219138 } from './fb/open-perception-kit/metadata/camera-contacts.js';
 import { Classifications as Classifications_3375056508603945320, ClassificationsT as ClassificationsT_3375056508603945320 } from './fb/open-perception-kit/metadata/classifications.js';
@@ -44,6 +45,8 @@ export type TypeInfo = {
   verify?: (blob: Uint8Array) => boolean;
 };
 
+const decode_7964581217120819572 = (blob: Uint8Array): unknown => AudioWindows_7964581217120819572.getRootAsAudioWindows(new ByteBuffer(blob)).unpack();
+const verify_7964581217120819572 = (blob: Uint8Array): boolean => AudioWindows_7964581217120819572.bufferHasIdentifier(new ByteBuffer(blob));
 const decode_3248104387212218840 = (blob: Uint8Array): unknown => BoxDetections_3248104387212218840.getRootAsBoxDetections(new ByteBuffer(blob)).unpack();
 const verify_3248104387212218840 = (blob: Uint8Array): boolean => BoxDetections_3248104387212218840.bufferHasIdentifier(new ByteBuffer(blob));
 const decode_7630654510173219138 = (blob: Uint8Array): unknown => CameraContacts_7630654510173219138.getRootAsCameraContacts(new ByteBuffer(blob)).unpack();
@@ -78,6 +81,14 @@ const decode_4750671262425495264 = (blob: Uint8Array): unknown => VoiceActivityD
 const verify_4750671262425495264 = (blob: Uint8Array): boolean => VoiceActivityDetections_4750671262425495264.bufferHasIdentifier(new ByteBuffer(blob));
 
 export const _TYPE_REGISTRY = new Map<bigint, TypeInfo>([
+  [7964581217120819572n, {
+    name: 'open_perception_kit::metadata::AudioWindows',
+    root_type: 'AudioWindows',
+    qualified_root_type: 'open_perception_kit.metadata.AudioWindows',
+    file_identifier: 'AWIN',
+    decode: decode_7964581217120819572,
+    verify: verify_7964581217120819572,
+  }],
   [3248104387212218840n, {
     name: 'open_perception_kit::metadata::BoxDetections',
     root_type: 'BoxDetections',
@@ -209,6 +220,7 @@ export const _TYPE_REGISTRY = new Map<bigint, TypeInfo>([
 ]);
 
 export const _CLASS_TO_ID = new Map<PayloadClass, bigint>([
+  [AudioWindowsT_7964581217120819572, 7964581217120819572n],
   [BoxDetectionsT_3248104387212218840, 3248104387212218840n],
   [CameraContactsT_7630654510173219138, 7630654510173219138n],
   [ClassificationsT_3375056508603945320, 3375056508603945320n],

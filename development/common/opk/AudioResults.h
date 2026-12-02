@@ -16,7 +16,10 @@
  */
 #pragma once
 #include "open_perception_kit.h"
+#include "opk/FrameResults.h"
+#include "opk/Types.h"
 #include <cmath>
+#include <memory>
 
 namespace opk::audio_results {
 template <typename Result> bool validWindow(const Result &value) noexcept {
@@ -25,6 +28,38 @@ template <typename Result> bool validWindow(const Result &value) noexcept {
     if (!value.window_start_ts_ns)
         return !value.window_end_ts_ns;
     return value.window_end_ts_ns && *value.window_end_ts_ns > *value.window_start_ts_ns;
+}
+inline bool valid(const open_perception_kit::metadata::AudioWindowT &value) noexcept {
+    return value.object && value.object->id != 0 && !value.source_id.empty() &&
+           !value.session_id.empty() && value.segment_index > 0 && value.sample_rate_hz > 0 &&
+           validWindow(value);
+}
+
+inline std::unique_ptr<open_perception_kit::metadata::AudioWindowT>
+makeWindow(const opk::AudioInferenceMetadata &audio) {
+    auto window = std::make_unique<open_perception_kit::metadata::AudioWindowT>();
+    window->object = open_perception_kit::makeObjectMeta();
+    window->source_id = audio.sourceId;
+    window->session_id = audio.sessionId;
+    window->segment_index = audio.segmentIndex;
+    window->sample_rate_hz = audio.sampleRateHz;
+    window->window_start_sample = audio.windowStartSample;
+    window->window_end_sample = audio.windowEndSample;
+    window->window_start_ts_ns = audio.windowStartTimestampNs;
+    window->window_end_ts_ns = audio.windowEndTimestampNs;
+    window->discontinuity = audio.discontinuity;
+    if (!valid(*window))
+        return nullptr;
+    return window;
+}
+
+inline const open_perception_kit::metadata::AudioWindowT *
+findWindow(const open_perception_kit::FrameResults &results, const uint64_t id) {
+    const auto subject = open_perception_kit::findClassificationSubject(results, id);
+    if (!subject)
+        return nullptr;
+    const auto window = std::get_if<const open_perception_kit::metadata::AudioWindowT *>(&*subject);
+    return window ? *window : nullptr;
 }
 inline bool valid(const open_perception_kit::metadata::VoiceActivityDetectionT &value) noexcept {
     return validWindow(value) && value.speech_active.has_value() && value.speech_probability &&

@@ -453,6 +453,73 @@ and class identity within their producer-scoped payload group. Both sides must
 omit `subject_id`; any declared subject still requires normal resolution and
 correspondence. Display text remains a label rather than categorical identity.
 
+### Audio classification windows
+
+`AudioWindows.windows` contains the scheduled real PCM observations assessed by
+audio classifiers. Each window has a nonzero packet-local `ObjectMeta.id`;
+`Classification.subject_id` refers to that observation. The window and classification
+are published together in the same `FrameResults` packet, including empty assessments.
+Consumers retaining or forwarding an assessment must retain its referenced window too.
+`ObjectMeta.parent_id` remains derivation provenance and is not used to recover
+a window. An original `AudioFrameContext` describes an input buffer;
+one window can span buffers and one buffer can produce several assessments.
+
+The window declares:
+
+- `source_id`: the logical processing source, currently `<infer-id>/pipelineAudioData`.
+- `session_id`: an opaque source-binding token, renewed when the runtime binding is recreated.
+- `segment_index`: a one-based continuity segment within that session. Resets advance
+  it when the next complete window executes; repeated resets without execution coalesce.
+- `sample_rate_hz`: the processing timeline's rate, currently 16000 Hz, independently
+  of the original input rate.
+- Half-open `window_start_sample`/`window_end_sample` positions since the segment
+  origin and optional media-PTS bounds. Both timestamps are absent if unavailable;
+  zero is valid. They retain the scheduler's resampling-delay compensation.
+- `discontinuity`: the first assessment in a segment, including an empty assessment.
+
+These are the scheduler-selected PCM bounds, not a detected keyword's start/end or
+the complete receptive field of a recurrent/contextual model. Prepended model-only
+history and synthetic padding do not alter the scheduled window's identity.
+Missing source/session identity, a zero segment/rate, nonpositive sample spans,
+incomplete or unordered timestamp pairs, and missing or duplicate observation IDs
+are invalid. A declared subject must resolve uniquely in the current packet;
+consumers do not reinterpret a missing, ambiguous or malformed subject as an
+unwindowed result. Generic classification candidate validation remains independent
+of audio; audio-window validation belongs to the typed observation consumer.
+The native OSD validates declared subjects before drawing either candidates or
+their heading; an invalid subject does not produce a usable classification label.
+
+The keyword parser emits one categorical assessment for every successfully decoded
+window. A suppressed winning class or a score below threshold leaves its candidates
+empty, preserving window identity and reset information. Invalid tensors or timing
+fail rather than manufacturing an empty success. Console keyword events remain
+limited to accepted candidates. The browser retains audio assessments between
+inference windows; an empty assessment replaces the previous keyword, and normal
+source-stop/reset handling clears retained results.
+Changes of source session/segment also invalidate retained audio results if the
+listener missed the first post-reset assessment carrying the discontinuity flag.
+Retention applies to individual audio observations, including when a classification
+payload also contains image subjects. Image results still expire with their packet.
+Windowed results reset by logical `source_id` and session/segment, independently of
+producer changes or absent/shared `inferElementId` provenance. Legacy VAD/turn resets
+use an explicit inference-element identity when available; an absent identity is
+never a reset group shared by unrelated producers.
+
+Within each compared packet, Plumber requires matching logical sources, segment indices, rates, sample bounds,
+timestamp availability/values and discontinuity flags before comparing candidates.
+Opaque session tokens may differ between independent recordings, as tracker session
+tokens do; each packet must contain one unambiguous session per logical source.
+Duplicate windows within one producer's payload group are ambiguous. Reordered
+distinct windows can match. Windowed and unwindowed classifications do not match;
+existing unwindowed categorical comparisons retain the EXPKITS-1575 behavior above.
+
+`AudioWindows` is an additive SDK 1.2.0 payload (`AWIN`). The published
+`Classifications` fields and root identity are unchanged. The earlier PR-only
+embedded `audio_window` field was never published and has been removed rather
+than supported through an adapter. Rebuild consumers against SDK 1.2 to interpret
+audio subjects; older consumers can preserve unknown payloads but cannot resolve
+these observations. The OPK product version is independent of this SDK increment.
+
 ## Gaze measurements
 
 `GazeMeasurements.measurements` contains gaze observations, not generic poses.

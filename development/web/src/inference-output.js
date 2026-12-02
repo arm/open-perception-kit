@@ -17,8 +17,9 @@
 
 import { copyTextWithFeedback, setCopyButtonAvailable } from './copy-utils.js?v=icon-copy-buttons-20260608';
 import {collectOutputs} from './overlay-sources.js';
-import {contactOutcome, validCandidate, validEmptyClassification, presenceOutcome} from './classification-results.js';
+import {contactOutcome, validCandidate, validEmptyClassification, validClassificationContext, presenceOutcome} from './classification-results.js';
 import {validGaze} from './gaze-results.js';
+import {validAudioWindow} from './audio-data.js';
 
 const body = document.getElementById('inferenceOutputBody');
 const copyButton = document.getElementById('copyInferenceOutputBtn');
@@ -27,11 +28,48 @@ let latestOutput = null;
 const audioAssessments = new Map();
 let disabledModels = new Set();
 
-const isAudioAssessment = layer => ['VoiceActivityDetections', 'TurnDetections'].includes(layer.payloadType);
+const isAudioAssessment = (layer, item) => ['AudioWindows', 'VoiceActivityDetections', 'TurnDetections'].includes(layer.payloadType)
+    || layer.payloadType === 'Classifications' && item?.data?.subject?.type === 'AudioWindow';
+
+const audioWindow = item => item?.type === 'AudioWindow' ? item.data
+    : item?.data?.subject?.type === 'AudioWindow' ? item.data.subject.data : null;
+
+function resetWindow(item) {
+    const window = audioWindow(item);
+    return validAudioWindow(window) && (item.type === 'AudioWindow' || item.data.subject?.valid === true)
+        ? window : null;
+}
+
+function audioEpochs(layers) {
+    const epochs = new Map();
+    for (const layer of layers) for (const item of layer.detections || []) {
+        const window = resetWindow(item);
+        if (!window) continue;
+        if (!epochs.has(window.sourceId)) epochs.set(window.sourceId, new Set());
+        epochs.get(window.sourceId).add(JSON.stringify([window.sessionId, String(window.segmentIndex)]));
+    }
+    return epochs;
+}
+
+// Classifications can mix temporal and image subjects, even in the same layer.
+// Preserve empty collections, but count only the selected observations in mixed ones.
+function selectLayers(layers, predicate) {
+    return layers.flatMap(layer => {
+        const items = layer.detections || [];
+        if (!items.length) return predicate(layer, null) ? [layer] : [];
+        const detections = items.filter(item => predicate(layer, item));
+        if (!detections.length) return [];
+        return [detections.length === items.length ? layer : {...layer, detections, count: detections.length}];
+    });
+}
+
+const windowDetail = window => `audio ${window.sourceId}; session ${window.sessionId}; segment ${window.segmentIndex}; samples [${window.windowStartSample}, ${window.windowEndSample}) at ${window.sampleRateHz} Hz`
+    + `; PTS [${window.windowStartTsNs ?? 'unavailable'}, ${window.windowEndTsNs ?? 'unavailable'}) ns`
+    + (window.discontinuity ? '; stream reset' : '');
 
 function renderWithAudio(layers) {
     renderInferenceOutput({layers: [
-        ...layers.filter(layer => !isAudioAssessment(layer)),
+        ...selectLayers(layers, (layer, item) => !isAudioAssessment(layer, item)),
         ...[...audioAssessments.values()].flatMap(output => output.layers),
     ]});
 }
@@ -78,14 +116,18 @@ function detectionSummary(detection) {
     }
 
     if (type === 'Classification') {
+        if (!validClassificationContext(data))
+            return {title: 'Classification unavailable', detail: 'Subject missing, ambiguous or invalid', meta: ''};
+        const window = audioWindow(detection);
+        const detail = window ? windowDetail(window) : 'classification';
         const best = Array.isArray(data.candidates) ? data.candidates[0] : null;
         if (!best) return {title: validEmptyClassification(data) ? 'No candidates' : 'Classification unavailable',
-            detail: validEmptyClassification(data) ? 'Empty classification result' : 'Missing classification kind or identity', meta: ''};
+            detail: validEmptyClassification(data) ? `Empty classification result; ${detail}` : 'Missing classification kind or identity', meta: ''};
         if (best && !validCandidate(data, best))
             return {title: 'Classification unavailable', detail: 'Invalid kind, identity or score', meta: ''};
         return {
             title: best?.text || `Class ${best?.classId ?? '-'}`,
-            detail: 'classification',
+            detail,
             meta: number(best?.confidence),
         };
     }
@@ -108,6 +150,9 @@ function detectionSummary(detection) {
             meta: '',
         };
     }
+
+    if (type === 'AudioWindow') return {title: 'Analyzed audio window',
+        detail: validAudioWindow(data) ? windowDetail(data) : 'Invalid audio window', meta: `subject ${data.uuid}`};
 
     if (type === 'AudioFrame') return {title: 'Audio source buffer',
         detail: `${data.originalChannels} channels, ${data.originalFrequency} Hz`, meta: `${data.originalSampleCount} samples`};
@@ -263,18 +308,58 @@ copyButton?.addEventListener('click', () => {
 window.addEventListener('metadata-message', (event) => {
     const layers = event.detail?.inference_output?.layers;
     if (!Array.isArray(layers)) return;
+    const outputs = collectOutputs({layers});
+    const audioOutputs = collectOutputs({layers: selectLayers(layers, isAudioAssessment)});
     if (window.OPK_FEED_PAUSED || event.detail.decode_error) {
         audioAssessments.clear();
     } else {
-        const resetElements = new Set(layers.filter(layer =>
-            isAudioAssessment(layer) && layer.detections?.some(item => item.data?.discontinuity))
-            .map(layer => layer.inferElementId || ''));
-        for (const [key, output] of audioAssessments)
-            if (resetElements.has(output.source.inferElementId)) audioAssessments.delete(key);
+        const retainedLayers = [...audioAssessments.values()].flatMap(output => output.layers);
+        const previousEpochs = audioEpochs(retainedLayers);
+        const resetSources = new Set();
+        const resetElements = new Set();
+        const resetOutputs = new Set();
+        for (const [key, output] of outputs) {
+            // A missing/invalid subject or a successful empty collection replaces
+            // this producer's earlier assessment; it is not a source-wide reset.
+            if (!audioOutputs.has(key)) audioAssessments.delete(key);
+            const inferId = output.source.inferElementId;
+            for (const [source, epochs] of audioEpochs(output.layers)) {
+                const previous = previousEpochs.get(source);
+                if (previous && [...epochs].some(epoch => !previous.has(epoch))) {
+                    resetSources.add(source);
+                    if (inferId) resetElements.add(inferId);
+                }
+            }
+            for (const layer of output.layers) for (const item of layer.detections || []) {
+                if (!isAudioAssessment(layer, item)) continue;
+                const window = audioWindow(item);
+                if (window) {
+                    if (!window.discontinuity || !resetWindow(item)) continue;
+                    resetSources.add(window.sourceId);
+                    if (inferId) resetElements.add(inferId);
+                } else if (item.data?.discontinuity) {
+                    // Older VAD/turn results only identify their inference element.
+                    // An absent element ID must never group independent producers.
+                    if (!inferId) { resetOutputs.add(key); continue; }
+                    resetElements.add(inferId);
+                    for (const oldLayer of retainedLayers.filter(layer => layer.inferElementId === inferId))
+                        for (const source of audioEpochs([oldLayer]).keys()) resetSources.add(source);
+                }
+            }
+        }
+        for (const [key, output] of audioAssessments) {
+            const retained = selectLayers(output.layers, (layer, item) => {
+                const window = audioWindow(item);
+                return window ? !resetSources.has(window.sourceId)
+                    : !resetElements.has(layer.inferElementId) && !resetOutputs.has(key);
+            });
+            if (retained.length) audioAssessments.set(key, {...output, layers: retained});
+            else audioAssessments.delete(key);
+        }
     }
     if (!window.OPK_FEED_PAUSED && !event.detail.decode_error)
-        for (const [key, output] of collectOutputs({layers}))
-            if (isAudioAssessment(output.source) && !disabledModels.has(output.source.inferElementId))
+        for (const [key, output] of audioOutputs)
+            if (!disabledModels.has(output.source.inferElementId))
                 audioAssessments.set(key, output);
     renderWithAudio(layers);
 });

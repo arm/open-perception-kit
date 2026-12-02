@@ -18,6 +18,7 @@
 # namespace: internalfb
 
 import open_perception_kit.internalfb.WirePayload
+from typing import List
 import flatbuffers
 from flatbuffers.compat import import_numpy
 np = import_numpy()
@@ -53,8 +54,7 @@ class WireEnvelope(object):
             x = self._tab.Vector(o)
             x += flatbuffers.number_types.UOffsetTFlags.py_type(j) * 4
             x = self._tab.Indirect(x)
-            from open_perception_kit.internalfb.WirePayload import WirePayload
-            obj = WirePayload()
+            obj = open_perception_kit.internalfb.WirePayload.WirePayload()
             obj.Init(self._tab.Bytes, x)
             return obj
         return None
@@ -147,12 +147,6 @@ def WireEnvelopeEnd(builder):
 
 def End(builder):
     return WireEnvelopeEnd(builder)
-
-
-try:
-    from typing import List
-except:
-    pass
 
 
 class WireEnvelopeT(object):

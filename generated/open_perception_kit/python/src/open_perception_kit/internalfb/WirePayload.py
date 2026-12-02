@@ -17,6 +17,7 @@
 
 # namespace: internalfb
 
+from typing import List
 import flatbuffers
 from flatbuffers.compat import import_numpy
 np = import_numpy()
@@ -118,12 +119,6 @@ def WirePayloadEnd(builder):
 
 def End(builder):
     return WirePayloadEnd(builder)
-
-
-try:
-    from typing import List
-except:
-    pass
 
 
 class WirePayloadT(object):

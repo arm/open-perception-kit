@@ -16,6 +16,7 @@
  */
 
 import {defineFeature} from '../overlay-feature.js';
+import {validClassificationContext} from '../classification-results.js';
 import {classificationHeading, drawClassification, drawPersonClassification} from '../overlay-drawing.js';
 
 export default defineFeature({
@@ -25,6 +26,7 @@ export default defineFeature({
         for (const {type, data, layer} of resolved.items) {
             if (type === 'PersonClassification') drawPersonClassification(ctx, data, mapper.display, now, settings.color);
             if (type !== 'Classification') continue;
+            if (!validClassificationContext(data)) continue;
             const right = layer.compositingMode === 'bottomRight';
             const side = right ? 'right' : 'left';
             layout[side] += drawClassification(ctx, data, mapper.display, settings.color,

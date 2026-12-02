@@ -33,7 +33,6 @@ import sys
 import tarfile
 import tempfile
 import zipfile
-from collections.abc import Iterator
 from pathlib import Path
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
@@ -511,46 +510,70 @@ def payload_files(root: Path) -> set[Path]:
     return files
 
 
-def descriptor_subschemas(root: object) -> Iterator[dict[str, object]]:
-    pending = [root]
-    while pending:
-        schema = pending.pop()
-        if not isinstance(schema, dict):
-            continue
-        yield schema
-        # Examples and defaults contain instance data. Only descend through schema-valued keywords.
-        for key, value in schema.items():
-            if key in ("$defs", "definitions", "properties", "patternProperties", "dependentSchemas"):
-                if isinstance(value, dict):
-                    pending.extend(value.values())
-            elif key in ("allOf", "anyOf", "oneOf", "prefixItems"):
-                if isinstance(value, list):
-                    pending.extend(value)
-            elif key in ("items", "contains", "additionalProperties", "propertyNames", "not", "if", "then", "else",
-                         "unevaluatedItems", "unevaluatedProperties", "contentSchema"):
-                pending.append(value)
-
-
 def validate_schema_tree(root: Path) -> set[Path]:
+    # Keep non-schema commands usable with the standard library alone.
+    from jsonschema import Draft202012Validator
+    from jsonschema.exceptions import SchemaError
+    from referencing import Registry
+    from referencing.exceptions import Unresolvable
+    from referencing.jsonschema import DRAFT202012
+    from urllib.parse import urljoin
+
     files = payload_files(root)
     if not files:
         fail(f"Descriptor schema directory is missing or empty: {root}")
-    schema_ids: set[str] = set()
-    referenced_ids: set[str] = set()
-    for relative in files:
+    resources = {}
+    for relative in sorted(files):
         path = root / relative
         if path.suffix != ".json":
             fail(f"Descriptor schema is not JSON: {path}")
-        for schema in descriptor_subschemas(load_json(path)):
-            schema_id = schema.get("$id")
-            if isinstance(schema_id, str):
-                schema_ids.add(schema_id)
-            ref = schema.get("$ref")
-            if isinstance(ref, str) and ref.startswith("urn:arm:opk:schema:"):
-                referenced_ids.add(ref.partition("#")[0])
-    missing = referenced_ids - schema_ids
-    if missing:
-        fail(f"Referenced descriptor schemas are missing from {root}: {sorted(missing)}")
+        document = load_json(path)
+        try:
+            Draft202012Validator.check_schema(document)
+        except SchemaError as error:
+            fail(f"Invalid descriptor schema {path}: {error.message}")
+        resources[path.resolve().as_uri()] = DRAFT202012.create_resource(document)
+
+    # Claim retrieval URIs as well as canonical IDs before the registry can
+    # overwrite either. Only schema-valued children establish resource scopes.
+    owners = {uri: (resource.contents, uri) for uri, resource in resources.items()}
+    for uri, resource in resources.items():
+        pending = [(resource, uri)]
+        index = 0
+        while pending:
+            current, base = pending.pop()
+            origin = f"{uri} (subschema {index})"
+            index += 1
+            if current.id() is not None:
+                base = urljoin(base, current.id()).rstrip("#")
+                previous = owners.get(base)
+                if previous is not None and previous[0] is not current.contents:
+                    fail(f"Duplicate schema resource {base!r}: {previous[1]} and {origin}")
+                owners[base] = (current.contents, origin)
+            pending.extend((child, base) for child in current.subresources())
+
+    # The registry has no retrieval callback: references must resolve entirely
+    # within the packaged resources, never from the network or other local files.
+    registry = Registry().with_resources(resources.items()).crawl()
+    for uri, resource in resources.items():
+        pending = [(resource, registry.resolver(uri))]
+        while pending:
+            current, resolver = pending.pop()
+            resolver = resolver.in_subresource(current)
+            if isinstance(current.contents, dict):
+                for keyword in ("$ref", "$dynamicRef"):
+                    if keyword not in current.contents:
+                        continue
+                    ref = current.contents[keyword]
+                    try:
+                        target = resolver.lookup(ref).contents
+                    except Unresolvable as error:
+                        fail(f"Unresolved {keyword} {ref!r} in {uri}: {error}")
+                    if not isinstance(target, (dict, bool)):
+                        fail(f"Reference {ref!r} in {uri} does not target a schema")
+            # Follow schema-valued keywords only, not instance data in examples
+            # or defaults. Do not expand references, so valid cycles terminate.
+            pending.extend((child, resolver) for child in current.subresources())
     return files
 
 

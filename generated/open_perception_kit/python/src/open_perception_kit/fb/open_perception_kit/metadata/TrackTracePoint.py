@@ -18,6 +18,7 @@
 # namespace: metadata
 
 import open_perception_kit.fb.open_perception_kit.metadata.TrackingSample
+from typing import Optional
 import flatbuffers
 from flatbuffers.compat import import_numpy
 np = import_numpy()
@@ -61,8 +62,7 @@ class TrackTracePoint(object):
         o = flatbuffers.number_types.UOffsetTFlags.py_type(self._tab.Offset(8))
         if o != 0:
             x = self._tab.Indirect(o + self._tab.Pos)
-            from open_perception_kit.fb.open_perception_kit.metadata.TrackingSample import TrackingSample
-            obj = TrackingSample()
+            obj = open_perception_kit.fb.open_perception_kit.metadata.TrackingSample.TrackingSample()
             obj.Init(self._tab.Bytes, x)
             return obj
         return None
@@ -106,12 +106,6 @@ def TrackTracePointEnd(builder):
 
 def End(builder):
     return TrackTracePointEnd(builder)
-
-
-try:
-    from typing import Optional
-except:
-    pass
 
 
 class TrackTracePointT(object):

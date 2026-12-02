@@ -1039,7 +1039,7 @@ test.describe('instance masks', () => {
     await emit({classId: 500, model: 'other'});
     await expect.poll(sample).toEqual(clear);
     await emit({byte: 255});
-    await expect(card).toContainText('Invalid or oversized mask');
+    await expect(card).toContainText('Instance masks require binary Uint8 pixels (0 or 1).');
     await expect.poll(sample).toEqual(clear);
     await emit({empty: true});
     await expect.poll(sample).toEqual(clear);

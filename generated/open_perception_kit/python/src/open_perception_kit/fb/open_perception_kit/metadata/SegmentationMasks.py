@@ -18,6 +18,7 @@
 # namespace: metadata
 
 import open_perception_kit.fb.open_perception_kit.metadata.LayerInfo
+from typing import List, Optional
 import open_perception_kit.fb.open_perception_kit.metadata.SegmentationMask
 import flatbuffers
 from flatbuffers.compat import import_numpy
@@ -66,8 +67,7 @@ class SegmentationMasks(object):
         o = flatbuffers.number_types.UOffsetTFlags.py_type(self._tab.Offset(8))
         if o != 0:
             x = self._tab.Indirect(o + self._tab.Pos)
-            from open_perception_kit.fb.open_perception_kit.metadata.LayerInfo import LayerInfo
-            obj = LayerInfo()
+            obj = open_perception_kit.fb.open_perception_kit.metadata.LayerInfo.LayerInfo()
             obj.Init(self._tab.Bytes, x)
             return obj
         return None
@@ -79,8 +79,7 @@ class SegmentationMasks(object):
             x = self._tab.Vector(o)
             x += flatbuffers.number_types.UOffsetTFlags.py_type(j) * 4
             x = self._tab.Indirect(x)
-            from open_perception_kit.fb.open_perception_kit.metadata.SegmentationMask import SegmentationMask
-            obj = SegmentationMask()
+            obj = open_perception_kit.fb.open_perception_kit.metadata.SegmentationMask.SegmentationMask()
             obj.Init(self._tab.Bytes, x)
             return obj
         return None
@@ -152,12 +151,6 @@ def SegmentationMasksEnd(builder):
 
 def End(builder):
     return SegmentationMasksEnd(builder)
-
-
-try:
-    from typing import List, Optional
-except:
-    pass
 
 
 class SegmentationMasksT(object):

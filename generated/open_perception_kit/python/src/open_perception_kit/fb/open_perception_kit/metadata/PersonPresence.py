@@ -18,6 +18,7 @@
 # namespace: metadata
 
 import open_perception_kit.fb.open_perception_kit.metadata.ObjectMeta
+from typing import Optional
 import open_perception_kit.fb.open_perception_kit.metadata.PersonPresenceResult
 import flatbuffers
 from flatbuffers.compat import import_numpy
@@ -52,8 +53,7 @@ class PersonPresence(object):
         o = flatbuffers.number_types.UOffsetTFlags.py_type(self._tab.Offset(4))
         if o != 0:
             x = self._tab.Indirect(o + self._tab.Pos)
-            from open_perception_kit.fb.open_perception_kit.metadata.ObjectMeta import ObjectMeta
-            obj = ObjectMeta()
+            obj = open_perception_kit.fb.open_perception_kit.metadata.ObjectMeta.ObjectMeta()
             obj.Init(self._tab.Bytes, x)
             return obj
         return None
@@ -63,8 +63,7 @@ class PersonPresence(object):
         o = flatbuffers.number_types.UOffsetTFlags.py_type(self._tab.Offset(6))
         if o != 0:
             x = self._tab.Indirect(o + self._tab.Pos)
-            from open_perception_kit.fb.open_perception_kit.metadata.PersonPresenceResult import PersonPresenceResult
-            obj = PersonPresenceResult()
+            obj = open_perception_kit.fb.open_perception_kit.metadata.PersonPresenceResult.PersonPresenceResult()
             obj.Init(self._tab.Bytes, x)
             return obj
         return None
@@ -115,12 +114,6 @@ def PersonPresenceEnd(builder):
 
 def End(builder):
     return PersonPresenceEnd(builder)
-
-
-try:
-    from typing import Optional
-except:
-    pass
 
 
 class PersonPresenceT(object):

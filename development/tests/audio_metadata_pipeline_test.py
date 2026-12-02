@@ -15,6 +15,7 @@
 
 import base64
 import json
+import math
 import os
 from pathlib import Path
 import sys
@@ -23,9 +24,87 @@ import unittest
 from file_pipeline_test_support import run_file_pipeline
 from open_perception_kit.packet import decode
 from open_perception_kit.fb.open_perception_kit.metadata.FrameContext import FrameContextT
+from open_perception_kit.fb.open_perception_kit.metadata.Classifications import ClassificationsT
+from open_perception_kit.fb.open_perception_kit.metadata.AudioWindows import AudioWindowsT
 
 
 class AudioMetadataPipelineTest(unittest.TestCase):
+    def test_keyword_windows_are_self_contained_and_independent_of_buffer_boundaries(self):
+        plugins = str(Path(sys.argv[1]).resolve())
+        environment = os.environ.copy()
+        environment["GST_PLUGIN_PATH"] = plugins
+        environment["LD_LIBRARY_PATH"] = os.pathsep.join(filter(None, [plugins, environment.get("LD_LIBRARY_PATH")]))
+        runs = []
+        for rate, buffer_samples, buffers in ((16000, 256, 6), (16000, 768, 2), (48000, 768, 6)):
+            with self.subTest(rate=rate, buffer_samples=buffer_samples), tempfile.TemporaryDirectory() as temporary:
+                directory = Path(temporary)
+                descriptor = directory / "opchain.json"
+                descriptor.write_text(json.dumps({"version": "2.0.0", "name": "keyword-window-test",
+                                                  "description": "Real preprocessing and keyword parsing with deterministic model scores",
+                                                  "ops": [
+                                                      {"id": "opk-std-ops/GenericAudioPreprocess", "attributes": {}},
+                                                      {"id": "opk-test-audio-window/Window", "attributes": {
+                                                          "trace": str(directory / "trace.txt"), "window": 512, "preprocessed": True, "keyword": True}},
+                                                      {"id": "opk-std-ops/GenericPostprocess", "instanceId": "output", "attributes": {
+                                                          "parser": "KeywordClassificationParser", "outputTensorIndex": 0, "activation": "none",
+                                                          "confidenceThreshold": .6, "labels": ["open", None, "close", "hold"], "labelSet": "test:commands-v1"}},
+                                                  ]}))
+                output = directory / "results.ndjson"
+                process = run_file_pipeline([
+                    "audiotestsrc", f"num-buffers={buffers}", f"samplesperbuffer={buffer_samples}", "wave=sine", "!",
+                    f"audio/x-raw,format=F32LE,rate={rate},channels=1,layout=interleaved", "!",
+                    "opkinfer", "name=keywords", "audio-hop-samples=256", f"opchain-path={descriptor}", "!",
+                    "opkcomm", "method=file", f"file-name={output}", "!",
+                    "appsink", "wait-on-eos=true", "sync=false", "async=false",
+                ], output, buffers, env=environment, cwd=Path(__file__).resolve().parents[2])
+                self.assertEqual(process.returncode, 0, process.stdout + process.stderr)
+                assessments = []
+                sessions = set()
+                for line in output.read_text().splitlines():
+                    envelope = decode(base64.b64decode(json.loads(line)["frame_results_packet_b64"]))
+                    source = list(envelope.for_each(FrameContextT))[0].audio
+                    self.assertEqual(source.originalFrequency, rate)
+                    self.assertEqual(source.originalSampleCount, buffer_samples)
+                    windows = {window.object.id: window for payload in envelope.for_each(AudioWindowsT)
+                               for window in payload.windows}
+                    for payload in envelope.for_each(ClassificationsT):
+                        self.assertEqual(payload.layer.producer.instanceId, b"keywords/output")
+                        self.assertEqual(len(payload.classifications), 1)
+                        item = payload.classifications[0]
+                        self.assertIsNotNone(item.subjectId)
+                        self.assertNotEqual(item.subjectId, source.object.id)
+                        window = windows.get(item.subjectId)
+                        self.assertIsNotNone(window)
+                        self.assertEqual(window.sourceId, b"keywords/pipelineAudioData")
+                        self.assertEqual(window.sampleRateHz, 16000)
+                        self.assertEqual(window.segmentIndex, 1)
+                        self.assertTrue(window.sessionId)
+                        sessions.add(window.sessionId)
+                        assessments.append((window.windowStartSample, window.windowEndSample,
+                                            window.windowStartTsNs, window.windowEndTsNs, window.discontinuity,
+                                            [candidate.classId for candidate in item.candidates or []]))
+                self.assertEqual(len(sessions), 1)
+                self.assertEqual(len(assessments), 5)
+                processing_rate = 16000
+                sample_period_ns = 1_000_000_000 // processing_rate
+                # The causal sinc resampler uses cutoff=0.9*min(1, output/input)
+                # and radius=ceil(16/cutoff). Output j reconstructs source position
+                # (j+1)*input/output - 1 - radius. At 48 kHz the radius is 54:
+                # round(55*1e9/48000) - 62500 = 1083333 ns. 16 kHz bypasses it.
+                radius = math.ceil(16 / (0.9 * min(1, processing_rate / rate)))
+                delay = 0 if rate == processing_rate else (
+                    ((radius + 1) * 1_000_000_000 + rate // 2) // rate - sample_period_ns)
+                for index, assessment in enumerate(assessments):
+                    start = index * 256
+                    start_pts = start * sample_period_ns - delay
+                    expected_pts = (None, None) if start_pts < 0 else (
+                        start_pts, (start + 512) * sample_period_ns - delay)
+                    self.assertEqual(assessment, (start, start + 512, *expected_pts,
+                                                  index == 0, [0] if index % 3 == 0 else []))
+                if rate == 16000:
+                    runs.append(assessments)
+        self.assertEqual(*runs)
+
     def test_original_buffer_context_is_not_a_fabricated_inference_window(self):
         plugins = str(Path(sys.argv[1]).resolve())
         environment = os.environ.copy()

@@ -174,6 +174,14 @@ the pinned repository, revision, filename, and SHA-256 for user downloads.
 Model binaries are excluded from release archives, deployment images, and
 Cairn images, and are not required to build those artifacts.
 
+Descriptor-schema validation resolves `$ref` and `$dynamicRef` targets, including
+fragments and embedded schema scopes, from the packaged schema tree alone. Missing
+targets fail even when `validate-package` runs without `--repo-root`; network and
+unpackaged file retrieval are disabled. The build image installs the validation
+dependencies from `requirements/common.txt`. Install that requirements file when
+running schema/package validation in a separate Python environment. Other release
+commands, such as identity preparation and licence checks, remain standard-library-only.
+
 The existing quick-start development flow uses the `opk-models` stage and
 `scripts/download-models.py`. The standard OPK model sources are public;
 quick-start CI downloads the pinned artifacts anonymously, without an `HF_TOKEN`

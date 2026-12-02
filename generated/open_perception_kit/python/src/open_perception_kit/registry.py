@@ -16,6 +16,14 @@
 # Generated file. Do not edit.
 # SDK users: change schemas or generator inputs, then regenerate this file.
 _TYPE_REGISTRY = {
+    7964581217120819572: {
+        'name': 'open_perception_kit::metadata::AudioWindows',
+        'module': 'open_perception_kit.fb.open_perception_kit.metadata.AudioWindows',
+        'root_type': 'AudioWindows',
+        'native_type': 'AudioWindowsT',
+        'qualified_root_type': 'open_perception_kit.metadata.AudioWindows',
+        'file_identifier': 'AWIN',
+    },
     3248104387212218840: {
         'name': 'open_perception_kit::metadata::BoxDetections',
         'module': 'open_perception_kit.fb.open_perception_kit.metadata.BoxDetections',
