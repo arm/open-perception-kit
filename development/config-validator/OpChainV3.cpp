@@ -29,6 +29,7 @@ namespace {
 
 constexpr std::string_view Postprocess = "opk-std-ops/GenericPostprocess";
 using Ops = std::vector<opk::op::OpChainDescriptor::Op>;
+using InstanceIndices = std::unordered_map<std::string, std::size_t>;
 using opk::op::StageRole;
 
 bool isPreprocess(const opk::op::OpChainDescriptor::Op &op) {
@@ -148,10 +149,10 @@ void validateLoopGroups(ValidationReport &report,
     }
 }
 
-void validateInstanceIds(ValidationReport &report,
-                         const opk::op::OpChainDescriptor &descriptor,
-                         std::string_view source) {
-    std::unordered_map<std::string, std::size_t> firstById;
+InstanceIndices validateInstanceIds(ValidationReport &report,
+                                    const opk::op::OpChainDescriptor &descriptor,
+                                    std::string_view source) {
+    InstanceIndices firstById;
     std::unordered_map<std::string, std::size_t> occurrences;
     for (std::size_t index = 0; index < descriptor.ops.size(); ++index) {
         const auto &op = descriptor.ops[index];
@@ -172,6 +173,7 @@ void validateInstanceIds(ValidationReport &report,
                       std::format("operation instance ID '{}' is duplicated", instanceId),
                       std::format("/ops/{}/instanceId", iterator->second)));
     }
+    return firstById;
 }
 
 void validateStageStart(ValidationReport &report,
@@ -193,6 +195,7 @@ void validateStageStart(ValidationReport &report,
 
 bool validateStageShape(ValidationReport &report,
                         const Ops &ops,
+                        const InstanceIndices &instanceIndices,
                         std::size_t controller,
                         std::size_t end,
                         std::string_view source) {
@@ -218,8 +221,32 @@ bool validateStageShape(ValidationReport &report,
         return false;
     }
     if (inference != controller + 2) {
-        addStageIssue(report, source, controller + 2, "preprocessing must precede inference");
-        return false;
+        const auto &image = ops[controller + 1];
+        const auto target = stringAttribute(image.attributes, "inferenceInstance");
+        const auto bound = target ? instanceIndices.find(*target) : instanceIndices.end();
+        if (!isPreprocess(image) || bound == instanceIndices.end() || bound->second != inference) {
+            addStageIssue(report,
+                          source,
+                          controller + 1,
+                          "intervening input preprocessors require an explicit matching "
+                          "image/inference binding");
+        }
+        for (size_t index = controller; index < end; ++index) {
+            if (ops[index].loopId.value_or(0) != 0) {
+                addStageIssue(
+                    report, source, index, "explicit input preprocessing stages must be unlooped");
+            }
+        }
+        for (size_t index = controller + 2; index < inference; ++index) {
+            if (ops[index].role != StageRole::InputPreprocess) {
+                addStageIssue(report,
+                              source,
+                              index,
+                              "intervening built-in operations do not preserve the "
+                              "input-preprocessor contract");
+            }
+        }
+        // Concrete input-preprocessor capabilities and bindings are validated at runtime.
     }
     if (!isTerminalPostprocess(ops[end - 1])) {
         addStageIssue(report,
@@ -285,6 +312,7 @@ void validateStageLoop(ValidationReport &report,
 
 void validateStages(ValidationReport &report,
                     const opk::op::OpChainDescriptor &descriptor,
+                    const InstanceIndices &instanceIndices,
                     std::string_view source) {
     const auto &ops = descriptor.ops;
     if (!ops.empty() && isPreprocess(ops.back()))
@@ -300,7 +328,7 @@ void validateStages(ValidationReport &report,
                          ops.end(),
                          [](const auto &op) { return op.role == StageRole::Controller; });
         const auto end = static_cast<std::size_t>(std::distance(ops.begin(), nextController));
-        if (!validateStageShape(report, ops, controller, end, source))
+        if (!validateStageShape(report, ops, instanceIndices, controller, end, source))
             continue;
         validateStageLoop(report, ops, controller, end, source);
     }
@@ -498,9 +526,9 @@ ValidationReport validateOpChainV3(const opk::op::OpChainDescriptor &descriptor,
                                    std::string_view source) {
     ValidationReport report;
     validateControlCharacters(report, descriptor, source);
-    validateInstanceIds(report, descriptor, source);
+    const auto instanceIndices = validateInstanceIds(report, descriptor, source);
     validateLoopGroups(report, descriptor, source);
-    validateStages(report, descriptor, source);
+    validateStages(report, descriptor, instanceIndices, source);
     validateOnnxThreadCount(report, descriptor, source);
     validateTurnDetectorIntegers(report, descriptor, source);
     validateThresholds(report, descriptor, source);
