@@ -19,6 +19,8 @@ import { copyTextWithFeedback, setCopyButtonAvailable } from './copy-utils.js?v=
 
 const copyButton = document.getElementById('copyDebugLogBtn');
 const logEl = document.getElementById('log');
+const filterRegion = document.getElementById('debugLogFilterRegion');
+const filterDisclosure = document.getElementById('toggleDebugLogFilters');
 const stageMenu = document.getElementById('logInferenceStage');
 const MAX_RUNTIME_ROWS = 1024;
 const runtimeRows = [];
@@ -31,7 +33,7 @@ let selectedStageId = '';
 function applyRowVisibility(row) {
     const {source, severity, stageId} = row.dataset;
     row.hidden = excludedSources.has(source) || excludedSeverities.has(severity) ||
-        (selectedStageId !== '' && stageId !== selectedStageId);
+        (selectedStageId !== '' && !excludedSources.has('OPK runtime') && stageId !== selectedStageId);
 }
 
 function appendLogLine(container, {source, severity, message, timestampMs, stageId}) {
@@ -159,21 +161,41 @@ function applyFilters() {
     updateCopyButtonState();
 }
 
-for (const button of document.querySelectorAll('[data-log-severity], [data-log-source]')) {
-    const {logSeverity, logSource} = button.dataset;
-    const exclusions = logSeverity ? excludedSeverities : excludedSources;
-    const value = logSeverity || logSource;
-    button.addEventListener('click', () => {
-        const pressed = !exclusions.delete(value);
-        if (pressed) exclusions.add(value);
-        button.setAttribute('aria-pressed', String(pressed));
-        applyFilters();
-    });
+function bindFilterGroup(buttons, valueKey, exclusions, lastActiveHint) {
+    for (const button of buttons) {
+        button.addEventListener('click', () => {
+            if (button.getAttribute('aria-disabled') === 'true') return;
+            const value = button.dataset[valueKey];
+            if (!exclusions.delete(value)) exclusions.add(value);
+            for (const option of buttons) {
+                const included = !exclusions.has(option.dataset[valueKey]);
+                const lastActive = included && buttons.length - exclusions.size === 1;
+                option.setAttribute('aria-pressed', String(included));
+                option.setAttribute('aria-disabled', String(lastActive));
+                option.title = lastActive ? lastActiveHint :
+                    `${included ? 'Hide' : 'Show'} ${option.textContent} logs`;
+            }
+            stageMenu.disabled = excludedSources.has('OPK runtime');
+            applyFilters();
+        });
+    }
 }
+
+bindFilterGroup(document.querySelectorAll('[data-log-severity]'), 'logSeverity',
+    excludedSeverities, 'Keep at least one severity on');
+bindFilterGroup(document.querySelectorAll('[data-log-source]'), 'logSource',
+    excludedSources, 'Keep at least one log source on');
 stageMenu?.addEventListener('change', () => {
     selectedStageId = stageMenu.value;
     refreshStages();
     applyFilters();
+});
+filterDisclosure?.addEventListener('click', () => {
+    filterRegion.inert = !filterRegion.inert;
+    const visible = !filterRegion.inert;
+    filterDisclosure.setAttribute('aria-expanded', String(visible));
+    filterDisclosure.setAttribute('aria-pressed', String(visible));
+    filterDisclosure.title = visible ? 'Hide filters' : 'Show filters';
 });
 window.addEventListener('models-change', setModelStages);
 copyButton?.addEventListener('click', copyLog);

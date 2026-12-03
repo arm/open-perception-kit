@@ -193,17 +193,14 @@ limitations under the License.
                         <div class="output-panel-toggles" aria-label="Output panels">
                             <button id="toggleInferenceOutput" class="output-panel-toggle" type="button"
                                 aria-pressed="true">
-                                <span class="icon" data-icon="eye" aria-hidden="true"></span>
                                 <span>Inference output</span>
                             </button>
                             <button id="togglePerformanceOutput" class="output-panel-toggle" type="button"
                                 aria-pressed="false">
-                                <span class="icon" data-icon="eye-off" aria-hidden="true"></span>
                                 <span>Performance metrics</span>
                             </button>
                             <button id="toggleDebugOutput" class="output-panel-toggle" type="button"
                                 aria-pressed="false">
-                                <span class="icon" data-icon="eye-off" aria-hidden="true"></span>
                                 <span>Debug log</span>
                             </button>
                         </div>
@@ -262,27 +259,37 @@ limitations under the License.
                         <div class="sidebar-section debug-log-section" data-debug-log-section>
                             <div class="debug-log-header">
                                 <h3 class="sidebar-section-title wfr-txt-label">Debug log</h3>
+                                <button id="toggleDebugLogFilters" class="output-panel-toggle" type="button"
+                                    aria-controls="debugLogFilterRegion" aria-expanded="true" aria-pressed="true" title="Hide filters">
+                                    <span>Filters</span>
+                                </button>
                                 <button id="copyDebugLogBtn" class="section-copy-button" type="button"
                                     aria-label="Copy debug log" title="Copy debug log">
                                     <span class="icon" data-icon="copy" aria-hidden="true"></span>
                                 </button>
                             </div>
-                            <div class="debug-log-filters">
-                                <div class="debug-log-filter-group" role="group" aria-labelledby="logSeverityLabel">
-                                    <span id="logSeverityLabel">Severity</span>
-                                    <button type="button" data-log-severity="Info" aria-pressed="false" title="Exclude informational logs">Info</button>
-                                    <button type="button" data-log-severity="Warn" aria-pressed="false" title="Exclude warnings">Warning</button>
-                                    <button type="button" data-log-severity="Error" aria-pressed="false" title="Exclude errors">Error</button>
+                            <div id="debugLogFilterRegion" class="debug-log-filter-region">
+                                <div class="debug-log-filter-clip">
+                                    <div class="debug-log-filters">
+                                        <div class="debug-log-filter-group" role="group" aria-labelledby="logSeverityLabel">
+                                            <span id="logSeverityLabel">Severity</span>
+                                            <button type="button" data-log-severity="Info" aria-pressed="true" title="Hide informational logs">Info</button>
+                                            <button type="button" data-log-severity="Warn" aria-pressed="true" title="Hide warnings">Warning</button>
+                                            <button type="button" data-log-severity="Error" aria-pressed="true" title="Hide errors">Error</button>
+                                        </div>
+                                        <div class="debug-log-filter-group" role="group" aria-labelledby="logSourceLabel">
+                                            <span id="logSourceLabel">Source</span>
+                                            <button type="button" data-log-source="WebRTC" aria-pressed="true" title="Hide WebRTC logs">WebRTC</button>
+                                            <button type="button" data-log-source="OPK runtime" aria-pressed="true" title="Hide OPK runtime logs">OPK runtime</button>
+                                        </div>
+                                        <label class="debug-log-filter-group">
+                                            <span>Inference stages</span>
+                                            <span class="log-stage-select">
+                                                <select id="logInferenceStage"><option value="">All stages</option></select>
+                                            </span>
+                                        </label>
+                                    </div>
                                 </div>
-                                <div class="debug-log-filter-group" role="group" aria-labelledby="logSourceLabel">
-                                    <span id="logSourceLabel">Source</span>
-                                    <button type="button" data-log-source="WebRTC" aria-pressed="false" title="Exclude WebRTC logs">WebRTC</button>
-                                    <button type="button" data-log-source="OPK runtime" aria-pressed="false" title="Exclude OPK runtime logs">OPK runtime</button>
-                                </div>
-                                <label class="debug-log-filter-group">
-                                    <span>Inference stage</span>
-                                    <select id="logInferenceStage"><option value="">All stages</option></select>
-                                </label>
                             </div>
                             <div id="log" class="log wfr-txt-code--sm"></div>
                         </div>

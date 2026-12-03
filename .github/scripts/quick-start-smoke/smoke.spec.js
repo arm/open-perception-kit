@@ -661,9 +661,9 @@ test('Debug log exclusions and inference stage apply to visible rows, replay and
   const errorButton = severities.getByRole('button', {name: 'Error'});
   const rtcButton = sources.getByRole('button', {name: 'WebRTC'});
   const runtimeButton = sources.getByRole('button', {name: 'OPK runtime'});
-  const stages = page.getByRole('combobox', {name: 'Inference stage'});
+  const stages = page.getByRole('combobox', {name: 'Inference stages', exact: true});
   for (const button of [infoButton, warnButton, errorButton, rtcButton, runtimeButton]) {
-    await expect(button).toHaveAttribute('aria-pressed', 'false');
+    await expect(button).toHaveAttribute('aria-pressed', 'true');
   }
   await expect(stages).toHaveValue('');
   await expect(stages.locator('option[value="camera-a"]')).toHaveText('Detector (camera-a)');
@@ -676,8 +676,8 @@ test('Debug log exclusions and inference stage apply to visible rows, replay and
   await expect(info).toBeVisible();
   await expect(signaling).toBeVisible();
   await infoButton.press('Space');
-  await expect(infoButton).toHaveAttribute('aria-pressed', 'true');
-  await expect(infoButton).toHaveCSS('text-decoration-line', 'line-through');
+  await expect(infoButton).toHaveAttribute('aria-pressed', 'false');
+  await expect(infoButton).toHaveCSS('text-decoration-line', 'none');
   await expect(info).toBeHidden();
   await expect(signaling).toBeHidden();
   await expect(warning).toBeVisible();
@@ -685,8 +685,8 @@ test('Debug log exclusions and inference stage apply to visible rows, replay and
 
   await warnButton.focus();
   await page.keyboard.press('Space');
-  await expect(warnButton).toHaveAttribute('aria-pressed', 'true');
-  await expect(warnButton).toHaveCSS('text-decoration-line', 'line-through');
+  await expect(warnButton).toHaveAttribute('aria-pressed', 'false');
+  await expect(warnButton).toHaveCSS('text-decoration-line', 'none');
   await expect(warning).toBeHidden();
   await expect(info).toBeHidden();
   await expect(error).toBeVisible();
@@ -704,6 +704,9 @@ test('Debug log exclusions and inference stage apply to visible rows, replay and
   await expect(webrtcError).toBeVisible();
 
   await rtcButton.click();
+  await expect(runtimeButton).toBeDisabled();
+  await runtimeButton.press('Space');
+  await expect(runtimeButton).toHaveAttribute('aria-pressed', 'true');
   await expect(signaling).toBeHidden();
   await expect(debug).toBeVisible();
   await rtcButton.click();
@@ -723,15 +726,30 @@ test('Debug log exclusions and inference stage apply to visible rows, replay and
     await expect(row).toBeHidden();
   }
   await runtimeButton.click();
-  await expect(page.locator('#copyDebugLogBtn')).toBeDisabled();
+  await expect(rtcButton).toBeDisabled();
+  await expect(stages).toBeDisabled();
+  await expect(signaling).toBeVisible();
+  await expect(info).toBeHidden();
   await runtimeButton.click();
+  await expect(rtcButton).toBeEnabled();
+  await expect(stages).toHaveValue('camera-a');
   await page.getByRole('button', {name: 'Copy debug log'}).click();
   await expect(page.getByRole('button', {name: 'Copied', exact: true})).toBeVisible();
   const copied = await page.evaluate(() => navigator.clipboard.readText());
   expect(copied).toBe((await info.textContent()).trim());
 
+  await expect(infoButton).toBeDisabled();
+  await infoButton.click({force: true});
+  await infoButton.press('Space');
+  await expect(infoButton).toHaveAttribute('aria-pressed', 'true');
+  await expect(info).toBeVisible();
+  await errorButton.click();
+  await expect(infoButton).toBeEnabled();
   await infoButton.click();
+  await expect(errorButton).toBeDisabled();
+  await stages.selectOption('quiet-stage');
   await expect(page.locator('#copyDebugLogBtn')).toBeDisabled();
+  await stages.selectOption('camera-a');
   await logSocket.close();
   await expect.poll(() => requests.logs).toEqual([
     {type: 'subscribe_runtime_logs'}, {type: 'subscribe_runtime_logs'},
@@ -739,8 +757,8 @@ test('Debug log exclusions and inference stage apply to visible rows, replay and
   await expect(findRow('Replayed warning')).toHaveCount(1);
   await expect(findRow('Replayed warning')).toBeHidden();
   await expect(stages).toHaveValue('camera-a');
-  await expect(infoButton).toHaveAttribute('aria-pressed', 'true');
-  await expect(warnButton).toHaveAttribute('aria-pressed', 'true');
+  await expect(infoButton).toHaveAttribute('aria-pressed', 'false');
+  await expect(warnButton).toHaveAttribute('aria-pressed', 'false');
   await expect(errorButton).toHaveAttribute('aria-pressed', 'true');
   await expect(info).toHaveCount(1);
   await expect(info).toBeHidden();
@@ -749,8 +767,6 @@ test('Debug log exclusions and inference stage apply to visible rows, replay and
   await expect(signaling).toBeHidden();
   await stages.selectOption('');
   await expect(signaling).toBeHidden();
-  await expect(unattributed).toBeHidden();
-  await errorButton.click();
   await expect(unattributed).toBeVisible();
   await expect(otherStage).toBeVisible();
   await page.locator('#copyDebugLogBtn').click();
@@ -802,14 +818,14 @@ test('Debug log filters use the theme button styles and wrap in a narrow panel',
         return getComputedStyle(probe).color;
       };
       const result = {
-        included: resolve('bg-interactive-secondary-default'),
-        includedHover: resolve('bg-interactive-secondary-hover'),
-        includedText: resolve('txt-interactive-default'),
-        includedHoverText: resolve('txt-interactive-hover'),
-        excluded: resolve('bg-interactive-primary-default'),
-        excludedHover: resolve('bg-interactive-primary-hover'),
-        excludedText: resolve('txt-interactive-accent-default'),
-        excludedHoverText: resolve('txt-interactive-accent-hover'),
+        included: resolve('bg-interactive-primary-default'),
+        includedHover: resolve('bg-interactive-primary-hover'),
+        includedText: resolve('txt-interactive-accent-default'),
+        includedHoverText: resolve('txt-interactive-accent-hover'),
+        excluded: resolve('bg-interactive-secondary-default'),
+        excludedHover: resolve('bg-interactive-secondary-hover'),
+        excludedText: resolve('txt-interactive-default'),
+        excludedHoverText: resolve('txt-interactive-hover'),
         focus: resolve('bdr-focus'),
         warning: resolve('txt-system-warning'),
         error: resolve('txt-system-danger'),
@@ -817,10 +833,10 @@ test('Debug log filters use the theme button styles and wrap in a narrow panel',
       probe.remove();
       return result;
     });
-    secondaryColors.push(colors.included);
+    secondaryColors.push(colors.excluded);
     await expect(warningRow.locator('.log-severity')).toHaveCSS('color', colors.warning);
     await expect(errorRow.locator('.log-severity')).toHaveCSS('color', colors.error);
-    await expect(warning).toHaveAttribute('aria-pressed', 'false');
+    await expect(warning).toHaveAttribute('aria-pressed', 'true');
     await expect(warning).toHaveCSS('background-color', colors.included);
     await expect(warning).toHaveCSS('color', colors.includedText);
     await warning.hover();
@@ -834,10 +850,10 @@ test('Debug log filters use the theme button styles and wrap in a narrow panel',
     await expect(warning).toHaveCSS('outline-style', 'solid');
     await expect(warning).toHaveCSS('outline-color', colors.focus);
     await page.keyboard.press('Space');
-    await expect(warning).toHaveAttribute('aria-pressed', 'true');
+    await expect(warning).toHaveAttribute('aria-pressed', 'false');
     await expect(warning).toHaveCSS('background-color', colors.excluded);
     await expect(warning).toHaveCSS('color', colors.excludedText);
-    await expect(warning).toHaveCSS('text-decoration-line', 'line-through');
+    await expect(warning).toHaveCSS('text-decoration-line', 'none');
     await expect(warningRow).toBeHidden();
     await expect(errorRow).toBeVisible();
 
@@ -855,7 +871,20 @@ test('Debug log filters use the theme button styles and wrap in a narrow panel',
   await page.mouse.down();
   await page.mouse.move(1199, y + height / 2, {steps: 10});
   await page.mouse.up();
-  await expect.poll(async () => (await panel.boundingBox()).width).toBeLessThan(250);
+  const groups = filters.getByRole('group');
+  const measureGroups = () => groups.evaluateAll(elements => elements.map(group => {
+    const buttons = [...group.querySelectorAll('button')].map(button => button.getBoundingClientRect());
+    return {
+      width: group.getBoundingClientRect().width,
+      rows: new Set(buttons.map(button => button.top)).size,
+    };
+  }));
+  const requiredWidth = Math.max(...(await measureGroups()).map(group => group.width));
+  await expect.poll(() => filters.evaluate(el => el.getBoundingClientRect().width))
+    .toBeGreaterThanOrEqual(requiredWidth);
+  await expect.poll(() => filters.evaluate(el => el.getBoundingClientRect().width))
+    .toBeLessThan(requiredWidth + 2);
+  expect((await measureGroups()).map(group => group.rows)).toEqual([1, 1]);
   expect(await filters.evaluate(toolbar => {
     const bounds = toolbar.getBoundingClientRect();
     const controls = [...toolbar.querySelectorAll('button, select')].map(el => el.getBoundingClientRect());
@@ -864,7 +893,7 @@ test('Debug log filters use the theme button styles and wrap in a narrow panel',
       fits: controls.every(rect => rect.left >= bounds.left - 1 && rect.right <= bounds.right + 1),
     };
   })).toEqual({wrapped: true, fits: true});
-  const stage = filters.getByRole('combobox', {name: 'Inference stage'});
+  const stage = filters.getByRole('combobox', {name: 'Inference stages', exact: true});
   await stage.scrollIntoViewIfNeeded();
   await expect(stage).toBeInViewport({ratio: 1});
   await expect.poll(() => panel.evaluate(el => el.scrollTop)).toBeGreaterThan(0);
