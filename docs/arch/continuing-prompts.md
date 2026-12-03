@@ -62,38 +62,39 @@ The class views use blue for GStreamer elements, purple for prompt-specific
 types, green for prompt Ops and grey for existing runtime types. Arrows with
 a hollow triangle point to a base class or interface.
 
-```plantuml
-@startuml
-hide empty members
-class GstOpkPrompt #CFE8FF
-class PromptMembers #E8DCFA
-class PromptController #E8DCFA
-class PromptCodec #E8DCFA
-class BoxPromptCodec #E8DCFA
-class QueryCodec #E8DCFA
-class PromptSnapshot #E8DCFA
-class PromptPayload #E8DCFA
-class BoxPromptPayload #E8DCFA
-class TextPromptPayload #E8DCFA
-class VisualPromptPayload #E8DCFA
-class PromptInputsMeta #E8DCFA
-class GstOpkInfer #CFE8FF
-class OpChainContext #EEEEEE
-GstOpkPrompt *-- PromptMembers
-PromptMembers *-- PromptController
-GstOpkPrompt ..> PromptCodec : decode
-PromptCodec <|-- BoxPromptCodec
-PromptCodec <|-- QueryCodec
-PromptController --> PromptSnapshot : active
-PromptInputsMeta --> PromptSnapshot : pins
-PromptSnapshot --> PromptPayload : owns
-PromptPayload <|-- BoxPromptPayload
-PromptPayload <|-- TextPromptPayload
-PromptPayload <|-- VisualPromptPayload
-GstOpkInfer ..> PromptInputsMeta : consumes
-GstOpkInfer ..> OpChainContext : invokes
-OpChainContext --> PromptSnapshot : per frame
-@enduml
+```mermaid
+classDiagram
+    class GstOpkPrompt:::gst
+    class PromptMembers:::prompt
+    class PromptController:::prompt
+    class PromptCodec:::prompt
+    class BoxPromptCodec:::prompt
+    class QueryCodec:::prompt
+    class PromptSnapshot:::prompt
+    class PromptPayload:::prompt
+    class BoxPromptPayload:::prompt
+    class TextPromptPayload:::prompt
+    class VisualPromptPayload:::prompt
+    class PromptInputsMeta:::prompt
+    class GstOpkInfer:::gst
+    class OpChainContext:::runtime
+    GstOpkPrompt *-- PromptMembers
+    PromptMembers *-- PromptController
+    GstOpkPrompt ..> PromptCodec : decode
+    PromptCodec <|-- BoxPromptCodec
+    PromptCodec <|-- QueryCodec
+    PromptController --> PromptSnapshot : active
+    PromptInputsMeta --> PromptSnapshot : pins
+    PromptSnapshot --> PromptPayload : owns
+    PromptPayload <|-- BoxPromptPayload
+    PromptPayload <|-- TextPromptPayload
+    PromptPayload <|-- VisualPromptPayload
+    GstOpkInfer ..> PromptInputsMeta : consumes
+    GstOpkInfer ..> OpChainContext : invokes
+    OpChainContext --> PromptSnapshot : per frame
+    classDef gst fill:#CFE8FF,stroke:#455466,color:#182432
+    classDef prompt fill:#E8DCFA,stroke:#455466,color:#182432
+    classDef runtime fill:#EEEEEE,stroke:#455466,color:#182432
 ```
 
 | Ingress type | Responsibility |
@@ -109,51 +110,54 @@ OpChainContext --> PromptSnapshot : per frame
 See the [ingress](../../development/elements/opkprompt/opkprompt.cpp), [controller](../../development/common/opk/PromptInputs.cpp)
 and [buffer metadata](../../development/common/gst/PromptInputsMeta.cpp).
 
-```plantuml
-@startuml
-hide empty members
-class Op #EEEEEE
-interface OpInterfacePromptConsumer #E8DCFA
-class PromptPrepareOp #D6EED8
-class PromptInputOp #D6EED8
-interface PreparedPromptProvider #E8DCFA
-class PreparedPrompt #E8DCFA
-class YoloePreparedPrompt #E8DCFA
-class PromptAdapter #E8DCFA
-class PromptPreparationAdapter #E8DCFA
-class PromptInputAdapter #E8DCFA
-class YoloePreparationAdapter #E8DCFA
-class YoloePromptInputAdapter #E8DCFA
-class MobileSamBoxAdapter #E8DCFA
-class YoloePromptPrepareOp #D6EED8
-class YoloePromptPackOp #D6EED8
-class BoxPromptPreprocessOp #D6EED8
-class YoloeInstancePostprocessOp #D6EED8
-class TensorParser #EEEEEE
-class MobileSamMaskParser #E8DCFA
-Op <|-- PromptPrepareOp
-Op <|-- PromptInputOp
-Op <|-- YoloeInstancePostprocessOp
-OpInterfacePromptConsumer <|.. PromptPrepareOp
-OpInterfacePromptConsumer <|.. PromptInputOp
-OpInterfacePromptConsumer <|-- PromptAdapter
-PreparedPromptProvider <|.. PromptPrepareOp
-PromptPrepareOp --> PreparedPrompt : caches one
-PreparedPrompt <|-- YoloePreparedPrompt
-PromptPrepareOp *-- PromptPreparationAdapter
-PromptInputOp *-- PromptInputAdapter
-PromptAdapter <|-- PromptPreparationAdapter
-PromptAdapter <|-- PromptInputAdapter
-PromptPreparationAdapter <|-- YoloePreparationAdapter
-PromptInputAdapter <|-- YoloePromptInputAdapter
-PromptInputAdapter <|-- MobileSamBoxAdapter
-PromptPrepareOp <|-- YoloePromptPrepareOp
-PromptInputOp <|-- YoloePromptPackOp
-PromptInputOp <|-- BoxPromptPreprocessOp
-YoloeInstancePostprocessOp ..> PreparedPromptProvider
-YoloePromptInputAdapter ..> PreparedPromptProvider
-TensorParser <|-- MobileSamMaskParser
-@enduml
+```mermaid
+classDiagram
+    class Op:::runtime
+    class OpInterfacePromptConsumer:::prompt
+    <<interface>> OpInterfacePromptConsumer
+    class PromptPrepareOp:::op
+    class PromptInputOp:::op
+    class PreparedPromptProvider:::prompt
+    <<interface>> PreparedPromptProvider
+    class PreparedPrompt:::prompt
+    class YoloePreparedPrompt:::prompt
+    class PromptAdapter:::prompt
+    class PromptPreparationAdapter:::prompt
+    class PromptInputAdapter:::prompt
+    class YoloePreparationAdapter:::prompt
+    class YoloePromptInputAdapter:::prompt
+    class MobileSamBoxAdapter:::prompt
+    class YoloePromptPrepareOp:::op
+    class YoloePromptPackOp:::op
+    class BoxPromptPreprocessOp:::op
+    class YoloeInstancePostprocessOp:::op
+    class TensorParser:::runtime
+    class MobileSamMaskParser:::prompt
+    Op <|-- PromptPrepareOp
+    Op <|-- PromptInputOp
+    Op <|-- YoloeInstancePostprocessOp
+    OpInterfacePromptConsumer <|.. PromptPrepareOp
+    OpInterfacePromptConsumer <|.. PromptInputOp
+    OpInterfacePromptConsumer <|-- PromptAdapter
+    PreparedPromptProvider <|.. PromptPrepareOp
+    PromptPrepareOp --> PreparedPrompt : caches one
+    PreparedPrompt <|-- YoloePreparedPrompt
+    PromptPrepareOp *-- PromptPreparationAdapter
+    PromptInputOp *-- PromptInputAdapter
+    PromptAdapter <|-- PromptPreparationAdapter
+    PromptAdapter <|-- PromptInputAdapter
+    PromptPreparationAdapter <|-- YoloePreparationAdapter
+    PromptInputAdapter <|-- YoloePromptInputAdapter
+    PromptInputAdapter <|-- MobileSamBoxAdapter
+    PromptPrepareOp <|-- YoloePromptPrepareOp
+    PromptInputOp <|-- YoloePromptPackOp
+    PromptInputOp <|-- BoxPromptPreprocessOp
+    YoloeInstancePostprocessOp ..> PreparedPromptProvider
+    YoloePromptInputAdapter ..> PreparedPromptProvider
+    TensorParser <|-- MobileSamMaskParser
+    classDef prompt fill:#E8DCFA,stroke:#455466,color:#182432
+    classDef op fill:#D6EED8,stroke:#455466,color:#182432
+    classDef runtime fill:#EEEEEE,stroke:#455466,color:#182432
 ```
 
 | Op or runtime type | Responsibility across frames |
@@ -191,67 +195,73 @@ Blue nodes are GStreamer elements. Green nodes are Ops executed inside
 `opkinfer`. Purple nodes represent prompt state. The diagrams follow an
 accepted submission and a frame selected for inference.
 
-```plantuml
-@startuml
-actor Caller
-rectangle "opkprompt" as ingress #CFE8FF
-rectangle "PromptController" as ctrl #E8DCFA
-rectangle "Video source" as video #CFE8FF
-rectangle "opkinfer" as infer #CFE8FF
-rectangle "OpChain inside opkinfer" {
-  rectangle "YoloePromptPrepare" as prep #D6EED8
-  rectangle "InferenceController +\nGenericImagePreprocess" as img #D6EED8
-  rectangle "BoxPromptPreprocess\nor YoloePromptPack" as pack #D6EED8
-  rectangle "ExecuTorch or ONNX\ninference" as backend #D6EED8
-  rectangle "GenericPostprocess (MobileSAM)\nor YoloeInstancePostprocess" as post #D6EED8
-}
-rectangle "opkcomm" as comm #CFE8FF
-Caller --> ingress : session + submit packet
-ingress --> ctrl : validated snapshot
-ctrl --> ingress : active snapshot
-video --> ingress : target buffer
-ingress --> infer : buffer + PromptInputsMeta
-infer --> prep : YOLO-E
-prep --> img : conditioning available
-infer --> img : MobileSAM
-img --> pack : current image geometry
-pack --> backend : image + prompt tensors
-backend --> post : valid outputs + consumed identity
-post --> comm : FrameResults on buffer
-@enduml
+```mermaid
+flowchart TD
+    Caller(["Caller"])
+    ingress["opkprompt"]:::gst
+    ctrl["PromptController"]:::prompt
+    video["Video source"]:::gst
+    infer["opkinfer"]:::gst
+    subgraph chain["OpChain inside opkinfer"]
+        prep["YoloePromptPrepare"]:::op
+        img["InferenceController +<br/>GenericImagePreprocess"]:::op
+        pack["BoxPromptPreprocess<br/>or YoloePromptPack"]:::op
+        backend["ExecuTorch or ONNX<br/>inference"]:::op
+        post["GenericPostprocess (MobileSAM)<br/>or YoloeInstancePostprocess"]:::op
+    end
+    comm["opkcomm"]:::gst
+    Caller -->|"session + submit packet"| ingress
+    ingress -->|"validated snapshot"| ctrl
+    ctrl -->|"active snapshot"| ingress
+    video -->|"target buffer"| ingress
+    ingress -->|"buffer + PromptInputsMeta"| infer
+    infer -->|"YOLO-E"| prep
+    prep -->|"conditioning available"| img
+    infer -->|"MobileSAM"| img
+    img -->|"current image geometry"| pack
+    pack -->|"image + prompt tensors"| backend
+    backend -->|"valid outputs + consumed identity"| post
+    post -->|"FrameResults on buffer"| comm
+    classDef gst fill:#CFE8FF,stroke:#455466,color:#182432
+    classDef prompt fill:#E8DCFA,stroke:#455466,color:#182432
+    classDef op fill:#D6EED8,stroke:#455466,color:#182432
 ```
 
-```plantuml
-@startuml
-hide footbox
-actor Caller
-participant opkprompt as P #CFE8FF
-participant PromptController as C #E8DCFA
-participant opkinfer as I #CFE8FF
-participant "Preparation Op" as E #D6EED8
-participant "Controller +\nimage Op" as G #D6EED8
-participant "Prompt input Op" as W #D6EED8
-participant "Inference Op" as B #D6EED8
-participant "Postprocess Op" as R #D6EED8
-Caller -> P : send submit event with session and bytes
-P -> P : select enabled codec, decode and validate
-P -> C : admit and own new snapshot S
-P --> Caller : bus acknowledgement of admission
-... target buffer arrives ...
-P -> C : snapshot()
-C --> P : S
-P -> I : buffer with S, destination and dimensions
-I -> I : validate target, geometry and consumer; remove input meta
-opt YOLO-E
-  I -> E : prepare S on cache miss
-  E -> E : encode text or reference groups; cache state
-end
-I -> G : select and preprocess target frame
-I -> W : write box corners or prepared query rows
-I -> B : run addressed inference for S
-I -> R : valid output views and inferencePrompt = S
-R --> I : objects and association in FrameResults
-@enduml
+```mermaid
+sequenceDiagram
+    actor Caller
+    box rgb(207, 232, 255) GStreamer elements
+        participant P as opkprompt
+        participant I as opkinfer
+    end
+    box rgb(232, 220, 250) Prompt state
+        participant C as PromptController
+    end
+    box rgb(214, 238, 216) OpChain Ops
+        participant E as Preparation Op
+        participant G as Controller +<br/>image Op
+        participant W as Prompt input Op
+        participant B as Inference Op
+        participant R as Postprocess Op
+    end
+    Caller->>P: send submit event with session and bytes
+    P->>P: select enabled codec, decode and validate
+    P->>C: admit and own new snapshot S
+    P-->>Caller: bus acknowledgement of admission
+    Note over P: Target buffer arrives
+    P->>C: snapshot()
+    C-->>P: S
+    P->>I: buffer with S, destination and dimensions
+    I->>I: validate target, geometry and consumer, then remove input meta
+    opt YOLO-E
+      I->>E: prepare S on cache miss
+      E->>E: encode text or reference groups, then cache state
+    end
+    I->>G: select and preprocess target frame
+    I->>W: write box corners or prepared query rows
+    I->>B: run addressed inference for S
+    I->>R: valid output views and inferencePrompt = S
+    R-->>I: objects and association in FrameResults
 ```
 
 Ingress acceptance is synchronous with command handling. It does not guarantee
@@ -268,71 +278,75 @@ encoder is idle, while target image preprocessing, query packing, inference
 and result association all run again. MobileSAM directly converts the same
 box using the new frame's geometry. Neither model reuses the previous mask.
 
-```plantuml
-@startuml
-rectangle "Active snapshot S" as snapshot #E8DCFA
-rectangle "Video source" as video #CFE8FF
-rectangle "opkprompt" as ingress #CFE8FF
-rectangle "opkinfer" as infer #CFE8FF
-rectangle "OpChain inside opkinfer" {
-  rectangle "YoloePromptPrepare" as prep #D6EED8
-  rectangle "Cached conditioning\nand ordered group IDs" as cache #E8DCFA
-  rectangle "InferenceController +\nGenericImagePreprocess" as image #D6EED8
-  rectangle "YoloePromptPack" as pack #D6EED8
-  rectangle "BoxPromptPreprocess" as box #D6EED8
-  rectangle "Inference + postprocess Ops" as output #D6EED8
-}
-rectangle "opkcomm" as comm #CFE8FF
-snapshot --> ingress : shared owner
-video --> ingress : next target
-ingress --> infer : new buffer, same S
-infer --> prep : YOLO-E
-prep --> cache : exact S and contract hit
-prep --> image : continue
-infer --> image : MobileSAM
-image --> box : geometry
-image --> pack : geometry
-cache --> pack : query rows
-pack --> output : ONNX inputs
-box --> output : ExecuTorch inputs
-cache --> output : group mapping for YOLO-E results
-output --> comm : new parent ID, same request and revision
-@enduml
+```mermaid
+flowchart TD
+    snapshot["Active snapshot S"]:::prompt
+    video["Video source"]:::gst
+    ingress["opkprompt"]:::gst
+    infer["opkinfer"]:::gst
+    subgraph chain["OpChain inside opkinfer"]
+        prep["YoloePromptPrepare"]:::op
+        cache["Cached conditioning<br/>and ordered group IDs"]:::prompt
+        image["InferenceController +<br/>GenericImagePreprocess"]:::op
+        pack["YoloePromptPack"]:::op
+        box["BoxPromptPreprocess"]:::op
+        output["Inference + postprocess Ops"]:::op
+    end
+    comm["opkcomm"]:::gst
+    snapshot -->|"shared owner"| ingress
+    video -->|"next target"| ingress
+    ingress -->|"new buffer, same S"| infer
+    infer -->|"YOLO-E"| prep
+    prep -->|"exact S and contract hit"| cache
+    prep -->|"continue"| image
+    infer -->|"MobileSAM"| image
+    image -->|"geometry"| box
+    image -->|"geometry"| pack
+    cache -->|"query rows"| pack
+    pack -->|"ONNX inputs"| output
+    box -->|"ExecuTorch inputs"| output
+    cache -->|"group mapping for YOLO-E results"| output
+    output -->|"new parent ID, same request and revision"| comm
+    classDef gst fill:#CFE8FF,stroke:#455466,color:#182432
+    classDef prompt fill:#E8DCFA,stroke:#455466,color:#182432
+    classDef op fill:#D6EED8,stroke:#455466,color:#182432
 ```
 
-```plantuml
-@startuml
-hide footbox
-participant opkprompt as P #CFE8FF
-participant opkinfer as I #CFE8FF
-participant YoloePromptPrepare as E #D6EED8
-participant "Controller +\nimage Op" as G #D6EED8
-participant "Prompt input Op" as W #D6EED8
-participant "Inference Op" as B #D6EED8
-participant "Postprocess Op" as R #D6EED8
-loop each subsequent frame selected for inference
-  P -> I : new buffer paired with same S
-  I -> I : validate pairing and consume meta
-  opt YOLO-E
-    I -> E : process(S)
-    E --> I : cache hit, continue
-  end
-  I -> G : preprocess current image
-  I -> W : write prompt input
-  alt YOLO-E
-    W -> E : preparedFor(S, contract)
-    E --> W : conditioning for this revision
-  else MobileSAM
-    W -> W : scale same box to model coordinates
-  end
-  I -> B : execute on current image and prompt inputs
-  I -> R : postprocess valid outputs for S
-  opt YOLO-E
-    R -> E : resolve group IDs for S and contract
-  end
-  R --> I : results linked to this frame and S
-end
-@enduml
+```mermaid
+sequenceDiagram
+    box rgb(207, 232, 255) GStreamer elements
+        participant P as opkprompt
+        participant I as opkinfer
+    end
+    box rgb(214, 238, 216) OpChain Ops
+        participant E as YoloePromptPrepare
+        participant G as Controller +<br/>image Op
+        participant W as Prompt input Op
+        participant B as Inference Op
+        participant R as Postprocess Op
+    end
+    loop each subsequent frame selected for inference
+      P->>I: new buffer paired with same S
+      I->>I: validate pairing and consume meta
+      opt YOLO-E
+        I->>E: process(S)
+        E-->>I: cache hit, continue
+      end
+      I->>G: preprocess current image
+      I->>W: write prompt input
+      alt YOLO-E
+        W->>E: preparedFor(S, contract)
+        E-->>W: conditioning for this revision
+      else MobileSAM
+        W->>W: scale same box to model coordinates
+      end
+      I->>B: execute on current image and prompt inputs
+      I->>R: postprocess valid outputs for S
+      opt YOLO-E
+        R->>E: resolve group IDs for S and contract
+      end
+      R-->>I: results linked to this frame and S
+    end
 ```
 
 Replacement or cancellation cannot change an already paired buffer. It may
