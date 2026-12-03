@@ -42,7 +42,8 @@ class AudioMetadataPipelineTest(unittest.TestCase):
                 descriptor.write_text(json.dumps({"version": "3.0.0", "name": "keyword-window-test",
                                                   "description": "Real preprocessing and keyword parsing with deterministic model scores",
                                                   "ops": [
-                                                      {"id": "opk-std-ops/audio-preprocess/GenericAudioPreprocess", "attributes": {}},
+                                                      {"id": "opk-std-ops/audio-preprocess/GenericAudioPreprocess",
+                                                          "attributes": {}},
                                                       {"id": "opk-test-audio-window/inference/Window", "attributes": {
                                                           "trace": str(directory / "trace.txt"), "window": 512, "preprocessed": True, "keyword": True}},
                                                       {"id": "opk-std-ops/postprocess/GenericPostprocess", "instanceId": "output", "attributes": {
