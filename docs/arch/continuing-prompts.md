@@ -58,6 +58,11 @@ and [query protocol](../public/how-to/query-prompts.md) for packet and command d
 
 ## Components and ownership
 
+Both prompt writers use the `input-preprocess` role. YOLO-E also uses an
+`intermediate-process` Op to prepare reusable conditioning. See
+[OpChain stage roles](opchain-stage-roles.md) for their place alongside image
+preprocessing, inference and postprocessing.
+
 The class views use blue for GStreamer elements, purple for prompt-specific
 types, green for prompt Ops and grey for existing runtime types. Arrows with
 a hollow triangle point to a base class or interface.
