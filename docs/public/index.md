@@ -214,7 +214,8 @@ Pick your next step.
 | [Use live camera input](how-to/camera-input.md) | Move from packaged media to a USB or Raspberry Pi camera. |
 | [Use a binary release](getting-started/binary-release.md) | Integrate the packaged GStreamer plugins without an OPK loader wrapper. |
 | [Add or adapt a model and OpChain](how-to/bring-your-model.md) | Change the model after the source and output path work. |
-| [**Coming Soon:** Feed inference into an application](how-to/use-output-in-app.md) | Capture inference output for downstream logic. |
+| [Feed inference into an application](how-to/use-output-in-app.md) | Capture and decode typed results for downstream logic. |
+| [Perception SDK](sdk/index.md) | Consume results in C++, Python, Rust, or TypeScript. |
 | [Understanding the repository structure](concepts/structural-basics.md) | How to get started with new components |
 | [Pipeline basics](concepts/runtime-basics.md) | Learn about inference pipeline principles  |
 | [Custom postprocessing](how-to/custom-postprocessing.md) | Inference result postprocessing  |

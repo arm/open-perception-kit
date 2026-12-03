@@ -9,6 +9,11 @@
   },
   "files": [
     {
+      "path": "README.md",
+      "sha256": "377ff053afddc1202060caaf590b614ed3b8f5e1ebdecef9846d3b7b84de44e1",
+      "size": 630
+    },
+    {
       "path": "cpp/LICENSE",
       "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
       "size": 11358
@@ -19,9 +24,59 @@
       "size": 508
     },
     {
+      "path": "cpp/README.md",
+      "sha256": "97ac719925021f2f62684741cbdba9319cdb89a14d77d149836593e889eb4668",
+      "size": 5239
+    },
+    {
       "path": "cpp/cmake/open_perception_kit.cmake",
       "sha256": "a03d60c0efa2814e1dbdb21e2dfb92a82d5574a66166bf0470821263fb8b1bdc",
       "size": 4271
+    },
+    {
+      "path": "cpp/docs/compatibility.md",
+      "sha256": "39a19066b7ff3fbd0901f90ffdf13ef7da651913fd5964cbecb97e9b1be2042a",
+      "size": 4730
+    },
+    {
+      "path": "cpp/docs/cpp.md",
+      "sha256": "0525aac334aa1a458baebbd62722325ecd6c9595736e64b76906ebd8ecc1c146",
+      "size": 4963
+    },
+    {
+      "path": "cpp/docs/example.packet",
+      "sha256": "59e31dd73a122b5a5b490d535cfae4ffd5ad98ae90bda12af6e2910c76e5d160",
+      "size": 568
+    },
+    {
+      "path": "cpp/docs/index.md",
+      "sha256": "a22a713529073c635ef11e12a88da423b214f9c357e37efab5a85566d1111ef8",
+      "size": 4479
+    },
+    {
+      "path": "cpp/docs/python.md",
+      "sha256": "4081ad55e0cf0423bcf4dea72ffd03ef535c64dc068470a507d7630b63874e5c",
+      "size": 4815
+    },
+    {
+      "path": "cpp/docs/reference.md",
+      "sha256": "9a73a8efb94dd476b802bb0e5a4bc139e5fde7624016ea0f7a9d4dd4024bd4a9",
+      "size": 3567
+    },
+    {
+      "path": "cpp/docs/results.md",
+      "sha256": "690634fed37d21d3248e40d885b5520810503929e3773a05ff974b1302752748",
+      "size": 11185
+    },
+    {
+      "path": "cpp/docs/rust.md",
+      "sha256": "fcc218867cbb8f5161f9648aa9ecacbc826996b96fdea4d2e143f34c4263bb24",
+      "size": 4548
+    },
+    {
+      "path": "cpp/docs/typescript.md",
+      "sha256": "a3a9c4525b96249c34fa545e0142fc490930c3fe28634943a72933d8977e7fd5",
+      "size": 4008
     },
     {
       "path": "cpp/fb/audio_windows_generated.h",
@@ -149,6 +204,51 @@
       "size": 1556
     },
     {
+      "path": "docs/compatibility.md",
+      "sha256": "271d23629164f7c181cee4185b09419bd5afb71279d8f34d05d38908852db1be",
+      "size": 4872
+    },
+    {
+      "path": "docs/cpp.md",
+      "sha256": "a58642b76baea91cd691c285be011bad7daabf830cdc4415d8336bc63d900fc4",
+      "size": 5094
+    },
+    {
+      "path": "docs/example.packet",
+      "sha256": "59e31dd73a122b5a5b490d535cfae4ffd5ad98ae90bda12af6e2910c76e5d160",
+      "size": 568
+    },
+    {
+      "path": "docs/index.md",
+      "sha256": "343dd881a70056f196057f17ea6dadb2d7e6d8403a1ad92dbba4edffcaf4e625",
+      "size": 4623
+    },
+    {
+      "path": "docs/python.md",
+      "sha256": "780625eaf448be45cca4ebf9ccea9f7df66996086bbf75664c2c9d1e8aedc6a6",
+      "size": 4938
+    },
+    {
+      "path": "docs/reference.md",
+      "sha256": "e9a2cdf50a90b63b30df22043ef58230b74309772c51defa188a4d24fb363864",
+      "size": 3719
+    },
+    {
+      "path": "docs/results.md",
+      "sha256": "96fb6e5277d70f132675bcf042f7f2d539f2bff00c4b85a7778a2b103c284130",
+      "size": 11342
+    },
+    {
+      "path": "docs/rust.md",
+      "sha256": "780973f0e31ddfaca1923f7e9ac742d2b265720a8580d571e2893fd0d120874d",
+      "size": 4682
+    },
+    {
+      "path": "docs/typescript.md",
+      "sha256": "24cf737f4ee205c8f99bf07dd393f7dd073fce35001e8268f0b9fd277fe9c332",
+      "size": 4134
+    },
+    {
       "path": "python/LICENSE",
       "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
       "size": 11358
@@ -159,14 +259,64 @@
       "size": 508
     },
     {
+      "path": "python/README.md",
+      "sha256": "c7a196ac4639a7f98195f9209d988ae184e1ee19e3a8bb54b2bc0550980c9431",
+      "size": 5248
+    },
+    {
       "path": "python/pyproject.toml",
-      "sha256": "26b0a2313ed81e035e103de2dc71b4003bf4a6cdf1ad7d230bf2dc7925b3c841",
-      "size": 1265
+      "sha256": "2182391fefa45fca1fbd546b071e39acf83cf3a1ac40a1cd45a43c2170b765c0",
+      "size": 1316
     },
     {
       "path": "python/src/open_perception_kit/__init__.py",
       "sha256": "3f2adba12d6efabce6e3068cebe9eca5414d65336fc679da1bfa40f0f0ec28bf",
       "size": 1166
+    },
+    {
+      "path": "python/src/open_perception_kit/docs/compatibility.md",
+      "sha256": "39a19066b7ff3fbd0901f90ffdf13ef7da651913fd5964cbecb97e9b1be2042a",
+      "size": 4730
+    },
+    {
+      "path": "python/src/open_perception_kit/docs/cpp.md",
+      "sha256": "0525aac334aa1a458baebbd62722325ecd6c9595736e64b76906ebd8ecc1c146",
+      "size": 4963
+    },
+    {
+      "path": "python/src/open_perception_kit/docs/example.packet",
+      "sha256": "59e31dd73a122b5a5b490d535cfae4ffd5ad98ae90bda12af6e2910c76e5d160",
+      "size": 568
+    },
+    {
+      "path": "python/src/open_perception_kit/docs/index.md",
+      "sha256": "a22a713529073c635ef11e12a88da423b214f9c357e37efab5a85566d1111ef8",
+      "size": 4479
+    },
+    {
+      "path": "python/src/open_perception_kit/docs/python.md",
+      "sha256": "4081ad55e0cf0423bcf4dea72ffd03ef535c64dc068470a507d7630b63874e5c",
+      "size": 4815
+    },
+    {
+      "path": "python/src/open_perception_kit/docs/reference.md",
+      "sha256": "9a73a8efb94dd476b802bb0e5a4bc139e5fde7624016ea0f7a9d4dd4024bd4a9",
+      "size": 3567
+    },
+    {
+      "path": "python/src/open_perception_kit/docs/results.md",
+      "sha256": "690634fed37d21d3248e40d885b5520810503929e3773a05ff974b1302752748",
+      "size": 11185
+    },
+    {
+      "path": "python/src/open_perception_kit/docs/rust.md",
+      "sha256": "fcc218867cbb8f5161f9648aa9ecacbc826996b96fdea4d2e143f34c4263bb24",
+      "size": 4548
+    },
+    {
+      "path": "python/src/open_perception_kit/docs/typescript.md",
+      "sha256": "a3a9c4525b96249c34fa545e0142fc490930c3fe28634943a72933d8977e7fd5",
+      "size": 4008
     },
     {
       "path": "python/src/open_perception_kit/fb/__init__.py",
@@ -540,8 +690,53 @@
     },
     {
       "path": "rust/README.md",
-      "sha256": "43329a12a8fca6ce8833ab4d5b792d303553172bd424c19d72c5dd9977ee4eda",
-      "size": 6547
+      "sha256": "bdf546e0f4508231d2db6aed740be69b893f4c52824a9e95519f1e0713f9be93",
+      "size": 4880
+    },
+    {
+      "path": "rust/docs/compatibility.md",
+      "sha256": "39a19066b7ff3fbd0901f90ffdf13ef7da651913fd5964cbecb97e9b1be2042a",
+      "size": 4730
+    },
+    {
+      "path": "rust/docs/cpp.md",
+      "sha256": "0525aac334aa1a458baebbd62722325ecd6c9595736e64b76906ebd8ecc1c146",
+      "size": 4963
+    },
+    {
+      "path": "rust/docs/example.packet",
+      "sha256": "59e31dd73a122b5a5b490d535cfae4ffd5ad98ae90bda12af6e2910c76e5d160",
+      "size": 568
+    },
+    {
+      "path": "rust/docs/index.md",
+      "sha256": "a22a713529073c635ef11e12a88da423b214f9c357e37efab5a85566d1111ef8",
+      "size": 4479
+    },
+    {
+      "path": "rust/docs/python.md",
+      "sha256": "4081ad55e0cf0423bcf4dea72ffd03ef535c64dc068470a507d7630b63874e5c",
+      "size": 4815
+    },
+    {
+      "path": "rust/docs/reference.md",
+      "sha256": "9a73a8efb94dd476b802bb0e5a4bc139e5fde7624016ea0f7a9d4dd4024bd4a9",
+      "size": 3567
+    },
+    {
+      "path": "rust/docs/results.md",
+      "sha256": "690634fed37d21d3248e40d885b5520810503929e3773a05ff974b1302752748",
+      "size": 11185
+    },
+    {
+      "path": "rust/docs/rust.md",
+      "sha256": "fcc218867cbb8f5161f9648aa9ecacbc826996b96fdea4d2e143f34c4263bb24",
+      "size": 4548
+    },
+    {
+      "path": "rust/docs/typescript.md",
+      "sha256": "a3a9c4525b96249c34fa545e0142fc490930c3fe28634943a72933d8977e7fd5",
+      "size": 4008
     },
     {
       "path": "rust/src/fb/mod.rs",
@@ -880,8 +1075,8 @@
     },
     {
       "path": "rust/tests/fixtures/opk-box-detections.hex",
-      "sha256": "047bc8b835017895e35c901c7c0908c03ffecf1f5c71517a658d5ebd241db2e0",
-      "size": 1057
+      "sha256": "3396dd1509984e2b2f5a8884c514d265784b6f8ba5da51f5f3eee12b54346766",
+      "size": 1137
     },
     {
       "path": "rust/tests/opk_packet.rs",
@@ -897,6 +1092,11 @@
       "path": "ts/NOTICE",
       "sha256": "702f1ad85054e1aa180093506c0ee1f5433655d982a152b8c3860fcf177b3e66",
       "size": 508
+    },
+    {
+      "path": "ts/README.md",
+      "sha256": "4ac3cb5a988b2e44b870c20b97d2d7912940943035d1b3619820abd80e36b0af",
+      "size": 4284
     },
     {
       "path": "ts/dist/open_perception_kit/envelope.d.ts",
@@ -1559,9 +1759,54 @@
       "size": 16116
     },
     {
+      "path": "ts/docs/compatibility.md",
+      "sha256": "39a19066b7ff3fbd0901f90ffdf13ef7da651913fd5964cbecb97e9b1be2042a",
+      "size": 4730
+    },
+    {
+      "path": "ts/docs/cpp.md",
+      "sha256": "0525aac334aa1a458baebbd62722325ecd6c9595736e64b76906ebd8ecc1c146",
+      "size": 4963
+    },
+    {
+      "path": "ts/docs/example.packet",
+      "sha256": "59e31dd73a122b5a5b490d535cfae4ffd5ad98ae90bda12af6e2910c76e5d160",
+      "size": 568
+    },
+    {
+      "path": "ts/docs/index.md",
+      "sha256": "a22a713529073c635ef11e12a88da423b214f9c357e37efab5a85566d1111ef8",
+      "size": 4479
+    },
+    {
+      "path": "ts/docs/python.md",
+      "sha256": "4081ad55e0cf0423bcf4dea72ffd03ef535c64dc068470a507d7630b63874e5c",
+      "size": 4815
+    },
+    {
+      "path": "ts/docs/reference.md",
+      "sha256": "9a73a8efb94dd476b802bb0e5a4bc139e5fde7624016ea0f7a9d4dd4024bd4a9",
+      "size": 3567
+    },
+    {
+      "path": "ts/docs/results.md",
+      "sha256": "690634fed37d21d3248e40d885b5520810503929e3773a05ff974b1302752748",
+      "size": 11185
+    },
+    {
+      "path": "ts/docs/rust.md",
+      "sha256": "fcc218867cbb8f5161f9648aa9ecacbc826996b96fdea4d2e143f34c4263bb24",
+      "size": 4548
+    },
+    {
+      "path": "ts/docs/typescript.md",
+      "sha256": "a3a9c4525b96249c34fa545e0142fc490930c3fe28634943a72933d8977e7fd5",
+      "size": 4008
+    },
+    {
       "path": "ts/package.json",
-      "sha256": "9badeecdef7ebfe35cbd8477bfd89dea7b45cfce73346445586c0d5147be62cb",
-      "size": 880
+      "sha256": "920ab89fbd17e484f20128bae3af586870d8ed47e277d74403bb57417018c3db",
+      "size": 909
     },
     {
       "path": "ts/src/open_perception_kit/envelope.ts",
@@ -2136,8 +2381,8 @@
     "tools": [
       {
         "path": "tools/perception/generate.py",
-        "sha256": "2f653a795121ac387155d8437780e3dd081abec4963f3a291b9807aea44e92ea",
-        "size": 50334
+        "sha256": "77cad61842321fe841a2f6cfcf9323821ce5de7d3d0dd5140a24bc4648649da2",
+        "size": 50472
       },
       {
         "path": "tools/perception/artifacts.py",
@@ -2156,8 +2401,8 @@
       },
       {
         "path": "tools/perception/tests/fixtures/write_packet.py",
-        "sha256": "cafc81b6ee93d316f636a12359414fb0f0c778979ef32d96c852e51712901d48",
-        "size": 2539
+        "sha256": "4ebceed6f20f0e2dbdad1fed7f08fc06d0ea9d409ea41fa583a4d4216b2073f6",
+        "size": 2707
       },
       {
         "path": "tools/perception/generator-inputs/LICENSE",
@@ -2170,9 +2415,49 @@
         "size": 508
       },
       {
-        "path": "tools/perception/generator-inputs/rust/README.md",
-        "sha256": "43329a12a8fca6ce8833ab4d5b792d303553172bd424c19d72c5dd9977ee4eda",
-        "size": 6547
+        "path": "tools/perception/documentation.py",
+        "sha256": "ebecbeddc94370a55437af79dc0cd0e6f365dcb43579a82f895586ca2fbe027f",
+        "size": 7990
+      },
+      {
+        "path": "docs/public/sdk/compatibility.md",
+        "sha256": "271d23629164f7c181cee4185b09419bd5afb71279d8f34d05d38908852db1be",
+        "size": 4872
+      },
+      {
+        "path": "docs/public/sdk/cpp.md",
+        "sha256": "95be1010136d3cb9a37b22e4811e63ac6a30d75dfd3cc701a1f8f1070bcee558",
+        "size": 5075
+      },
+      {
+        "path": "docs/public/sdk/index.md",
+        "sha256": "5f904c3b6d28bea100a72aa65b20a9b56ce3abfcd5272ef74d1b382fc5ef4862",
+        "size": 4432
+      },
+      {
+        "path": "docs/public/sdk/python.md",
+        "sha256": "cbf79f17e386256a5c38641e04c60e27603a8fbc2f460fbf31229131faa6c293",
+        "size": 4909
+      },
+      {
+        "path": "docs/public/sdk/reference.md",
+        "sha256": "020f9dad2715d57760f723f6fc5bb818bb35cb68482558c1c2773b728ab2155a",
+        "size": 1781
+      },
+      {
+        "path": "docs/public/sdk/results.md",
+        "sha256": "26ddd86827ec56bae69dc862db671f6004d7b10f3d3a2d73f122f8919c3c8e85",
+        "size": 11293
+      },
+      {
+        "path": "docs/public/sdk/rust.md",
+        "sha256": "a6d80ec287c8f1c5e948aabe54b5fcd1f1a95ed041ac5fe193d675513ee41871",
+        "size": 4690
+      },
+      {
+        "path": "docs/public/sdk/typescript.md",
+        "sha256": "6a4464d8c8e96b82ca1b47f823ca6b62f85fb3ca5e97b6da964d4748860c5784",
+        "size": 4163
       },
       {
         "path": ".clang-format",

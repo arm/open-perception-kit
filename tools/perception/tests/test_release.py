@@ -593,10 +593,10 @@ class LocalSourceReceiptTests(unittest.TestCase):
         shutil.copyfile(config.descriptor_path, descriptor)
         generated = self.root / "generated"
         generated.mkdir()
-        self.rust_readme = self.root / "tools/perception/generator-inputs/rust/README.md"
+        self.rust_readme = self.root / "docs/public/sdk/rust.md"
         self.rust_readme.parent.mkdir(parents=True)
         self.rust_readme.write_bytes(b"# Rust SDK\n\nAuthored consumer instructions.\n")
-        readme_input = patch.object(self.generate, "RUST_README_INPUT", self.rust_readme)
+        readme_input = patch.object(self.generate.documentation, "SOURCE_DIR", self.rust_readme.parent)
         readme_input.start()
         self.addCleanup(readme_input.stop)
         internal = self.root / "meson.build"
@@ -837,6 +837,7 @@ class PythonPackagingTests(unittest.TestCase):
                 pyproject.read_text(encoding="utf-8"),
                 '[project]\nname = "open_perception_kit"\nversion = "1.2.3.dev0"\n'
                 'license = "Apache-2.0"\nlicense-files = ["LICENSE", "NOTICE"]\n'
+                'readme = "README.md"\n'
                 '\n[project.optional-dependencies]\nnumpy = ["numpy"]\n'
                 'image = ["Pillow>=11"]\n',
             )
@@ -853,11 +854,6 @@ class RustPackagingTests(unittest.TestCase):
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
         self.root = Path(temporary.name)
-        self.readme = self.root / "authored-README.md"
-        self.readme.write_bytes("# Rust SDK\n\nConsumer example: café.\r\n".encode("utf-8"))
-        readme_input = patch.object(self.generate, "RUST_README_INPUT", self.readme)
-        readme_input.start()
-        self.addCleanup(readme_input.stop)
         artifact = patch.object(
             self.generate, "acquire_artifact", return_value=self.root / "flatbuffers.whl"
         )
@@ -873,10 +869,6 @@ class RustPackagingTests(unittest.TestCase):
             f'version = "{self.config.version}"\nedition = "2021"\n',
             encoding="utf-8",
         )
-
-    def test_copies_authored_readme_verbatim(self) -> None:
-        self.generate.prepare_rust_tests(self.config, self.rust.parent, sys.executable)
-        self.assertEqual((self.rust / "README.md").read_bytes(), self.readme.read_bytes())
 
     def test_rust_package_declares_its_readme(self) -> None:
         self.generate.prepare_rust_tests(self.config, self.rust.parent, sys.executable)
@@ -898,6 +890,7 @@ class BundleVerificationTests(unittest.TestCase):
         source = root / f"{name}-npm-source"
         (source / "dist" / name).mkdir(parents=True)
         (source / "src" / name).mkdir(parents=True)
+        (source / "README.md").write_text("# SDK\n", encoding="utf-8")
         for legal in release_package.perception_generate.SDK_LEGAL_FILES:
             shutil.copyfile(release_package.perception_generate.SDK_LEGAL_INPUT_DIR / legal, source / legal)
         (source / "dist" / name / "index.js").write_text("export {};\n", encoding="utf-8")
@@ -950,6 +943,8 @@ class BundleVerificationTests(unittest.TestCase):
             "rust/src/lib.rs",
         }
         files = {
+            "README.md": b"# SDK\n",
+            "docs/index.md": b"# SDK overview\n",
             "LICENSE": b"Original OPK licence\n",
             "NOTICE": b"Original OPK notices\n",
             "LICENSING.md": b"Licence page\n",
@@ -1099,7 +1094,7 @@ class BundleVerificationTests(unittest.TestCase):
                         "size": (bundle / relative).stat().st_size,
                     }
                     for relative in sorted(files)
-                    if relative in generated_rust_files
+                    if relative in generated_rust_files or relative.startswith("docs/") or relative == "README.md"
                 ],
                 "upstream_receipts": {
                     "cpp": {
@@ -1333,6 +1328,7 @@ class BundleVerificationTests(unittest.TestCase):
             root = Path(tmp)
             source = root / "source"
             source.mkdir()
+            (source / "README.md").write_text("# SDK\n", encoding="utf-8")
             for legal in release_package.perception_generate.SDK_LEGAL_FILES:
                 shutil.copyfile(release_package.perception_generate.SDK_LEGAL_INPUT_DIR / legal, source / legal)
             (source / "package.json").write_bytes(
@@ -1349,6 +1345,17 @@ class BundleVerificationTests(unittest.TestCase):
             bundle = self.create_bundle(Path(tmp))
             (bundle / "cpp" / "perception.h").write_text("changed\n", encoding="utf-8")
             with self.assertRaises(RuntimeError):
+                release_package.verify_bundle(bundle)
+
+    def test_documentation_must_match_generation_receipt(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            bundle = self.create_bundle(Path(tmp))
+            (bundle / "docs/index.md").write_text("# Wrong snapshot\n", encoding="utf-8")
+            path = bundle / release_package.MANIFEST_FILENAME
+            manifest = json.loads(path.read_text())
+            manifest["files"] = release_package.bundle_files(bundle)
+            path.write_text(json.dumps(manifest), encoding="utf-8")
+            with self.assertRaisesRegex(RuntimeError, "documentation does not match generation receipt"):
                 release_package.verify_bundle(bundle)
 
     def test_rejects_generator_identity_mismatch(self) -> None:
@@ -1779,15 +1786,18 @@ static_assert(std::is_same_v<decltype(prefixed), bool (*)(flatbuffers::Verifier 
                     release_package.verify_bundle(root)
                 (root / name).write_text("Original licence evidence\n")
 
-    def test_release_readme_bootstraps_consumer_lockfile(self) -> None:
+    def test_release_documentation_is_copied_from_verified_snapshot(self) -> None:
         config = release_package.perception_config.load_sdk_config()
         with tempfile.TemporaryDirectory() as tmp:
             bundle_root = Path(tmp)
             release_package.write_readme(bundle_root, config)
             readme = (bundle_root / "README.md").read_text(encoding="utf-8")
-
-        generate = readme.index("cargo generate-lockfile --offline")
-        build = readme.index("cargo build --offline --locked")
+            self.assertEqual(readme, (config.generated_root / "README.md").read_text(encoding="utf-8"))
+            for source in (config.generated_root / "docs").iterdir():
+                self.assertEqual(source.read_bytes(), (bundle_root / "docs" / source.name).read_bytes())
+            rust_guide = (bundle_root / "docs/rust.md").read_text(encoding="utf-8")
+        generate = rust_guide.index("cargo generate-lockfile --offline")
+        build = rust_guide.index("cargo build --offline --locked")
         self.assertLess(generate, build)
 
     def test_release_copy_excludes_rust_build_artifacts(self) -> None:
@@ -1839,7 +1849,8 @@ static_assert(std::is_same_v<decltype(prefixed), bool (*)(flatbuffers::Verifier 
                 encoding="utf-8",
             )
             subprocess.run(
-                ["cargo", "run", "--quiet", "--manifest-path", str(consumer / "Cargo.toml")],
+                ["cargo", "run", "--quiet", "--manifest-path", str(consumer / "Cargo.toml"),
+                 "--", str(config.generated_root / "docs/example.packet"), "detector0"],
                 cwd=consumer,
                 check=True,
             )
@@ -1861,10 +1872,7 @@ static_assert(std::is_same_v<decltype(prefixed), bool (*)(flatbuffers::Verifier 
             "open-perception-kit",
         )
         self.assertTrue((generated / "rust" / "Cargo.toml").is_file())
-        self.assertEqual(
-            (generated / "rust" / "README.md").read_bytes(),
-            (repository / "tools/perception/generator-inputs/rust/README.md").read_bytes(),
-        )
+        self.assertIn("# Rust SDK", (generated / "rust/README.md").read_text(encoding="utf-8"))
         self.assertTrue((generated / "rust" / "src" / "lib.rs").is_file())
         self.assertTrue((generated / "rust" / "tests" / "opk_packet.rs").is_file())
         self.assertIn(
@@ -1878,7 +1886,7 @@ static_assert(std::is_same_v<decltype(prefixed), bool (*)(flatbuffers::Verifier 
         self.assertNotIn("manifest_version", manifest)
         self.assertIn("rust/README.md", {entry["path"] for entry in manifest["files"]})
         self.assertIn(
-            "tools/perception/generator-inputs/rust/README.md",
+            "docs/public/sdk/rust.md",
             {entry["path"] for entry in manifest["generation"]["tools"]},
         )
         self.assertEqual(

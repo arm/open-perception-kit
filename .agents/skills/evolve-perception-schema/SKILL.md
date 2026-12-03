@@ -66,7 +66,11 @@ breaks from earlier content-derived IDs without aliases or packet conversion.
 4. Record the required SDK release impact and update `version` in
    `tools/perception/sdk.json` independently of the OPK product version.
 5. Update affected runtime producers, consumers, inspection tools, tests, and
-   documentation.
+    documentation.
+   Consumer semantics belong in `docs/public/sdk/results.md`; compatibility and
+   migration guidance belong in `docs/public/sdk/compatibility.md`. Update relevant
+   quick-start examples when the public API changes. The generated payload
+   inventory is derived from receipts; do not maintain another list by hand.
 6. Add old/new fixture tests when mixed-version behavior matters.
 
 Do not edit `generated/open_perception_kit/`, generated build integrations, or manifests

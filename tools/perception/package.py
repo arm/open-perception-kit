@@ -323,72 +323,13 @@ def write_requirements(python_dir: Path, config: perception_config.SdkConfig) ->
 
 
 def write_readme(bundle_root: Path, config: perception_config.SdkConfig) -> None:
-    (bundle_root / "README.md").write_text(
-        f"""# open-perception-kit {config.version}
-
-This archive contains the generated C++ SDK, Python SDK wheel, Rust crate,
-TypeScript SDK package, matching FlatBuffers runtimes, source schemas, and
-release metadata.
-
-## Python
-
-```bash
-python3 -m pip install --no-index --find-links python -r python/requirements.txt
-```
-
-Use `open_perception_kit.packet` for serialized packets. `open_perception_kit.guest` is available
-only inside a C++ host that registers the generated live-envelope bridge.
-
-## C++
-
-Use `cpp/cmake/{config.public_name}.cmake` directly. For Meson, vendor the complete `cpp/`
-directory and call `subdir('path/to/cpp/meson/{config.public_name}')`.
-
-## Rust
-
-Add the extracted `rust/` directory as a path dependency:
-
-```toml
-[dependencies]
-{config.public_name} = {{ path = "/path/to/{config.public_name.replace('_', '-')}-{config.version}/rust" }}
-```
-
-For an offline consumer build, copy `rust/.cargo/config.toml` into the
-consumer's `.cargo/config.toml`, change `directory` to the absolute extracted
-`rust/vendor` path, then generate and use the consumer lockfile:
-
-```bash
-cargo generate-lockfile --offline
-cargo build --offline --locked
-```
-
-Import `Envelope`, `payload`, and generated native payload types from the
-`{config.public_name}` crate. Require successful `Envelope::decode(...)` and an exact
-or same-major compatible producer identity match before typed payload access.
-
-## TypeScript
-
-```bash
-npm install ./typescript/flatbuffers-{config.typescript_runtime.version}.tgz \\
-  ./typescript/{config.public_name.replace('_', '-')}-{config.cargo_package_version}.tgz
-```
-
-Import `Envelope` and generated payload classes from `{config.public_name.replace('_', '-')}`. Require an
-exact or same-major compatible producer identity match before typed payload access.
-
-## Licensing
-
-See [Licensing](LICENSING.md), [LICENSE](LICENSE), and [NOTICE](NOTICE).
-The Python wheels, npm archives, and Rust vendor directories retain the original
-licences and notices of FlatBuffers and its runtime dependencies.
-""",
-        encoding="utf-8",
-    )
+    shutil.copyfile(config.generated_root / "README.md", bundle_root / "README.md")
+    shutil.copytree(config.generated_root / "docs", bundle_root / "docs")
 
 
 def write_deterministic_npm_package(source: Path, destination: Path) -> None:
-    files = [source / name for name in ("package.json", *perception_generate.SDK_LEGAL_FILES)]
-    for directory in ("dist", "src"):
+    files = [source / name for name in ("package.json", "README.md", *perception_generate.SDK_LEGAL_FILES)]
+    for directory in ("dist", "src", "docs"):
         files.extend(path for path in sorted((source / directory).rglob("*")) if path.is_file())
     destination.parent.mkdir(parents=True, exist_ok=True)
     buffer = io.BytesIO()
@@ -676,6 +617,14 @@ def _verify_source_identities(
     generator = generation.get("flowdata_sdk") if isinstance(generation, dict) else None
     if not isinstance(generator, dict) or manifest_generator != generator:
         raise RuntimeError("release generator identity does not match generation receipt")
+
+    for record in generated_manifest.get("files", []):
+        relative = validate_relative_path(record.get("path"))
+        if relative.parts[0] == "docs" or relative.as_posix() == "README.md":
+            path = bundle_root / relative
+            if (not path.is_file() or path.stat().st_size != record.get("size")
+                    or sha256(path) != record.get("sha256")):
+                raise RuntimeError(f"release documentation does not match generation receipt: {relative}")
 
     _verify_descriptor_flatbuffers_locks(
         descriptor, manifest_flatbuffers, bundle_root

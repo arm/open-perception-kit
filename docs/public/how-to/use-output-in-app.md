@@ -1,8 +1,8 @@
 ---
-title: Feed Inference Into An Application
+title: Feed inference into an application
 sidebar_position: 6
-sidebar_label: App Output
-description: Placeholder for the planned workflow to consume Open Perception Kit inference results from an application.
+sidebar_label: App output
+description: Obtain a FrameResults packet and decode it with a language SDK.
 ---
 <!--
 SPDX-FileCopyrightText: Copyright 2026 Arm Limited and/or its affiliates
@@ -10,58 +10,50 @@ SPDX-License-Identifier: Apache-2.0
 
 Licensed under the Apache License, Version 2.0 (the "License");
 you may not use this file except in compliance with the License.
-You may obtain a copy of the License at
-
-    https://www.apache.org/licenses/LICENSE-2.0
-
-Unless required by applicable law or agreed to in writing, software
-distributed under the License is distributed on an "AS IS" BASIS,
-WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-See the License for the specific language governing permissions and
-limitations under the License.
+You may obtain a copy of the License at https://www.apache.org/licenses/LICENSE-2.0
+Unless required by applicable law or agreed to in writing, software distributed
+under the License is distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR
+CONDITIONS OF ANY KIND, either express or implied. See the License for the
+specific language governing permissions and limitations under the License.
 -->
 
+# Feed inference into an application
 
-# Feed Inference Into An Application
+OPK exports **FrameResults packets**, containing typed observations from inference,
+tracking, and performance elements. Decode these with the [Perception SDK](../sdk/index.md).
+The SDK handles packet data; your application owns transport and lifecycle.
 
-```text
-+--------------------------------------------------------------+
-| Coming soon                                                  |
-|                                                              |
-| This guide will show how to consume OPK inference results    |
-| from an application instead of only viewing overlays in the   |
-| browser.                                                     |
-+--------------------------------------------------------------+
-```
+## Obtain a packet
 
-This page is intentionally reserved for the application-output workflow. The
-implementation guide still needs to be written and verified against the current
-runtime and `opksink` control/API surface.
-
-## What This Guide Will Cover
-
-| Topic | Planned outcome |
+| Source | How to use it |
 | --- | --- |
-| Result shape | Understand the structured inference payload emitted by OPK. |
-| Transport | Choose the right output path for app integration. |
-| Client code | Read detections, classifications, tracking IDs, and performance data. |
-| Reliability | Handle reconnects, empty frames, disabled models, and version changes. |
+| SDK example | Use `docs/example.packet` from an extracted SDK bundle to test your reader without inference. |
+| One-image inference | Follow [opchain-exec](https://github.com/arm/open-perception-kit/blob/main/development/examples/opchain-exec/README.md#run), adding `--packet-out` to save the raw binary result. |
+| Pipeline file/stdout output | Configure [opkcomm](../../arch/elements/opkcomm.md). Decode the base64 `frame_results_packet_b64` field when its encoding is `perception-frame-results+base64`. |
 
-## Use These Guides Today
+Pass the **decoded binary bytes**, not the JSON wrapper or base64 text, to the SDK.
+For example, in Python, `base64.b64decode(record["frame_results_packet_b64"], validate=True)`
+extracts the packet from a parsed record after checking its encoding marker.
 
-Until this page is implemented, start with the working runtime paths:
+## Read and select results
 
-- [Export a FrameResults packet with opchain-exec](https://github.com/arm/open-perception-kit/blob/main/development/examples/opchain-exec/README.md#run) to run an OpChain on one image and save its binary output with `--packet-out`.
-- [Use Your Own Media](media-input.md) to keep a known pipeline and change input.
-- [Use A Camera](camera-input.md) to run live camera inference.
-- [Runtime Basics](../concepts/runtime-basics.md) to understand the pipeline and output
-  elements.
-- [Structural Basics](../concepts/structural-basics.md) to understand where configuration
-  and runtime code live.
+1. Follow the [C++](../sdk/cpp.md), [Python](../sdk/python.md),
+   [Rust](../sdk/rust.md), or [TypeScript](../sdk/typescript.md) quick start.
+2. Check decoding and [producer SDK compatibility](../sdk/compatibility.md).
+3. Select a payload type and the configured `LayerInfo.producer.instance_id`.
+   Iterate all matches; do not select by display label or packet order.
+4. Validate [result semantics](../sdk/results.md) before using coordinates,
+   category IDs, track identities, or audio-window timing.
 
-## Status
+A successful empty collection is different from an absent result. Keep invalid
+or unsupported data distinguishable from a negative decision. Apply retention,
+deduplication, and reset policies explicitly; windowed audio assessments may outlive
+the video packet that carried them, while stale image detections should expire.
 
-The target content is **to be implemented**. The page exists so links from the
-quick-start flow resolve cleanly while the application-output guide is prepared.
+## Transport boundary
 
-[Back to How-To Guides](/how-to)
+The current runtime has no standard versioned application endpoint for all
+perception results. `opksink`'s control/WebRTC stack is a demo integration surface;
+SDK compatibility does not promise control-protocol stability. Start with the
+file/packet path above, then choose a transport with explicit message framing,
+limits, reconnect handling, and source-reset behavior for your application.

@@ -23,6 +23,12 @@ uses the pinned `opk-docs` container and the released Arm site renderer for loca
 viewing. Publication uses the existing Arm actions with the same prepared
 Markdown and diagram assets. Generation never modifies tracked sources.
 
+SDK consumer pages are authored under `docs/public/sdk/` and rendered into the
+checked-in SDK by `./scripts/perception-sdk.sh generate`. Run that command after
+editing them. Site preparation verifies and stages the same documentation snapshot
+that ships in the packages; it does not regenerate SDK inputs. See
+[SDK maintenance](arch/sdk-maintenance.md) for ownership and example tests.
+
 ## Generate and view locally
 
 Run these commands from the checkout on a host with Docker or Podman and Python 3:

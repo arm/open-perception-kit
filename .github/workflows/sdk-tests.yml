@@ -63,6 +63,7 @@ jobs:
               - 'requirements/sdk.txt'
               - 'requirements/build.json'
               - 'schemas/perception/**'
+              - 'docs/public/sdk/**'
               - 'tools/perception/**'
               - 'tools/flowdata-sdk/**'
               - 'generated/open_perception_kit/**'

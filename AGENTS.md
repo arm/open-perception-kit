@@ -206,6 +206,14 @@ change or `./scripts/perception-sdk.sh check` reports drift. This workflow
 updates tracked generated sources and prepares them for a normal source commit.
 It does not create release ZIPs.
 
+### Author or generate SDK documentation
+Use `$regenerate-perception-sdk` for SDK guides, package READMEs, and generated
+requirements/reference pages. Author consumer prose and executable examples in
+`docs/public/sdk/`; `tools/perception/documentation.py` derives package/site
+copies through the existing `generate` and `check` workflow. Read
+`docs/arch/sdk-maintenance.md` for ownership and verification. Never hand-edit
+documentation under `generated/open_perception_kit/`.
+
 ### Package an Open Perception Kit release
 Use `$package-open-perception-kit-release` only after the authored and generated SDK
 snapshot is committed. This workflow creates and verifies the deterministic ZIP,

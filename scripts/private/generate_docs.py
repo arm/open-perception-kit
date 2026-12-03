@@ -49,6 +49,14 @@ def prepare_site(work: Path, publishing: bool) -> tuple[Path, dict[Path, Path]]:
     shutil.copytree(SOURCE / "docs/public", site)
     pages = {path: site / path.relative_to(SOURCE / "docs/public")
              for path in (SOURCE / "docs/public").rglob("*.md")}
+    if (SOURCE / "docs/public/sdk").is_dir():
+        # Stage the same verified documentation that ships in the SDK, not templates.
+        sys.path.insert(0, str(SOURCE / "tools/perception"))
+        from sdk_config import load_sdk_config
+        from generate import verify_perception_manifest
+        config = load_sdk_config()
+        verify_perception_manifest(config)
+        shutil.copytree(config.generated_root / "docs", site / "sdk", dirs_exist_ok=True)
     if not publishing:
         shutil.copytree(SOURCE / "docs/arch", site / "architecture")
         pages.update({path: site / "architecture" / path.relative_to(SOURCE / "docs/arch")
@@ -111,7 +119,7 @@ def rewrite_link(match: re.Match[str], source: Path, destination: Path,
 
 def prepare_markdown(site: Path, pages: dict[Path, Path], publishing: bool) -> None:
     for source, destination in pages.items():
-        text = source.read_text()
+        text = destination.read_text()
         parts = []
         previous = 0
         for fence in FENCE.finditer(text):
