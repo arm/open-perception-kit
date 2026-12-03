@@ -131,12 +131,34 @@ function dockColumnAvailableWidth() {
     return Math.max(0, dockPanels.getBoundingClientRect().width - handleSpace);
 }
 
-function dockColumnMinimums(available) {
+function debugFilterMinimumWidth() {
+    const panel = dockSections.debug;
+    if (!panel || !panel.getBoundingClientRect().width) return 0;
+    const filters = panel.querySelector('.debug-log-filters');
+    const groups = filters.querySelectorAll('[role="group"]');
+    const inset = panel.getBoundingClientRect().width - filters.getBoundingClientRect().width;
+    const widest = Math.max(...Array.from(groups, group => group.getBoundingClientRect().width));
+    return Math.ceil(inset + widest);
+}
+
+function dockColumnMinimums(available, visibleKeys = visibleDockColumnKeys()) {
     const compact = available < 900;
-    return {
+    const minimums = {
         metrics: compact ? 180 : 220,
         inference: compact ? 220 : 260,
-        debug: compact ? 220 : 260,
+        debug: Math.max(compact ? 220 : 260, debugFilterMinimumWidth()),
+    };
+    const total = visibleKeys.reduce((sum, key) => sum + minimums[key], 0);
+    if (total <= available) return minimums;
+
+    // Keep the filters readable when the sidebar leaves less room for output columns.
+    const debugWidth = visibleKeys.includes('debug') ? minimums.debug : 0;
+    const otherTotal = total - debugWidth;
+    const scale = otherTotal ? Math.max(0, available - debugWidth) / otherTotal : 0;
+    return {
+        metrics: minimums.metrics * scale,
+        inference: minimums.inference * scale,
+        debug: Math.min(minimums.debug, available),
     };
 }
 
@@ -172,26 +194,21 @@ function normalizeDockColumnWidths(widths) {
     if (!visibleKeys.length)
         return Object.fromEntries(dockColumnKeys.map((key) => [key, 0]));
 
-    const minimums = dockColumnMinimums(available);
-    const minTotal = visibleKeys.reduce((sum, key) => sum + minimums[key], 0);
-    const usableMinimums = minTotal > available
-        ? Object.fromEntries(visibleKeys.map((key) => [key, minimums[key] * available / minTotal]))
-        : minimums;
-
+    const minimums = dockColumnMinimums(available, visibleKeys);
     const next = Object.fromEntries(dockColumnKeys.map((key) => {
         if (!visibleKeys.includes(key)) {
             return [key, 0];
         }
 
         const requestedWidth = Number.isFinite(widths[key]) ? widths[key] : 0;
-        return [key, Math.max(usableMinimums[key], requestedWidth)];
+        return [key, Math.max(minimums[key], requestedWidth)];
     }));
 
     let total = visibleKeys.reduce((sum, key) => sum + next[key], 0);
     if (total > available) {
         let excess = total - available;
         for (const key of ['inference', 'metrics', 'debug'].filter((item) => visibleKeys.includes(item))) {
-            const shrinkable = Math.max(0, next[key] - usableMinimums[key]);
+            const shrinkable = Math.max(0, next[key] - minimums[key]);
             const shrink = Math.min(shrinkable, excess);
             next[key] -= shrink;
             excess -= shrink;
@@ -231,29 +248,7 @@ function setDockColumnWidths(widths, persist = false) {
 
 function setEqualDockColumnWidths(persist = false) {
     configureDockColumnHandles();
-
-    if (!dockPanels)
-        return;
-
-    const available = dockColumnAvailableWidth();
-    const visibleKeys = visibleDockColumnKeys();
-    const evenWidth = visibleKeys.length ? available / visibleKeys.length : 0;
-    const next = Object.fromEntries(dockColumnKeys.map((key) => [
-        key,
-        visibleKeys.includes(key) ? evenWidth : 0,
-    ]));
-
-    root.style.setProperty('--bottom-metrics-column', `${Math.round(next.metrics)}px`);
-    root.style.setProperty('--bottom-inference-column', `${Math.round(next.inference)}px`);
-    root.style.setProperty('--bottom-debug-column', `${Math.round(next.debug)}px`);
-
-    if (persist) {
-        localStorage.setItem(dockColumnStorageKey, JSON.stringify({
-            metrics: Math.round(next.metrics),
-            inference: Math.round(next.inference),
-            debug: Math.round(next.debug),
-        }));
-    }
+    setDockColumnWidths(defaultDockColumnWidths(), persist);
 }
 
 function scheduleDockColumnFit(persist = false) {

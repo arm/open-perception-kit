@@ -82,13 +82,8 @@ function setPanelButtonState(panel, visible) {
         return;
     }
 
-    const icon = panel.button.querySelector('[data-icon]');
     panel.button.setAttribute('aria-pressed', visible ? 'true' : 'false');
     panel.button.setAttribute('aria-label', (visible ? 'Hide ' : 'Show ') + panel.label);
-
-    if (icon) {
-        icon.dataset.icon = visible ? 'eye' : 'eye-off';
-    }
 }
 
 function applyPanelState(key) {

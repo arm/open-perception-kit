@@ -677,6 +677,8 @@ function setCopyButtonAvailable(button2, available2) {
 // development/web/src/debug-log.js
 var copyButton = document.getElementById("copyDebugLogBtn");
 var logEl = document.getElementById("log");
+var filterRegion = document.getElementById("debugLogFilterRegion");
+var filterDisclosure = document.getElementById("toggleDebugLogFilters");
 var stageMenu = document.getElementById("logInferenceStage");
 var MAX_RUNTIME_ROWS = 1024;
 var runtimeRows = [];
@@ -687,7 +689,7 @@ var stageLabels = /* @__PURE__ */ new Map();
 var selectedStageId = "";
 function applyRowVisibility(row) {
   const { source, severity, stageId } = row.dataset;
-  row.hidden = excludedSources.has(source) || excludedSeverities.has(severity) || selectedStageId !== "" && stageId !== selectedStageId;
+  row.hidden = excludedSources.has(source) || excludedSeverities.has(severity) || selectedStageId !== "" && !excludedSources.has("OPK runtime") && stageId !== selectedStageId;
 }
 function appendLogLine(container, { source, severity, message, timestampMs, stageId }) {
   const line = document.createElement("div");
@@ -804,21 +806,47 @@ function applyFilters() {
   for (const row of logEl?.children || []) applyRowVisibility(row);
   updateCopyButtonState();
 }
-for (const button2 of document.querySelectorAll("[data-log-severity], [data-log-source]")) {
-  const { logSeverity, logSource } = button2.dataset;
-  const exclusions = logSeverity ? excludedSeverities : excludedSources;
-  const value = logSeverity || logSource;
-  button2.addEventListener("click", () => {
-    const pressed = !exclusions.delete(value);
-    if (pressed) exclusions.add(value);
-    button2.setAttribute("aria-pressed", String(pressed));
-    applyFilters();
-  });
+function bindFilterGroup(buttons, valueKey, exclusions, lastActiveHint) {
+  for (const button2 of buttons) {
+    button2.addEventListener("click", () => {
+      if (button2.getAttribute("aria-disabled") === "true") return;
+      const value = button2.dataset[valueKey];
+      if (!exclusions.delete(value)) exclusions.add(value);
+      for (const option of buttons) {
+        const included = !exclusions.has(option.dataset[valueKey]);
+        const lastActive = included && buttons.length - exclusions.size === 1;
+        option.setAttribute("aria-pressed", String(included));
+        option.setAttribute("aria-disabled", String(lastActive));
+        option.title = lastActive ? lastActiveHint : `${included ? "Hide" : "Show"} ${option.textContent} logs`;
+      }
+      stageMenu.disabled = excludedSources.has("OPK runtime");
+      applyFilters();
+    });
+  }
 }
+bindFilterGroup(
+  document.querySelectorAll("[data-log-severity]"),
+  "logSeverity",
+  excludedSeverities,
+  "Keep at least one severity on"
+);
+bindFilterGroup(
+  document.querySelectorAll("[data-log-source]"),
+  "logSource",
+  excludedSources,
+  "Keep at least one log source on"
+);
 stageMenu?.addEventListener("change", () => {
   selectedStageId = stageMenu.value;
   refreshStages();
   applyFilters();
+});
+filterDisclosure?.addEventListener("click", () => {
+  filterRegion.inert = !filterRegion.inert;
+  const visible = !filterRegion.inert;
+  filterDisclosure.setAttribute("aria-expanded", String(visible));
+  filterDisclosure.setAttribute("aria-pressed", String(visible));
+  filterDisclosure.title = visible ? "Hide filters" : "Show filters";
 });
 window.addEventListener("models-change", setModelStages);
 copyButton?.addEventListener("click", copyLog);
@@ -2297,12 +2325,8 @@ function setPanelButtonState(panel2, visible) {
   if (!panel2.button) {
     return;
   }
-  const icon2 = panel2.button.querySelector("[data-icon]");
   panel2.button.setAttribute("aria-pressed", visible ? "true" : "false");
   panel2.button.setAttribute("aria-label", (visible ? "Hide " : "Show ") + panel2.label);
-  if (icon2) {
-    icon2.dataset.icon = visible ? "eye" : "eye-off";
-  }
 }
 function applyPanelState(key) {
   const panel2 = panels[key];
@@ -2444,12 +2468,31 @@ function dockColumnAvailableWidth() {
   const handleSpace = visibleDockColumnHandles().length * dockColumnHandleWidth();
   return Math.max(0, dockPanels.getBoundingClientRect().width - handleSpace);
 }
-function dockColumnMinimums(available2) {
+function debugFilterMinimumWidth() {
+  const panel2 = dockSections.debug;
+  if (!panel2 || !panel2.getBoundingClientRect().width) return 0;
+  const filters = panel2.querySelector(".debug-log-filters");
+  const groups = filters.querySelectorAll('[role="group"]');
+  const inset = panel2.getBoundingClientRect().width - filters.getBoundingClientRect().width;
+  const widest = Math.max(...Array.from(groups, (group) => group.getBoundingClientRect().width));
+  return Math.ceil(inset + widest);
+}
+function dockColumnMinimums(available2, visibleKeys = visibleDockColumnKeys()) {
   const compact = available2 < 900;
-  return {
+  const minimums = {
     metrics: compact ? 180 : 220,
     inference: compact ? 220 : 260,
-    debug: compact ? 220 : 260
+    debug: Math.max(compact ? 220 : 260, debugFilterMinimumWidth())
+  };
+  const total = visibleKeys.reduce((sum, key) => sum + minimums[key], 0);
+  if (total <= available2) return minimums;
+  const debugWidth = visibleKeys.includes("debug") ? minimums.debug : 0;
+  const otherTotal = total - debugWidth;
+  const scale = otherTotal ? Math.max(0, available2 - debugWidth) / otherTotal : 0;
+  return {
+    metrics: minimums.metrics * scale,
+    inference: minimums.inference * scale,
+    debug: Math.min(minimums.debug, available2)
   };
 }
 function defaultDockColumnWidths() {
@@ -2478,21 +2521,19 @@ function normalizeDockColumnWidths(widths) {
     return widths;
   if (!visibleKeys.length)
     return Object.fromEntries(dockColumnKeys.map((key) => [key, 0]));
-  const minimums = dockColumnMinimums(available2);
-  const minTotal = visibleKeys.reduce((sum, key) => sum + minimums[key], 0);
-  const usableMinimums = minTotal > available2 ? Object.fromEntries(visibleKeys.map((key) => [key, minimums[key] * available2 / minTotal])) : minimums;
+  const minimums = dockColumnMinimums(available2, visibleKeys);
   const next = Object.fromEntries(dockColumnKeys.map((key) => {
     if (!visibleKeys.includes(key)) {
       return [key, 0];
     }
     const requestedWidth = Number.isFinite(widths[key]) ? widths[key] : 0;
-    return [key, Math.max(usableMinimums[key], requestedWidth)];
+    return [key, Math.max(minimums[key], requestedWidth)];
   }));
   let total = visibleKeys.reduce((sum, key) => sum + next[key], 0);
   if (total > available2) {
     let excess = total - available2;
     for (const key of ["inference", "metrics", "debug"].filter((item) => visibleKeys.includes(item))) {
-      const shrinkable = Math.max(0, next[key] - usableMinimums[key]);
+      const shrinkable = Math.max(0, next[key] - minimums[key]);
       const shrink = Math.min(shrinkable, excess);
       next[key] -= shrink;
       excess -= shrink;
@@ -2526,25 +2567,7 @@ function setDockColumnWidths(widths, persist2 = false) {
 }
 function setEqualDockColumnWidths(persist2 = false) {
   configureDockColumnHandles();
-  if (!dockPanels)
-    return;
-  const available2 = dockColumnAvailableWidth();
-  const visibleKeys = visibleDockColumnKeys();
-  const evenWidth = visibleKeys.length ? available2 / visibleKeys.length : 0;
-  const next = Object.fromEntries(dockColumnKeys.map((key) => [
-    key,
-    visibleKeys.includes(key) ? evenWidth : 0
-  ]));
-  root.style.setProperty("--bottom-metrics-column", `${Math.round(next.metrics)}px`);
-  root.style.setProperty("--bottom-inference-column", `${Math.round(next.inference)}px`);
-  root.style.setProperty("--bottom-debug-column", `${Math.round(next.debug)}px`);
-  if (persist2) {
-    localStorage.setItem(dockColumnStorageKey, JSON.stringify({
-      metrics: Math.round(next.metrics),
-      inference: Math.round(next.inference),
-      debug: Math.round(next.debug)
-    }));
-  }
+  setDockColumnWidths(defaultDockColumnWidths(), persist2);
 }
 function scheduleDockColumnFit(persist2 = false) {
   if (dockColumnFitFrame)
