@@ -39,6 +39,7 @@ execution model, metadata contracts, and main GStreamer elements.
 - [Op system](op-system.md)
 - [OpChain Context](op-chain-context.md)
 - [OpChain Example](op-chain-example.md)
+- [Continuing prompt pipeline](continuing-prompts.md)
 - [FrameResults](perception.md)
 
 ## Tensor Contracts
