@@ -52,7 +52,7 @@ class ClassificationPipelineTest(unittest.TestCase):
                                                 {"id": "opk-std-ops/image-preprocess/GenericImagePreprocess", "attributes": {
                                                     "inputImageTensorIndex": 0, "inputImageSourceName": "pipelineVideoFrame"}},
                                                 {"id": "opk-onnx-ops/inference/Inference", "attributes": {"modelDescriptor": str(model),
-                                                                                                                     "intraOpNumThreads": 1, "interOpNumThreads": 1}},
+                                                                                                          "intraOpNumThreads": 1, "interOpNumThreads": 1}},
                                                 {"id": "opk-std-ops/postprocess/GenericPostprocess", "attributes": {
                                                     "parser": "CameraContactParser", "contactClassIndex": index, "noContactClassIndex": 1 - index}},
                                             ]}), encoding="utf-8")

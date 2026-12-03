@@ -63,8 +63,9 @@ class MaskPipelineTest(unittest.TestCase):
                                              {"id": "opk-std-ops/image-preprocess/GenericImagePreprocess", "attributes": {
                                                  "inputImageTensorIndex": 0, "inputImageSourceName": "pipelineVideoFrame"}},
                                              {"id": "opk-onnx-ops/inference/Inference", "attributes": {"modelDescriptor": str(model),
-                                                                                                                  "intraOpNumThreads": 1, "interOpNumThreads": 1}},
-                                             {"id": "opk-std-ops/postprocess/GenericPostprocess", "attributes": {"parser": parser}},
+                                                                                                       "intraOpNumThreads": 1, "interOpNumThreads": 1}},
+                                             {"id": "opk-std-ops/postprocess/GenericPostprocess",
+                                                 "attributes": {"parser": parser}},
                                          ]}))
             output = directory / "results.ndjson"
             process = run_file_pipeline([

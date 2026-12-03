@@ -17,13 +17,14 @@
 
 #include "op/OpChainDescriptor.h"
 
+#include <array>
 #include <stdexcept>
 #include <utility>
 
 using opk::op::StageRole;
 
 namespace {
-constexpr std::pair<StageRole, std::string_view> StageRoles[] = {
+constexpr auto StageRoles = std::to_array<std::pair<StageRole, std::string_view>>({
     {StageRole::Controller, "controller"},
     {StageRole::Inference, "inference"},
     {StageRole::ImagePreprocess, "image-preprocess"},
@@ -31,7 +32,7 @@ constexpr std::pair<StageRole, std::string_view> StageRoles[] = {
     {StageRole::InputPreprocess, "input-preprocess"},
     {StageRole::Postprocess, "postprocess"},
     {StageRole::IntermediateProcess, "intermediate-process"},
-};
+});
 
 std::string_view roleName(const StageRole role) {
     for (const auto &[candidate, name] : StageRoles) {
