@@ -1,3 +1,4 @@
+<!-- Generated from docs/public/sdk/compatibility.md; edit the source and run ./scripts/perception-sdk.sh generate. -->
 <!--
 SPDX-FileCopyrightText: Copyright 2026 Arm Limited and/or its affiliates
 SPDX-License-Identifier: Apache-2.0

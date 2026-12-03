@@ -209,7 +209,8 @@ It does not create release ZIPs.
 ### Author or generate SDK documentation
 Use `$regenerate-perception-sdk` for SDK guides, package READMEs, and generated
 requirements/reference pages. Author consumer prose and executable examples in
-`docs/public/sdk/`; `tools/perception/documentation.py` derives package/site
+`docs/public/sdk/` as directly readable Markdown. Docusaurus renders those pages;
+`tools/perception/documentation.py` derives the checked-in reference and package
 copies through the existing `generate` and `check` workflow. Read
 `docs/arch/sdk-maintenance.md` for ownership and verification. Never hand-edit
 documentation under `generated/open_perception_kit/`.

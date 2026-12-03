@@ -288,6 +288,7 @@ def synchronize_plumber_dependency(
 
 
 def synchronize_project_consumers(config: SdkConfig, node: str, check: bool) -> bool:
+    reference_current = documentation.synchronize_reference(config, check)
     plumber_current = synchronize_plumber_dependency(
         PLUMBER_PROJECT,
         config.public_name,
@@ -295,7 +296,7 @@ def synchronize_project_consumers(config: SdkConfig, node: str, check: bool) -> 
         check,
     )
     run([node, str(WEB_BUILD), "check" if check else "generate"])
-    return plumber_current
+    return plumber_current and reference_current
 
 
 def verify_flowdata_manifests(

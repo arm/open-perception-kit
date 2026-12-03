@@ -28,12 +28,19 @@ The SDK handles packet data; your application owns transport and lifecycle.
 | Source | How to use it |
 | --- | --- |
 | SDK example | Use `docs/example.packet` from an extracted SDK bundle to test your reader without inference. |
+| In-process GStreamer application | Place `opkcomm name=results method=none` before appsink and call its [`serialize-results` action](../../arch/elements/opkcomm.md#pulling-a-frame-and-its-results) with the sample's `GstBuffer`. An `ok` response contains raw packet bytes; distinguish `no-metadata` from `error`. |
 | One-image inference | Follow [opchain-exec](https://github.com/arm/open-perception-kit/blob/main/development/examples/opchain-exec/README.md#run), adding `--packet-out` to save the raw binary result. |
 | Pipeline file/stdout output | Configure [opkcomm](../../arch/elements/opkcomm.md). Decode the base64 `frame_results_packet_b64` field when its encoding is `perception-frame-results+base64`. |
 
 Pass the **decoded binary bytes**, not the JSON wrapper or base64 text, to the SDK.
 For example, in Python, `base64.b64decode(record["frame_results_packet_b64"], validate=True)`
 extracts the packet from a parsed record after checking its encoding marker.
+
+The JSON marker is `frame_results_encoding`. The direct action returns a
+`GstStructure` owning a `GBytes` reference; retain the bytes before releasing the
+structure (`g_bytes_ref()` in C++, `.ref()` in Python). Keep the sample separately
+while accessing its image memory. The [action contract](../../arch/elements/opkcomm.md#pulling-a-frame-and-its-results)
+includes the status handling and Python example.
 
 ## Read and select results
 
@@ -54,6 +61,7 @@ the video packet that carried them, while stale image detections should expire.
 
 The current runtime has no standard versioned application endpoint for all
 perception results. `opksink`'s control/WebRTC stack is a demo integration surface;
-SDK compatibility does not promise control-protocol stability. Start with the
-file/packet path above, then choose a transport with explicit message framing,
+SDK compatibility does not promise control-protocol stability. Use the direct
+action for in-process consumers or the file/packet path for recorded output.
+For remote consumers, choose a transport with explicit message framing,
 limits, reconnect handling, and source-reset behavior for your application.

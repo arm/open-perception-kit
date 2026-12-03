@@ -1,3 +1,4 @@
+<!-- Generated from docs/public/sdk/index.md; edit the source and run ./scripts/perception-sdk.sh generate. -->
 <!--
 SPDX-FileCopyrightText: Copyright 2026 Arm Limited and/or its affiliates
 SPDX-License-Identifier: Apache-2.0
@@ -32,21 +33,34 @@ handles serialization; the application chooses transport and presentation.
 
 ## Start here
 
-1. [Obtain the SDK bundle](https://developer.arm.com/dev-docs/open-perception-kit/getting-started/binary-release). Extract the ZIP
-   under `share/opk/open-perception-kit/` and set `SDK` to its absolute extracted
-   directory. SDK versions are independent of OPK product versions.
-2. Choose [C++](cpp.md), [Python](python.md), [Rust](rust.md), or
-   [TypeScript](typescript.md). Each guide reads the same example packet and prints
-   the selected detection count. The example needs no camera, model, or inference runtime.
+1. Choose [C++](cpp.md), [Python](python.md), [Rust](rust.md), or
+   [TypeScript](typescript.md). The language guides distinguish registry installation
+   from the [SDK bundle](https://developer.arm.com/dev-docs/open-perception-kit/getting-started/binary-release).
+2. Run the language's example to print a detection count. Python and TypeScript
+   read a packaged sample; Rust can construct one directly. No camera, model, or
+   inference runtime is needed. All readers also accept your own packet file.
 3. Replace the example with your own [application output](https://developer.arm.com/dev-docs/open-perception-kit/how-to/use-output-in-app).
    Select the actual producer instance ID configured in your pipeline.
 4. Apply the [result contracts](results.md) and [compatibility rules](compatibility.md).
 
-The bundle includes `docs/example.packet`: a synthetic car detection from
+For bundle commands, extract the ZIP under `share/opk/open-perception-kit/` and set
+`SDK` to its absolute extracted directory, for example:
+
+```bash
+export SDK=/absolute/path/to/extracted-sdk
+```
+
+SDK versions are independent of OPK product versions. The bundle includes
+`docs/example.packet`: a synthetic car detection from
 `detector0`, in a 640 × 480 full-frame image. Its pixel rectangle is
 `(10.5, 20.25, 30.75, 40.5)` in top-left/size form. It also contains an opaque
 application payload, demonstrating that consumers need not understand every entry.
 The examples count results; rendering requires the geometry checks in the reference.
+
+When reading this repository, start with these Markdown pages under
+`docs/public/sdk/`. Docusaurus renders the same pages for the website. The
+[requirements reference](reference.md) is checked-in generated Markdown; package
+copies under `generated/open_perception_kit/` are derived distribution artifacts.
 
 ## Choose the right interface
 

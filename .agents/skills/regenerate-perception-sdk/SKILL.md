@@ -27,8 +27,8 @@ reviewable, commit-ready source diff. Do not create release artifacts.
 
 ## Confirm the Workflow
 
-Use this workflow when implementation requires new generated C++, Python, Rust, or TypeScript SDK
-sources. The outputs are normal tracked repository files and must be committed
+Use this workflow for SDK documentation-only changes as well as generated C++,
+Python, Rust, or TypeScript SDK sources. The outputs are normal tracked repository files and must be committed
 with the authored inputs that produced them.
 
 Do not use `package` as a substitute for regeneration. Packaging consumes the
@@ -51,12 +51,18 @@ committed and ready to release.
 ## Author SDK documentation
 
 Read `docs/arch/sdk-maintenance.md` and the affected `docs/public/sdk/` pages.
-That directory is the sole authored source for consumer guides and executable
-examples. `tools/perception/documentation.py` assembles the generated reference,
+That directory owns consumer guides and executable examples as readable Markdown;
+`reference.md` is the sole generated public page, with its template under
+`tools/perception/generator-inputs/reference.md`. Docusaurus renders the public
+Markdown directly. `tools/perception/documentation.py` assembles the generated reference,
 package READMEs, and offline copies. Do not edit those outputs or maintain a
 second README source under generator inputs.
 
 - Lead with the reader's task, prerequisites, working commands, and expected output.
+- Keep public Markdown free of placeholders. Link to the complete checked-in
+  reference for changing requirements; use package-native install inputs such as
+  the bundle's `requirements.txt`. SDK regeneration is not a prerequisite for
+  previewing prose in Docusaurus.
 - Keep each language guide focused on installation, one packet-reading example,
   and language-specific API/ownership details. Use the shared synthetic packet.
 - Document shared semantics once in `results.md`, and compatibility/forwarding
@@ -69,6 +75,9 @@ second README source under generator inputs.
   code; do not create separately maintained copies for tests.
 - For a new payload or changed meaning, update the consumer contract and relevant
   example/negative case before regeneration. State unsupported semantics explicitly.
+  Add the root to its section's `SDK payloads` annotation in `results.md` so the
+  generated inventory links to that contract. Validate repository and offline links,
+  not just website links. Keep installed-package quick starts usable without a ZIP.
 
 ## Regenerate
 
@@ -88,9 +97,10 @@ Generation atomically replaces:
 - `development/perception/meson.build`
 
 The SDK tree also contains `docs/`, a bundle README, per-language READMEs, and
-offline package references. Documentation inputs and outputs are covered by the
-generation receipt. Site preparation stages these verified pages without invoking
-the generator. Prose changes require `generate` and `check` too.
+offline package references. Generation also refreshes `docs/public/sdk/reference.md`.
+Documentation inputs and package outputs are covered by the generation receipt;
+`check` compares the public reference with its SDK copy. Site preparation reads the
+public Markdown directly. Prose changes require `generate` and `check` before committing.
 
 It also verifies raw FlowData manifests, applies project formatting and license
 decoration, writes the SDK generation receipt, and validates the final
@@ -102,6 +112,8 @@ Inspect authored inputs and generated outputs together:
 
 ```bash
 git status --short -- \
+  docs/public/sdk \
+  tools/perception \
   schemas/perception \
   tools/perception/sdk.json \
   tools/flowdata-sdk \
@@ -109,6 +121,8 @@ git status --short -- \
   development/perception/meson.build
 
 git diff --stat -- \
+  docs/public/sdk \
+  tools/perception \
   schemas/perception \
   tools/perception/sdk.json \
   tools/flowdata-sdk \
@@ -130,16 +144,23 @@ Confirm that:
 
 ## Validate
 
-Run the canonical drift and release-tool tests:
+From the **host shell**, run the drift check (the wrapper enters the OPK container):
 
 ```bash
 ./scripts/perception-sdk.sh check
+```
+
+Inside the **OPK development container** at `/work`, run the tests. Enter that
+shell using `./scripts/enter_cli.sh` from the host:
+
+```bash
 python3 tools/perception/tests/test_release.py
 python3 tools/perception/tests/test_documentation.py
 ```
 
-For documentation changes, also run `./scripts/gen-doc.sh` and
-`./scripts/gen-doc.sh --prepare-publish`. The documentation tests must execute the
+For documentation changes, return to the **host shell** and run
+`./scripts/gen-doc.sh` and `./scripts/gen-doc.sh --prepare-publish`.
+The documentation tests must execute the
 C++, Python, Rust, and TypeScript/ES module readers and their failure cases. A skip
 does not verify that language. Check exact imports, package inclusion, rendered
 requirements, unresolved substitutions, and local reference links. Report network
@@ -150,7 +171,7 @@ runtime code:
 
 ```bash
 ./scripts/build.sh debug true
-meson test -C /work/development/build --print-errorlogs
+meson test -C ./development/build-active --print-errorlogs
 ```
 
 Do not run `package` merely to validate implementation output. `check` is the

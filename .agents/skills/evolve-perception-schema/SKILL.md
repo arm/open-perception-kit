@@ -71,6 +71,8 @@ breaks from earlier content-derived IDs without aliases or packet conversion.
    migration guidance belong in `docs/public/sdk/compatibility.md`. Update relevant
    quick-start examples when the public API changes. The generated payload
    inventory is derived from receipts; do not maintain another list by hand.
+   Add new roots to the relevant section's `SDK payloads` annotation in `results.md`
+   so the generated inventory links to their contract.
 6. Add old/new fixture tests when mixed-version behavior matters.
 
 Do not edit `generated/open_perception_kit/`, generated build integrations, or manifests

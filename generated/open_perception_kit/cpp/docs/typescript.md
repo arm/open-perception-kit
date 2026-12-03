@@ -1,3 +1,4 @@
+<!-- Generated from docs/public/sdk/typescript.md; edit the source and run ./scripts/perception-sdk.sh generate. -->
 <!--
 SPDX-FileCopyrightText: Copyright 2026 Arm Limited and/or its affiliates
 SPDX-License-Identifier: Apache-2.0
@@ -14,8 +15,9 @@ specific language governing permissions and limitations under the License.
 # TypeScript SDK
 
 The `open-perception-kit` package supplies compiled ES modules, TypeScript
-declarations, and generated native payload classes. Its Node requirement is
->=20. Browser applications bundle the same modules; Node file I/O
+declarations, and generated native payload classes. See the
+[requirements](reference.md#requirements) for supported Node and runtime versions.
+Browser applications bundle the same modules; Node file I/O
 in the example is replaced by received `Uint8Array` or `ArrayBuffer` data.
 
 ## Install
@@ -23,10 +25,11 @@ in the example is replaced by received `Uint8Array` or `ArrayBuffer` data.
 In your application, with `SDK` pointing to the [extracted bundle](index.md):
 
 ```bash
-npm install "$SDK/typescript/flatbuffers-25.9.23.tgz" \
-  "$SDK/typescript/open-perception-kit-1.2.0-dev.0.tgz"
+npm install "$SDK"/typescript/flatbuffers-*.tgz \
+  "$SDK"/typescript/open-perception-kit-*.tgz
 ```
 
+Use the tarballs from one extracted bundle, not a directory of mixed releases.
 Retain `package-lock.json`. The tarballs contain the runtime and compiled SDK;
 consumers do not need `flatc` or to rebuild the SDK. Use ESM imports, not CommonJS
 `require`. TypeScript projects should use module resolution that honors package
@@ -34,8 +37,14 @@ exports, such as `NodeNext` or `Bundler`.
 
 ## Read a packet
 
-Save as `read-results.mjs` and run
-`node read-results.mjs "$SDK/docs/example.packet" detector0`.
+Save as `read-results.mjs` in the application directory and run:
+
+```bash
+node read-results.mjs node_modules/open-perception-kit/docs/example.packet detector0
+```
+
+The example comes from the installed package; the bundle is no longer needed.
+Replace the packet path and producer ID to consume your own results.
 This JavaScript example also illustrates the TypeScript API without needing a
 compiler. Expected output: `1 detection(s)`.
 

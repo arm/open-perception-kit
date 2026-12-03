@@ -1,3 +1,4 @@
+<!-- Generated from docs/public/sdk/results.md; edit the source and run ./scripts/perception-sdk.sh generate. -->
 <!--
 SPDX-FileCopyrightText: Copyright 2026 Arm Limited and/or its affiliates
 SPDX-License-Identifier: Apache-2.0
@@ -39,6 +40,7 @@ choosing the first or last.
 | Malformed structure or invalid semantic values | Invalid, not a synthetic empty success. |
 
 ## Identities and references
+<!-- SDK payloads: FrameContext -->
 
 `ObjectMeta.id` identifies an observation in the producer's result model.
 `parent_id` records derivation; it never supplies an implicit coordinate transform.
@@ -52,6 +54,7 @@ Frame-context object IDs identify observations, not persistent tracks or globall
 unique sources.
 
 ## Image geometry
+<!-- SDK payloads: BoxDetections -->
 
 `BoundingBox` is top-left plus width/height in its self-contained `ImageSpace`.
 The space records full source dimensions, frame ID, and crop origin/extent in
@@ -76,6 +79,7 @@ without retaining the original frame observation. Category ID absence differs
 from valid category zero.
 
 ## Classifications and decisions
+<!-- SDK payloads: Classifications CameraContacts PersonPresences GazeMeasurements -->
 
 | Payload | Interpretation |
 | --- | --- |
@@ -100,6 +104,7 @@ near forward gaze. Anchor an arrow at the subject rectangle's center. This is a
 2D projection, not a calibrated 3D pose; length and styling are application policy.
 
 ## Masks
+<!-- SDK payloads: SegmentationMasks SemanticSegmentationMasks InstanceSegmentationMasks -->
 
 All bitmaps are tightly packed row-major samples without stride or compression.
 Dimensions are positive, and byte length equals width × height × bytes per sample.
@@ -119,6 +124,7 @@ bitmap is valid and retains its family's meaning. Category maps must not be
 interpolated as continuous scores.
 
 ## Tracking and embeddings
+<!-- SDK payloads: ObjectTracks TrackTraces ObjectEmbeddings -->
 
 Persistent track identity is the complete `(tracker_id, session_id, track_id)`
 tuple. A track's `ObjectMeta.id` identifies an observation, not that persistent
@@ -145,6 +151,7 @@ and nonzero norm. `subject_id` names the described observation. Unusable vectors
 are unavailable, not zero similarity. Cosine comparison does not assume unit length.
 
 ## Audio observations
+<!-- SDK payloads: AudioWindows VoiceActivityDetections TurnDetections PitchEstimates -->
 
 Audio results describe processing windows, not automatically utterances, keywords'
 true boundaries, or wall-clock intervals. Sample ranges are half-open. Optional
@@ -176,6 +183,7 @@ discontinuity without restarting the source sample counter. Do not infer a share
 reset group from missing producer provenance.
 
 ## Performance and validation boundaries
+<!-- SDK payloads: PerformanceMeasurements -->
 
 `PerformanceMeasurements` carries numeric scope timings and pipeline frame rate.
 Treat these as diagnostics, not inference observations or semantic scores; see

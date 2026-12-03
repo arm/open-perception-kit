@@ -13,6 +13,8 @@ specific language governing permissions and limitations under the License.
 
 # SDK requirements and payloads
 
+<!-- Generated from tools/perception/generator-inputs/reference.md and SDK metadata. Run ./scripts/perception-sdk.sh generate; do not edit the public reference copy directly. -->
+
 This reference is generated from the SDK descriptor, language integrations, and
 verified generation receipts. It describes SDK **1.2.0**, independently
 of the OPK product version. Use the copy shipped with your package when versions differ.
@@ -33,25 +35,25 @@ range is checked during generation. C++ and Rust require their exact pins.
 
 ## Payload inventory
 
-| Payload root | File identifier | Schema |
+| Payload root and contract | File identifier | Schema |
 | --- | --- | --- |
-| `open_perception_kit.metadata.AudioWindows` | `AWIN` | `audio_windows.fbs` |
-| `open_perception_kit.metadata.BoxDetections` | `BDET` | `box_detections.fbs` |
-| `open_perception_kit.metadata.CameraContacts` | `CCON` | `camera_contacts.fbs` |
-| `open_perception_kit.metadata.Classifications` | `CLSF` | `classifications.fbs` |
-| `open_perception_kit.metadata.FrameContext` | `FCTX` | `frame_context.fbs` |
-| `open_perception_kit.metadata.GazeMeasurements` | `GZMS` | `gaze_measurements.fbs` |
-| `open_perception_kit.metadata.InstanceSegmentationMasks` | `ISGM` | `instance_segmentation_masks.fbs` |
-| `open_perception_kit.metadata.ObjectEmbeddings` | `EMBE` | `object_embeddings.fbs` |
-| `open_perception_kit.metadata.ObjectTracks` | `TRKS` | `object_tracks.fbs` |
-| `open_perception_kit.metadata.PerformanceMeasurements` | `PMET` | `performance_measurements.fbs` |
-| `open_perception_kit.metadata.PersonPresences` | `PPRS` | `person_presences.fbs` |
-| `open_perception_kit.metadata.PitchEstimates` | `PTCH` | `pitch_estimates.fbs` |
-| `open_perception_kit.metadata.SegmentationMasks` | `SGMS` | `segmentation_masks.fbs` |
-| `open_perception_kit.metadata.SemanticSegmentationMasks` | `SSGM` | `semantic_segmentation_masks.fbs` |
-| `open_perception_kit.metadata.TrackTraces` | `TRCE` | `track_traces.fbs` |
-| `open_perception_kit.metadata.TurnDetections` | `TURN` | `turn_detections.fbs` |
-| `open_perception_kit.metadata.VoiceActivityDetections` | `VACT` | `voice_activity_detections.fbs` |
+| [`open_perception_kit.metadata.AudioWindows`](results.md#audio-observations) | `AWIN` | `audio_windows.fbs` |
+| [`open_perception_kit.metadata.BoxDetections`](results.md#image-geometry) | `BDET` | `box_detections.fbs` |
+| [`open_perception_kit.metadata.CameraContacts`](results.md#classifications-and-decisions) | `CCON` | `camera_contacts.fbs` |
+| [`open_perception_kit.metadata.Classifications`](results.md#classifications-and-decisions) | `CLSF` | `classifications.fbs` |
+| [`open_perception_kit.metadata.FrameContext`](results.md#identities-and-references) | `FCTX` | `frame_context.fbs` |
+| [`open_perception_kit.metadata.GazeMeasurements`](results.md#classifications-and-decisions) | `GZMS` | `gaze_measurements.fbs` |
+| [`open_perception_kit.metadata.InstanceSegmentationMasks`](results.md#masks) | `ISGM` | `instance_segmentation_masks.fbs` |
+| [`open_perception_kit.metadata.ObjectEmbeddings`](results.md#tracking-and-embeddings) | `EMBE` | `object_embeddings.fbs` |
+| [`open_perception_kit.metadata.ObjectTracks`](results.md#tracking-and-embeddings) | `TRKS` | `object_tracks.fbs` |
+| [`open_perception_kit.metadata.PerformanceMeasurements`](results.md#performance-and-validation-boundaries) | `PMET` | `performance_measurements.fbs` |
+| [`open_perception_kit.metadata.PersonPresences`](results.md#classifications-and-decisions) | `PPRS` | `person_presences.fbs` |
+| [`open_perception_kit.metadata.PitchEstimates`](results.md#audio-observations) | `PTCH` | `pitch_estimates.fbs` |
+| [`open_perception_kit.metadata.SegmentationMasks`](results.md#masks) | `SGMS` | `segmentation_masks.fbs` |
+| [`open_perception_kit.metadata.SemanticSegmentationMasks`](results.md#masks) | `SSGM` | `semantic_segmentation_masks.fbs` |
+| [`open_perception_kit.metadata.TrackTraces`](results.md#tracking-and-embeddings) | `TRCE` | `track_traces.fbs` |
+| [`open_perception_kit.metadata.TurnDetections`](results.md#audio-observations) | `TURN` | `turn_detections.fbs` |
+| [`open_perception_kit.metadata.VoiceActivityDetections`](results.md#audio-observations) | `VACT` | `voice_activity_detections.fbs` |
 
 Use generated native payload types (`T` suffix) as API selectors. Numeric IDs and
 file identifiers are diagnostic information, not substitutes for typed selection

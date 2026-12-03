@@ -1,3 +1,4 @@
+<!-- Generated from docs/public/sdk/python.md; edit the source and run ./scripts/perception-sdk.sh generate. -->
 <!--
 SPDX-FileCopyrightText: Copyright 2026 Arm Limited and/or its affiliates
 SPDX-License-Identifier: Apache-2.0
@@ -13,9 +14,13 @@ specific language governing permissions and limitations under the License.
 
 # Python SDK
 
+> SDK 1.2.0. The authoritative, version-matched reference and example packet
+> are included in `open_perception_kit/docs`, accessible with `importlib.resources.files('open_perception_kit').joinpath('docs')`.
+> Website links below describe the current published documentation and may differ from this package.
+
 Use `open_perception_kit.packet` to read and write serialized FrameResults.
-Requires Python >=3.10; the [reference](https://developer.arm.com/dev-docs/open-perception-kit/sdk/reference) records the
-FlatBuffers dependency range and the runtime supplied in the bundle.
+See [requirements](https://developer.arm.com/dev-docs/open-perception-kit/sdk/reference#requirements) for the Python version, FlatBuffers
+dependency range, and runtime supplied in this snapshot.
 
 ## Install
 
@@ -25,7 +30,7 @@ Create a virtual environment. With `SDK` pointing to the [extracted bundle](http
 python3 -m venv .venv
 . .venv/bin/activate
 python -m pip install --no-index --find-links "$SDK/python" \
-  open_perception_kit==1.2.0.dev0
+  -r "$SDK/python/requirements.txt"
 ```
 
 For Arm-authenticated stable releases, declare a named uv index instead:
@@ -51,20 +56,26 @@ retain the consumer lockfile.
 
 ## Read a packet
 
-Save as `read_results.py`. Run
-`python read_results.py "$SDK/docs/example.packet" detector0`.
-Expected output: `1 detection(s)`. Substitute a real packet path and producer ID
-to consume your own results.
+Save as `read_results.py`. After either installation method, run
+`python read_results.py` to read the example included in the installed package.
+Expected output: `1 detection(s)`.
+For your own data, run `python read_results.py /path/to/results.packet producer-id`.
 
 ```python
-import sys
+import argparse
+from importlib.resources import files
 from pathlib import Path
 
 from open_perception_kit.packet import decode, ProducerIdentityStatus
 from open_perception_kit.fb.open_perception_kit.metadata.BoxDetections import BoxDetectionsT
 
-packet_path, producer_id = sys.argv[1:]
-env = decode(Path(packet_path).read_bytes())
+parser = argparse.ArgumentParser(description="Read a producer's box detections")
+parser.add_argument("packet", nargs="?", help="raw packet; defaults to the packaged example")
+parser.add_argument("producer", nargs="?", default="detector0")
+args = parser.parse_args()
+data = (Path(args.packet).read_bytes() if args.packet else
+        files("open_perception_kit").joinpath("docs/example.packet").read_bytes())
+env = decode(data)
 if not env.valid():
     raise ValueError(env.error())
 if env.producer_identity() not in (
@@ -79,7 +90,7 @@ for boxes in env.for_each(BoxDetectionsT):
     identity = producer.instanceId if producer else None
     if isinstance(identity, bytes):
         identity = identity.decode("utf-8")
-    if identity == producer_id:
+    if identity == args.producer:
         matches.append(boxes)
 if not matches:
     raise ValueError("selected producer unavailable or undecodable")
@@ -117,8 +128,3 @@ Existing guest payloads are read-only; scripts append new results. Guest strings
 are Python `str`, unlike some packet-native strings. The wheel includes `guest.pyi`
 and `py.typed` for editor support. See [Python script Op](https://developer.arm.com/dev-docs/open-perception-kit/how-to/python-script-op)
 for the supported host environment and tensor lifetimes.
-
-## Offline reference
-
-The installed package includes version-matched guides and `example.packet` in
-`open_perception_kit/docs`, accessible with `importlib.resources.files('open_perception_kit').joinpath('docs')`.

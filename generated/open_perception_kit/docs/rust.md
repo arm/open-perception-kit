@@ -3,6 +3,7 @@ title: Rust SDK
 sidebar_position: 4
 description: Install the owning Rust SDK and select results by payload type and producer.
 ---
+<!-- Generated from docs/public/sdk/rust.md; edit the source and run ./scripts/perception-sdk.sh generate. -->
 <!--
 SPDX-FileCopyrightText: Copyright 2026 Arm Limited and/or its affiliates
 SPDX-License-Identifier: Apache-2.0
@@ -21,7 +22,8 @@ specific language governing permissions and limitations under the License.
 `open_perception_kit` owns decoded FrameResults data and exposes native payload
 types under `fb::open_perception_kit::metadata`. The crate pins its FlatBuffers
 runtime; consumers do not need a FlatBuffers compiler. See the [reference](reference.md)
-for this snapshot's package version and Rust edition.
+for package requirements. Use the offline copy shipped with your package when
+the current website describes a different version.
 
 ## Install
 
@@ -33,7 +35,7 @@ For a snapshot or offline build, use the [extracted bundle](index.md):
 
 ```toml
 [dependencies]
-open_perception_kit = { path = "/absolute/path/to/open-perception-kit-1.2.0/rust" }
+open_perception_kit = { path = "/absolute/path/to/extracted-sdk/rust" }
 ```
 
 Copy the bundle's `rust/.cargo/config.toml` into the **consumer workspace's**
@@ -50,21 +52,26 @@ Cargo uses the consumer's configuration and lockfile, not those of a path depend
 ## Read a packet
 
 Create a binary project with `cargo new sdk-reader`, add the dependency above,
-and replace `src/main.rs` with the program below. With `SDK` pointing to the
-bundle, run `cargo run -- "$SDK/docs/example.packet" detector0`.
-For an offline workspace, add `--offline --locked` before `--`.
-Expected output: `1 detection(s)`.
+and replace `src/main.rs` with the program below. Run `cargo run` to create and
+decode a synthetic car detection; no bundle or input file is needed.
+Expected output: `1 detection(s)`. To read your own data, run
+`cargo run -- /path/to/results.packet producer-id`.
+For a configured offline workspace, add `--offline --locked` to `cargo run`.
 
 ```rust
-use open_perception_kit::fb::open_perception_kit::metadata::BoxDetectionsT;
+use open_perception_kit::fb::open_perception_kit::metadata::{
+    BoundingBoxT, BoxDetectionT, BoxDetectionsT, ImageSpaceT, LayerInfoT, ProducerInfoT,
+};
 use open_perception_kit::{payload, Envelope, ProducerIdentityStatus};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let args: Vec<String> = std::env::args().collect();
-    if args.len() != 3 {
-        return Err("provide packet path and producer ID".into());
-    }
-    let env = Envelope::decode(std::fs::read(&args[1])?)?;
+    let (bytes, producer_id) = match args.len() {
+        1 => (example_packet(), "detector0"),
+        3 => (std::fs::read(&args[1])?, args[2].as_str()),
+        _ => return Err("provide both packet path and producer ID, or neither".into()),
+    };
+    let env = Envelope::decode(bytes)?;
     if !matches!(env.producer_identity(),
         ProducerIdentityStatus::ExactMatch | ProducerIdentityStatus::CompatibleMatch)
     {
@@ -73,7 +80,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let matches: Vec<_> = env.for_each(payload::<BoxDetectionsT>())
         .filter(|boxes| boxes.layer.as_ref()
             .and_then(|layer| layer.producer.as_ref())
-            .and_then(|producer| producer.instance_id.as_deref()) == Some(args[2].as_str()))
+            .and_then(|producer| producer.instance_id.as_deref()) == Some(producer_id))
         .collect();
     if matches.is_empty() {
         return Err("selected producer unavailable or undecodable".into());
@@ -82,6 +89,36 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .map(|boxes| boxes.detections.as_deref().unwrap_or_default().len()).sum();
     println!("{count} detection(s)");
     Ok(())
+}
+
+fn example_packet() -> Vec<u8> {
+    let mut space = ImageSpaceT::default();
+    space.frame_id = 7;
+    space.width = 640;
+    space.height = 480;
+    space.extent_width = 640.0;
+    space.extent_height = 480.0;
+    let mut rectangle = BoundingBoxT::default();
+    rectangle.x = 10.5;
+    rectangle.y = 20.25;
+    rectangle.width = 30.75;
+    rectangle.height = 40.5;
+    rectangle.space = Some(Box::new(space)); // Default units are crop-local pixels.
+    let mut detection = BoxDetectionT::default();
+    detection.box_ = Some(Box::new(rectangle));
+    detection.class_id = Some(3);
+    detection.confidence = 0.875;
+    detection.text = Some("car".to_owned());
+    let mut producer = ProducerInfoT::default();
+    producer.instance_id = Some("detector0".to_owned());
+    let mut layer = LayerInfoT::default();
+    layer.producer = Some(Box::new(producer));
+    let mut boxes = BoxDetectionsT::default();
+    boxes.layer = Some(Box::new(layer));
+    boxes.detections = Some(vec![detection]);
+    let mut env = Envelope::new();
+    env.add(boxes);
+    env.serialize()
 }
 ```
 
@@ -105,6 +142,6 @@ fields. For exact forwarding, retain the original bytes. See
 [compatibility](compatibility.md) and [result contracts](results.md).
 
 The [Rust API reference](https://docs.rs/open_perception_kit) describes individual
-methods; choose the version matching your installed stable crate. Offline API
-documentation can be built with `cargo doc --no-deps --offline` in a configured
-vendored workspace.
+methods; choose the version matching your installed stable crate. From the
+configured consumer workspace, build the SDK's offline API documentation with
+`cargo doc --package open_perception_kit --no-deps --offline --locked`.

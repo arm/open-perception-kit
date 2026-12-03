@@ -25,49 +25,73 @@ Consumer instructions live in the [SDK guides](../public/sdk/index.md).
 
 | Input | Owner |
 | --- | --- |
-| Consumer prose and executable examples | `docs/public/sdk/*.md` |
+| Consumer prose and executable examples | `docs/public/sdk/*.md`, except the generated `reference.md` |
+| Generated requirements and linked payload inventory | `docs/public/sdk/reference.md`; generated from SDK metadata and `tools/perception/generator-inputs/reference.md` |
 | Field definitions | `schemas/perception/metadata/` |
 | SDK identity, paths, dependency locks | `tools/perception/sdk.json`, loaded through `sdk_config.py` |
 | SDK documentation assembly | `tools/perception/documentation.py` |
 | Generated bindings, documentation, READMEs, receipts | `generated/open_perception_kit/`; never hand-edit |
 | Site staging and rendering | `scripts/private/generate_docs.py` |
 
-Author plain Markdown with one reader task per page. Use `@…@` substitutions only
-for facts supplied by the documentation renderer. The reference page's generated
-tables come from verified upstream receipts and actual package/build metadata.
+Author directly readable Markdown with one reader task per page. Public pages
+must contain complete prose, working links, and no generation placeholders.
+The reference page's checked-in tables come from verified upstream receipts and
+actual package/build metadata. Its template is internal tooling, not a public page.
 Do not add a second dependency list, schema parser, or manually maintained payload
 inventory. Keep shared semantics in `results.md` and compatibility in
 `compatibility.md`; architecture pages describe runtime implementation details.
 
-Generation renders the consumer pages into the SDK snapshot, copies language
-guides to package READMEs, and includes an offline reference and example packet.
-Python installs that reference as package resources. Registry README links point
-to the public site; offline copies use local links between SDK pages. Links outside
-the SDK section lead to the public site or source repository. Site preparation
-uses the verified rendered snapshot and retains the authored pages' route identities.
-It does not regenerate SDK documentation.
+**Docusaurus is the primary documentation renderer.** Through the existing Arm
+renderer, it consumes `docs/public/` directly, including the complete generated
+reference. GitHub and local Markdown readers see the same content. A prose edit
+can be previewed without SDK regeneration; no package copies are overlaid on the site.
+
+SDK generation refreshes the public reference and assembles package READMEs,
+offline copies, and the example packet. Python installs the reference as package
+resources. Each generated page identifies its source. Package READMEs identify
+the SDK version and make the bundled reference authoritative; website links are
+explicitly current-version supplements. Offline copies keep SDK-internal links local.
+
+Payload-to-contract links come from `<!-- SDK payloads: RootName -->` annotations
+immediately below section headings in `results.md`. These assign the meaning's
+location; the receipt still owns the inventory. Generation rejects missing,
+duplicate, or obsolete assignments.
 
 ## Generate and check
 
-Run in the OPK development container, or use the wrapper from the host:
+### Host shell
+
+Run at the repository root with the OPK container running. The SDK wrapper enters
+that container; the documentation commands launch their own documentation container:
 
 ```bash
 ./scripts/perception-sdk.sh generate
 ./scripts/perception-sdk.sh check
-python3 tools/perception/tests/test_documentation.py
-python3 tools/perception/tests/test_release.py
 ./scripts/gen-doc.sh
 ./scripts/gen-doc.sh --prepare-publish
 ```
+
+### OPK development container
+
+Enter from the host with `./scripts/enter_cli.sh`, then run at `/work`:
+
+```bash
+python3 tools/perception/tests/test_documentation.py
+python3 tools/perception/tests/test_release.py
+```
+
+Run `gen-doc.sh` from the host, not from this shell. Running the Python test commands
+on the host instead would use the host's dependencies and may skip language checks.
 
 The documentation tests extract the examples from Markdown, build/run them against
 the generated packages, and exercise the shared fixture, empty results, unavailable
 producers, incompatible identities, and invalid packets. Container tools must be
 available for full coverage. A skipped example is not a verified example.
 
-The generation receipt hashes authored documentation, renderer, examples/fixture
-inputs, and generated outputs. A prose edit therefore requires regeneration just
-like a code-generation input edit. Raw FlowData receipts are verified before
+The generation receipt hashes authored documentation, reference template, assembly
+tool, examples/fixture inputs, and package outputs. `check` also compares the public
+reference with its verified SDK copy, without modifying either. Before committing
+a prose edit, regenerate the package copies just like other SDK outputs. Raw FlowData receipts are verified before
 OPK-owned decoration. FlowData sources are tracked locally; commands never fetch
 or update the generator. Version changes require regeneration; product-only
 version changes do not alter SDK identity.

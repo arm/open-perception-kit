@@ -79,7 +79,9 @@ jobs:
 
       - name: Run Python tests
         if: *run_checks
-        run: python3 -m unittest discover -s tools/perception/tests -v
+        run: |
+          git diff --exit-code -- docs/public/sdk/reference.md
+          python3 -m unittest discover -s tools/perception/tests -v
 
   rust-tests:
     name: SDK Rust tests

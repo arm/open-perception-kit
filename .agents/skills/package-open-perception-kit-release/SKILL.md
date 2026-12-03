@@ -39,7 +39,7 @@ release manifest, ZIP checksum, and provenance sidecar.
 
 ## Preflight the Snapshot
 
-1. Read `tools/perception/sdk.json` and
+1. Read `tools/perception/sdk.json`,
    `docs/arch/sdk-maintenance.md` and `docs/public/sdk/index.md`.
 2. Confirm the intended release commit and SDK version.
 3. Require a clean tracked tree:
@@ -54,8 +54,14 @@ release manifest, ZIP checksum, and provenance sidecar.
 
    ```bash
    ./scripts/perception-sdk.sh check
-    python3 tools/perception/tests/test_release.py
-    python3 tools/perception/tests/test_documentation.py
+   ```
+
+   Run the Python checks inside the OPK development container at `/work`
+   (enter it using `./scripts/enter_cli.sh` from the host):
+
+   ```bash
+   python3 tools/perception/tests/test_release.py
+   python3 tools/perception/tests/test_documentation.py
    ```
 
 The packaging command verifies the checked-in generation receipt but never
@@ -120,6 +126,8 @@ Verify documentation delivery as part of the artifact review:
 - Python wheel metadata contains its README and installed documentation resources;
   npm and Cargo packages contain their README and offline reference.
 - SDK-internal offline links resolve locally; source/website links are supplementary.
+- The repository's public Markdown is readable without generation, and its generated
+  reference matches the packaged copy. Docusaurus renders the public pages directly.
 
 Consume the checked-in documentation snapshot unchanged. If prose, examples, or
 derived facts are stale, return to `$regenerate-perception-sdk`; packaging must not

@@ -55,6 +55,54 @@ def run(command: list[str], cwd: Path, **kwargs) -> subprocess.CompletedProcess:
 
 
 class DocumentationTests(unittest.TestCase):
+    def test_public_markdown_is_readable_and_reference_matches(self):
+        for page in documentation.SOURCE_DIR.glob("*.md"):
+            text = page.read_text()
+            self.assertNotRegex(text, r"@[A-Z_]+@|<!-- SDK_[A-Z_]+ -->")
+            for match in documentation.LINK.finditer(documentation.FENCE.sub("", text)):
+                link = urlsplit(match[2])
+                if not link.scheme and not link.netloc and link.path:
+                    self.assertTrue((page.parent / link.path).is_file(), f"{page}: {match[2]}")
+        self.assertEqual((documentation.SOURCE_DIR / "reference.md").read_bytes(),
+                         (SDK / "docs/reference.md").read_bytes())
+        self.assertNotIn(documentation.SOURCE_DIR / "reference.md", documentation.authored_inputs())
+
+    def test_site_stages_authored_markdown_without_an_sdk_snapshot(self):
+        sys.path.insert(0, str(documentation.REPO_ROOT / "scripts/private"))
+        site_generator = importlib.import_module("generate_docs")
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            source = root / "repository/docs/public/sdk"
+            source.mkdir(parents=True)
+            text = "# SDK guide\n\nFresh prose, not yet copied into a package.\n"
+            (source / "index.md").write_text(text)
+            with patch.object(site_generator, "SOURCE", root / "repository"):
+                site, pages = site_generator.prepare_site(root / "work", publishing=True)
+                site_generator.prepare_markdown(site, pages, publishing=True)
+            self.assertEqual((site / "sdk/index.md").read_text(), text)
+
+    def test_reference_drift_check_does_not_write(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            source = Path(temporary)
+            target = source / "reference.md"
+            target.write_text("stale reference\n")
+            with patch.object(documentation, "SOURCE_DIR", source), patch("builtins.print") as warning:
+                self.assertFalse(documentation.synchronize_reference(CONFIG, check=True))
+                self.assertEqual(target.read_text(), "stale reference\n")
+                self.assertTrue(documentation.synchronize_reference(CONFIG, check=False))
+                self.assertTrue(documentation.synchronize_reference(CONFIG, check=True))
+                warning.assert_called_once()
+
+    def test_generated_inventory_requires_a_contract_for_each_payload(self):
+        manifest = json.loads((SDK / "open-perception-kit-manifest.json").read_text())
+        with tempfile.TemporaryDirectory() as temporary:
+            source = Path(temporary)
+            text = (documentation.SOURCE_DIR / "results.md").read_text()
+            (source / "results.md").write_text(text.replace("SDK payloads: BoxDetections", "SDK payloads:"))
+            with patch.object(documentation, "SOURCE_DIR", source):
+                with self.assertRaisesRegex(RuntimeError, "Missing SDK result contract for BoxDetections"):
+                    documentation.render_reference(CONFIG, SDK, manifest["upstream_receipts"])
+
     def test_snapshot_has_complete_reference_and_local_links(self):
         docs = SDK / "docs"
         manifest = json.loads((SDK / "open-perception-kit-manifest.json").read_text())
@@ -82,10 +130,18 @@ class DocumentationTests(unittest.TestCase):
                     headings = re.findall(r"(?m)^#+ (.+)$", target.read_text())
                     anchors = {re.sub(r"[^\w -]", "", heading.lower()).replace(" ", "-") for heading in headings}
                     self.assertIn(link.fragment, anchors, f"{page}: {match[2]}")
+        for match in documentation.LINK.finditer((SDK / "README.md").read_text()):
+            link = urlsplit(match[2])
+            if not link.scheme and link.path:
+                self.assertTrue((SDK / link.path).is_file(), match[2])
 
     def test_registry_readmes_have_no_relative_links(self):
         for directory in ("cpp", "python", "rust", "ts"):
             text = (SDK / directory / "README.md").read_text()
+            self.assertIn("Generated from docs/public/sdk/", text)
+            self.assertIn(f"> SDK {CONFIG.version}.", text)
+            self.assertIn("authoritative, version-matched reference", text)
+            self.assertIn("current published documentation", text)
             self.assertNotIn("@SDK_VERSION@", text)
             self.assertFalse(text.startswith("---"))
             for match in documentation.LINK.finditer(documentation.FENCE.sub("", text)):
@@ -158,8 +214,9 @@ class ConsumerExamples(unittest.TestCase):
              "--target", str(work / "installed"), str(wheel)], work)
         script = work / "read_results.py"
         script.write_text(example("python.md", "python"))
-        self.check_reader([sys.executable, str(script)], work,
-                          {**os.environ, "PYTHONPATH": str(work / "installed")})
+        env = {**os.environ, "PYTHONPATH": str(work / "installed")}
+        self.assertEqual(run([sys.executable, str(script)], work, env=env).stdout.strip(), "1 detection(s)")
+        self.check_reader([sys.executable, str(script)], work, env)
 
     @unittest.skipUnless(shutil.which("cmake") and shutil.which("c++"), "CMake/C++ toolchain required")
     def test_cpp_cmake_example(self):
@@ -185,6 +242,9 @@ class ConsumerExamples(unittest.TestCase):
         listed = run(["cargo", "package", "--list", "--allow-dirty", "--manifest-path", "sdk/Cargo.toml"], work)
         self.assertIn("docs/results.md", listed.stdout.splitlines())
         self.assertIn("README.md", listed.stdout.splitlines())
+        self.assertEqual(run([str(work / "target/debug/sdk-reader")], work).stdout.strip(), "1 detection(s)")
+        run(["cargo", "doc", "--package", "open_perception_kit", "--no-deps", "--offline", "--locked"], work)
+        self.assertTrue((work / "target/doc/open_perception_kit/index.html").is_file())
         self.check_reader([str(work / "target/debug/sdk-reader")], work)
 
     @unittest.skipUnless(shutil.which("node") and shutil.which("npm"), "Node/npm required")
@@ -204,6 +264,9 @@ class ConsumerExamples(unittest.TestCase):
         run(["npm", "install", "--offline", "--ignore-scripts", "--no-audit", "--no-fund", str(runtime), str(archive)], work)
         script = work / "read-results.mjs"
         script.write_text(example("typescript.md", "javascript"))
+        installed_example = "node_modules/open-perception-kit/docs/example.packet"
+        self.assertEqual(run(["node", str(script), installed_example, "detector0"],
+                         work).stdout.strip(), "1 detection(s)")
         self.check_reader(["node", str(script)], work)
 
 

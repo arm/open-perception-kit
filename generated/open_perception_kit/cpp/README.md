@@ -1,3 +1,4 @@
+<!-- Generated from docs/public/sdk/cpp.md; edit the source and run ./scripts/perception-sdk.sh generate. -->
 <!--
 SPDX-FileCopyrightText: Copyright 2026 Arm Limited and/or its affiliates
 SPDX-License-Identifier: Apache-2.0
@@ -13,8 +14,12 @@ specific language governing permissions and limitations under the License.
 
 # C++ SDK
 
-The SDK is header-only and requires C++20 and **exactly FlatBuffers
-25.12.19 headers**. Install that upstream version before configuring;
+> SDK 1.2.0. The authoritative, version-matched reference and example packet
+> are included in `docs/` beside this README.
+> Website links below describe the current published documentation and may differ from this package.
+
+The SDK is header-only. Install the C++ toolchain and **exact FlatBuffers header
+version** listed in [requirements](https://developer.arm.com/dev-docs/open-perception-kit/sdk/reference#requirements) before configuring;
 a different system FlatBuffers package is rejected. Consumers do not need `flatc`
 or the OPK runtime libraries to decode packets.
 
@@ -97,8 +102,18 @@ The optional Python bridge is for trusted in-process scripts, not packet readers
 CMake hosts call `open_perception_kit_enable_python_bridge(host_target)`; Meson
 hosts also include `vendor/cpp/meson/open_perception_kit/python_bridge` and use
 `open_perception_kit_python_bridge_dep`. These require compatible Python development
-headers/libraries. Host registration and lifetime are separate responsibilities;
-see the [bridge guide](https://github.com/arm/open-perception-kit/blob/main/tools/flowdata-sdk/docs/cpp-python-bridge.md).
+headers/libraries. For OPK pipelines, follow [Python script Op](https://developer.arm.com/dev-docs/open-perception-kit/how-to/python-script-op);
+the runtime owns bridge registration and interpreter lifetime.
+
+For a custom native host, include `python_bridge/open_perception_kit_python_bridge.h`.
+Call `open_perception_kit::python_bridge::append_inittab()` before `Py_Initialize()`.
+With Python initialized and the GIL held, create a
+`open_perception_kit::python_bridge::scoped_envelope` around the host-owned envelope
+and pass its borrowed `py_object()` to the Python callback. Keep the envelope alive
+until the scope ends, release Python references while the GIL is held, and destroy
+the scope before finalizing Python. Guest proxies expire when that scope ends.
+An already-running Python interpreter needs the OPK runtime's attachment path;
+do not call `append_inittab()` after initialization.
 
 ## Ownership and access
 
@@ -113,7 +128,3 @@ Construct results as native objects, then `out.add(std::move(boxes))` and
 can lazily unpack them. Unknown or undecodable entries are omitted from typed
 iteration. Do not treat outer verification as semantic validation. Apply
 [result contracts](https://developer.arm.com/dev-docs/open-perception-kit/sdk/results) and [forwarding rules](https://developer.arm.com/dev-docs/open-perception-kit/sdk/compatibility#forwarding-and-editing).
-
-## Offline reference
-
-Version-matched guides and the example packet are included in `docs/` beside this README.
