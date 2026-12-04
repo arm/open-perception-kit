@@ -1168,7 +1168,7 @@ static void gst_opk_sink_class_init(GstOpkSinkClass *sinkClass) {
                                     static_cast<guint>(PropertyId::RuntimeLogPort),
                                     g_param_spec_int("runtime-log-port",
                                                      "Runtime Log Port",
-                                                     "Runtime log WebSocket port; set in NULL",
+                                                     "Runtime log WebSocket port; Set in NULL",
                                                      1,
                                                      65535,
                                                      8005,
