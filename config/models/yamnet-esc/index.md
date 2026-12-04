@@ -53,10 +53,10 @@ class ID, label and probability. When no events qualify, it still publishes a
 typed classification with the same label set and an empty candidate list; absence
 of a payload means no assessment was published. Model and OpChain descriptors use versions
 `2.0.0` and `2.1.0`, respectively.
-Temporary debug logging is enabled with `log: true` in `opchain.json`. It prints
-each accepted event directly to stderr on every inference window, independently
-of the launcher’s log level; set it to `false`
-to silence these messages.
+Result logging is enabled with `log: true` in `opchain.json`. Each accepted
+event is logged at OPK `info` level using the configured output targets. Run
+`opk-menu --log-level info` to enable these messages, or set `log: false`
+to silence them regardless of the log level.
 
 The labels in `opchain.json` follow AudioSet class order. Tune `topK` and
 `confidenceThreshold` in the chain; do not apply softmax to these logits.

@@ -16,11 +16,10 @@
  */
 
 #include "postproc/AudioEventClassificationParser.h"
+#include "Log.h"
 
 #include <algorithm>
 #include <cmath>
-#include <cstdio>
-#include <fmt/core.h>
 #include <span>
 
 namespace opk::stdop::postproc {
@@ -172,12 +171,11 @@ AudioEventClassificationParser::parse(const opk::TensorParser::Input &input,
     results.add(makeResult(input, *candidates, *configuration));
     if (input.attributes.getBoolOrDefault("log", false)) {
         for (const auto &candidate : *candidates)
-            fmt::print(stderr,
-                       "Audio event [{}]: {} (class={}, confidence={:.3f})\n",
-                       input.inferenceInfo.modelName,
-                       configuration->labels[candidate.index].asString(),
-                       candidate.index,
-                       candidate.probability);
+            opk::log::info("Audio event [{}]: {} (class={}, confidence={:.3f})\n",
+                           input.inferenceInfo.modelName,
+                           configuration->labels[candidate.index].asString(),
+                           candidate.index,
+                           candidate.probability);
     }
     return {};
 }

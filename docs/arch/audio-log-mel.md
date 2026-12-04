@@ -338,8 +338,8 @@ The decoding and gating attributes below are required:
 | `periodicityThreshold` | Minimum strongest eligible score for a voiced result. All-zero scores remain unvoiced. |
 | `minimumRms` | Minimum original PCM RMS for a voiced result; zero disables this gate. |
 
-Optional `log: true` prints each voiced estimate to stderr with the model name,
-frequency and periodicity, regardless of the global log level. It defaults to
+Optional `log: true` logs each voiced estimate at OPK `info` level with the model name,
+frequency and periodicity, respecting the global log level and output targets. It defaults to
 false; the CREPE opchain enables it for debugging.
 
 Equal maxima select the lowest eligible bin. There is no temporal smoothing,
