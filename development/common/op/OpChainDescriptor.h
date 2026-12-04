@@ -17,6 +17,7 @@
 #pragma once
 
 #include <cstddef>
+#include <filesystem>
 #include <format>
 #include <optional>
 #include <string>
@@ -94,6 +95,8 @@ struct OpChainDescriptor {
     std::vector<Op> ops; ///< List of operations in the chain, in execution order.
     std::string version; ///< Preserved on serialization.
     std::optional<ExecutionDefaults> execution{}; ///< Preprocessing defaults to CPU.
+
+    std::filesystem::path directory{}; ///< File-backed origin for Op-owned resources.
 
     /**
      * @brief Parses an OpChainDescriptor from a JSON string.
@@ -193,6 +196,7 @@ inline void to_json(nlohmann::json &j, const OpChainDescriptor &desc) {
 }
 
 inline void from_json(const nlohmann::json &j, OpChainDescriptor &desc) {
+    desc.directory.clear();
     j.at("version").get_to(desc.version);
     j.at("name").get_to(desc.name);
     j.at("description").get_to(desc.description);

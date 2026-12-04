@@ -179,6 +179,53 @@ type, and its implementation is the configured parser, script, or processing
 implementation. Component/implementation names provide provenance and diagnostics;
 they do not substitute for payload types or concrete output addresses.
 
+## Continuing Box Prompts
+
+`request.fbs` owns the reusable `RequestEnvelope`, `RequestDestination` and
+`RequestApplication` definitions. `box_prompt_inputs.fbs` adds the `BoxPromptInputs`
+input root (`BPRM`); `prompt_association.fbs` adds the `PromptAssociation` result
+root (`PRAS`). These are compatible additions and require a MINOR SDK release.
+The 1.3.0 development SDK includes these roots.
+Existing payload schemas and their name-derived IDs remain unchanged; the
+schema-set digest and generated SDK APIs include the added roots. Consumers need
+the regenerated SDK to access the new payloads through typed APIs.
+
+The envelope uses unsigned 64-bit request IDs and revisions. IDs are nonzero,
+unique for the controlling session's lifetime and never reused in that session;
+replacement revisions increase strictly from 1 without wrapping. A request's
+destination is stable. `UntilReplaced` is the only supported application policy.
+These are semantic validation rules, rather than FlatBuffers `required` fields.
+Readers must validate them before accepting present inputs.
+
+`BoxPromptInputs.payload` is optional. An empty input has neither a payload nor
+an invented request identity. A present payload requires a complete envelope
+and a box whose finite normalized continuous coordinates satisfy
+`0 <= left < right <= 1` and `0 <= top < bottom <= 1`, in the upright, unmirrored
+target image. FlatBuffers structural validity does not establish these rules.
+Absence selects the network's no-prompt policy; it is not a cancellation command.
+Prompt inputs are separate buffer metadata, not outgoing perception results.
+
+`PromptAssociation` records the envelope and controlling `session_id` actually
+used to produce the associated layer's results on `parent_id` media. The session
+identity must survive replacement, cancellation and controller handover so a
+late result cannot be mistaken for another session's reused numeric request ID.
+Emit it only for prompted results. Unprompted or skipped execution must not emit
+an old request identity. The application protocol defines session acquisition
+and termination; the input root does not own that transport lifecycle.
+
+Run the focused C++, Python, Rust and TypeScript round trips in the development
+container after generation:
+
+```bash
+OPK_SDK_ARTIFACT_DIR=/opt/opk-deps/open-perception-kit-artifacts \
+  python3 tools/perception/tests/test_prompt_schema.py
+```
+
+The artifact directory is an optional cache for the descriptor's checksum-locked
+Rust dependencies. The test uses the existing SDK dependency preparation code
+and temporary consumer projects; it does not create a release bundle or modify
+generated sources.
+
 ## Add a New Payload
 
 1. Confirm that the result is persistent runtime data and belongs in the shared
@@ -307,3 +354,61 @@ for review candidates; do not weaken manifest or checksum validation.
 - `check`, release tests, affected builds, and affected runtime tests pass from
   a clean committed snapshot.
 - The candidate bundle was packaged and verified before deployment.
+
+## Continuing Text and Visual Prompts
+
+`TextPromptInputs` (`TPRM`) and `VisualPromptInputs` (`VPRM`) reuse the continuing
+request envelope. These focused roots are compatible additions. `PromptAssociation`
+appends optional `matches`, mapping each emitted object ID to a stable caller group
+ID in that consumed request revision. Existing root identifiers and field defaults
+are unchanged. The 1.3.0 development SDK includes these additive contracts.
+
+Text groups contain a unique nonempty UTF-8 `group_id`, one category description,
+and an optional display name. Visual groups contain a unique ID, optional display
+name, a reference index and one normalized box in that reference. Dense category
+indices are revision-local implementation details. References own complete upright
+unmirrored packed RGB8 pixels; width, height and byte count must agree. References
+are neither target frame IDs nor external resource handles. Multiple groups can
+share a reference index. Full images and their boxes are preserved independently
+of target-frame geometry.
+
+The initial host implementation bounds groups to 16, reference count to 4, each
+reference dimension to 2048, and aggregate RGB bytes to 16 MiB per revision. Group
+IDs/display names are at most 128 bytes and descriptions at most 1024 bytes. NUL,
+invalid UTF-8, empty IDs, duplicate IDs and empty/whitespace-only descriptions are
+rejected. Text packets are at most 64 KiB; visual packets at most 16 MiB + 64 KiB.
+These are defensive host defaults, not measured device requirements. Box requests retain their
+4096-byte packet limit. Encoder token bounds are additional model
+constraints; preparation must fail explicitly rather than truncate a category.
+
+Validation operates on verified wire views before copying. Reference count and
+aggregate byte limits count repeated/aliased FlatBuffers tables too. Accepted
+payloads own private immutable packet storage; generated const views borrow that
+owner. Applications may immediately release their source bytes. An absent payload
+selects the no-prompt policy; a present empty group list is malformed. In command
+submissions the request envelope remains required for acknowledgement identity.
+
+Group matching is separate from instance identity. Each emitted box and mask object
+must be mapped explicitly when both are present; array position is not a join key.
+Successful empty results retain the request association with no matches; failed or
+skipped inference emits no successful association. Old PRAS readers retain the old
+request-level semantics but cannot report group matches. An old decode/repack loses
+unknown match fields; the mixed-reader fixture records this limitation. New query
+consumers must require group matching for emitted query objects.
+
+Ingress codec registrations expose their per-format limits through
+`promptCodecCapabilities()`. `opkprompt` defaults to `formats=BPRM`; a host accepting both query formats
+explicitly selects `formats=TPRM,VPRM`. Its read-only `capabilities` property
+is JSON describing those enabled decoders. This is ingress admission policy,
+not model support: the existing destination `OpInterfacePromptConsumer` check
+still validates the buffer-pinned format before execution. The explicit setting
+is necessary because commands may arrive before the downstream chain is running;
+ingress does not load or inspect model files. Invalid/disabled-format submissions
+leave the active revision intact.
+
+The controller retains at most eight semantic revisions and 64 MiB of owned
+semantic allocations, including queued/cancelled revisions and payload borrowers.
+Shared payload owners are charged once. Rejected updates do not change the active
+revision or request history. A transient incoming decoded packet can coexist with
+that retained budget during validation; transport bytes and encoder workspace are
+separate allocations. Learned prepared state must enforce its own bounded budget.

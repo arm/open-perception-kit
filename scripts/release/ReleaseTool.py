@@ -96,6 +96,7 @@ PLUGIN_NAMES = {
     "libopkinfer.so",
     "libopkosd.so",
     "libopkperformance.so",
+    "libopkprompt.so",
     "libopksink.so",
     "libopksrc.so",
     "libopktracker.so",

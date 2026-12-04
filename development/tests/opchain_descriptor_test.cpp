@@ -105,6 +105,55 @@ TEST(OpChainDescriptor, ResolvesCustomOpModelDescriptorAttributes) {
     std::filesystem::remove_all(directory.parent_path());
 }
 
+TEST(OpChainDescriptor, ResolvesOnlyFileAttributesDeclaredByTheOperation) {
+    struct CustomOp final : opk::op::Op, opk::op::OpInterfaceDescriptorFiles {
+        std::span<const std::string_view> descriptorFileAttributes() const override {
+            static constexpr std::string_view files[]{"script", "vocabulary"};
+            return files;
+        }
+
+        opk::Result<void> configure(const opk::AttributeMap &attributes) override {
+            configured = attributes;
+            return {};
+        }
+
+        opk::Result<void> bind(size_t, const std::vector<opk::op::Op *> &) override {
+            return {};
+        }
+
+        opk::Result<opk::op::OpSignal> process(opk::op::OpChainContext &) override {
+            return opk::op::OpSignal::Continue;
+        }
+
+        opk::AttributeMap configured;
+    } operation;
+
+    const auto directory = std::filesystem::path("opk_opchain_descriptor_test") / "custom-files";
+    std::filesystem::create_directories(directory);
+    const auto file = directory / "opchain.json";
+    const auto absolute = std::filesystem::absolute("vocabulary.gz").string();
+    auto chain = descriptor("unused", "vendor/intermediate-process/CustomOp");
+    chain["ops"][0]["attributes"] = {
+        {"script", "scripts/tokenizer.py"}, {"vocabulary", absolute}, {"label", "leave/as-is"}};
+    std::ofstream(file) << chain;
+    const auto parsed = opk::op::OpChainDescriptor::fromFile(file.string());
+    ASSERT_TRUE(parsed);
+    const auto &attributes = parsed->ops.front().attributes;
+    ASSERT_TRUE(operation.configureFromDescriptor(attributes, parsed->directory));
+    EXPECT_EQ(operation.configured.getString("script"),
+              (directory / "scripts/tokenizer.py").string());
+    EXPECT_EQ(operation.configured.getString("vocabulary"), absolute);
+    EXPECT_EQ(operation.configured.getString("label"), "leave/as-is");
+    EXPECT_EQ(attributes.getString("script"), "scripts/tokenizer.py");
+
+    auto invalid = attributes;
+    invalid.set("script", std::int64_t{7});
+    const auto rejected = operation.configureFromDescriptor(invalid, parsed->directory);
+    ASSERT_FALSE(rejected);
+    EXPECT_EQ(rejected.error().flag, opk::ErrorFlag::InvalidData);
+    std::filesystem::remove_all(directory);
+}
+
 TEST(OpChainDescriptor, PreservesCanonicalJsonAndAbsolutePaths) {
     const auto absolute = std::filesystem::absolute("models/example/model.json").string();
     const auto relative = opk::op::OpChainDescriptor::fromJson(descriptor("model.json").dump());
