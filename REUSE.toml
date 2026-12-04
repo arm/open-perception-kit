@@ -19,6 +19,7 @@ version = 1
 [[annotations]]
 path = ["**/*.json", "tools/perception/tests/fixtures/*.hex",
         "generated/open_perception_kit/rust/tests/fixtures/*.hex",
+        "generated/open_perception_kit/**/example.packet",
         "development/tests/python_script_op/invalid_syntax.txt",
         "tools/opk-ci/tests/fixtures/**"]
 precedence = "closest"

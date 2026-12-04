@@ -19,9 +19,17 @@ limitations under the License.
 
 Public documentation lives in `docs/public`; developer architecture documentation
 lives in `docs/arch`. PlantUML sources live in `docs/plantuml`. The common generator
-uses the pinned `opk-docs` container and the released Arm site renderer for local
+uses Docusaurus through the pinned `opk-docs` container and the released Arm site renderer for local
 viewing. Publication uses the existing Arm actions with the same prepared
 Markdown and diagram assets. Generation never modifies tracked sources.
+
+SDK consumer pages under `docs/public/sdk/` are complete Markdown readable directly
+in the repository. Docusaurus renders those files, with no SDK template expansion
+or generated-package overlay. Only `sdk/reference.md` is a checked-in generated
+page: `./scripts/perception-sdk.sh generate` refreshes it and the package documentation
+copies; `check` detects drift. Regenerate before committing SDK documentation changes,
+but use `gen-doc.sh` directly to preview prose edits. See
+[SDK maintenance](arch/sdk-maintenance.md) for ownership and example tests.
 
 ## Generate and view locally
 

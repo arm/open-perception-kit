@@ -63,6 +63,7 @@ jobs:
               - 'requirements/sdk.txt'
               - 'requirements/build.json'
               - 'schemas/perception/**'
+              - 'docs/public/sdk/**'
               - 'tools/perception/**'
               - 'tools/flowdata-sdk/**'
               - 'generated/open_perception_kit/**'
@@ -78,7 +79,9 @@ jobs:
 
       - name: Run Python tests
         if: *run_checks
-        run: python3 -m unittest discover -s tools/perception/tests -v
+        run: |
+          git diff --exit-code -- docs/public/sdk/reference.md
+          python3 -m unittest discover -s tools/perception/tests -v
 
   rust-tests:
     name: SDK Rust tests

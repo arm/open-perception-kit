@@ -1,156 +1,146 @@
+<!-- Generated from docs/public/sdk/rust.md; edit the source and run ./scripts/perception-sdk.sh generate. -->
 <!--
 SPDX-FileCopyrightText: Copyright 2026 Arm Limited and/or its affiliates
 SPDX-License-Identifier: Apache-2.0
 
 Licensed under the Apache License, Version 2.0 (the "License");
 you may not use this file except in compliance with the License.
-You may obtain a copy of the License at
-
-    https://www.apache.org/licenses/LICENSE-2.0
-
-Unless required by applicable law or agreed to in writing, software
-distributed under the License is distributed on an "AS IS" BASIS,
-WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-See the License for the specific language governing permissions and
-limitations under the License.
+You may obtain a copy of the License at https://www.apache.org/licenses/LICENSE-2.0
+Unless required by applicable law or agreed to in writing, software distributed
+under the License is distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR
+CONDITIONS OF ANY KIND, either express or implied. See the License for the
+specific language governing permissions and limitations under the License.
 -->
 
-# Open Perception Kit for Rust
+# Rust SDK
 
-`open_perception_kit` encodes and decodes OPK FrameResults packets with typed
-payloads for detections, classifications, segmentation, tracking, and other
-inference results. It owns decoded data and exposes native payload types under
-`fb::open_perception_kit::metadata`.
+> SDK 1.2.0. The authoritative, version-matched reference and example packet
+> are included in `docs/` beside this README.
+> Website links below describe the current published documentation and may differ from this package.
+
+`open_perception_kit` owns decoded FrameResults data and exposes native payload
+types under `fb::open_perception_kit::metadata`. The crate pins its FlatBuffers
+runtime; consumers do not need a FlatBuffers compiler. See the [reference](https://developer.arm.com/dev-docs/open-perception-kit/sdk/reference)
+for package requirements. Use the offline copy shipped with your package when
+the current website describes a different version.
 
 ## Install
 
-Install from [crates.io](https://crates.io/crates/open_perception_kit):
+For a stable release, use `cargo add open_perception_kit`, pin the tested SDK
+version in `Cargo.toml`, and commit your application's `Cargo.lock`.
+Snapshots are not published as stable crates.io releases.
 
-```bash
-cargo add open_perception_kit
+For a snapshot or offline build, use the [extracted bundle](https://developer.arm.com/dev-docs/open-perception-kit/sdk/):
+
+```toml
+[dependencies]
+open_perception_kit = { path = "/absolute/path/to/extracted-sdk/rust" }
 ```
 
-Use a release with the same SDK major as the producer. Pin your tested version
-and commit the application's `Cargo.lock` for reproducible builds. The crate
-pins its FlatBuffers runtime; a separate FlatBuffers compiler is not required.
-For snapshots and offline builds, follow the [bundle installation guide](https://github.com/arm/open-perception-kit/blob/main/docs/public/how-to/use-perception-sdk.md#integrate-the-rust-sdk).
+Copy the bundle's `rust/.cargo/config.toml` into the **consumer workspace's**
+`.cargo/config.toml`, preserving any existing configuration. Set `directory` to
+the absolute extracted `rust/vendor` path. Then run from that workspace:
 
-## Example
+```bash
+cargo generate-lockfile --offline
+cargo build --offline --locked
+```
 
-Replace `src/main.rs` with this program and run `cargo run`. It creates a person
-detection in a 640 by 480 image, serializes it, then decodes and selects the
-result by producer ID. In a consumer, pass received bytes to `Envelope::decode`.
+Cargo uses the consumer's configuration and lockfile, not those of a path dependency.
+
+## Read a packet
+
+Create a binary project with `cargo new sdk-reader`, add the dependency above,
+and replace `src/main.rs` with the program below. Run `cargo run` to create and
+decode a synthetic car detection; no bundle or input file is needed.
+Expected output: `1 detection(s)`. To read your own data, run
+`cargo run -- /path/to/results.packet producer-id`.
+For a configured offline workspace, add `--offline --locked` to `cargo run`.
 
 ```rust
 use open_perception_kit::fb::open_perception_kit::metadata::{
-    BoundingBoxT, BoxDetectionT, BoxDetectionsT, CoordinateUnits, ImageSpaceT, LayerInfoT,
-    ProducerInfoT,
+    BoundingBoxT, BoxDetectionT, BoxDetectionsT, ImageSpaceT, LayerInfoT, ProducerInfoT,
 };
 use open_perception_kit::{payload, Envelope, ProducerIdentityStatus};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    const DETECTOR_ID: &str = "detector0";
+    let args: Vec<String> = std::env::args().collect();
+    let (bytes, producer_id) = match args.len() {
+        1 => (example_packet(), "detector0"),
+        3 => (std::fs::read(&args[1])?, args[2].as_str()),
+        _ => return Err("provide both packet path and producer ID, or neither".into()),
+    };
+    let env = Envelope::decode(bytes)?;
+    if !matches!(env.producer_identity(),
+        ProducerIdentityStatus::ExactMatch | ProducerIdentityStatus::CompatibleMatch)
+    {
+        return Err("incompatible packet producer".into());
+    }
+    let matches: Vec<_> = env.for_each(payload::<BoxDetectionsT>())
+        .filter(|boxes| boxes.layer.as_ref()
+            .and_then(|layer| layer.producer.as_ref())
+            .and_then(|producer| producer.instance_id.as_deref()) == Some(producer_id))
+        .collect();
+    if matches.is_empty() {
+        return Err("selected producer unavailable or undecodable".into());
+    }
+    let count: usize = matches.iter()
+        .map(|boxes| boxes.detections.as_deref().unwrap_or_default().len()).sum();
+    println!("{count} detection(s)");
+    Ok(())
+}
 
+fn example_packet() -> Vec<u8> {
     let mut space = ImageSpaceT::default();
     space.frame_id = 7;
     space.width = 640;
     space.height = 480;
     space.extent_width = 640.0;
     space.extent_height = 480.0;
-
     let mut rectangle = BoundingBoxT::default();
-    rectangle.x = 10.0;
-    rectangle.y = 20.0;
-    rectangle.width = 80.0;
-    rectangle.height = 120.0;
-    rectangle.space = Some(Box::new(space));
-    rectangle.units = CoordinateUnits::Pixels;
-
+    rectangle.x = 10.5;
+    rectangle.y = 20.25;
+    rectangle.width = 30.75;
+    rectangle.height = 40.5;
+    rectangle.space = Some(Box::new(space)); // Default units are crop-local pixels.
     let mut detection = BoxDetectionT::default();
     detection.box_ = Some(Box::new(rectangle));
-    detection.class_id = Some(0);
-    detection.confidence = 0.95;
-    detection.text = Some("person".to_owned());
-
+    detection.class_id = Some(3);
+    detection.confidence = 0.875;
+    detection.text = Some("car".to_owned());
     let mut producer = ProducerInfoT::default();
-    producer.instance_id = Some(DETECTOR_ID.to_owned());
+    producer.instance_id = Some("detector0".to_owned());
     let mut layer = LayerInfoT::default();
     layer.producer = Some(Box::new(producer));
     let mut boxes = BoxDetectionsT::default();
     boxes.layer = Some(Box::new(layer));
     boxes.detections = Some(vec![detection]);
-
-    let mut outgoing = Envelope::new();
-    outgoing.add(boxes);
-    let incoming = Envelope::decode(outgoing.serialize())?;
-    if !matches!(
-        incoming.producer_identity(),
-        ProducerIdentityStatus::ExactMatch | ProducerIdentityStatus::CompatibleMatch
-    ) {
-        return Err("incompatible packet producer".into());
-    }
-
-    let selector = payload::<BoxDetectionsT>();
-    let boxes = incoming
-        .for_each(selector)
-        .find(|boxes| {
-            boxes
-                .layer
-                .as_ref()
-                .and_then(|layer| layer.producer.as_ref())
-                .and_then(|producer| producer.instance_id.as_deref())
-                == Some(DETECTOR_ID)
-        })
-        .ok_or("missing detector0 results")?;
-    let detections = boxes.detections.as_deref().unwrap_or_default();
-    assert_eq!(detections.len(), 1);
-    assert_eq!(detections[0].class_id, Some(0));
-    println!("{} detection(s)", detections.len());
-    Ok(())
+    let mut env = Envelope::new();
+    env.add(boxes);
+    env.serialize()
 }
 ```
 
-The program prints `1 detection(s)`. Generated tables are non-exhaustive:
-construct them with `Default::default()` and assign the fields you need.
+## Work with results
 
-## Reading results
+Use `payload::<T>()` with `count`, `contains`, `get`, and `for_each`. Counts refer
+to payloads, not observations. Handle all selected occurrences; order is not
+producer identity. An empty collection is a valid result; no selected typed
+payload means unavailable or undecodable.
 
-Use `payload::<T>()` with `count`, `contains`, `get`, or `for_each`.
-`count` counts payloads; a payload's collection contains the individual results.
-Select pipeline outputs by payload type and `LayerInfo.producer.instance_id`.
-Handle absent or repeated matches explicitly rather than relying on packet order.
-
-An empty collection is a valid result; a missing payload means unavailable.
-Optional tables, vectors, and measurements can be absent. For category IDs,
-`None` means absent and `Some(0)` is a valid category.
-
-Boxes use top-left coordinates and size in their `ImageSpace`. `Pixels` are
-crop-local; `Normalized` values are fractions of the crop extent. The space
-records source dimensions and the crop origin and extent. The example uses a
-full-frame space with the default zero origin. See the [geometry contract](https://github.com/arm/open-perception-kit/blob/main/docs/arch/perception.md#image-geometry)
-for mapping results to another image or display.
-
-## Compatibility and errors
-
-Require successful decode and an `ExactMatch` or `CompatibleMatch` before typed
-access. Both require the expected SDK name; compatible versions share the same
-SemVer major, including zero. Schema digests are diagnostic. SDK 1.0 requires
-coordinated upgrades from older SDKs.
+Generated tables are non-exhaustive: construct them with `Default::default()`
+and assign fields. `None` means absent; `Some(0)` is a valid category ID.
+To publish, add a native payload with `out.add(boxes)` to an `Envelope::new()`,
+then call `out.serialize()`. Use `external_key` and `external_payload` for
+application-owned opaque bytes.
 
 `EnvelopeDecodeError` retains invalid input through `bytes()` and `into_bytes()`.
 Inspect unknown or malformed entries with `entries()` and `EntryRef`; their
-bytes survive serialization. Unknown fields inside recognized payloads may be
-lost during repacking, and `serialize()` stamps this SDK's producer identity.
-Forward the original packet bytes when exact preservation is required.
-Use `external_key` and `external_payload` for application-owned opaque bytes.
+bytes survive serialization. Repacking recognized payloads can lose unknown
+fields. For exact forwarding, retain the original bytes. See
+[compatibility](https://developer.arm.com/dev-docs/open-perception-kit/sdk/compatibility) and [result contracts](https://developer.arm.com/dev-docs/open-perception-kit/sdk/results).
 
-## Documentation
-
-- [Rust API](https://docs.rs/open_perception_kit)
-- [Installation and offline use](https://github.com/arm/open-perception-kit/blob/main/docs/public/how-to/use-perception-sdk.md#integrate-the-rust-sdk)
-- [Payload contracts](https://github.com/arm/open-perception-kit/blob/main/docs/arch/perception.md)
-- [OPK documentation](https://developer.arm.com/dev-docs/open-perception-kit/)
-- [Source and issues](https://github.com/arm/open-perception-kit)
-
-Licensed under [Apache-2.0](https://www.apache.org/licenses/LICENSE-2.0).
-The crate includes `LICENSE` and `NOTICE`.
+The [Rust API reference](https://docs.rs/open_perception_kit) describes individual
+methods; choose the version matching your installed stable crate. From the
+configured consumer workspace, build the SDK's offline API documentation with
+`cargo doc --package open_perception_kit --no-deps --offline --locked`.

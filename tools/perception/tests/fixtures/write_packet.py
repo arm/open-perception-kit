@@ -29,12 +29,14 @@ from open_perception_kit.fb.open_perception_kit.metadata.BoxDetections import Bo
 from open_perception_kit.fb.open_perception_kit.metadata.LayerInfo import LayerInfoT  # noqa: E402
 from open_perception_kit.fb.open_perception_kit.metadata.ObjectMeta import ObjectMetaT  # noqa: E402
 from open_perception_kit.fb.open_perception_kit.metadata.ImageSpace import ImageSpaceT  # noqa: E402
+from open_perception_kit.fb.open_perception_kit.metadata.ProducerInfo import ProducerInfoT  # noqa: E402
 
 payload = BoxDetectionsT()
 payload.layer = LayerInfoT()
 payload.layer.engine = "fixture"
 payload.layer.model = "yolov11n"
 payload.layer.inferElementId = "infer0"
+payload.layer.producer = ProducerInfoT(instanceId="detector0")
 detection = BoxDetectionT()
 detection.object = ObjectMetaT()
 detection.object.id, detection.object.parentId, detection.object.creationTsNs = 42, 7, 123456789

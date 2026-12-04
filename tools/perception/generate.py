@@ -32,6 +32,7 @@ import tempfile
 from pathlib import Path
 
 from artifacts import acquire_artifact
+import documentation
 from release_common import sha256, validate_typescript_runtime
 from sdk_config import (
     REPO_ROOT,
@@ -48,7 +49,6 @@ SDK_LEGAL_FILES = ("LICENSE", "NOTICE")
 PYTHON_OPTIONAL_DEPENDENCIES = {"numpy": ["numpy"]}
 # Authored inputs copied into each generated language package.
 SDK_LEGAL_INPUT_DIR = Path(__file__).with_name("generator-inputs")
-RUST_README_INPUT = SDK_LEGAL_INPUT_DIR / "rust" / "README.md"
 CPP_LICENSE_HEADER = """\
 /*
  * SPDX-FileCopyrightText: Copyright 2026 Arm Limited and/or its affiliates
@@ -250,6 +250,7 @@ def prepare_python_package(
         f'version = "{package_version}"\n'
         f'license = "{SDK_LICENSE}"\n'
         'license-files = ["LICENSE", "NOTICE"]\n'
+        'readme = "README.md"\n'
     )
     if text.count(source) != 1:
         raise RuntimeError("generated Python project name is unexpected")
@@ -258,7 +259,9 @@ def prepare_python_package(
         for name, packages in PYTHON_OPTIONAL_DEPENDENCIES.items()
     )
     pyproject.write_text(
-        text.replace(source, target)
+        text.replace(source, target).replace(
+            '"*.pyi", "py.typed"', '"*.pyi", "py.typed", "docs/*.md", "docs/*.packet"'
+        )
         + f"\n[project.optional-dependencies]\n{optional_dependencies}\n",
         encoding="utf-8",
     )
@@ -285,6 +288,7 @@ def synchronize_plumber_dependency(
 
 
 def synchronize_project_consumers(config: SdkConfig, node: str, check: bool) -> bool:
+    reference_current = documentation.synchronize_reference(config, check)
     plumber_current = synchronize_plumber_dependency(
         PLUMBER_PROJECT,
         config.public_name,
@@ -292,7 +296,7 @@ def synchronize_project_consumers(config: SdkConfig, node: str, check: bool) -> 
         check,
     )
     run([node, str(WEB_BUILD), "check" if check else "generate"])
-    return plumber_current
+    return plumber_current and reference_current
 
 
 def verify_flowdata_manifests(
@@ -377,7 +381,7 @@ def prepare_typescript_package(config: SdkConfig, generated_root: Path) -> None:
     package["dependencies"] = {"flatbuffers": config.typescript_runtime.version}
     package["devDependencies"] = {"typescript": config.typescript_compiler.version}
     package["engines"] = {"node": f">={config.node_minimum_major}"}
-    package["files"] = ["dist", "src", *SDK_LEGAL_FILES]
+    package["files"] = ["dist", "src", "docs", "README.md", *SDK_LEGAL_FILES]
     package["license"] = SDK_LICENSE
     package["version"] = config.cargo_package_version
     package_path.write_text(
@@ -403,7 +407,6 @@ def prepare_rust_tests(config: SdkConfig, generated_root: Path, python: str) -> 
         ),
         encoding="utf-8",
     )
-    shutil.copyfile(RUST_README_INPUT, rust_root / "README.md")
     fixture_target = rust_root / "tests" / "fixtures" / "opk-box-detections.hex"
     fixture_target.parent.mkdir(parents=True, exist_ok=True)
     supplied_wheel = CONTAINER_ARTIFACT_DIR / config.flatbuffers_wheel.filename
@@ -805,7 +808,7 @@ def _generation_tool_records() -> list[dict[str, object]]:
             Path(__file__).with_name("sdk_config.py").resolve(),
             RUST_FIXTURE_WRITER,
             *(SDK_LEGAL_INPUT_DIR / name for name in SDK_LEGAL_FILES),
-            RUST_README_INPUT,
+            *documentation.authored_inputs(),
             REPO_ROOT / ".clang-format",
             REPO_ROOT / ".cmake-format.yaml",
         )
@@ -1010,6 +1013,7 @@ def prepare_sdk(
     normalize_integration_files(config, generated_root)
     format_cmake_integrations(generated_root)
     write_internal_meson(config, internal_meson)
+    documentation.render(config, generated_root, flowdata_manifests)
     write_perception_manifest(
         config, generated_root, internal_meson, flowdata_manifests,
         clang_format, formatter_python, node,

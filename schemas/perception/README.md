@@ -21,6 +21,10 @@ This directory contains the FlatBuffers schemas used to generate the Open Percep
 C++, Python, Rust, and TypeScript SDKs. This document defines how to add or evolve schemas, choose
 versions, evaluate compatibility, regenerate the SDKs, and validate a change.
 
+Consumer-facing contracts and examples live in [the SDK guides](../../docs/public/sdk/index.md).
+Update their result and compatibility pages when changing public semantics; their
+package copies and payload inventory are regenerated with the SDK.
+
 ## Sources of Truth
 
 - `schemas/perception/metadata/` contains the complete authored schema set.
