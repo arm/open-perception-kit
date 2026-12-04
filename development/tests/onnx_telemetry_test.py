@@ -44,7 +44,7 @@ class OnnxTelemetryTest(unittest.TestCase):
                     (REPOSITORY / "config/models/yolo26n-320/opchain.json").read_text()
                 )
                 opchain["ops"] = [op for op in opchain["ops"]
-                                  if op["id"] == "opk-onnx-ops/Inference"]
+                                  if op["id"] == "opk-onnx-ops/inference/Inference"]
                 opchain["ops"][0]["attributes"].pop("intraOpNumThreads", None)
                 descriptor = directory / "opchain.json"
                 descriptor.write_text(json.dumps(opchain))

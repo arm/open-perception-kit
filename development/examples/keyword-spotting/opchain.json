@@ -1,15 +1,15 @@
 {
-  "version": "2.0.0",
+  "version": "3.0.0",
   "name": "keyword-spotting",
   "displayName": "Keyword spotting",
   "task": "Keyword spotting",
   "runtime": "ONNX",
   "description": "Classify one-second windows of mono 16 kHz audio.",
   "ops": [
-    {"id": "opk-std-ops/GenericAudioPreprocess", "attributes": {"inputAudioTensorIndex": 0}},
-    {"id": "opk-onnx-ops/Inference", "attributes": {"modelDescriptor": "model.json"}},
+    {"id": "opk-std-ops/audio-preprocess/GenericAudioPreprocess", "attributes": {"inputAudioTensorIndex": 0}},
+    {"id": "opk-onnx-ops/inference/Inference", "attributes": {"modelDescriptor": "model.json"}},
     {
-      "id": "opk-std-ops/GenericPostprocess",
+      "id": "opk-std-ops/postprocess/GenericPostprocess",
       "instanceId": "opk-std-ops-GenericPostprocess-0",
       "attributes": {
         "parser": "KeywordClassificationParser",

@@ -272,7 +272,7 @@ scheduling work before this feature can be enabled by default.
 
 ### PCM tensor preprocessing
 
-Place `opk-std-ops/GenericAudioPreprocess` immediately before the audio inference
+Place `opk-std-ops/audio-preprocess/GenericAudioPreprocess` immediately before the audio inference
 Op in an unlooped chain. It copies the scheduled mono Float32 16 kHz window into
 an `AudioPcm` Float32 input with shape `[N]`, `[1, N]`, or further singleton
 leading dimensions. By default the window contains exactly `N` samples. With `contextSampleCount=C`,

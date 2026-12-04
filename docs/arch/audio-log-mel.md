@@ -255,7 +255,7 @@ trigger turn inference.
 
 ## Compatibility and validation
 
-Current Model and OpChain readers use format 2.0.0; see
+Current readers use Model format 2 and OpChain format 3; see
 [configuration compatibility](../public/concepts/configuration-compatibility.md).
 SDK 1.2 adds the `AudioWindows` payload. `Classification.subject_id` references
 an observation in that payload in the same packet; the published classification
@@ -320,7 +320,7 @@ prepares model inputs only; pitch decoding is a separate integration step.
 
 ## Pitch postprocessing
 
-`opk-std-ops/GenericPostprocess` supports `PitchEstimationParser` for monophonic
+`opk-std-ops/postprocess/GenericPostprocess` supports `PitchEstimationParser` for monophonic
 pitch scores. This parser consumes raw PCM model outputs; it does not require
 log-mel preprocessing. See `config/models/crepe-tiny/opchain.json` for a complete
 PCM normalization → ONNX inference → pitch result chain.

@@ -89,7 +89,7 @@ Result<void> ExecutionSelection::prepareDevices(const std::vector<Op *> &ops) {
                     OPK_ERROR(ErrorFlag::InvalidOpChain,
                               operation->instanceId +
                                   ": this GPU Op cannot honor execution.preprocessing=cpu; "
-                                  "use opk-std-ops/GenericImagePreprocess"));
+                                  "use opk-std-ops/image-preprocess/GenericImagePreprocess"));
             continue;
         }
         if (!gpu) {

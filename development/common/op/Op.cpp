@@ -16,6 +16,7 @@
  */
 
 #include "op/Op.h"
+#include "op/OpChainDescriptor.h"
 
 #include <fmt/format.h>
 
@@ -31,4 +32,27 @@ Op::producerInfo(std::string_view inferElementId,
                                                          : fmt::format("{}/{}", libName, opName);
     result.implementation = implementation;
     return result;
+}
+
+bool Op::supportsStageRole(const StageRole role) const {
+    if (as<OpInterfaceInference>() && role != StageRole::Inference) {
+        return false;
+    }
+    switch (role) {
+    case StageRole::Controller:
+        return as<OpInterfaceController>() != nullptr;
+    case StageRole::Inference:
+        return as<OpInterfaceInference>() != nullptr;
+    case StageRole::AudioPreprocess:
+        return as<OpInterfaceAudioPreprocessor>() != nullptr;
+    case StageRole::ImagePreprocess:
+        return as<OpInterfaceImageInputPreprocessor>() != nullptr;
+    case StageRole::InputPreprocess:
+        return as<OpInterfaceInferenceInputPreprocessor>() != nullptr;
+    case StageRole::Postprocess:
+        return as<OpInterfacePostprocessor>() != nullptr;
+    case StageRole::IntermediateProcess:
+        return true;
+    }
+    return false;
 }

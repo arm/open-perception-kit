@@ -74,13 +74,13 @@ class MlwlPipeline(unittest.TestCase):
         }), encoding="utf-8")
         ops = []
         if kind != "Value":
-            ops = [{"id": "opk-std-ops/InferenceController", "attributes": {}},
-                   {"id": "opk-std-ops/GenericImagePreprocess", "attributes": {}}]
-        ops += [{"id": "opk-mlwl-ops/Inference", "attributes": {"modelDescriptor": "model.json"}},
-                {"id": "opk-python-ops/PythonScript", "attributes": {"script": "observe.py"}},
-                {"id": "opk-std-ops/GenericPostprocess", "attributes": {"parser": "ModNetSegmentationParser"}}]
+            ops = [{"id": "opk-std-ops/controller/InferenceController", "attributes": {}},
+                   {"id": "opk-std-ops/image-preprocess/GenericImagePreprocess", "attributes": {}}]
+        ops += [{"id": "opk-mlwl-ops/inference/Inference", "attributes": {"modelDescriptor": "model.json"}},
+                {"id": "opk-python-ops/intermediate-process/PythonScript", "attributes": {"script": "observe.py"}},
+                {"id": "opk-std-ops/postprocess/GenericPostprocess", "attributes": {"parser": "ModNetSegmentationParser"}}]
         descriptor = directory / "opchain.json"
-        descriptor.write_text(json.dumps({"version": "2.0.0", "name": "mlwl-pipeline-test",
+        descriptor.write_text(json.dumps({"version": "3.0.0", "name": "mlwl-pipeline-test",
                                           "description": "Real VGF pipeline", "ops": ops}), encoding="utf-8")
         frames = directory / "frames.bgra"
         frames.write_bytes(b"".join(bytes((value, value, value, 255)) * 256 for value in pattern))
