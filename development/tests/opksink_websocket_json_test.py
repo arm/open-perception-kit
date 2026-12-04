@@ -141,6 +141,8 @@ def check_runtime_logs(session, pipeline, gst):
     client, reports = connect(log_port)
     try:
         control.send_text(subscription)
+        for invalid in ("{", "[]", "{}", '{"type":null}'):
+            client.send_text(invalid)
         client.send_text(subscription)
         wait_for(lambda: records(reports, fallback_marker), "initial runtime replay")
         assert batches(reports)[0]["reset"] is True

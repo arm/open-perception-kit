@@ -92,7 +92,7 @@ void Logger::flush() {
 ReplayBatch Logger::readReplay(const std::optional<std::uint64_t> nextSequence,
                                const std::size_t maxRecords,
                                const std::size_t maxMessageBytes) {
-    std::lock_guard lock(m_bufferMutex);
+    std::scoped_lock lock(m_bufferMutex);
     const auto oldest = oldestRetainedSequence();
     ReplayBatch batch{
         .nextSequence = nextSequence.value_or(oldest), .reset = !nextSequence, .records = {}};

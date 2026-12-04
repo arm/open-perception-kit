@@ -187,7 +187,7 @@ TEST(Logger, ReplayReadsDispatchedRecordsAndTruncatesMessages) {
     EXPECT_FALSE(current.reset);
     EXPECT_EQ(current.droppedRecords, 0U);
 
-    std::lock_guard lock(state->mutex);
+    std::scoped_lock lock(state->mutex);
     ASSERT_EQ(state->messages.size(), capacity + 3);
     EXPECT_EQ(state->messages.front(), "0");
     EXPECT_EQ(state->messages.back(), "after wrap 2");

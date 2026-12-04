@@ -31,8 +31,8 @@ using json = nlohmann::json;
 constexpr auto kReportInterval = std::chrono::milliseconds(250);
 constexpr std::size_t kRuntimeLogBatchSize = 64;
 constexpr std::size_t kRuntimeLogMessageBytes = 1024;
-constexpr std::size_t kRuntimeLogQueueBytes = 512 * 1024;
-constexpr std::size_t kMaxRequestBytes = 1024 * 1024;
+constexpr std::size_t kRuntimeLogQueueBytes = std::size_t{512} * 1024;
+constexpr std::size_t kMaxRequestBytes = std::size_t{1024} * 1024;
 constexpr std::array kLogSeverityNames{"Off", "Error", "Warn", "Notice", "Info", "Debug"};
 
 } // namespace
@@ -97,15 +97,13 @@ void RuntimeLogWebSocket::on_open(const ConnectionId &id) {
 }
 
 void RuntimeLogWebSocket::on_message(const ConnectionId &id, const Server::message_ptr &message) {
-    try {
-        const auto request = json::parse(message->get_payload());
-        if (request.at("type") == "subscribe_runtime_logs") {
-            if (const auto session = m_sessions.find(id); session != m_sessions.end()) {
-                session->second = {.subscribed = true, .nextSequence = std::nullopt};
-            }
-        }
-    } catch (const json::exception &) {
-        // Ignore malformed subscription messages and keep the connection usable.
+    const auto request = json::parse(message->get_payload(), nullptr, false);
+    const auto type = request.find("type");
+    if (type == request.end() || *type != "subscribe_runtime_logs") {
+        return;
+    }
+    if (const auto session = m_sessions.find(id); session != m_sessions.end()) {
+        session->second = {.subscribed = true, .nextSequence = std::nullopt};
     }
 }
 
