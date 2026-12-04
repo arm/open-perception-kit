@@ -44,6 +44,7 @@ class RuntimeLogWebSocket {
     struct Session {
         bool subscribed{false};
         std::optional<std::uint64_t> nextSequence;
+        std::optional<std::uint64_t> replayEnd;
     };
 
     void schedule_report();

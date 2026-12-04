@@ -46,6 +46,7 @@ class ScopedStageLog {
 };
 
 struct ReplayRecord {
+    std::uint64_t sequence;
     Level level;
     std::int64_t timestampMs;
     std::string message;
@@ -54,6 +55,7 @@ struct ReplayRecord {
 
 struct ReplayBatch {
     std::uint64_t nextSequence{0};
+    std::uint64_t endSequence{0}; // Exclusive end of the ring at the time of this read.
     bool reset{false};
     std::uint64_t droppedRecords{0};
     std::vector<ReplayRecord> records;

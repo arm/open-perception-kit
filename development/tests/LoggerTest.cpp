@@ -145,6 +145,7 @@ TEST(Logger, ReplayReadsDispatchedRecordsAndTruncatesMessages) {
     EXPECT_EQ(empty.droppedRecords, 0U);
     EXPECT_TRUE(empty.records.empty());
     EXPECT_EQ(empty.nextSequence, 0U);
+    EXPECT_EQ(empty.endSequence, 0U);
 
     for (std::size_t index = 0; index < capacity; ++index) {
         logger.write(opk::log::Level::Notice, std::to_string(index));
@@ -155,6 +156,8 @@ TEST(Logger, ReplayReadsDispatchedRecordsAndTruncatesMessages) {
     EXPECT_TRUE(first.reset);
     EXPECT_EQ(first.droppedRecords, 0U);
     EXPECT_EQ(first.nextSequence, 2U);
+    EXPECT_EQ(first.endSequence, capacity);
+    EXPECT_EQ(first.records[0].sequence, 0U);
     EXPECT_EQ(first.records[0].message, "0");
     EXPECT_EQ(first.records[0].level, opk::log::Level::Notice);
     EXPECT_GT(first.records[0].timestampMs, 0);
@@ -171,6 +174,7 @@ TEST(Logger, ReplayReadsDispatchedRecordsAndTruncatesMessages) {
     EXPECT_FALSE(wrapped.reset);
     EXPECT_EQ(wrapped.droppedRecords, 1U);
     EXPECT_EQ(wrapped.records.front().message, "3");
+    EXPECT_EQ(wrapped.records.front().sequence, 3U);
     EXPECT_EQ(wrapped.records.back().message, "after wrap 2");
     EXPECT_EQ(wrapped.nextSequence, capacity + 3);
     const auto resubscribed = logger.readReplay(std::nullopt, 2, 100);

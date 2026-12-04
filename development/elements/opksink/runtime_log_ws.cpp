@@ -103,7 +103,8 @@ void RuntimeLogWebSocket::on_message(const ConnectionId &id, const Server::messa
         return;
     }
     if (const auto session = m_sessions.find(id); session != m_sessions.end()) {
-        session->second = {.subscribed = true, .nextSequence = std::nullopt};
+        session->second = {
+            .subscribed = true, .nextSequence = std::nullopt, .replayEnd = std::nullopt};
     }
 }
 
@@ -124,6 +125,9 @@ void RuntimeLogWebSocket::report() {
         }
         auto batch = opk::log::readReplay(
             session.nextSequence, kRuntimeLogBatchSize, kRuntimeLogMessageBytes);
+        if (batch.reset && !session.replayEnd) {
+            session.replayEnd = batch.endSequence;
+        }
         if (!batch.reset && batch.records.empty()) {
             continue;
         }
@@ -139,7 +143,8 @@ void RuntimeLogWebSocket::report() {
                     record.message.erase(colorEnd, opk::log::color::ResetColor.size());
                 }
             }
-            json entry{{"timestampMs", record.timestampMs},
+            json entry{{"sequence", std::to_string(record.sequence)},
+                       {"timestampMs", record.timestampMs},
                        {"severity", kLogSeverityNames.at(static_cast<int>(record.level))},
                        {"message", std::move(record.message)}};
             if (m_pipelineId != 0 && record.stage && record.stage->pipelineId == m_pipelineId) {
@@ -153,7 +158,17 @@ void RuntimeLogWebSocket::report() {
             report["droppedRecords"] = batch.droppedRecords;
         }
         auto &wireRecords = report["records"];
-        auto encoded = report.dump(-1, ' ', false, json::error_handler_t::replace);
+        const auto encode = [&] {
+            const auto nextSequence =
+                batch.nextSequence - (batch.records.size() - wireRecords.size());
+            if (session.replayEnd && nextSequence >= *session.replayEnd) {
+                report["replayComplete"] = true;
+            } else {
+                report.erase("replayComplete");
+            }
+            return report.dump(-1, ' ', false, json::error_handler_t::replace);
+        };
+        auto encoded = encode();
         // A long stage ID can make a full batch exceed the existing queue budget.
         while (encoded.size() > kRuntimeLogQueueBytes) {
             if (wireRecords.size() > 1) {
@@ -161,7 +176,7 @@ void RuntimeLogWebSocket::report() {
             } else {
                 wireRecords.front().erase("stageId");
             }
-            encoded = report.dump(-1, ' ', false, json::error_handler_t::replace);
+            encoded = encode();
         }
 
         websocketpp::lib::error_code error;
@@ -172,6 +187,9 @@ void RuntimeLogWebSocket::report() {
         m_server->send(id, encoded, websocketpp::frame::opcode::text, error);
         if (!error) {
             session.nextSequence = batch.nextSequence - (batch.records.size() - wireRecords.size());
+            if (session.replayEnd && *session.nextSequence >= *session.replayEnd) {
+                session.replayEnd.reset();
+            }
         }
     }
 }

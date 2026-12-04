@@ -39,9 +39,9 @@ REPORT_SETTLE_SECONDS = 0.5
 EDIT_CALLBACK_TIMEOUT_SECONDS = 10
 
 
-def wait_for(predicate, context="WebSocket activity"):
-    deadline = monotonic() + 5
-    timer = GLib.timeout_add(5000, lambda: True)
+def wait_for(predicate, context="WebSocket activity", *, timeout=5):
+    deadline = monotonic() + timeout
+    timer = GLib.timeout_add(timeout * 1000, lambda: True)
     try:
         while not predicate():
             assert monotonic() < deadline, f"Timed out waiting for {context}"
@@ -60,6 +60,19 @@ def connect_websocket(session, port, context="WebSocket connection", *, path="/"
     )
     wait_for(lambda: connected, context)
     return session.websocket_connect_finish(connected[0])
+
+
+def check_empty_runtime_replay(session, pipeline):
+    log_port = pipeline.get_by_name("sink").get_property("runtime-log-port")
+    client = connect_websocket(session, log_port, path="/ws")
+    reports = []
+    client.connect("message", lambda _, kind, data: reports.append(json.loads(data.get_data())))
+    try:
+        client.send_text('{"type":"subscribe_runtime_logs"}')
+        wait_for(lambda: reports, "empty runtime replay")
+        assert reports == [{"type": "runtime_logs", "reset": True, "replayComplete": True, "records": []}]
+    finally:
+        client.close(1000, "done")
 
 
 def check_runtime_logs(session, pipeline, gst):
@@ -133,6 +146,9 @@ def check_runtime_logs(session, pipeline, gst):
     def overruns(reports):
         return [batch for batch in batches(reports) if "droppedRecords" in batch]
 
+    def replay_completions(reports):
+        return [batch for batch in batches(reports) if batch.get("replayComplete") is True]
+
     initial_marker = "runtime-replay-before-subscribe"
     log_opchain_error(initial_marker, pipeline, stage_id=canonical_stage)
     fallback_marker = "runtime-fallback-stage-id"
@@ -144,7 +160,7 @@ def check_runtime_logs(session, pipeline, gst):
         for invalid in ("{", "[]", "{}", '{"type":null}'):
             client.send_text(invalid)
         client.send_text(subscription)
-        wait_for(lambda: records(reports, fallback_marker), "initial runtime replay")
+        wait_for(lambda: replay_completions(reports), "initial runtime replay")
         assert batches(reports)[0]["reset"] is True
         assert "droppedRecords" not in batches(reports)[0]
         [initial] = records(reports, initial_marker)
@@ -153,6 +169,7 @@ def check_runtime_logs(session, pipeline, gst):
         [fallback] = records(reports, fallback_marker)
         assert fallback["stageId"] == "setup-stage"
         assert isinstance(initial["timestampMs"], int) and initial["timestampMs"] > 0
+        assert int(initial["sequence"]) < int(fallback["sequence"])
         assert any("pipeline_state" in report for report in control_reports)
 
         live_marker = "runtime-live-after-subscribe"
@@ -161,6 +178,7 @@ def check_runtime_logs(session, pipeline, gst):
         wait_for(lambda: records(reports, live_marker), "live runtime log")
         assert batches(reports)[-1]["reset"] is False
         assert "droppedRecords" not in batches(reports)[-1]
+        assert "replayComplete" not in batches(reports)[-1]
         [live] = records(reports, live_marker)
         assert live["stageId"] == canonical_stage
         assert len(live["message"].encode("utf-8")) == 1024
@@ -182,7 +200,7 @@ def check_runtime_logs(session, pipeline, gst):
         wait_for(lambda: client.get_state() == Soup.WebsocketState.CLOSED, "old log socket closure")
         client, reports = connect(log_port)
         client.send_text(subscription)
-        wait_for(lambda: inference_errors(reports), "runtime replay after reconnect")
+        wait_for(lambda: replay_completions(reports), "runtime replay after reconnect")
         assert batches(reports)[0]["reset"] is True
         assert "droppedRecords" not in batches(reports)[0]
         assert records(reports, initial_marker) == [initial]
@@ -201,6 +219,7 @@ def check_runtime_logs(session, pipeline, gst):
 
             assert all(batch["reset"] is False for batch in batches(reports)[1:])
             for batch in overruns(reports):
+                assert "replayComplete" not in batch
                 assert type(batch["droppedRecords"]) is int and batch["droppedRecords"] > 0
                 assert len(batch["records"]) == 64
                 assert all(record["severity"] == "Debug" for record in batch["records"])
@@ -208,6 +227,38 @@ def check_runtime_logs(session, pipeline, gst):
             assert not batches(control_reports)
             assert all(report.get("type") == "runtime_logs" for report in reports)
             assert not batches(unsubscribed_reports)
+
+            # The burst filled the ring. A full snapshot completes on its 16th batch,
+            # even if a newer record arrives while the replay is still in progress.
+            unsubscribed.send_text(subscription)
+            wait_for(lambda: batches(unsubscribed_reports), "first full-ring replay batch")
+            later_marker = "runtime-emitted-during-replay"
+            log_opchain_error(later_marker, pipeline)
+            wait_for(lambda: records(unsubscribed_reports, later_marker),
+                     "live record after replay boundary", timeout=8)
+            replay = batches(unsubscribed_reports)
+            assert replay[0]["reset"] is True
+            assert [len(batch["records"]) for batch in replay[:16]] == [64] * 16
+            assert not overruns(replay)
+            assert replay_completions(replay) == [replay[15]]
+            first_sequence = int(replay[0]["records"][0]["sequence"])
+            assert [int(record["sequence"]) for batch in replay[:16] for record in batch["records"]] == list(
+                range(first_sequence, first_sequence + 1024)
+            )
+            assert records(replay[:16], later_marker) == []
+
+            # A replay can overrun before reaching its original boundary. The catch-up
+            # batch completes it when the cursor jumps beyond that boundary.
+            unsubscribed_reports.clear()
+            unsubscribed.send_text(subscription)
+            wait_for(lambda: batches(unsubscribed_reports), "first batch before overrun")
+            assert unsubscribed_reports[0]["reset"] is True
+            assert not replay_completions(unsubscribed_reports)
+            send_overrun_burst(control, "runtime-overrun-during-replay")
+            wait_for(lambda: replay_completions(unsubscribed_reports), "replay completion after overrun")
+            [completion] = replay_completions(unsubscribed_reports)
+            assert completion in overruns(unsubscribed_reports)
+            assert completion["reset"] is False
         finally:
             unsubscribed.close(1000, "done")
     finally:
@@ -680,7 +731,10 @@ def check_messages():
     from gi.repository import Soup
 
     plugin, endpoint, inference_plugin, test_op = sys.argv[1:]
-    if endpoint == "runtime-logs":
+    if endpoint == "runtime-logs-empty":
+        os.environ["OPK_LOG_LEVEL"] = "0"
+        os.environ["OPK_LOG_TARGETS"] = "none"
+    elif endpoint == "runtime-logs":
         os.environ["OPK_LOG_LEVEL"] = "5"
         os.environ["OPK_LOG_TARGETS"] = "none"
         ctypes.CDLL(test_op)
@@ -712,6 +766,8 @@ def check_messages():
             check_control(session, pipeline, gst)
         elif endpoint == "runtime-logs":
             check_runtime_logs(session, pipeline, gst)
+        elif endpoint == "runtime-logs-empty":
+            check_empty_runtime_replay(session, pipeline)
         else:
             check_webrtc(session, pipeline, gst)
     finally:

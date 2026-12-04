@@ -492,7 +492,7 @@ test('the log socket reconnects independently and Copy includes both log sources
   const latest = {timestampMs: timestampMs + 3000, severity: 'Info', message: 'runtime after overrun'};
   const signalingMessage = 'Received signaling message: signaling stays';
   const batch = (reset, records, droppedRecords) =>
-    JSON.stringify({type: 'runtime_logs', reset, records, droppedRecords});
+    JSON.stringify({type: 'runtime_logs', reset, records, droppedRecords, replayComplete: reset});
   const controlRequests = [];
   const stateReport = state => JSON.stringify({
     pipeline_state: {state, pending: '', playing: state === 'PLAYING', audio: false, microphone: false},
@@ -593,10 +593,20 @@ test('the log socket reconnects independently and Copy includes both log sources
     .toHaveText([/Skipped 1 runtime log record$/]);
 });
 
-test('Debug log follows visible traffic only while the reader is near the tail', async ({page}) => {
-  const record = (message, severity = 'Error') => ({timestampMs: Date.now(), severity, message});
-  const batch = (records, reset = false, droppedRecords) =>
-    JSON.stringify({type: 'runtime_logs', reset, records, droppedRecords});
+test('Debug log preserves the reading position during chunked replay and live updates', async ({page}) => {
+  const timestampMs = Date.UTC(2026, 0, 2);
+  const record = (message, severity = 'Error', sequence) => ({
+    timestampMs, severity, message, sequence: sequence === undefined ? undefined : String(sequence),
+  });
+  const batch = (records, reset = false, droppedRecords, replayComplete = false) =>
+    JSON.stringify({type: 'runtime_logs', reset, records, droppedRecords, replayComplete});
+  const history = Array.from({length: 1020}, (_, index) => record(`Replay row ${index}`, 'Error', index));
+  const sendReplay = (records, reset = true) => {
+    for (let index = 0; index < records.length; index += 64) {
+      logSocket.send(batch(records.slice(index, index + 64), reset && index === 0, undefined,
+        index + 64 >= records.length));
+    }
+  };
   let logSocket;
   let signaling;
   let subscriptions = 0;
@@ -607,8 +617,7 @@ test('Debug log follows visible traffic only while the reader is near the tail',
     ws.onMessage(async message => {
       if (port !== (await config).runtimeLogPort || JSON.parse(message).type !== 'subscribe_runtime_logs') return;
       logSocket = ws;
-      const replay = ++subscriptions;
-      ws.send(batch(Array.from({length: 1020}, (_, index) => record(`Replay ${replay} row ${index}`)), true));
+      if (++subscriptions === 1) ws.send(batch(history.slice(0, 64), true));
     });
     if (port === (await config).wsPort) signaling = ws;
   });
@@ -628,7 +637,10 @@ test('Debug log follows visible traffic only while the reader is near the tail',
     await expect(findRow(message)).toHaveCount(1);
     await page.evaluate(() => new Promise(requestAnimationFrame));
   };
-  await waitForRow('Replay 1 row 1019');
+  await waitForRow(/Replay row 63$/);
+  await expect(findRow('Replay row 1019')).toHaveCount(0);
+  sendReplay(history.slice(64), false);
+  await waitForRow('Replay row 1019');
   await expect.poll(() => !!signaling).toBe(true);
 
   await info.click();
@@ -667,17 +679,70 @@ test('Debug log follows visible traffic only while the reader is near the tail',
   await setPosition(300);
   logSocket.send(batch([record('Eviction starts'), record('Eviction finishes')]));
   await waitForRow('Eviction finishes');
-  await expect(findRow(/Replay 1 row 0$/)).toHaveCount(0);
+  await expect(findRow(/Replay row 0$/)).toHaveCount(0);
   expect(await distance()).toBeGreaterThan(24);
 
-  await logSocket.close();
-  await waitForRow('Replay 2 row 1019');
-  expect(await distance()).toBeGreaterThan(24);
-  await expect(findRow('Received signaling message: Visible signaling while reading')).toHaveCount(1);
+  const rowOffset = row => row.evaluate(el => {
+    const log = el.parentElement;
+    return el.getBoundingClientRect().top - log.getBoundingClientRect().top - log.clientTop;
+  });
+  const reconnect = async () => {
+    const next = subscriptions + 1;
+    await logSocket.close();
+    await expect.poll(() => subscriptions).toBe(next);
+  };
+  const anchor = findRow(/Replay row 683$/);
+  const signalingRow = await findRow('Received signaling message: Visible signaling while reading').elementHandle();
+  await setPosition(await position() + await rowOffset(anchor) + 7);
+  const anchorOffset = await rowOffset(anchor);
+  expect(Math.abs(anchorOffset + 7)).toBeLessThan(1);
 
+  await reconnect();
+  logSocket.send(batch(history.slice(100, 164), true));
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  expect(Math.abs(await rowOffset(anchor) - anchorOffset)).toBeLessThan(1);
+  await expect(findRow('Eviction finishes')).toHaveCount(1);
+  await setPosition(await position() + 4);
+  const updatedOffset = await rowOffset(anchor);
+  const restored = record('Replacement complete', 'Error', 1020);
+  sendReplay([...history.slice(164), restored], false);
+  await waitForRow(restored.message);
+  await expect(findRow(/Replay row 99$/)).toHaveCount(0);
+  expect(Math.abs(await rowOffset(anchor) - updatedOffset)).toBeLessThan(1);
+  expect(await signalingRow.evaluate(el => el.isConnected)).toBe(true);
+
+  await reconnect();
+  logSocket.send(batch([record('Interrupted replay row')], true));
+  await reconnect();
+  await expect(findRow('Interrupted replay row')).toHaveCount(0);
+  expect(Math.abs(await rowOffset(anchor) - updatedOffset)).toBeLessThan(1);
+
+  const tail = record('Replacement while following the tail', 'Error', 1021);
   await setDistance(12);
-  await logSocket.close();
-  await waitForRow('Replay 3 row 1019');
+  sendReplay([...history.slice(100), tail]);
+  await waitForRow(tail.message);
+  expect(await distance()).toBeLessThan(1);
+
+  await setPosition(await position() + await rowOffset(anchor) + 7);
+  const oldPosition = await position();
+  await reconnect();
+  const shortHistory = history.slice(-32);
+  // A process restart can reuse the sequence. A different timestamp makes it a different row.
+  shortHistory[0] = {...history[683], timestampMs: timestampMs + 1, message: 'Reused sequence'};
+  sendReplay(shortHistory);
+  await waitForRow('Reused sequence');
+  await expect(anchor).toHaveCount(0);
+  expect((await position()) + await distance()).toBeLessThan(oldPosition);
+  expect(await distance()).toBeLessThan(1);
+
+  logSocket.send(batch([record('Visible after the clamp', 'Error', 1022)]));
+  await waitForRow('Visible after the clamp');
+  expect(await distance()).toBeGreaterThan(0);
+  await log.hover();
+  await page.mouse.wheel(0, 600);
+  await expect.poll(distance).toBeLessThan(1);
+  logSocket.send(batch([record('Follows after deliberate scrolling', 'Error', 1023)]));
+  await waitForRow('Follows after deliberate scrolling');
   expect(await distance()).toBeLessThan(1);
 });
 
@@ -710,7 +775,7 @@ test('Debug log exclusions and inference stage apply to visible rows, replay and
       const replay = requests.logs.length === 1 ? records : [
         ...records, {timestampMs, severity: 'Warn', stageId: 'camera-a', message: 'Replayed warning'},
       ];
-      ws.send(JSON.stringify({type: 'runtime_logs', reset: true, records: replay}));
+      ws.send(JSON.stringify({type: 'runtime_logs', reset: true, replayComplete: true, records: replay}));
     });
     const {ctrlPort, wsPort} = await config;
     if (port === ctrlPort) {

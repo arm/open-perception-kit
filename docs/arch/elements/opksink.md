@@ -97,19 +97,26 @@ The runtime log server listens on TCP port `8005` at `/ws`. Set
 from `/opk-config.js` and reconnects independently of the control socket.
 It sends `{"type":"subscribe_runtime_logs"}` each time the log socket opens.
 The server sends `runtime_logs` batches with a `reset` flag and a
-`records` array containing `timestampMs` (Unix milliseconds),
+`records` array containing `sequence` (a process-local integer encoded as a
+decimal string), `timestampMs` (Unix milliseconds),
 `severity`, `message`, and an optional `stageId`. The server exposes a record's
 stage ID to clients of the stage's own pipeline. Only the first batch after each
-subscription sets `reset: true`. It clears the browser's runtime rows and starts replay from the
-oldest retained record, even if the ring is empty. Later batches continue in
-order while the subscriber's cursor is retained.
+subscription sets `reset: true` and starts replay from the oldest retained
+record. The batch that reaches the boundary captured at the first read sets
+`replayComplete: true`. An empty replay sets both flags on the same batch.
+Later batches continue in order while the subscriber's cursor is retained.
+The browser displays the first replay as it arrives. On reconnect, it keeps
+the current rows until the replacement replay completes, then swaps the
+runtime rows in one update and restores the reading position. WebRTC rows
+stay in place.
 
 If the cursor is overwritten in the 1,024-record ring, the next batch delivers
 the newest 64 records in order with `reset: false` and a positive integer
 `droppedRecords`. The count covers every record skipped between the subscriber's
 cursor and the first record delivered, including retained records bypassed to
-catch up. The field is omitted on batches without a gap. A batch rejected by the
-send queue or a send error leaves the cursor at the last accepted position.
+catch up. The field is omitted on batches without a gap. The catch-up batch
+also completes replay if it passes the captured boundary. A batch rejected by
+the send queue or a send error leaves the cursor at the last accepted position.
 
 On an overrun, the browser inserts one warning row before the delivered records.
 The warning counts toward the runtime row limit. Earlier runtime rows remain

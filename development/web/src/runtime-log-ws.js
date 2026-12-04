@@ -15,7 +15,7 @@
  * limitations under the License.
  */
 
-import {appendRuntimeLogs} from './debug-log.js';
+import {createRuntimeLogReceiver} from './debug-log.js';
 
 const port = window.OPK_CONFIG?.runtimeLogPort;
 const protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
@@ -26,6 +26,7 @@ let reconnectDelayMs = initialReconnectDelayMs;
 
 function connect() {
     const socket = new WebSocket(`${protocol}//${location.hostname}:${port}/ws`);
+    const receiveLogs = createRuntimeLogReceiver();
     socket.onopen = () => {
         reconnectDelayMs = initialReconnectDelayMs;
         socket.send(subscription);
@@ -38,10 +39,11 @@ function connect() {
             return;
         }
         if (data?.type === 'runtime_logs') {
-            appendRuntimeLogs(data);
+            receiveLogs(data);
         }
     };
     socket.onclose = () => {
+        socket.onmessage = null;
         window.setTimeout(connect, reconnectDelayMs);
         reconnectDelayMs = Math.min(reconnectDelayMs * 1.2, maxReconnectDelayMs);
     };

@@ -688,19 +688,61 @@ var excludedSeverities = /* @__PURE__ */ new Set();
 var modelStageNames = /* @__PURE__ */ new Map();
 var stageLabels = /* @__PURE__ */ new Map();
 var selectedStageId = "";
-function isFollowingTail(log) {
+var hasRuntimeFeed = false;
+var holdReadingPosition = false;
+function isNearTail(log) {
   const height = log.clientHeight;
   return height > 0 && log.scrollHeight - height - log.scrollTop <= TAIL_THRESHOLD_PX;
+}
+function isFollowingTail(log) {
+  return !holdReadingPosition && isNearTail(log);
+}
+function captureReadingPosition(log) {
+  const scrollTop = log.scrollTop;
+  const followTail = isFollowingTail(log);
+  if (followTail || !log.clientHeight) return { scrollTop, followTail };
+  const top = log.getBoundingClientRect().top + log.clientTop;
+  for (const row of log.children) {
+    if (row.hidden) continue;
+    const bounds = row.getBoundingClientRect();
+    if (bounds.bottom <= top) continue;
+    if (bounds.top >= top + log.clientHeight) break;
+    return { scrollTop, followTail, anchor: row, offset: bounds.top - top };
+  }
+  return { scrollTop, followTail };
+}
+function restoreReadingPosition(log, { scrollTop, anchor, offset }) {
+  let row = anchor;
+  if (anchor?.dataset.source === "OPK runtime") {
+    const { sequence, timestampMs } = anchor.dataset;
+    row = sequence === void 0 ? void 0 : runtimeRows.find((candidate) => candidate.dataset.sequence === sequence && candidate.dataset.timestampMs === timestampMs);
+  }
+  if (row && !row.hidden) {
+    const top = log.getBoundingClientRect().top + log.clientTop;
+    log.scrollTop += row.getBoundingClientRect().top - top - offset;
+  } else {
+    log.scrollTop = scrollTop;
+  }
+  holdReadingPosition = isNearTail(log);
+}
+function finishLogUpdate(followTail, hasVisibleRows) {
+  if (!hasVisibleRows) return;
+  if (followTail) logEl.scrollTop = logEl.scrollHeight;
+  if (holdReadingPosition && logEl.clientHeight && !isNearTail(logEl)) holdReadingPosition = false;
 }
 function applyRowVisibility(row) {
   const { source, severity, stageId } = row.dataset;
   row.hidden = excludedSources.has(source) || excludedSeverities.has(severity) || selectedStageId !== "" && !excludedSources.has("OPK runtime") && stageId !== selectedStageId;
 }
-function appendLogLine(container, { source, severity, message, timestampMs, stageId }) {
+function appendLogLine(container, { source, severity, message, timestampMs, stageId, sequence }) {
   const line = document.createElement("div");
   line.className = "log-line";
   line.dataset.source = source;
   line.dataset.severity = severity;
+  if (sequence !== void 0) {
+    line.dataset.sequence = sequence;
+    line.dataset.timestampMs = timestampMs;
+  }
   const timestamp = document.createElement("span");
   const time = new Date(timestampMs);
   timestamp.textContent = `[${source === "WebRTC" ? time.toLocaleTimeString() : time.toISOString()}]`;
@@ -764,43 +806,73 @@ function appendWebRtcLog(message, type = "info") {
     const followTail = isFollowingTail(logEl);
     const severity = type === "error" ? "Error" : "Info";
     const row = appendLogLine(logEl, { source: "WebRTC", severity, message: String(message), timestampMs: Date.now() });
-    if (followTail && !row.hidden) logEl.scrollTop = logEl.scrollHeight;
+    finishLogUpdate(followTail, !row.hidden);
     updateCopyButtonState();
   }
   console[type === "error" ? "error" : "log"]("[WebRTC UI]", message);
 }
-function appendRuntimeLogs({ reset, records, droppedRecords }) {
-  if (!logEl || !Array.isArray(records)) return;
-  const followTail = isFollowingTail(logEl);
-  if (reset) {
-    for (const row of runtimeRows.splice(0)) row.remove();
-  }
-  const rows = document.createDocumentFragment();
-  const source = "OPK runtime";
+function readRuntimeRows(records, droppedRecords) {
+  const rows = [];
   if (Number.isSafeInteger(droppedRecords) && droppedRecords > 0) {
     const noun = droppedRecords === 1 ? "record" : "records";
-    runtimeRows.push(appendLogLine(rows, {
-      source,
+    rows.push({
       severity: "Warn",
       message: `Skipped ${droppedRecords} runtime log ${noun}`,
       timestampMs: Date.now()
-    }));
+    });
   }
   for (const record of records.slice(-MAX_RUNTIME_ROWS)) {
     if (!record || typeof record.timestampMs !== "number" || typeof record.message !== "string" || !["Error", "Warn", "Notice", "Info", "Debug"].includes(record.severity)) continue;
     const { severity, timestampMs, message } = record;
     if (!Number.isFinite(new Date(timestampMs).getTime())) continue;
     const stageId = typeof record.stageId === "string" ? record.stageId : void 0;
-    runtimeRows.push(appendLogLine(rows, { source, severity, timestampMs, message, stageId }));
+    const sequence = typeof record.sequence === "string" ? record.sequence : void 0;
+    rows.push({ severity, timestampMs, message, stageId, sequence });
+  }
+  return rows;
+}
+function updateRuntimeRows(records, reset, position) {
+  const followTail = position?.followTail ?? isFollowingTail(logEl);
+  if (reset) {
+    for (const row of runtimeRows.splice(0)) row.remove();
+  }
+  const rows = document.createDocumentFragment();
+  for (const record of records) {
+    runtimeRows.push(appendLogLine(rows, { ...record, source: "OPK runtime" }));
   }
   for (const row of runtimeRows.splice(0, Math.max(0, runtimeRows.length - MAX_RUNTIME_ROWS))) {
     row.remove();
   }
-  const scrollToTail = followTail && rows.querySelector(".log-line:not([hidden])");
+  const hasVisibleRows = !!rows.querySelector(".log-line:not([hidden])");
   logEl.append(rows);
   refreshStages();
-  if (scrollToTail) logEl.scrollTop = logEl.scrollHeight;
+  if (position && !followTail) {
+    restoreReadingPosition(logEl, position);
+  } else {
+    finishLogUpdate(followTail, hasVisibleRows);
+  }
   updateCopyButtonState();
+}
+function createRuntimeLogReceiver() {
+  let replacement;
+  return ({ reset, records, droppedRecords, replayComplete }) => {
+    if (!logEl || !Array.isArray(records)) return;
+    if (reset) {
+      replacement = hasRuntimeFeed ? [] : void 0;
+      hasRuntimeFeed = true;
+    }
+    const rows = readRuntimeRows(records, droppedRecords);
+    if (!replacement) {
+      updateRuntimeRows(rows, reset);
+      return;
+    }
+    replacement.splice(0, Math.max(0, replacement.length + rows.length - MAX_RUNTIME_ROWS));
+    replacement.push(...rows.slice(-MAX_RUNTIME_ROWS));
+    if (replayComplete === true) {
+      updateRuntimeRows(replacement, true, captureReadingPosition(logEl));
+      replacement = void 0;
+    }
+  };
 }
 async function copyLog() {
   const visible = logEl?.querySelectorAll(".log-line:not([hidden])") || [];
@@ -857,6 +929,19 @@ filterDisclosure?.addEventListener("click", () => {
   filterDisclosure.title = visible ? "Hide filters" : "Show filters";
 });
 window.addEventListener("models-change", setModelStages);
+var releaseReadingPosition = () => {
+  holdReadingPosition = false;
+};
+logEl?.addEventListener("wheel", releaseReadingPosition, { passive: true });
+logEl?.addEventListener("touchmove", releaseReadingPosition, { passive: true });
+logEl?.addEventListener("keydown", (event) => {
+  if (["ArrowDown", "ArrowUp", "PageDown", "PageUp", "Home", "End", " "].includes(event.key)) {
+    releaseReadingPosition();
+  }
+});
+logEl?.addEventListener("scroll", () => {
+  if (holdReadingPosition && logEl.clientHeight && !isNearTail(logEl)) releaseReadingPosition();
+});
 copyButton?.addEventListener("click", copyLog);
 updateCopyButtonState();
 
@@ -3650,6 +3735,7 @@ var maxReconnectDelayMs = 15e3;
 var reconnectDelayMs = initialReconnectDelayMs;
 function connect() {
   const socket2 = new WebSocket(`${protocol}//${location.hostname}:${port}/ws`);
+  const receiveLogs = createRuntimeLogReceiver();
   socket2.onopen = () => {
     reconnectDelayMs = initialReconnectDelayMs;
     socket2.send(subscription);
@@ -3662,10 +3748,11 @@ function connect() {
       return;
     }
     if (data?.type === "runtime_logs") {
-      appendRuntimeLogs(data);
+      receiveLogs(data);
     }
   };
   socket2.onclose = () => {
+    socket2.onmessage = null;
     window.setTimeout(connect, reconnectDelayMs);
     reconnectDelayMs = Math.min(reconnectDelayMs * 1.2, maxReconnectDelayMs);
   };
