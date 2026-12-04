@@ -1090,6 +1090,8 @@ numerical_prompt_tests = executable(
   [
     'numerical_prompt_test.cpp',
     '../ops-std/GenericImagePreprocessOp.cpp',
+    '../ops-std/BoxPromptPreprocessOp.cpp',
+    '../ops-std/postproc/MobileSamMaskParser.cpp',
     '../ops-std/preproc/GenericImageTensorBuilder.cpp',
     '../ops-std/preproc/CpuImageKernels.cpp',
     '../ops-std/preproc/CpuImageKernelsI420.cpp',

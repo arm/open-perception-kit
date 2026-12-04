@@ -20,15 +20,16 @@ limitations under the License.
 
 # Send streaming box prompts
 
-Use `opkprompt` before an `opkinfer` branch with a box-prompt consumer. A submitted box
+Use `opkprompt` before a dedicated MobileSAM `opkinfer` branch. A submitted box
 continues until replaced, cancelled or its controlling session ends. The target
 pixels arrive through the video pipeline; requests contain no image or frame ID.
+Without a prompt the MobileSAM chain forwards video and skips inference.
 
 ```text
 camera / repeating image -> geometry conversion -> opkprompt -> opkinfer -> opkcomm
 ```
 
-Configure `opkprompt inference-instance=segmenter destination-element=segmenter`.
+Configure `opkprompt inference-instance=mobileSam destination-element=mobileSam`.
 `inference-instance` identifies the backend inference Op's `instanceId` inside
 the chain. `destination-element` names its GStreamer `opkinfer` element and
 prevents a different branch with a coincidentally identical Op ID from consuming
@@ -40,7 +41,10 @@ copies preserve the snapshot; region copies and geometry transforms do not.
 A destination/geometry mismatch fails explicitly. Use one ingress per selected
 branch; do not tee prompted buffers into unrelated inference destinations.
 
-Implement a box input adapter for the target model and register its input-preprocess Op.
+The ready-to-use [model](../../../config/models/mobile-sam-int8-executorch/index.md) and
+[native example](../../../development/examples/mobilesam-prompts/README.md)
+provide the initial integration. Enable the packaged ExecuTorch backend when
+building. Model provenance and qualification limits are recorded with the model.
 
 ## Public GStreamer protocol version 1
 
@@ -96,8 +100,8 @@ Each outgoing video buffer carries its own immutable private `PromptInputsMeta`.
 Replacement, cancellation and session end affect later attachments; already
 paired buffers retain their original snapshot and may still execute. `opkinfer`
 consumes its input-only metadata even when inactive or skipping inference.
-A prompted result producer can publish a `PromptAssociation` with its results
-through `FrameResultsMeta`/`opkcomm`. The association
+A successful prompted invocation appends existing `InstanceSegmentationMasks`
+and `PromptAssociation` results through `FrameResultsMeta`/`opkcomm`. The association
 contains the generated request envelope, owning `session_id`, media `parent_id`
 and producing layer. Default/unprompted results claim no old prompt identity.
 Consumers must route by session as well as request/revision to handle late results.
@@ -118,7 +122,8 @@ A remote client needs a backend bridge in the process that owns the pipeline.
 The inspected [Cairn backend at revision 700d46e](https://github.com/arm/composable-ai-runtimes/blob/700d46ea0794a5ffc93352dafc9446d9cca9e061/services/perception/src/perception_service/gstreamer/runtime.py)
 only exposes pipeline/stage control and handles error/EOS/state bus messages.
 It needs command submission and element-bus acknowledgement forwarding before
-a Cairn client can submit these requests and receive acknowledgements.
+this path can pass the actual CairnSDK acceptance gate. The native example is a
+public-interface demonstration; it does not establish end-to-end Cairn support.
 
 See the [GStreamer event ownership contract](https://gstreamer.freedesktop.org/documentation/gstreamer/gstelement.html#gst_element_send_event),
 [metadata transform contract](https://gstreamer.freedesktop.org/documentation/gstreamer/gstmeta.html)
