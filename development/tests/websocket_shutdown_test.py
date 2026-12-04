@@ -49,13 +49,13 @@ def receive_until(stream, opcode):
 def main():
     gst = load_gstreamer_plugins([Path(path) for path in sys.argv[1:]])
     with ExitStack() as reservations:
-        ports, _ = reserve_ports(reservations, 4)
-        http, webrtc, ctrl, comm = ports
+        ports, _ = reserve_ports(reservations, 5)
+        http, webrtc, ctrl, runtime_log, comm = ports
         pipeline = gst.parse_launch(
             "videotestsrc is-live=true ! "
             "video/x-raw,format=I420,width=160,height=120,framerate=5/1 ! "
             f"opkcomm name=publisher method=websocket ws-port={comm} ! "
-            f"opksink http-port={http} ws-port={webrtc} ctrl-port={ctrl}"
+            f"opksink http-port={http} ws-port={webrtc} ctrl-port={ctrl} runtime-log-port={runtime_log}"
         )
     publisher = pipeline.get_by_name("publisher")
     disconnect_endpoints = []
@@ -70,7 +70,8 @@ def main():
     gst.debug_set_threshold_for_name("default", gst.DebugLevel.INFO)
     gst.debug_add_log_function(read_endpoint_on_disconnect, None)
     try:
-        for port, replacement in ((webrtc, None), (ctrl, None), (comm, "/replacement"), (comm, None)):
+        for port, replacement in ((webrtc, None), (ctrl, None), (runtime_log, None),
+                                  (comm, "/replacement"), (comm, None)):
             publisher.set_property("endpoint", "/ws")
             disconnect_endpoints.clear()
             assert pipeline.set_state(gst.State.PLAYING) != gst.StateChangeReturn.FAILURE
@@ -87,6 +88,8 @@ def main():
                     assert stream.readline().startswith(b"HTTP/1.1 101 ")
                     while stream.readline().strip():
                         pass
+                    if port == runtime_log:
+                        send_frame(stream, 1, b'{"type":"subscribe_runtime_logs"}')
                     # Pong confirms the server has finished opening the connection.
                     send_frame(stream, 9, b"ready")
                     assert receive_until(stream, 10) == b"ready"

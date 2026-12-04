@@ -27,13 +27,16 @@ from urllib.request import urlopen
 
 from pipeline_test_utils import load_gstreamer_plugins, release_pipeline
 
+PORT_PROPERTIES = ("http-port", "ws-port", "ctrl-port", "runtime-log-port")
+
 
 def make_pipeline(gst, ports):
-    http, ws, ctrl = ports
+    http, ws, ctrl, runtime_log = ports
     return gst.parse_launch(
         "videotestsrc is-live=true ! "
         "video/x-raw,format=I420,width=160,height=120,framerate=5/1 ! "
-        f"opksink name=sink http-port={http} ws-port={ws} ctrl-port={ctrl}"
+        f"opksink name=sink http-port={http} ws-port={ws} ctrl-port={ctrl} "
+        f"runtime-log-port={runtime_log}"
     )
 
 
@@ -69,11 +72,12 @@ def reserve_ports(reservations, count):
 
 
 def check_endpoints(ports):
-    http, ws, ctrl = ports
+    http, ws, ctrl, runtime_log = ports
     with urlopen(f"http://127.0.0.1:{http}/opk-config.js", timeout=2) as response:
         config = response.read().decode()
     assert f'"wsPort":{ws}' in config
     assert f'"ctrlPort":{ctrl}' in config
+    assert f'"runtimeLogPort":{runtime_log}' in config
     try:
         urlopen(f"http://127.0.0.1:{http}/api/model-info?name=anything", timeout=2)
     except HTTPError as error:
@@ -82,7 +86,7 @@ def check_endpoints(ports):
         raise AssertionError("removed model-info endpoint still responds")
     with urlopen(f"http://127.0.0.1:{http}/opk-config.js", timeout=2) as response:
         assert response.read().decode() == config
-    for port in (ws, ctrl):
+    for port in (ws, ctrl, runtime_log):
         with socket.create_connection(("127.0.0.1", port), timeout=2):
             pass
 
@@ -96,12 +100,17 @@ def check_released_ports(ports):
 
 def main() -> None:
     gst = load_gstreamer_plugins([Path(sys.argv[1])])
+    defaults = gst.ElementFactory.make("opksink")
+    assert defaults.get_property("runtime-log-port") == 8005
+    spec = defaults.find_property("runtime-log-port")
+    assert (spec.minimum, spec.maximum) == (1, 65535)
+    port_count = len(PORT_PROPERTIES)
     pipelines = []
     try:
-        # Hold six distinct ports until both pipelines have been constructed.
+        # Hold distinct ports until both pipelines have been constructed.
         with ExitStack() as reservations:
-            ports, _ = reserve_ports(reservations, 6)
-            port_sets = [ports[:3], ports[3:]]
+            ports, _ = reserve_ports(reservations, 2 * port_count)
+            port_sets = [ports[:port_count], ports[port_count:]]
             for pipeline_ports in port_sets:
                 pipelines.append(make_pipeline(gst, pipeline_ports))
 
@@ -124,7 +133,7 @@ def main() -> None:
         for pipeline, ports in zip(pipelines, port_sets):
             sink = pipeline.get_by_name("sink")
             for name, candidate in (("host", "invalid-host"), ("http-port", 1),
-                                    ("ws-port", 1), ("ctrl-port", 1),
+                                    ("ws-port", 1), ("ctrl-port", 1), ("runtime-log-port", 1),
                                     ("metadata-port", 1), ("static-files", "/missing"),
                                     ("webrtc-stun-server", "stun://invalid-host:1"),
                                     ("webrtc-turn-server", "turn://invalid-host:1")):
@@ -140,12 +149,12 @@ def main() -> None:
         for index, pipeline in enumerate(pipelines):
             assert pipelines[1 - index].get_state(0)[1] == gst.State.PLAYING
             with ExitStack() as reservations:
-                new_ports, _ = reserve_ports(reservations, 3)
+                new_ports, _ = reserve_ports(reservations, port_count)
                 release_pipeline(pipeline, gst)
                 check_released_ports(port_sets[index])
                 check_endpoints(port_sets[1 - index])
                 sink = pipeline.get_by_name("sink")
-                for name, port in zip(("http-port", "ws-port", "ctrl-port"), new_ports):
+                for name, port in zip(PORT_PROPERTIES, new_ports):
                     sink.set_property(name, port)
             start_pipeline(gst, pipeline)
             assert pipeline.get_state(5 * gst.SECOND)[1] == gst.State.PLAYING
@@ -170,9 +179,9 @@ def main() -> None:
             assert pipeline.get_state(5 * gst.SECOND)[1] == gst.State.PLAYING
             check_endpoints(port_sets[1])
 
-        for conflict in range(3):
+        for conflict in range(port_count):
             with ExitStack() as reservations:
-                blocked_ports, sockets = reserve_ports(reservations, 3)
+                blocked_ports, sockets = reserve_ports(reservations, port_count)
                 for index, listener in enumerate(sockets):
                     if index != conflict:
                         listener.close()
@@ -192,7 +201,11 @@ def main() -> None:
                     bus.set_sync_handler(on_startup_error, blocked_ports[2])
                 try:
                     assert blocked.set_state(gst.State.READY) == gst.StateChangeReturn.FAILURE
-                    assert bus.timed_pop_filtered(gst.SECOND, gst.MessageType.ERROR)
+                    message = bus.timed_pop_filtered(gst.SECOND, gst.MessageType.ERROR)
+                    assert message is not None
+                    if PORT_PROPERTIES[conflict] == "runtime-log-port":
+                        error, _ = message.parse_error()
+                        assert f"runtime logs={blocked_ports[conflict]}" in error.message
                     if conflict == 0:
                         assert control_connections == [errno.ECONNREFUSED], control_connections
                     # Rollback must release ports before the failed pipeline is destroyed.

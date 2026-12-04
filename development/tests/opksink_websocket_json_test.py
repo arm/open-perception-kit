@@ -18,17 +18,20 @@
 
 from collections import deque
 from contextlib import ExitStack
+import ctypes
 import json
+import os
 from pathlib import Path
 import sys
+from tempfile import TemporaryDirectory
 from threading import Event
 from time import monotonic, sleep
 
 import gi
 from gi.repository import GLib, GObject
 
-from pipeline_test_utils import load_gstreamer_plugins, release_pipeline
-from opksink_configured_ports_test import reserve_ports
+from pipeline_test_utils import load_gstreamer_plugins, release_pipeline, write_test_opchain
+from opksink_configured_ports_test import PORT_PROPERTIES, reserve_ports
 
 MODEL_TOGGLE_BURST_SIZE = 16
 CROSS_MODEL_TOGGLE_PAIR_COUNT = 100
@@ -36,9 +39,9 @@ REPORT_SETTLE_SECONDS = 0.5
 EDIT_CALLBACK_TIMEOUT_SECONDS = 10
 
 
-def wait_for(predicate, context="WebSocket activity"):
-    deadline = monotonic() + 5
-    timer = GLib.timeout_add(5000, lambda: True)
+def wait_for(predicate, context="WebSocket activity", *, timeout=5):
+    deadline = monotonic() + timeout
+    timer = GLib.timeout_add(timeout * 1000, lambda: True)
     try:
         while not predicate():
             assert monotonic() < deadline, f"Timed out waiting for {context}"
@@ -47,16 +50,221 @@ def wait_for(predicate, context="WebSocket activity"):
         GLib.source_remove(timer)
 
 
-def connect_websocket(session, port, context="WebSocket connection"):
+def connect_websocket(session, port, context="WebSocket connection", *, path="/"):
     from gi.repository import Soup
 
-    request = Soup.Message.new("GET", f"ws://127.0.0.1:{port}/")
+    request = Soup.Message.new("GET", f"ws://127.0.0.1:{port}{path}")
     connected = []
     session.websocket_connect_async(
         request, None, None, 0, None, lambda _, result: connected.append(result)
     )
     wait_for(lambda: connected, context)
     return session.websocket_connect_finish(connected[0])
+
+
+def check_empty_runtime_replay(session, pipeline):
+    log_port = pipeline.get_by_name("sink").get_property("runtime-log-port")
+    client = connect_websocket(session, log_port, path="/ws")
+    reports = []
+    client.connect("message", lambda _, kind, data: reports.append(json.loads(data.get_data())))
+    try:
+        client.send_text('{"type":"subscribe_runtime_logs"}')
+        wait_for(lambda: reports, "empty runtime replay")
+        assert reports == [{"type": "runtime_logs", "reset": True, "replayComplete": True, "records": []}]
+    finally:
+        client.close(1000, "done")
+
+
+def check_runtime_logs(session, pipeline, gst):
+    from gi.repository import Soup
+
+    sink = pipeline.get_by_name("sink")
+    log_port = sink.get_property("runtime-log-port")
+    subscription = json.dumps({"type": "subscribe_runtime_logs"})
+    canonical_stage = "detector-canonical"
+
+    def connect(port):
+        socket = connect_websocket(session, port, path="/ws")
+        reports = []
+        socket.connect("message", lambda _, kind, data: reports.append(json.loads(data.get_data())))
+        return socket, reports
+
+    def log_opchain_error(marker, owner, *, stage_id=None):
+        stage = gst.ElementFactory.make("opkinfer", "setup-stage")
+        if stage_id is not None:
+            stage.set_property("infer-id", stage_id)
+        stage.set_property("opchain-path", f"/nonexistent/opk-log-test/{marker}.json")
+        stage.set_locked_state(True)
+        assert owner.add(stage)
+        try:
+            assert stage.set_state(gst.State.PAUSED) == gst.StateChangeReturn.FAILURE
+        finally:
+            stage.set_state(gst.State.NULL)
+            owner.remove(stage)
+
+    def batches(reports):
+        return [report for report in reports if report.get("type") == "runtime_logs"]
+
+    def records(reports, marker):
+        prefix = f"Error while setting up op-chain [/nonexistent/opk-log-test/{marker}"
+        return [record for batch in batches(reports) for record in batch["records"]
+                if record["message"].startswith(prefix)]
+
+    def inference_errors(reports):
+        return [record for batch in batches(reports) for record in batch["records"]
+                if record["severity"] == "Error" and "runtime-inference-failure" in record["message"]]
+
+    def trigger_inference_error(reports):
+        with TemporaryDirectory() as directory:
+            descriptor = write_test_opchain(
+                directory, "runtime-inference", {"process-error": "runtime-inference-failure"}
+            )
+            stage = gst.parse_bin_from_description(
+                "videotestsrc num-buffers=1 ! video/x-raw,format=BGRA,width=32,height=32 ! "
+                f'opkinfer name=inference-stage infer-id={canonical_stage} opchain-path="{descriptor}" ! '
+                "fakesink async=false", False
+            )
+            assert pipeline.add(stage)
+            try:
+                assert stage.sync_state_with_parent()
+                wait_for(lambda: inference_errors(reports), "live inference error")
+            finally:
+                stage.set_state(gst.State.NULL)
+                pipeline.remove(stage)
+
+    def send_overrun_burst(control, marker):
+        # Each malformed command emits two Debug records. The last command logs a
+        # marker after those messages are handled, without changing pipeline state.
+        for _ in range(1600):
+            control.send_text("{")
+        control.send_text(json.dumps({"type": "model_toggle", "name": marker + "\0"}))
+
+    def has_marker(reports, marker):
+        return any(marker in record["message"] for batch in batches(reports)
+                   for record in batch["records"])
+
+    def overruns(reports):
+        return [batch for batch in batches(reports) if "droppedRecords" in batch]
+
+    def replay_completions(reports):
+        return [batch for batch in batches(reports) if batch.get("replayComplete") is True]
+
+    initial_marker = "runtime-replay-before-subscribe"
+    log_opchain_error(initial_marker, pipeline, stage_id=canonical_stage)
+    fallback_marker = "runtime-fallback-stage-id"
+    log_opchain_error(fallback_marker, pipeline)
+    control, control_reports = connect(sink.get_property("ctrl-port"))
+    client, reports = connect(log_port)
+    try:
+        control.send_text(subscription)
+        for invalid in ("{", "[]", "{}", '{"type":null}'):
+            client.send_text(invalid)
+        client.send_text(subscription)
+        wait_for(lambda: replay_completions(reports), "initial runtime replay")
+        assert batches(reports)[0]["reset"] is True
+        assert "droppedRecords" not in batches(reports)[0]
+        [initial] = records(reports, initial_marker)
+        assert initial["severity"] == "Error"
+        assert initial["stageId"] == canonical_stage
+        [fallback] = records(reports, fallback_marker)
+        assert fallback["stageId"] == "setup-stage"
+        assert isinstance(initial["timestampMs"], int) and initial["timestampMs"] > 0
+        assert int(initial["sequence"]) < int(fallback["sequence"])
+        assert any("pipeline_state" in report for report in control_reports)
+
+        live_marker = "runtime-live-after-subscribe"
+        client.send_text(json.dumps({"type": "change_pipeline_state", "state": "READY"}))
+        log_opchain_error(live_marker + "x" * 1500, pipeline, stage_id=canonical_stage)
+        wait_for(lambda: records(reports, live_marker), "live runtime log")
+        assert batches(reports)[-1]["reset"] is False
+        assert "droppedRecords" not in batches(reports)[-1]
+        assert "replayComplete" not in batches(reports)[-1]
+        [live] = records(reports, live_marker)
+        assert live["stageId"] == canonical_stage
+        assert len(live["message"].encode("utf-8")) == 1024
+        assert live["timestampMs"] >= initial["timestampMs"]
+        assert pipeline.get_state(0)[1] == gst.State.PLAYING
+
+        other_pipeline = gst.Pipeline.new(None)
+        foreign_marker = "other-pipeline-with-same-stage-id"
+        log_opchain_error(foreign_marker, other_pipeline, stage_id=canonical_stage)
+        wait_for(lambda: records(reports, foreign_marker), "process-wide foreign log")
+        [foreign] = records(reports, foreign_marker)
+        assert "stageId" not in foreign
+
+        trigger_inference_error(reports)
+        [inference] = inference_errors(reports)
+        assert inference["stageId"] == canonical_stage
+
+        client.close(1000, "test runtime replay on reconnect")
+        wait_for(lambda: client.get_state() == Soup.WebsocketState.CLOSED, "old log socket closure")
+        client, reports = connect(log_port)
+        client.send_text(subscription)
+        wait_for(lambda: replay_completions(reports), "runtime replay after reconnect")
+        assert batches(reports)[0]["reset"] is True
+        assert "droppedRecords" not in batches(reports)[0]
+        assert records(reports, initial_marker) == [initial]
+        assert records(reports, fallback_marker) == [fallback]
+        assert records(reports, live_marker) == [live]
+        assert records(reports, foreign_marker) == [foreign]
+        assert inference_errors(reports) == [inference]
+
+        unsubscribed, unsubscribed_reports = connect(log_port)
+        try:
+            for marker in ("runtime-first-overrun", "runtime-second-overrun"):
+                previous_overruns = len(overruns(reports))
+                send_overrun_burst(control, marker)
+                wait_for(lambda: len(overruns(reports)) > previous_overruns
+                         and has_marker(reports, marker), f"runtime log gap and marker {marker}")
+
+            assert all(batch["reset"] is False for batch in batches(reports)[1:])
+            for batch in overruns(reports):
+                assert "replayComplete" not in batch
+                assert type(batch["droppedRecords"]) is int and batch["droppedRecords"] > 0
+                assert len(batch["records"]) == 64
+                assert all(record["severity"] == "Debug" for record in batch["records"])
+                assert all("\x1b" not in record["message"] for record in batch["records"])
+            assert not batches(control_reports)
+            assert all(report.get("type") == "runtime_logs" for report in reports)
+            assert not batches(unsubscribed_reports)
+
+            # The burst filled the ring. A full snapshot completes on its 16th batch,
+            # even if a newer record arrives while the replay is still in progress.
+            unsubscribed.send_text(subscription)
+            wait_for(lambda: batches(unsubscribed_reports), "first full-ring replay batch")
+            later_marker = "runtime-emitted-during-replay"
+            log_opchain_error(later_marker, pipeline)
+            wait_for(lambda: records(unsubscribed_reports, later_marker),
+                     "live record after replay boundary", timeout=8)
+            replay = batches(unsubscribed_reports)
+            assert replay[0]["reset"] is True
+            assert [len(batch["records"]) for batch in replay[:16]] == [64] * 16
+            assert not overruns(replay)
+            assert replay_completions(replay) == [replay[15]]
+            first_sequence = int(replay[0]["records"][0]["sequence"])
+            assert [int(record["sequence"]) for batch in replay[:16] for record in batch["records"]] == list(
+                range(first_sequence, first_sequence + 1024)
+            )
+            assert records(replay[:16], later_marker) == []
+
+            # A replay can overrun before reaching its original boundary. The catch-up
+            # batch completes it when the cursor jumps beyond that boundary.
+            unsubscribed_reports.clear()
+            unsubscribed.send_text(subscription)
+            wait_for(lambda: batches(unsubscribed_reports), "first batch before overrun")
+            assert unsubscribed_reports[0]["reset"] is True
+            assert not replay_completions(unsubscribed_reports)
+            send_overrun_burst(control, "runtime-overrun-during-replay")
+            wait_for(lambda: replay_completions(unsubscribed_reports), "replay completion after overrun")
+            [completion] = replay_completions(unsubscribed_reports)
+            assert completion in overruns(unsubscribed_reports)
+            assert completion["reset"] is False
+        finally:
+            unsubscribed.close(1000, "done")
+    finally:
+        control.close(1000, "done")
+        if client.get_state() == Soup.WebsocketState.OPEN:
+            client.close(1000, "done")
 
 
 def create_sdp_offer(gst):
@@ -325,6 +533,7 @@ def check_model_edit_lifecycle(gst, port_properties):
             )
             model_parent = pipeline if stop_on_removal else pipeline.get_by_name("second-group")
             model = model_parent.get_by_name("shared-model")
+            model.set_property("infer-id", "edit-canonical-stage")
             sink = pipeline.get_by_name("sink")
             for name, port in zip(port_properties, ports):
                 sink.set_property(name, port)
@@ -347,6 +556,9 @@ def check_model_edit_lifecycle(gst, port_properties):
                 websocket.connect("message", receive, index)
                 sockets.append(websocket)
             wait_for(lambda: all(reports), "both browser snapshots")
+            stage_ids = {model["stageId"] for model in reports[0][-1]["models"]}
+            assert stage_ids == ({"edit-canonical-stage"} if stop_on_removal
+                                 else {"shared-model", "edit-canonical-stage"})
             editor = reports[0][-1]["model_editor"]
             group_ids = [group["id"] for group in editor["modelGroups"]]
             assert len(set(group_ids)) == len(group_ids), "Nested groups must have distinct IDs"
@@ -518,9 +730,16 @@ def check_messages():
     gi.require_version("Soup", "3.0")
     from gi.repository import Soup
 
-    plugin, endpoint, inference_plugin = sys.argv[1:]
+    plugin, endpoint, inference_plugin, test_op = sys.argv[1:]
+    if endpoint == "runtime-logs-empty":
+        os.environ["OPK_LOG_LEVEL"] = "0"
+        os.environ["OPK_LOG_TARGETS"] = "none"
+    elif endpoint == "runtime-logs":
+        os.environ["OPK_LOG_LEVEL"] = "5"
+        os.environ["OPK_LOG_TARGETS"] = "none"
+        ctypes.CDLL(test_op)
     gst = load_gstreamer_plugins([Path(plugin), Path(inference_plugin)])
-    port_properties = ("http-port", "ws-port", "ctrl-port")
+    port_properties = PORT_PROPERTIES
     with ExitStack() as reservations:
         ports, _ = reserve_ports(reservations, len(port_properties))
         pipeline = gst.parse_launch(
@@ -545,6 +764,10 @@ def check_messages():
         if endpoint == "control":
             check_model_registration(session, pipeline, gst)
             check_control(session, pipeline, gst)
+        elif endpoint == "runtime-logs":
+            check_runtime_logs(session, pipeline, gst)
+        elif endpoint == "runtime-logs-empty":
+            check_empty_runtime_replay(session, pipeline)
         else:
             check_webrtc(session, pipeline, gst)
     finally:

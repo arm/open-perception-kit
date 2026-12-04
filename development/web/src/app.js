@@ -27,5 +27,6 @@ import './video-layout.js';
 import './performance-metrics.js';
 import './inference-output.js';
 import './debug-log.js';
+import './runtime-log-ws.js';
 import './metadata-ws.js';
 import './client-osd.js';

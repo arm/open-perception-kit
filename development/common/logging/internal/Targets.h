@@ -17,7 +17,7 @@
 
 #pragma once
 
-#include "LogTypes.h"
+#include "LogReplay.h"
 
 #include <cstdint>
 #include <memory>
@@ -29,7 +29,8 @@ namespace opk::log {
 struct Record {
     Level m_level{Level::Off};
     std::string m_message;
-    std::uint64_t m_sequence{0};
+    std::int64_t m_timestampMs{0};
+    std::shared_ptr<const StageContext> m_stage;
 };
 
 class Target {

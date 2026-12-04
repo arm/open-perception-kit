@@ -17,6 +17,7 @@
 
 import {createWebRtcClient} from './webrtc_client.js';
 import {resolveWebRtcIceConfig, resolveWebRtcTimingConfig} from './webrtc_config.js';
+import {appendWebRtcLog} from './debug-log.js';
 
 // ===== UI ELEMENT REFERENCES =====
 const video = document.getElementById('video');
@@ -26,7 +27,6 @@ const statusSubtextEl = document.getElementById('status-subtext');
 const statusLineEl = document.getElementById('status-line');
 const overlay = document.getElementById('video-overlay');
 const overlayText = document.getElementById('overlay-text');
-const logEl = document.getElementById('log');
 
 // ===== UI HELPERS =====
 function setStatus(state, label, subtext) {
@@ -66,18 +66,6 @@ function setStatusLine(text) {
     }
 }
 
-function appendLog(message, type = 'info') {
-    const div = document.createElement('div');
-    div.className = 'log-line' + (type === 'error' ? ' error' : '');
-    const time = new Date().toLocaleTimeString();
-    div.innerHTML = `<span>[${time}]</span> <span class="log-tag">${type === 'error' ? 'ERR' : 'LOG'}</span>`;
-    div.append(String(message));
-    logEl.appendChild(div);
-    logEl.scrollTop = logEl.scrollHeight;
-
-    console[type === 'error' ? 'error' : 'log']('[WebRTC UI]', message);
-}
-
 // ===== WEBRTC + SIGNALING LOGIC =====
 const WS_PROTO = location.protocol === 'https:' ? 'wss' : 'ws';
 const WS_HOST = location.hostname;
@@ -95,14 +83,14 @@ const client = createWebRtcClient({
     signalingUrl: SIGNALING_URL,
     ...WEBRTC_TIMING_CONFIG,
     ...WEBRTC_ICE_CONFIG,
-    logger: appendLog,
+    logger: appendWebRtcLog,
     onStatus: setStatus,
     onVideoFrame: (message) => {
         window.dispatchEvent(new CustomEvent('video-frame-metadata', {detail: message}));
     },
     onRemoteTrack: (track) => {
         if (track.kind === 'audio')
-            appendLog('Audio track attached. If muted=false, you should hear sound.');
+            appendWebRtcLog('Audio track attached. If muted=false, you should hear sound.');
     },
     WebSocketFactory: (url) => new WebSocket(url),
     RTCPeerConnectionFactory: (options) => new RTCPeerConnection(options),

@@ -795,7 +795,7 @@ test(
   timeout : 90,
 )
 test('gst_video_buffer_tests', gst_video_buffer_tests)
-foreach endpoint : ['control', 'webrtc']
+foreach endpoint : ['control', 'webrtc', 'runtime-logs', 'runtime-logs-empty']
   test(
     'opksink_websocket_json_' + endpoint,
     gst_python,
@@ -804,8 +804,9 @@ foreach endpoint : ['control', 'webrtc']
       opkinferpre.full_path(),
       endpoint,
       gstopkinfer.full_path(),
+      qos_delay_op.full_path(),
     ],
-    depends : [opkinferpre, gstopkinfer],
+    depends : [opkinferpre, gstopkinfer, qos_delay_op],
     is_parallel : false,
     timeout : 20,
   )

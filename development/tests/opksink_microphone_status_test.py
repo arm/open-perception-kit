@@ -30,13 +30,14 @@ from gi.repository import Soup
 def main():
     gst = load_gstreamer_plugins([Path(path) for path in sys.argv[1:]])
     session = Soup.Session()
-    reservations = [socket.socket() for _ in range(3)]
+    reservations = [socket.socket() for _ in range(4)]
     for reservation in reservations:
         reservation.bind(("127.0.0.1", 0))
-    http_port, ws_port, ctrl_port = [item.getsockname()[1] for item in reservations]
+    http_port, ws_port, ctrl_port, runtime_log_port = [item.getsockname()[1] for item in reservations]
     pipeline = gst.parse_launch(
         f"videotestsrc is-live=true ! video/x-raw,format=BGRA ! "
-        f"opksink name=sink http-port={http_port} ws-port={ws_port} ctrl-port={ctrl_port}"
+        f"opksink name=sink http-port={http_port} ws-port={ws_port} ctrl-port={ctrl_port} "
+        f"runtime-log-port={runtime_log_port}"
     )
     for reservation in reservations:
         reservation.close()
