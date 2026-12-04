@@ -33,7 +33,7 @@ jobs:
       - name: Install test dependencies
         run: |
           python3 -m venv "$RUNNER_TEMP/coverage-venv"
-          "$RUNNER_TEMP/coverage-venv/bin/pip" install -r requirements/health-report.txt "$(grep '^PyYAML==' requirements/sdk.txt)" -e tools/opk-ci
+          "$RUNNER_TEMP/coverage-venv/bin/pip" install -r requirements/common.txt -r requirements/health-report.txt "$(grep '^PyYAML==' requirements/sdk.txt)" -e tools/opk-ci
           echo "$RUNNER_TEMP/coverage-venv/bin" >> "$GITHUB_PATH"
       - name: Measure Python coverage
         env:
