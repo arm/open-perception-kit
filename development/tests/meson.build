@@ -1066,3 +1066,12 @@ test('voice_pipeline_cli', python,
   args: [files('voice_pipeline_cli_test.py'), voice_pipeline.full_path()],
   depends: voice_pipeline,
 )
+
+image_resize_tests = executable(
+  'image_resize_tests',
+  ['image_resize_test.cpp'],
+  include_directories : [common_include],
+  dependencies : [gtest_main_dep, gtest_dep, opk_deps],
+  link_with : [common],
+)
+test('image_resize_tests', image_resize_tests)
