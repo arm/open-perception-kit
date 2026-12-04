@@ -23,12 +23,18 @@ const filterRegion = document.getElementById('debugLogFilterRegion');
 const filterDisclosure = document.getElementById('toggleDebugLogFilters');
 const stageMenu = document.getElementById('logInferenceStage');
 const MAX_RUNTIME_ROWS = 1024;
+const TAIL_THRESHOLD_PX = 24;
 const runtimeRows = [];
 const excludedSources = new Set();
 const excludedSeverities = new Set();
 const modelStageNames = new Map();
 let stageLabels = new Map();
 let selectedStageId = '';
+
+function isFollowingTail(log) {
+    const height = log.clientHeight;
+    return height > 0 && log.scrollHeight - height - log.scrollTop <= TAIL_THRESHOLD_PX;
+}
 
 function applyRowVisibility(row) {
     const {source, severity, stageId} = row.dataset;
@@ -107,9 +113,10 @@ function setModelStages(event) {
 
 export function appendWebRtcLog(message, type = 'info') {
     if (logEl) {
+        const followTail = isFollowingTail(logEl);
         const severity = type === 'error' ? 'Error' : 'Info';
-        appendLogLine(logEl, {source: 'WebRTC', severity, message: String(message), timestampMs: Date.now()});
-        logEl.scrollTop = logEl.scrollHeight;
+        const row = appendLogLine(logEl, {source: 'WebRTC', severity, message: String(message), timestampMs: Date.now()});
+        if (followTail && !row.hidden) logEl.scrollTop = logEl.scrollHeight;
         updateCopyButtonState();
     }
     console[type === 'error' ? 'error' : 'log']('[WebRTC UI]', message);
@@ -118,6 +125,7 @@ export function appendWebRtcLog(message, type = 'info') {
 export function appendRuntimeLogs({reset, records, droppedRecords}) {
     if (!logEl || !Array.isArray(records)) return;
 
+    const followTail = isFollowingTail(logEl);
     if (reset) {
         for (const row of runtimeRows.splice(0)) row.remove();
     }
@@ -140,9 +148,10 @@ export function appendRuntimeLogs({reset, records, droppedRecords}) {
     for (const row of runtimeRows.splice(0, Math.max(0, runtimeRows.length - MAX_RUNTIME_ROWS))) {
         row.remove();
     }
+    const scrollToTail = followTail && rows.querySelector('.log-line:not([hidden])');
     logEl.append(rows);
     refreshStages();
-    logEl.scrollTop = logEl.scrollHeight;
+    if (scrollToTail) logEl.scrollTop = logEl.scrollHeight;
     updateCopyButtonState();
 }
 

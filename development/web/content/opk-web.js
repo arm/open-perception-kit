@@ -681,12 +681,17 @@ var filterRegion = document.getElementById("debugLogFilterRegion");
 var filterDisclosure = document.getElementById("toggleDebugLogFilters");
 var stageMenu = document.getElementById("logInferenceStage");
 var MAX_RUNTIME_ROWS = 1024;
+var TAIL_THRESHOLD_PX = 24;
 var runtimeRows = [];
 var excludedSources = /* @__PURE__ */ new Set();
 var excludedSeverities = /* @__PURE__ */ new Set();
 var modelStageNames = /* @__PURE__ */ new Map();
 var stageLabels = /* @__PURE__ */ new Map();
 var selectedStageId = "";
+function isFollowingTail(log) {
+  const height = log.clientHeight;
+  return height > 0 && log.scrollHeight - height - log.scrollTop <= TAIL_THRESHOLD_PX;
+}
 function applyRowVisibility(row) {
   const { source, severity, stageId } = row.dataset;
   row.hidden = excludedSources.has(source) || excludedSeverities.has(severity) || selectedStageId !== "" && !excludedSources.has("OPK runtime") && stageId !== selectedStageId;
@@ -756,15 +761,17 @@ function setModelStages(event) {
 }
 function appendWebRtcLog(message, type = "info") {
   if (logEl) {
+    const followTail = isFollowingTail(logEl);
     const severity = type === "error" ? "Error" : "Info";
-    appendLogLine(logEl, { source: "WebRTC", severity, message: String(message), timestampMs: Date.now() });
-    logEl.scrollTop = logEl.scrollHeight;
+    const row = appendLogLine(logEl, { source: "WebRTC", severity, message: String(message), timestampMs: Date.now() });
+    if (followTail && !row.hidden) logEl.scrollTop = logEl.scrollHeight;
     updateCopyButtonState();
   }
   console[type === "error" ? "error" : "log"]("[WebRTC UI]", message);
 }
 function appendRuntimeLogs({ reset, records, droppedRecords }) {
   if (!logEl || !Array.isArray(records)) return;
+  const followTail = isFollowingTail(logEl);
   if (reset) {
     for (const row of runtimeRows.splice(0)) row.remove();
   }
@@ -789,9 +796,10 @@ function appendRuntimeLogs({ reset, records, droppedRecords }) {
   for (const row of runtimeRows.splice(0, Math.max(0, runtimeRows.length - MAX_RUNTIME_ROWS))) {
     row.remove();
   }
+  const scrollToTail = followTail && rows.querySelector(".log-line:not([hidden])");
   logEl.append(rows);
   refreshStages();
-  logEl.scrollTop = logEl.scrollHeight;
+  if (scrollToTail) logEl.scrollTop = logEl.scrollHeight;
   updateCopyButtonState();
 }
 async function copyLog() {

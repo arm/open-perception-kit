@@ -593,6 +593,94 @@ test('the log socket reconnects independently and Copy includes both log sources
     .toHaveText([/Skipped 1 runtime log record$/]);
 });
 
+test('Debug log follows visible traffic only while the reader is near the tail', async ({page}) => {
+  const record = (message, severity = 'Error') => ({timestampMs: Date.now(), severity, message});
+  const batch = (records, reset = false, droppedRecords) =>
+    JSON.stringify({type: 'runtime_logs', reset, records, droppedRecords});
+  let logSocket;
+  let signaling;
+  let subscriptions = 0;
+  await page.emulateMedia({reducedMotion: 'reduce'});
+  await page.routeWebSocket('**/ws', async ws => {
+    const port = Number(new URL(ws.url()).port);
+    const config = page.evaluate(() => window.OPK_CONFIG);
+    ws.onMessage(async message => {
+      if (port !== (await config).runtimeLogPort || JSON.parse(message).type !== 'subscribe_runtime_logs') return;
+      logSocket = ws;
+      const replay = ++subscriptions;
+      ws.send(batch(Array.from({length: 1020}, (_, index) => record(`Replay ${replay} row ${index}`)), true));
+    });
+    if (port === (await config).wsPort) signaling = ws;
+  });
+  await page.goto('/', {waitUntil: 'domcontentloaded'});
+  await page.getByRole('button', {name: 'Show debug log'}).click();
+
+  const log = page.locator('#log');
+  const findRow = message => log.locator('.log-line').filter({hasText: message});
+  const info = page.getByRole('group', {name: 'Severity'}).getByRole('button', {name: 'Info'});
+  const position = () => log.evaluate(el => el.scrollTop);
+  const distance = () => log.evaluate(el => el.scrollHeight - el.clientHeight - el.scrollTop);
+  const setDistance = pixels => log.evaluate((el, gap) => {
+    el.scrollTop = el.scrollHeight - el.clientHeight - gap;
+  }, pixels);
+  const setPosition = pixels => log.evaluate((el, top) => { el.scrollTop = top; }, pixels);
+  const waitForRow = async message => {
+    await expect(findRow(message)).toHaveCount(1);
+    await page.evaluate(() => new Promise(requestAnimationFrame));
+  };
+  await waitForRow('Replay 1 row 1019');
+  await expect.poll(() => !!signaling).toBe(true);
+
+  await info.click();
+  await setDistance(12);
+  const nearTail = await position();
+  logSocket.send(batch([record('Hidden runtime traffic', 'Info')]));
+  await waitForRow('Hidden runtime traffic');
+  await expect(findRow('Hidden runtime traffic')).toBeHidden();
+  expect(await position()).toBe(nearTail);
+  signaling.send(JSON.stringify({type: 'Hidden signaling traffic'}));
+  await waitForRow('Received signaling message: Hidden signaling traffic');
+  expect(await position()).toBe(nearTail);
+
+  await info.click();
+  await setPosition(200);
+  logSocket.send(batch([record('Visible runtime while reading')]));
+  await waitForRow('Visible runtime while reading');
+  expect(await position()).toBe(200);
+  signaling.send(JSON.stringify({type: 'Visible signaling while reading'}));
+  await waitForRow('Received signaling message: Visible signaling while reading');
+  expect(await position()).toBe(200);
+
+  await setDistance(24);
+  logSocket.send(batch([record('Visible runtime follows the tail')]));
+  await waitForRow('Visible runtime follows the tail');
+  expect(await distance()).toBeLessThan(1);
+  await setDistance(12);
+  signaling.send(JSON.stringify({type: 'Visible signaling follows the tail'}));
+  await waitForRow('Received signaling message: Visible signaling follows the tail');
+  expect(await distance()).toBeLessThan(1);
+  await setDistance(12);
+  logSocket.send(batch([], false, 23));
+  await waitForRow('Skipped 23 runtime log records');
+  expect(await distance()).toBeLessThan(1);
+
+  await setPosition(300);
+  logSocket.send(batch([record('Eviction starts'), record('Eviction finishes')]));
+  await waitForRow('Eviction finishes');
+  await expect(findRow(/Replay 1 row 0$/)).toHaveCount(0);
+  expect(await distance()).toBeGreaterThan(24);
+
+  await logSocket.close();
+  await waitForRow('Replay 2 row 1019');
+  expect(await distance()).toBeGreaterThan(24);
+  await expect(findRow('Received signaling message: Visible signaling while reading')).toHaveCount(1);
+
+  await setDistance(12);
+  await logSocket.close();
+  await waitForRow('Replay 3 row 1019');
+  expect(await distance()).toBeLessThan(1);
+});
+
 test('Debug log exclusions and inference stage apply to visible rows, replay and Copy', async ({page, context}) => {
   const timestampMs = Date.UTC(2026, 0, 2, 3, 4, 5, 678);
   const records = [
