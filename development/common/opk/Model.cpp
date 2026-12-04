@@ -21,19 +21,43 @@
 namespace opk {
 
 bool ModelInput::tryGetImageTensorSize(size_t &outWidth, size_t &outHeight) const {
-    if (shape.rank == 4) {
-        if (shape.dims[1] == 1 || shape.dims[1] == 3) {
-            outWidth = shape.dims[3];
-            outHeight = shape.dims[2];
-            return true;
+    if (shape.rank != 4) {
+        return false;
+    }
+
+    bool channelsLast = false;
+    switch (dataKind) {
+    case DataKind::ImageRgbHwc:
+    case DataKind::ImageBgraHwc:
+        if (shape.dims[3] != (dataKind == DataKind::ImageRgbHwc ? 3 : 4)) {
+            return false;
         }
-        if (shape.dims[3] == 1 || shape.dims[3] == 3) {
-            outWidth = shape.dims[2];
-            outHeight = shape.dims[1];
-            return true;
+        channelsLast = true;
+        break;
+    case DataKind::ImageRgbChw:
+    case DataKind::ImageBgrChw:
+        if (shape.dims[1] != 3) {
+            return false;
+        }
+        break;
+    default:
+        // Inputs without an explicit channel order retain shape-based discovery.
+        if (shape.dims[1] != 1 && shape.dims[1] != 3) {
+            if (shape.dims[3] != 1 && shape.dims[3] != 3) {
+                return false;
+            }
+            channelsLast = true;
         }
     }
-    return false;
+
+    const int width = shape.dims[channelsLast ? 2 : 3];
+    const int height = shape.dims[channelsLast ? 1 : 2];
+    if (width <= 0 || height <= 0) {
+        return false;
+    }
+    outWidth = static_cast<size_t>(width);
+    outHeight = static_cast<size_t>(height);
+    return true;
 }
 
 TensorView Model::createOutputTensorView(size_t index, const uint8_t *data) const {

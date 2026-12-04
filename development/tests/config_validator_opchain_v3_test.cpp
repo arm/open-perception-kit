@@ -759,3 +759,19 @@ TEST(ConfigValidator, ExplicitRolesClassifyCustomStageNames) {
     }
     EXPECT_TRUE(opk::config::validateOpChainSemantics(descriptor).ok());
 }
+
+TEST(ConfigValidator, GenericImageSamplingAcceptsNearestAndBilinear) {
+    const auto path = std::filesystem::path{OPK_REPOSITORY_ROOT} /
+                      "config/models/ultraface-rfb-320/opchain.json";
+    std::ifstream input(path);
+    ASSERT_TRUE(input);
+    auto document = nlohmann::json::parse(input);
+    EXPECT_FALSE(document["ops"][1]["attributes"].contains("sampling"));
+    ASSERT_TRUE(opk::config::validateOpChainJson(document.dump(), path.string()));
+    for (const auto *const sampling : {"nearest", "bilinear"}) {
+        document["ops"][1]["attributes"]["sampling"] = sampling;
+        EXPECT_TRUE(opk::config::validateOpChainJson(document.dump(), path.string()));
+    }
+    document["ops"][1]["attributes"]["sampling"] = "unknown";
+    EXPECT_FALSE(opk::config::validateOpChainJson(document.dump(), path.string()));
+}

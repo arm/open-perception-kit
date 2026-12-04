@@ -16,6 +16,8 @@
  */
 
 #include "GenericImagePreprocessOp.h"
+#include "opk/BilinearImageTensor.h"
+#include <cstring>
 
 #include <algorithm>
 #include <cstdint>
@@ -163,11 +165,16 @@ opk::Result<void> GenericImagePreprocessOp::bind(size_t index,
         }
     }
 
-    // sanity check
-    if (inputImageTensorIndex == opk::InvalidTensorIndex) {
-        return tl::unexpected(OPK_ERROR(
-            opk::ErrorFlag::InvalidOpChain,
-            "GenericImagePreprocessOp cannot find an upcoming tensor index to work with"));
+    if (inputImageTensorIndex >= upcomingInferenceModel.inputs.size()) {
+        return tl::unexpected(
+            OPK_ERROR(opk::ErrorFlag::InvalidOpChain,
+                      "GenericImagePreprocess image tensor index is out of range"));
+    }
+
+    if (bilinear &&
+        !opk::supportsBilinearImageTensor(upcomingInferenceModel.inputs[inputImageTensorIndex])) {
+        return tl::unexpected(OPK_ERROR(opk::ErrorFlag::InvalidOpChain,
+                                        "Bilinear sampling requires a fixed Float32 RGB/BGR input"));
     }
 
     return {};
@@ -179,6 +186,15 @@ opk::Result<void> GenericImagePreprocessOp::configure(const opk::AttributeMap &a
         attributes.getStringOrDefault("inputImageSourceName", "pipelineVideoFrame");
     inputImageTensorIndex =
         attributes.getIntOrDefault("inputImageTensorIndex", opk::InvalidTensorIndex);
+    if (attributes.contains("sampling") && !attributes.at("sampling").isString()) {
+        return tl::unexpected(OPK_ERROR(opk::ErrorFlag::InvalidData, "sampling must be a string"));
+    }
+    const auto sampling = attributes.getStringOrDefault("sampling", "nearest");
+    if (sampling != "nearest" && sampling != "bilinear") {
+        return tl::unexpected(
+            OPK_ERROR(opk::ErrorFlag::InvalidData, "sampling must be nearest or bilinear"));
+    }
+    bilinear = sampling == "bilinear";
     return {};
 }
 
@@ -272,10 +288,47 @@ GenericImagePreprocessOp::process(opk::op::OpChainContext &opChainContext) {
             opk::computeLetterboxInnerRect(cropRect, setup.imageDestinationDesc.rect);
     }
 
-    // call tensor building
-    const auto result{genericImageInputTensorBuilder.build(setup)};
-    if (result.has_value() == false) {
-        return tl::unexpected(result.error());
+    if (bilinear) {
+        const auto &plane = source->planes[0];
+        const size_t channels = source->format == opk::RawImagePixelFormat::Bgra ? 4 : 3;
+        if (source->planeCount != 1 ||
+            !cropRect.fitsWithin(source->surfaceWidth, source->surfaceHeight) ||
+            cropRect.isEmpty() ||
+            cropRect.y > plane.byteCount / std::max(size_t{1}, plane.strideBytes) ||
+            cropRect.x > plane.byteCount / channels) {
+            return tl::unexpected(
+                OPK_ERROR(opk::ErrorFlag::InvalidData, "Invalid bilinear source crop"));
+        }
+        const size_t rowOffset = cropRect.y * plane.strideBytes;
+        const size_t columnOffset = cropRect.x * channels;
+        if (rowOffset > plane.byteCount || columnOffset > plane.byteCount - rowOffset) {
+            return tl::unexpected(
+                OPK_ERROR(opk::ErrorFlag::InvalidData, "Bilinear crop exceeds source plane"));
+        }
+        const size_t offset = rowOffset + columnOffset;
+        const auto image =
+            opk::buildBilinearImageTensor({plane.data + offset, plane.byteCount - offset},
+                                          cropRect.width,
+                                          cropRect.height,
+                                          plane.strideBytes,
+                                          source->format,
+                                          inputTensor);
+        if (!image) {
+            return tl::unexpected(image.error());
+        }
+        if (image->pixels.size() != destination->planes[0].byteCount / sizeof(float)) {
+            return tl::unexpected(OPK_ERROR(opk::ErrorFlag::InvalidData,
+                                            "Bilinear output differs from tensor capacity"));
+        }
+        std::memcpy(destination->planes[0].mutableData,
+                    image->pixels.data(),
+                    image->pixels.size() * sizeof(float));
+        letterboxInnerRect = {image->left, image->top, image->width, image->height};
+    } else {
+        const auto result = genericImageInputTensorBuilder.build(setup);
+        if (!result) {
+            return tl::unexpected(result.error());
+        }
     }
 
     opChainContext.inferenceInfo.image =
