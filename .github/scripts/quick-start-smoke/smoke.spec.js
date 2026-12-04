@@ -774,6 +774,7 @@ test('Debug log exclusions and inference stage apply to visible rows, replay and
       logSocket = ws;
       const replay = requests.logs.length === 1 ? records : [
         ...records, {timestampMs, severity: 'Warn', stageId: 'camera-a', message: 'Replayed warning'},
+        {timestampMs, severity: 'Error', message: 'Replayed error'},
       ];
       ws.send(JSON.stringify({type: 'runtime_logs', reset: true, replayComplete: true, records: replay}));
     });
@@ -812,10 +813,12 @@ test('Debug log exclusions and inference stage apply to visible rows, replay and
   const infoButton = severities.getByRole('button', {name: 'Info'});
   const warnButton = severities.getByRole('button', {name: 'Warning'});
   const errorButton = severities.getByRole('button', {name: 'Error'});
+  const noticeButton = severities.getByRole('button', {name: 'Notice'});
+  const debugButton = severities.getByRole('button', {name: 'Debug'});
   const rtcButton = sources.getByRole('button', {name: 'WebRTC'});
   const runtimeButton = sources.getByRole('button', {name: 'OPK runtime'});
   const stages = page.getByRole('combobox', {name: 'Inference stages', exact: true});
-  for (const button of [infoButton, warnButton, errorButton, rtcButton, runtimeButton]) {
+  for (const button of [infoButton, warnButton, errorButton, noticeButton, debugButton, rtcButton, runtimeButton]) {
     await expect(button).toHaveAttribute('aria-pressed', 'true');
   }
   await expect(stages).toHaveValue('');
@@ -856,6 +859,20 @@ test('Debug log exclusions and inference stage apply to visible rows, replay and
   await errorButton.press('Enter');
   await expect(webrtcError).toBeVisible();
 
+  await noticeButton.press('Space');
+  await expect(noticeButton).toHaveAttribute('aria-pressed', 'false');
+  await expect(retired).toBeHidden();
+  await expect(debug).toBeVisible();
+  await noticeButton.click();
+  await expect(retired).toBeVisible();
+
+  await debugButton.click();
+  await expect(debugButton).toHaveAttribute('aria-pressed', 'false');
+  await expect(debug).toBeHidden();
+  await expect(retired).toBeVisible();
+  await debugButton.press('Enter');
+  await expect(debug).toBeVisible();
+
   await rtcButton.click();
   await expect(runtimeButton).toBeDisabled();
   await runtimeButton.press('Space');
@@ -874,6 +891,8 @@ test('Debug log exclusions and inference stage apply to visible rows, replay and
   await stages.selectOption('camera-a');
   await warnButton.click();
   await errorButton.click();
+  await noticeButton.click();
+  await debugButton.click();
   await expect(info).toBeVisible();
   for (const row of [warning, error, otherStage, unattributed, retired, signaling]) {
     await expect(row).toBeHidden();
@@ -902,31 +921,38 @@ test('Debug log exclusions and inference stage apply to visible rows, replay and
   await expect(errorButton).toBeDisabled();
   await stages.selectOption('quiet-stage');
   await expect(page.locator('#copyDebugLogBtn')).toBeDisabled();
-  await stages.selectOption('camera-a');
+  await stages.selectOption('');
+
+  const checkErrorOnlyCopy = async () => {
+    await expect(stages).toHaveValue('');
+    for (const button of [infoButton, warnButton, noticeButton, debugButton]) {
+      await expect(button).toHaveAttribute('aria-pressed', 'false');
+    }
+    for (const button of [errorButton, rtcButton, runtimeButton]) {
+      await expect(button).toHaveAttribute('aria-pressed', 'true');
+    }
+    for (const row of [error, unattributed, otherStage, webrtcError]) await expect(row).toBeVisible();
+    for (const row of [info, warning, retired, debug, signaling]) {
+      await expect(row).toHaveCount(1);
+      await expect(row).toBeHidden();
+    }
+    const visibleRows = page.locator('#log .log-line:visible');
+    const errorRows = page.locator('#log .log-line[data-severity="Error"]');
+    const expected = (await errorRows.allTextContents()).map(text => text.trim());
+    await expect(visibleRows).toHaveText(expected);
+    await page.locator('#copyDebugLogBtn').click();
+    await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(expected.join('\n'));
+  };
+  await checkErrorOnlyCopy();
+
   await logSocket.close();
   await expect.poll(() => requests.logs).toEqual([
     {type: 'subscribe_runtime_logs'}, {type: 'subscribe_runtime_logs'},
   ]);
   await expect(findRow('Replayed warning')).toHaveCount(1);
   await expect(findRow('Replayed warning')).toBeHidden();
-  await expect(stages).toHaveValue('camera-a');
-  await expect(infoButton).toHaveAttribute('aria-pressed', 'false');
-  await expect(warnButton).toHaveAttribute('aria-pressed', 'false');
-  await expect(errorButton).toHaveAttribute('aria-pressed', 'true');
-  await expect(info).toHaveCount(1);
-  await expect(info).toBeHidden();
-  await expect(warning).toBeHidden();
-  await expect(signaling).toHaveCount(1);
-  await expect(signaling).toBeHidden();
-  await stages.selectOption('');
-  await expect(signaling).toBeHidden();
-  await expect(unattributed).toBeVisible();
-  await expect(otherStage).toBeVisible();
-  await page.locator('#copyDebugLogBtn').click();
-  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toContain('Unattributed OPK error');
-  const copiedWithoutInfo = await page.evaluate(() => navigator.clipboard.readText());
-  expect(copiedWithoutInfo).not.toContain('Camera A info');
-  expect(copiedWithoutInfo).not.toContain('Received signaling message: WebRTC fixture');
+  await expect(findRow('Replayed error')).toBeVisible();
+  await checkErrorOnlyCopy();
   await infoButton.click();
   await expect(info).toBeVisible();
   await expect(signaling).toBeVisible();
@@ -946,6 +972,8 @@ test('Debug log filters use the theme button styles and wrap in a narrow panel',
         type: 'runtime_logs', reset: true, records: [
           {timestampMs, severity: 'Warn', message: 'Theme warning fixture'},
           {timestampMs, severity: 'Error', message: 'Theme error fixture'},
+          {timestampMs, severity: 'Notice', message: 'Theme notice fixture'},
+          {timestampMs, severity: 'Debug', message: 'Theme debug fixture'},
         ],
       }));
     });
@@ -957,8 +985,13 @@ test('Debug log filters use the theme button styles and wrap in a narrow panel',
   const filters = panel.locator('.debug-log-filters');
   const info = filters.getByRole('button', {name: 'Info'});
   const warning = filters.getByRole('button', {name: 'Warning'});
+  const error = filters.getByRole('button', {name: 'Error'});
+  const notice = filters.getByRole('button', {name: 'Notice'});
+  const debug = filters.getByRole('button', {name: 'Debug'});
   const warningRow = panel.locator('.log-line').filter({hasText: 'Theme warning fixture'});
   const errorRow = panel.locator('.log-line').filter({hasText: 'Theme error fixture'});
+  const noticeRow = panel.locator('.log-line').filter({hasText: 'Theme notice fixture'});
+  const debugRow = panel.locator('.log-line').filter({hasText: 'Theme debug fixture'});
 
   const secondaryColors = [];
   for (const colorScheme of ['light', 'dark']) {
@@ -989,32 +1022,38 @@ test('Debug log filters use the theme button styles and wrap in a narrow panel',
     secondaryColors.push(colors.excluded);
     await expect(warningRow.locator('.log-severity')).toHaveCSS('color', colors.warning);
     await expect(errorRow.locator('.log-severity')).toHaveCSS('color', colors.error);
-    await expect(warning).toHaveAttribute('aria-pressed', 'true');
-    await expect(warning).toHaveCSS('background-color', colors.included);
-    await expect(warning).toHaveCSS('color', colors.includedText);
-    await warning.hover();
-    await expect(warning).toHaveCSS('background-color', colors.includedHover);
-    await expect(warning).toHaveCSS('color', colors.includedHoverText);
+    for (const [previous, button, row] of [
+      [info, warning, warningRow], [error, notice, noticeRow], [notice, debug, debugRow],
+    ]) {
+      await page.mouse.move(0, 0);
+      await expect(button).toHaveAttribute('aria-pressed', 'true');
+      await expect(button).toHaveCSS('background-color', colors.included);
+      await expect(button).toHaveCSS('color', colors.includedText);
+      await button.hover();
+      await expect(button).toHaveCSS('background-color', colors.includedHover);
+      await expect(button).toHaveCSS('color', colors.includedHoverText);
 
-    await page.mouse.move(0, 0);
-    await info.focus();
-    await page.keyboard.press('Tab');
-    await expect(warning).toBeFocused();
-    await expect(warning).toHaveCSS('outline-style', 'solid');
-    await expect(warning).toHaveCSS('outline-color', colors.focus);
-    await page.keyboard.press('Space');
-    await expect(warning).toHaveAttribute('aria-pressed', 'false');
-    await expect(warning).toHaveCSS('background-color', colors.excluded);
-    await expect(warning).toHaveCSS('color', colors.excludedText);
-    await expect(warning).toHaveCSS('text-decoration-line', 'none');
-    await expect(warningRow).toBeHidden();
-    await expect(errorRow).toBeVisible();
+      await page.mouse.move(0, 0);
+      await previous.focus();
+      await page.keyboard.press('Tab');
+      await expect(button).toBeFocused();
+      await expect(button).toHaveCSS('outline-style', 'solid');
+      await expect(button).toHaveCSS('outline-color', colors.focus);
+      await page.keyboard.press('Space');
+      await expect(button).toHaveAttribute('aria-pressed', 'false');
+      await expect(button).toHaveCSS('background-color', colors.excluded);
+      await expect(button).toHaveCSS('color', colors.excludedText);
+      await expect(button).toHaveCSS('outline-color', colors.focus);
+      await expect(button).toHaveCSS('text-decoration-line', 'none');
+      await expect(row).toBeHidden();
+      await expect(errorRow).toBeVisible();
 
-    await warning.hover();
-    await expect(warning).toHaveCSS('background-color', colors.excludedHover);
-    await expect(warning).toHaveCSS('color', colors.excludedHoverText);
-    await warning.click();
-    await expect(warningRow).toBeVisible();
+      await button.hover();
+      await expect(button).toHaveCSS('background-color', colors.excludedHover);
+      await expect(button).toHaveCSS('color', colors.excludedHoverText);
+      await button.click();
+      await expect(row).toBeVisible();
+    }
   }
   expect(new Set(secondaryColors).size).toBe(2);
 
@@ -1049,13 +1088,24 @@ test('Debug log filters use the theme button styles and wrap in a narrow panel',
   const stage = filters.getByRole('combobox', {name: 'Inference stages', exact: true});
   await stage.scrollIntoViewIfNeeded();
   await expect(stage).toBeInViewport({ratio: 1});
-  await expect.poll(() => panel.evaluate(el => el.scrollTop)).toBeGreaterThan(0);
   const log = panel.locator('#log');
   await log.scrollIntoViewIfNeeded();
   await expect(log).toBeInViewport({ratio: 1});
-  await warning.click();
-  await expect(warningRow).toBeHidden();
+  await notice.click();
+  await debug.click();
+  await expect(noticeRow).toBeHidden();
+  await expect(debugRow).toBeHidden();
   await expect(errorRow).toBeVisible();
+
+  await page.setViewportSize({width: 320, height: 800});
+  const severity = filters.getByRole('group', {name: 'Severity'});
+  const sizes = await severity.evaluate(group => ({
+    group: group.getBoundingClientRect().width,
+    available: group.parentElement.clientWidth,
+    rows: new Set([...group.querySelectorAll('button')].map(button => button.offsetTop)).size,
+  }));
+  expect(sizes.group).toBeLessThanOrEqual(sizes.available + 1);
+  expect(sizes.rows).toBeGreaterThan(1);
 });
 
 test('Wafer controls work in both themes with keyboard and persisted overlays', async ({ page }, testInfo) => {

@@ -84,9 +84,10 @@ the configured log level. The logger also dispatches records to its configured
 output targets.
 
 The browser uses timestamp, source, severity, message, and available stage
-identity for each row. The Info, Warning, and Error buttons exclude matching
-entries from both sources until pressed again. All severity and source buttons start enabled. Each
-group keeps its last selected button on until another option in that group is enabled. Selecting a stage shows only its attributed
+identity for each row. The Info, Warning, Error, Notice, and Debug buttons exclude
+matching entries from both sources until pressed again. All severity and source
+buttons start enabled. Each group keeps its last selected button on until another
+option in that group is enabled. Selecting a stage shows only its attributed
 rows. WebRTC-only mode suspends the stage filter. The Inference stages menu matches the
 effective `infer-id`, which defaults to the element name. It uses the names shown
 in the Model Selector and includes stage IDs found in retained rows. All stages

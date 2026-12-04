@@ -516,6 +516,7 @@ body.is-resizing-sidebar, body.is-resizing-sidebar *, body.is-resizing-bottom-co
   .bottom-dock-panels { grid-template-columns: minmax(0, 1fr) !important; grid-template-areas: none !important; overflow: auto; }
   .bottom-dock .sidebar-section { grid-area: auto !important; overflow: visible; min-height: 10rem; }
   .bottom-dock-column-resize-handle { display: none; }
+  .debug-log-filter-group[aria-labelledby="logSeverityLabel"] { max-width: 100%; flex-wrap: wrap; }
 }
 @media (max-width: 900px) {
   body { overflow: auto; }
