@@ -21,6 +21,8 @@ endif
 
 python_ops_sources = [
   'PythonRuntime.cpp',
+  'YoloePromptPrepareOp.cpp',
+  'YoloeInstancePostprocessOp.cpp',
   'PythonScriptOp.cpp',
   'TensorBridge.cpp',
 ]

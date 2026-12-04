@@ -98,35 +98,10 @@ by the context rather than stored as transient context state. See
 
 ### Declared stage roles
 
-OpChain format `3.0.0` encodes each operation ID as `<library>/<role>/<operation>`.
-The middle segment selects this instance's use, rather than listing all of its interfaces:
-
-| Role | Runtime contract |
-| --- | --- |
-| `controller` | `OpInterfaceController` |
-| `inference` | `OpInterfaceInference` |
-| `image-preprocess` | `OpInterfaceImageInputPreprocessor` |
-| `audio-preprocess` | `OpInterfaceAudioPreprocessor` |
-| `input-preprocess` | `OpInterfaceInferenceInputPreprocessor` |
-| `postprocess` | `OpInterfacePostprocessor` |
-| `intermediate-process` | Base `Op` contract |
-
-The descriptor validator checks stage order, counts, bindings and loop restrictions
-using explicit roles. Setup checks every role against the loaded operation's
-interfaces. Built-in attribute schemas also reject incompatible roles. No role is
-inferred from an operation name or its position.
-
-Between image preprocessing and inference, only cooperating input preprocessors
-are permitted, with matching bindings and nonoverlapping inputs verified at runtime.
-Intermediate operations do not replace required stage positions. A PythonScript
-must select `postprocess` when it supplies the terminal result, or
-`intermediate-process` when it transforms data between inference and that result.
-Audio preprocessing retains its existing unlooped scheduling contract.
-
-All descriptors must migrate together with the reader; see
+An OpChain v3 ID declares how the chain uses an Op instance. See
+[OpChain stage roles](opchain-stage-roles.md) for the role interfaces, plugin
+implementations, stage order and binding rules. For descriptor upgrades, see
 [configuration compatibility](../public/concepts/configuration-compatibility.md).
-No plugin loading is needed for offline structural validation; tensor semantics
-remain the runtime adapter's responsibility.
 
 ### OpChainDescriptor
 

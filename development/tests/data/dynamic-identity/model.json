@@ -1,0 +1,10 @@
+{
+  "version": "2.0.0",
+  "name": "dynamic-identity",
+  "modelFile": "dynamic-identity.onnx",
+  "dynamicOutput": true,
+  "inputTensors": [
+    {"shape": [1, 1, 512], "dataKind": "RawTensorData", "valueType": "Float32"}
+  ],
+  "outputTensors": []
+}

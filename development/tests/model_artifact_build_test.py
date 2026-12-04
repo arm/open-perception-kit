@@ -66,7 +66,7 @@ class ModelArtifactBuildTest(unittest.TestCase):
             self.assertEqual((models / "model/model.data").read_bytes(), weights)
             self.assertFalse((root / "unselected.txt").exists())
             (models / "model/model.data").unlink()
-            downloader["_download_files"](manifest, models)
+            downloader["_download_files"](manifest, models, model="model")
             self.assertEqual((models / "model/model.data").read_bytes(), weights)
             archive.unlink()
             downloader["_download_files"](manifest, models)  # Verified files need no network.
@@ -137,6 +137,77 @@ class ModelArtifactBuildTest(unittest.TestCase):
                         else:
                             with self.assertNoLogs(downloader["LOGGER"], level="WARNING"):
                                 downloader["_prepare_download"](descriptor, validator)
+
+    def test_selected_asset_owner_skips_other_models_and_rejects_escape(self) -> None:
+        downloader = runpy.run_path(str(DOWNLOAD_SCRIPT))
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source = root / "source.bin"
+            source.write_bytes(b"qualified local artifact")
+            entry = {
+                "url": source.as_uri(),
+                "sha256": hashlib.sha256(source.read_bytes()).hexdigest(),
+            }
+            manifest = root / "assets.json"
+            manifest.write_text(
+                json.dumps(
+                    {
+                        "selected/asset.bin": {**entry, "explicitSelectionOnly": True},
+                        "other/asset.bin": entry,
+                    }
+                )
+            )
+            default_root = root / "default-models"
+            downloader["_download_files"](manifest, default_root)
+            self.assertFalse((default_root / "selected").exists())
+            self.assertTrue((default_root / "other/asset.bin").is_file())
+
+            destination = root / "models"
+            downloader["_download_files"](manifest, destination, "selected")
+            self.assertEqual(
+                (destination / "selected/asset.bin").read_bytes(), source.read_bytes()
+            )
+            self.assertFalse((destination / "other").exists())
+            manifest.write_text(json.dumps({"selected/../../escape.bin": entry}))
+            with self.assertRaisesRegex(ValueError, "outside"):
+                downloader["_download_files"](manifest, destination, "selected")
+            self.assertFalse((root / "escape.bin").exists())
+            for selector in ("..", "../other", "/tmp/outside"):
+                with (
+                    self.subTest(selector=selector),
+                    mock.patch.object(
+                        sys,
+                        "argv",
+                        [
+                            str(DOWNLOAD_SCRIPT),
+                            "--models-dir",
+                            str(destination),
+                            "--model",
+                            selector,
+                        ],
+                    ),
+                ):
+                    with self.assertRaises(SystemExit):
+                        downloader["parse_args"]()
+
+    def test_tokenizer_runtime_lock_resolves_both_architectures_and_rejects_partial_output(self) -> None:
+        setup = REPO_ROOT / "scripts/setup-python-ops-runtime.sh"
+        for architecture in ("x86_64", "aarch64"):
+            result = subprocess.run([str(setup), "--python", sys.executable, "--dry-run",
+                                     "--architecture", architecture], text=True, capture_output=True)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            for package in ("ftfy", "regex", "wcwidth"):
+                self.assertIn("tokenizer=" + package + "==", result.stdout)
+        with tempfile.TemporaryDirectory() as directory:
+            lock = json.loads((REPO_ROOT / "development/ops-python/runtime.json").read_text())
+            del lock["tokenizer"]["regex"]["wheels"]["aarch64"]
+            invalid = Path(directory) / "runtime.json"
+            invalid.write_text(json.dumps(lock))
+            result = subprocess.run([str(setup), "--python", sys.executable, "--dry-run",
+                                     "--architecture", "aarch64", "--runtime-json", str(invalid)],
+                                    text=True, capture_output=True)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertNotIn("python_version=", result.stdout)
 
     def test_configuration_schema_versions_require_complete_strings(self) -> None:
         from jsonschema import Draft202012Validator
@@ -509,6 +580,11 @@ class ModelArtifactBuildTest(unittest.TestCase):
             shutil.copy2(REPO_ROOT / copier, context / copier)
             for relative in (
                 "config/models/example/model.onnx",
+                "config/models/yoloe-v8s-onnx/export/mobileclip_blt.pt",
+                "config/models/yoloe-v8s-onnx/export/source.tar.gz",
+                "config/models/yoloe-v8s-onnx/detector.receipt",
+                "config/models/yoloe-v8s-onnx/export-report.record",
+                "config/models/yoloe-v8s-onnx/bpe_simple_vocab_16e6.txt.gz",
                 "config/models/example/renamed.bin",
                 "config/models/example/renamed.bin.part",
                 "development/examples/example/model.pte",
