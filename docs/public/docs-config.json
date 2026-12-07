@@ -2,6 +2,12 @@
   "siteLabel": "Open Perception Kit",
   "navbarItems": [
     {
+      "activeBaseRegex": "^/sdk",
+      "label": "SDK",
+      "to": "/sdk",
+      "position": "left"
+    },
+    {
       "activeBaseRegex": "^/getting-started",
       "label": "Get Started",
       "to": "/getting-started",
@@ -21,11 +27,15 @@
     }
   ],
   "sidebarIDs": [
+    "sdk",
     "getting-started",
     "how-to",
     "concepts"
   ],
   "sidebarDirectoryMap": {
+    "sdk": [
+      "sdk"
+    ],
     "getting-started": [
       "getting-started"
     ],

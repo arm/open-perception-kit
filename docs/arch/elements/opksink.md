@@ -68,6 +68,7 @@ serves the same non-blocking role as the video path.
 
 - a WebRTC WebSocket server for signaling
 - a control WebSocket for runtime commands and status reports
+- a runtime log WebSocket for log replay and live delivery
 - an HTTP server for static browser content
 - a model registry exposed through the control channel
 
@@ -76,6 +77,52 @@ Control messages with malformed JSON, an invalid `type`, or an invalid
 subsequent commands remain usable. Invalid WebRTC message fields remove only the
 affected session.
 Browser diagnostics insert message text as DOM text, preserving HTML-like input literally.
+
+The WebUI **Debug log** can show native logger records and WebRTC
+diagnostics. Subscribers receive records from the entire OPK process that pass
+the configured log level. The logger also dispatches records to its configured
+output targets.
+
+The browser uses timestamp, source, severity, message, and available stage
+identity for each row. The Info, Warning, Error, Notice, and Debug buttons exclude
+matching entries from both sources until pressed again. All severity and source
+buttons start enabled. Each group keeps its last selected button on until another
+option in that group is enabled. Selecting a stage shows only its attributed
+rows. WebRTC-only mode suspends the stage filter. The Inference stages menu matches the
+effective `infer-id`, which defaults to the element name. It uses the names shown
+in the Model Selector and includes stage IDs found in retained rows. All stages
+includes unattributed runtime records. Copy reads the visible rows.
+
+The runtime log server listens on TCP port `8005` at `/ws`. Set
+`runtime-log-port` in NULL to override it. The browser reads `runtimeLogPort`
+from `/opk-config.js` and reconnects independently of the control socket.
+It sends `{"type":"subscribe_runtime_logs"}` each time the log socket opens.
+The server sends `runtime_logs` batches with a `reset` flag and a
+`records` array containing `sequence` (a process-local integer encoded as a
+decimal string), `timestampMs` (Unix milliseconds),
+`severity`, `message`, and an optional `stageId`. The server exposes a record's
+stage ID to clients of the stage's own pipeline. Only the first batch after each
+subscription sets `reset: true` and starts replay from the oldest retained
+record. The batch that reaches the boundary captured at the first read sets
+`replayComplete: true`. An empty replay sets both flags on the same batch.
+Later batches continue in order while the subscriber's cursor is retained.
+The browser displays the first replay as it arrives. On reconnect, it keeps
+the current rows until the replacement replay completes, then swaps the
+runtime rows in one update and restores the reading position. WebRTC rows
+stay in place.
+
+If the cursor is overwritten in the 1,024-record ring, the next batch delivers
+the newest 64 records in order with `reset: false` and a positive integer
+`droppedRecords`. The count covers every record skipped between the subscriber's
+cursor and the first record delivered, including retained records bypassed to
+catch up. The field is omitted on batches without a gap. The catch-up batch
+also completes replay if it passes the captured boundary. A batch rejected by
+the send queue or a send error leaves the cursor at the last accepted position.
+
+On an overrun, the browser inserts one warning row before the delivered records.
+The warning counts toward the runtime row limit. Earlier runtime rows remain
+until normal eviction. The browser applies the current filters to new records,
+the overrun warning, and replayed rows.
 
 Playback commands use `{"type":"change_pipeline_state","state":"PLAYING"}` with
 `PLAYING`, `PAUSED`, or `READY`. Commands run on one FIFO worker outside the
@@ -188,8 +235,8 @@ does not retarget the browser. `ws-port=0` is not supported by `opkcomm` or
 ## Lifecycle
 
 Initialization constructs the media chains. Each `NULL` to `READY` transition
-starts WebRTC, HTTP, then control using the configured properties. `READY` to
-`NULL` stops control, HTTP, then WebRTC, closing connections and releasing ports.
+starts WebRTC, HTTP, control, then runtime logs using the configured properties.
+`READY` to `NULL` stops the listeners in reverse order, closing connections and releasing ports.
 Both run before the parent state change. Set new ports while in `NULL`, then
 restart the same element to apply them. The services
 remain available while paused; restarting from `NULL` requires the application.
@@ -215,6 +262,7 @@ writes to those states. Read-only entries cannot be set.
 | `http-port` | HTTP server port. | `9999` | Integer, 1–65535; e.g. `9090`. | NULL |
 | `ws-port` | WebRTC signaling WebSocket port. | `8000` | Integer, 1–65535; e.g. `9000`. | NULL |
 | `ctrl-port` | Control WebSocket port. | `8001` | Integer, 1–65535; e.g. `9001`. | NULL |
+| `runtime-log-port` | Runtime log WebSocket port. | `8005` | Integer, 1–65535; e.g. `9005`. | NULL |
 | `metadata-port` | Browser metadata WebSocket port override. | `0` (discover) | Unsigned integer, 0–65535; e.g. `9002`. `0` enables [automatic discovery](#browser-metadata-configuration). | NULL |
 | `static-files` | Static content directory served over HTTP. | Resolved path; see below | Directory path; e.g. `development/web/content`. | NULL |
 | `webrtc-stun-server` | STUN URI passed to new WebRTC sessions. | Resolved URI; see below | URI; e.g. `stun://stun.example.com:3478`. | NULL |

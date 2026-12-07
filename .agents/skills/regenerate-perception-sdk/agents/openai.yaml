@@ -15,5 +15,5 @@
 
 interface:
   display_name: "Regenerate Open Perception Kit"
-  short_description: "Regenerate and validate checked-in SDK sources"
-  default_prompt: "Use $regenerate-perception-sdk to regenerate and validate the checked-in Open Perception Kit snapshot."
+  short_description: "Generate and validate SDK sources, guides, and examples"
+  default_prompt: "Use $regenerate-perception-sdk to author, regenerate, and validate the Open Perception Kit SDK and documentation snapshot, including package READMEs and executable quick starts."

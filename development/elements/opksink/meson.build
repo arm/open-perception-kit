@@ -34,6 +34,7 @@ opkinferpre = shared_module(
     'webrtc_session.cpp',
     'webrtc_ws.cpp',
     'ctrl_ws.cpp',
+    'runtime_log_ws.cpp',
     'utils.cpp',
     'model.cpp',
     'model_group.cpp',

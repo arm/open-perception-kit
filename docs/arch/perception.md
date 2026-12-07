@@ -22,6 +22,12 @@ limitations under the License.
 
 # FrameResults schema
 
+For the public contract, use [SDK result contracts](../public/sdk/results.md),
+[compatibility](../public/sdk/compatibility.md), and the
+[generated payload inventory](../public/sdk/reference.md#payload-inventory).
+This page records runtime integration, parser behavior, and comparison policies.
+Generation and packaging procedures are in [SDK maintenance](sdk-maintenance.md).
+
 The `open_perception_kit.metadata` schema defines structured runtime results.
 `open_perception_kit::FrameResults` is the concrete C++ runtime container: a generated,
 typed envelope that travels downstream with a media buffer and accumulates
@@ -93,21 +99,8 @@ families with `for_each<T>()`. This allows a frame to accumulate results across
 cascades and independent elements without relying on layer ordering or a
 hand-written variant container.
 
-The currently generated payload roots are:
-
-- `FrameContext` for source-frame dimensions and timing
-- `BoxDetections` for localized detections
-- `Classifications` for ordered classification candidates with optional label-set identity
-- `CameraContacts` for explicit contact decisions and optional diagnostic model indices
-- `PersonPresences` for person/no-person scores
-- `GazeMeasurements` for degree-angle pairs and explicit subject references
-- `SegmentationMasks` for compositing masks and alpha mattes
-- `SemanticSegmentationMasks` for per-pixel class maps
-- `InstanceSegmentationMasks` for individual object masks with class, confidence, and box
-- `ObjectEmbeddings` for embedding vectors
-- `ObjectTracks` for tracker output and predicted detections
-- `TrackTraces` for tracker history points
-- `PerformanceMeasurements` for numeric scope timings and pipeline frame rate
+The [payload inventory](../public/sdk/reference.md#payload-inventory) is derived
+from the generation receipt, including video, audio, tracking, and diagnostic roots.
 
 Each payload family has a stable identity derived from its fully qualified root
 name. Compatible field additions preserve that identity. Consumers accept matching

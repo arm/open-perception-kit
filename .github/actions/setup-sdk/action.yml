@@ -53,12 +53,17 @@ runs:
         PYTHONPATH=tools/perception python3 - <<'PY'
         import os
         import subprocess
+        import sys
         from pathlib import Path
         from artifacts import acquire_artifact
         from sdk_config import load_sdk_config
 
         config = load_sdk_config()
         destination = Path(os.environ['RUNNER_TEMP']) / 'opk-sdk'
+        wheels = [acquire_artifact(artifact, destination) for artifact in
+                  (*config.python_build_tools, config.flatbuffers_wheel)]
+        subprocess.run([sys.executable, '-m', 'pip', 'install', '--no-index', '--no-deps',
+                        *map(str, wheels)], check=True)
         packages = [acquire_artifact(artifact, destination) for artifact in
                     (config.typescript_runtime, config.typescript_compiler)]
         subprocess.run(['npm', 'install', '--global', '--ignore-scripts', '--no-audit',

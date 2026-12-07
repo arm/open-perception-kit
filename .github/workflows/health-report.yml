@@ -66,12 +66,18 @@ jobs:
         with:
           name: valgrind-test-logs
           path: health-valgrind-logs
-      - name: Download coverage results
+      - name: Download Python coverage
         continue-on-error: true
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
-          pattern: health-*-coverage
-          path: health-coverage
+          name: health-python-coverage
+          path: health-coverage/health-python-coverage
+      - name: Download native coverage
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: health-native-coverage
+          path: health-coverage/health-native-coverage
       - name: Collect job results and generate YAML
         id: generate
         env:

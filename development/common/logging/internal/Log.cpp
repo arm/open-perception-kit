@@ -17,6 +17,7 @@
 
 #include "Log.h"
 
+#include "LogReplay.h"
 #include "Logger.h"
 #include "Targets.h"
 
@@ -34,6 +35,8 @@
 namespace opk::log {
 
 namespace { // unnamed namespace to keep functions local
+
+thread_local std::shared_ptr<const StageContext> currentStage;
 
 constexpr int levelValue(Level level) {
     return static_cast<int>(level);
@@ -133,6 +136,13 @@ Logger &processLogger() {
 
 } // namespace
 
+ScopedStageLog::ScopedStageLog(std::shared_ptr<const StageContext> stage)
+    : m_previous(std::exchange(currentStage, std::move(stage))) {}
+
+ScopedStageLog::~ScopedStageLog() {
+    currentStage = std::move(m_previous);
+}
+
 std::string escape(std::string_view text) {
     auto quoted = fmt::format("{:?}", text);
     quoted.erase(0, 1);
@@ -144,7 +154,7 @@ namespace private_ {
 
 void write(Level level, std::string &&message) {
     if (shouldLog(level)) {
-        processLogger().write(level, std::move(message));
+        processLogger().write(level, std::move(message), currentStage);
     }
 }
 
@@ -165,6 +175,12 @@ std::vector<TargetType> getEnabledLogTargets() {
 
 bool setLogTargetState(TargetType output, bool enabled) {
     return processLogger().setTargetState(output, enabled);
+}
+
+ReplayBatch readReplay(const std::optional<std::uint64_t> nextSequence,
+                       const std::size_t maxRecords,
+                       const std::size_t maxMessageBytes) {
+    return processLogger().readReplay(nextSequence, maxRecords, maxMessageBytes);
 }
 
 void flush() {

@@ -141,8 +141,8 @@ The preset connects `opksrc.video` (internal live black frames) and `opksrc.src`
 (audio) to `opksink`. It requires no model or media downloads.
 
 The default ports are 9999 for HTTP, 8000 for outgoing WebRTC signaling,
-8001 for controls, and 8003 for microphone signaling. Stop other pipelines
-using these ports before launching the test.
+8001 for controls, 8003 for microphone signaling, and 8005 for runtime logs.
+Stop other pipelines using these ports before launching the test.
 
 `opksrc` selects microphone audio when decoded PCM arrives and returns to silence
 when the client disconnects. The audio output defaults to mono 16 kHz F32LE PCM

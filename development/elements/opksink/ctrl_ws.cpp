@@ -35,6 +35,7 @@
 #include "Log.h"
 #include "ctrl_ws.h"
 #include "gst/PipelineControl.h"
+#include "gst/Tools.h"
 #include "model_manager.h"
 #include "opksink.h"
 #include "utils.h"
@@ -85,6 +86,11 @@ json serializeModel(const Model &model, const std::string &groupId, const bool c
     result["requiredInputs"] = serializeInterfaceEntries(model.getRequiredInputs());
     result["availableInputs"] = serializeInterfaceEntries(modelInterface.m_upstreamInputProviders);
     if (model.isConfigured()) {
+        g_autofree gchar *stageId = nullptr;
+        g_object_get(model.getElement().get(), "infer-id", &stageId, nullptr);
+        if (stageId && *stageId) {
+            result["stageId"] = stageId;
+        }
         result["opchainPath"] = model.getOpChainPath();
         result["modelGroup"] = groupId;
         result["connected"] = connected;
@@ -332,7 +338,7 @@ void CtrlWebSocket::execute_command(const BrowserSessionId &browserSessionId, co
 void CtrlWebSocket::handle_edit_session(const BrowserSessionId &browserSessionId,
                                         const bool active) {
     if (active) {
-        g_autoptr(GstElement) pipeline = get_top_pipeline(GST_ELEMENT(self_));
+        g_autoptr(GstElement) pipeline = gst::Tools::topPipeline(GST_ELEMENT(self_));
         GstState current = GST_STATE_NULL;
         GstState pending = GST_STATE_VOID_PENDING;
         if (pipeline) {
@@ -584,7 +590,7 @@ void CtrlWebSocket::refresh_available_models(const json & /*message*/) {
 }
 
 void CtrlWebSocket::edit_models(const json &message) {
-    g_autoptr(GstElement) pipeline = get_top_pipeline(GST_ELEMENT(self_));
+    g_autoptr(GstElement) pipeline = gst::Tools::topPipeline(GST_ELEMENT(self_));
     if (!pipeline) {
         throw std::runtime_error("Pipeline is unavailable");
     }
@@ -599,7 +605,7 @@ void CtrlWebSocket::set_pipeline_state(const json &message) {
     if (target == states.end()) {
         throw std::runtime_error("Use Play, Pause or Stop to change pipeline state");
     }
-    g_autoptr(GstElement) pipeline = get_top_pipeline(GST_ELEMENT(self_));
+    g_autoptr(GstElement) pipeline = gst::Tools::topPipeline(GST_ELEMENT(self_));
     if (!pipeline) {
         throw std::runtime_error("Pipeline is unavailable");
     }
@@ -622,7 +628,7 @@ void CtrlWebSocket::model_toggle(const json &jsn) {
         }
 
         // Get the pipeline
-        GstElement *pipeline = get_top_pipeline(GST_ELEMENT(self_));
+        GstElement *pipeline = gst::Tools::topPipeline(GST_ELEMENT(self_));
         if (!pipeline) {
             GST_ERROR_OBJECT(self_, "Could not get pipeline");
             return;
@@ -662,7 +668,7 @@ void CtrlWebSocket::model_inputs(const json &jsn) {
         const auto encoded = bindings.dump();
         if (encoded.size() > kMaxInputBindingsBytes)
             return;
-        GstElement *const pipeline = get_top_pipeline(GST_ELEMENT(self_));
+        GstElement *const pipeline = gst::Tools::topPipeline(GST_ELEMENT(self_));
         if (!pipeline)
             return;
         GstElement *const target = get_element_by_name(pipeline, name);

@@ -39,8 +39,8 @@ release manifest, ZIP checksum, and provenance sidecar.
 
 ## Preflight the Snapshot
 
-1. Read `tools/perception/sdk.json` and
-   `docs/public/how-to/use-perception-sdk.md`.
+1. Read `tools/perception/sdk.json`,
+   `docs/arch/sdk-maintenance.md` and `docs/public/sdk/index.md`.
 2. Confirm the intended release commit and SDK version.
 3. Require a clean tracked tree:
 
@@ -54,7 +54,14 @@ release manifest, ZIP checksum, and provenance sidecar.
 
    ```bash
    ./scripts/perception-sdk.sh check
+   ```
+
+   Run the Python checks inside the OPK development container at `/work`
+   (enter it using `./scripts/enter_cli.sh` from the host):
+
+   ```bash
    python3 tools/perception/tests/test_release.py
+   python3 tools/perception/tests/test_documentation.py
    ```
 
 The packaging command verifies the checked-in generation receipt but never
@@ -110,6 +117,21 @@ Confirm that provenance records the intended repository commit and
 `dirty=false`. The archive verifier checks deterministic ZIP metadata, safe
 paths, bundle manifests, file hashes, wheel metadata, schema identity, and
 sidecar integrity.
+
+Verify documentation delivery as part of the artifact review:
+
+- The root README links to the bundled `docs/` guides, requirements, payload
+  inventory, compatibility rules, and example packet.
+- The SDK version, prerequisite pins, and install commands match the artifact.
+- Python wheel metadata contains its README and installed documentation resources;
+  npm and Cargo packages contain their README and offline reference.
+- SDK-internal offline links resolve locally; source/website links are supplementary.
+- The repository's public Markdown is readable without generation, and its generated
+  reference matches the packaged copy. Docusaurus renders the public pages directly.
+
+Consume the checked-in documentation snapshot unchanged. If prose, examples, or
+derived facts are stale, return to `$regenerate-perception-sdk`; packaging must not
+regenerate them or repair documentation independently.
 
 For explicit reproducibility qualification, build twice from the same commit
 and locked artifact cache into separate output directories, then compare the

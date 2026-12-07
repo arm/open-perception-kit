@@ -608,6 +608,343 @@ function resolveWebRtcIceConfig(opkConfig = {}) {
   };
 }
 
+// development/web/src/copy-utils.js?v=icon-copy-buttons-20260608
+async function writeClipboard(text2) {
+  if (navigator.clipboard?.writeText) {
+    try {
+      await navigator.clipboard.writeText(text2);
+      return;
+    } catch {
+    }
+  }
+  const buffer = document.createElement("textarea");
+  buffer.value = text2;
+  buffer.readOnly = true;
+  buffer.style.position = "fixed";
+  buffer.style.opacity = "0";
+  document.body.appendChild(buffer);
+  const activeElement = document.activeElement;
+  let copied = false;
+  try {
+    buffer.focus();
+    buffer.select();
+    copied = document.execCommand("copy");
+  } finally {
+    buffer.remove();
+    activeElement?.focus?.();
+  }
+  if (!copied) throw new Error("Clipboard write failed");
+}
+function setButtonIcon(button2, iconName) {
+  const icon2 = button2?.querySelector("[data-icon]");
+  if (!icon2)
+    return;
+  icon2.dataset.icon = iconName;
+}
+function setButtonFeedback(button2, state, label) {
+  button2.dataset.copyState = state;
+  button2.setAttribute("aria-label", label);
+  button2.title = label;
+  setButtonIcon(button2, state === "copied" ? "check" : "copy");
+}
+async function copyTextWithFeedback(button2, text2, emptyText = "Empty") {
+  if (!button2) return;
+  if (!String(text2 || "").trim()) return;
+  const originalLabel = button2.getAttribute("aria-label") || button2.title || "Copy";
+  if (button2.copyFeedbackTimer) {
+    clearTimeout(button2.copyFeedbackTimer);
+    button2.copyFeedbackTimer = null;
+  }
+  button2.dataset.copyState = "copying";
+  try {
+    await writeClipboard(text2);
+    setButtonFeedback(button2, text2 ? "copied" : "empty", text2 ? "Copied" : emptyText);
+  } catch (error) {
+    console.debug("Clipboard copy failed", error);
+    setButtonFeedback(button2, "failed", "Copy failed");
+  }
+  button2.copyFeedbackTimer = setTimeout(() => {
+    setButtonFeedback(button2, "idle", originalLabel);
+    button2.copyFeedbackTimer = null;
+  }, 1500);
+}
+function setCopyButtonAvailable(button2, available2) {
+  if (!button2) return;
+  button2.disabled = !available2;
+  button2.setAttribute("aria-disabled", available2 ? "false" : "true");
+}
+
+// development/web/src/debug-log.js
+var copyButton = document.getElementById("copyDebugLogBtn");
+var logEl = document.getElementById("log");
+var filterRegion = document.getElementById("debugLogFilterRegion");
+var filterDisclosure = document.getElementById("toggleDebugLogFilters");
+var stageMenu = document.getElementById("logInferenceStage");
+var MAX_RUNTIME_ROWS = 1024;
+var TAIL_THRESHOLD_PX = 24;
+var runtimeRows = [];
+var excludedSources = /* @__PURE__ */ new Set();
+var excludedSeverities = /* @__PURE__ */ new Set();
+var modelStageNames = /* @__PURE__ */ new Map();
+var stageLabels = /* @__PURE__ */ new Map();
+var selectedStageId = "";
+var hasRuntimeFeed = false;
+var holdReadingPosition = false;
+function isNearTail(log) {
+  const height = log.clientHeight;
+  return height > 0 && log.scrollHeight - height - log.scrollTop <= TAIL_THRESHOLD_PX;
+}
+function isFollowingTail(log) {
+  return !holdReadingPosition && isNearTail(log);
+}
+function captureReadingPosition(log) {
+  const scrollTop = log.scrollTop;
+  const followTail = isFollowingTail(log);
+  if (followTail || !log.clientHeight) return { scrollTop, followTail };
+  const top = log.getBoundingClientRect().top + log.clientTop;
+  for (const row of log.children) {
+    if (row.hidden) continue;
+    const bounds = row.getBoundingClientRect();
+    if (bounds.bottom <= top) continue;
+    if (bounds.top >= top + log.clientHeight) break;
+    return { scrollTop, followTail, anchor: row, offset: bounds.top - top };
+  }
+  return { scrollTop, followTail };
+}
+function restoreReadingPosition(log, { scrollTop, anchor, offset }) {
+  let row = anchor;
+  if (anchor?.dataset.source === "OPK runtime") {
+    const { sequence, timestampMs } = anchor.dataset;
+    row = sequence === void 0 ? void 0 : runtimeRows.find((candidate) => candidate.dataset.sequence === sequence && candidate.dataset.timestampMs === timestampMs);
+  }
+  if (row && !row.hidden) {
+    const top = log.getBoundingClientRect().top + log.clientTop;
+    log.scrollTop += row.getBoundingClientRect().top - top - offset;
+  } else {
+    log.scrollTop = scrollTop;
+  }
+  holdReadingPosition = isNearTail(log);
+}
+function finishLogUpdate(followTail, hasVisibleRows) {
+  if (!hasVisibleRows) return;
+  if (followTail) logEl.scrollTop = logEl.scrollHeight;
+  if (holdReadingPosition && logEl.clientHeight && !isNearTail(logEl)) holdReadingPosition = false;
+}
+function applyRowVisibility(row) {
+  const { source, severity, stageId } = row.dataset;
+  row.hidden = excludedSources.has(source) || excludedSeverities.has(severity) || selectedStageId !== "" && !excludedSources.has("OPK runtime") && stageId !== selectedStageId;
+}
+function appendLogLine(container, { source, severity, message, timestampMs, stageId, sequence }) {
+  const line = document.createElement("div");
+  line.className = "log-line";
+  line.dataset.source = source;
+  line.dataset.severity = severity;
+  if (sequence !== void 0) {
+    line.dataset.sequence = sequence;
+    line.dataset.timestampMs = timestampMs;
+  }
+  const timestamp = document.createElement("span");
+  const time = new Date(timestampMs);
+  timestamp.textContent = `[${source === "WebRTC" ? time.toLocaleTimeString() : time.toISOString()}]`;
+  const tag = document.createElement("span");
+  tag.className = "log-tag";
+  const level = document.createElement("span");
+  level.className = "log-severity";
+  level.textContent = severity === "Warn" ? "Warning" : severity;
+  tag.append(source, " \xB7 ", level);
+  if (stageId) {
+    line.dataset.stageId = stageId;
+    const stage = document.createElement("span");
+    stage.className = "log-stage";
+    stage.textContent = ` \xB7 ${stageLabels.get(stageId) || stageId}`;
+    tag.append(stage);
+  }
+  line.append(timestamp, " ", tag, " ", message);
+  applyRowVisibility(line);
+  container.append(line);
+  return line;
+}
+function refreshStages() {
+  if (!stageMenu) return;
+  const stages = new Map(modelStageNames);
+  for (const row of runtimeRows) {
+    const { stageId } = row.dataset;
+    if (stageId && !stages.has(stageId)) stages.set(stageId, stageId);
+  }
+  if (selectedStageId && !stages.has(selectedStageId)) stages.set(selectedStageId, selectedStageId);
+  const nameCounts = /* @__PURE__ */ new Map();
+  for (const name of stages.values()) {
+    nameCounts.set(name, (nameCounts.get(name) || 0) + 1);
+  }
+  const labels = new Map(Array.from(stages, ([id, name]) => [id, nameCounts.get(name) > 1 && name !== id ? `${name} (${id})` : name]));
+  const current = Array.from(stageMenu.options).slice(1);
+  if (current.length === labels.size && current.every((option) => labels.get(option.value) === option.text)) return;
+  stageLabels = labels;
+  stageMenu.replaceChildren(
+    new Option("All stages", ""),
+    ...Array.from(labels, ([id, label]) => new Option(label, id))
+  );
+  stageMenu.value = selectedStageId;
+  for (const row of runtimeRows) {
+    const { stageId } = row.dataset;
+    if (stageId) row.querySelector(".log-stage").textContent = ` \xB7 ${labels.get(stageId)}`;
+  }
+}
+function setModelStages(event) {
+  modelStageNames.clear();
+  for (const model of event.detail || []) {
+    const id = model.stageId;
+    if (typeof id !== "string" || !id) continue;
+    const displayName = typeof model.displayName === "string" ? model.displayName.trim() : "";
+    const name = typeof model.name === "string" ? model.name.trim() : "";
+    modelStageNames.set(id, displayName || name || id);
+  }
+  refreshStages();
+}
+function appendWebRtcLog(message, type = "info") {
+  if (logEl) {
+    const followTail = isFollowingTail(logEl);
+    const severity = type === "error" ? "Error" : "Info";
+    const row = appendLogLine(logEl, { source: "WebRTC", severity, message: String(message), timestampMs: Date.now() });
+    finishLogUpdate(followTail, !row.hidden);
+    updateCopyButtonState();
+  }
+  console[type === "error" ? "error" : "log"]("[WebRTC UI]", message);
+}
+function readRuntimeRows(records, droppedRecords) {
+  const rows = [];
+  if (Number.isSafeInteger(droppedRecords) && droppedRecords > 0) {
+    const noun = droppedRecords === 1 ? "record" : "records";
+    rows.push({
+      severity: "Warn",
+      message: `Skipped ${droppedRecords} runtime log ${noun}`,
+      timestampMs: Date.now()
+    });
+  }
+  for (const record of records.slice(-MAX_RUNTIME_ROWS)) {
+    if (!record || typeof record.timestampMs !== "number" || typeof record.message !== "string" || !["Error", "Warn", "Notice", "Info", "Debug"].includes(record.severity)) continue;
+    const { severity, timestampMs, message } = record;
+    if (!Number.isFinite(new Date(timestampMs).getTime())) continue;
+    const stageId = typeof record.stageId === "string" ? record.stageId : void 0;
+    const sequence = typeof record.sequence === "string" ? record.sequence : void 0;
+    rows.push({ severity, timestampMs, message, stageId, sequence });
+  }
+  return rows;
+}
+function updateRuntimeRows(records, reset, position) {
+  const followTail = position?.followTail ?? isFollowingTail(logEl);
+  if (reset) {
+    for (const row of runtimeRows.splice(0)) row.remove();
+  }
+  const rows = document.createDocumentFragment();
+  for (const record of records) {
+    runtimeRows.push(appendLogLine(rows, { ...record, source: "OPK runtime" }));
+  }
+  for (const row of runtimeRows.splice(0, Math.max(0, runtimeRows.length - MAX_RUNTIME_ROWS))) {
+    row.remove();
+  }
+  const hasVisibleRows = !!rows.querySelector(".log-line:not([hidden])");
+  logEl.append(rows);
+  refreshStages();
+  if (position && !followTail) {
+    restoreReadingPosition(logEl, position);
+  } else {
+    finishLogUpdate(followTail, hasVisibleRows);
+  }
+  updateCopyButtonState();
+}
+function createRuntimeLogReceiver() {
+  let replacement;
+  return ({ reset, records, droppedRecords, replayComplete }) => {
+    if (!logEl || !Array.isArray(records)) return;
+    if (reset) {
+      replacement = hasRuntimeFeed ? [] : void 0;
+      hasRuntimeFeed = true;
+    }
+    const rows = readRuntimeRows(records, droppedRecords);
+    if (!replacement) {
+      updateRuntimeRows(rows, reset);
+      return;
+    }
+    replacement.splice(0, Math.max(0, replacement.length + rows.length - MAX_RUNTIME_ROWS));
+    replacement.push(...rows.slice(-MAX_RUNTIME_ROWS));
+    if (replayComplete === true) {
+      updateRuntimeRows(replacement, true, captureReadingPosition(logEl));
+      replacement = void 0;
+    }
+  };
+}
+async function copyLog() {
+  const visible = logEl?.querySelectorAll(".log-line:not([hidden])") || [];
+  const text2 = Array.from(visible, (line) => line.textContent.trim()).join("\n");
+  await copyTextWithFeedback(copyButton, text2, "Copy");
+}
+function updateCopyButtonState() {
+  setCopyButtonAvailable(copyButton, !!logEl?.querySelector(".log-line:not([hidden])"));
+}
+function applyFilters() {
+  for (const row of logEl?.children || []) applyRowVisibility(row);
+  updateCopyButtonState();
+}
+function bindFilterGroup(buttons, valueKey, exclusions, lastActiveHint) {
+  for (const button2 of buttons) {
+    button2.addEventListener("click", () => {
+      if (button2.getAttribute("aria-disabled") === "true") return;
+      const value = button2.dataset[valueKey];
+      if (!exclusions.delete(value)) exclusions.add(value);
+      for (const option of buttons) {
+        const included = !exclusions.has(option.dataset[valueKey]);
+        const lastActive = included && buttons.length - exclusions.size === 1;
+        option.setAttribute("aria-pressed", String(included));
+        option.setAttribute("aria-disabled", String(lastActive));
+        option.title = lastActive ? lastActiveHint : `${included ? "Hide" : "Show"} ${option.textContent} logs`;
+      }
+      stageMenu.disabled = excludedSources.has("OPK runtime");
+      applyFilters();
+    });
+  }
+}
+bindFilterGroup(
+  document.querySelectorAll("[data-log-severity]"),
+  "logSeverity",
+  excludedSeverities,
+  "Keep at least one severity on"
+);
+bindFilterGroup(
+  document.querySelectorAll("[data-log-source]"),
+  "logSource",
+  excludedSources,
+  "Keep at least one log source on"
+);
+stageMenu?.addEventListener("change", () => {
+  selectedStageId = stageMenu.value;
+  refreshStages();
+  applyFilters();
+});
+filterDisclosure?.addEventListener("click", () => {
+  filterRegion.inert = !filterRegion.inert;
+  const visible = !filterRegion.inert;
+  filterDisclosure.setAttribute("aria-expanded", String(visible));
+  filterDisclosure.setAttribute("aria-pressed", String(visible));
+  filterDisclosure.title = visible ? "Hide filters" : "Show filters";
+});
+window.addEventListener("models-change", setModelStages);
+var releaseReadingPosition = () => {
+  holdReadingPosition = false;
+};
+logEl?.addEventListener("wheel", releaseReadingPosition, { passive: true });
+logEl?.addEventListener("touchmove", releaseReadingPosition, { passive: true });
+logEl?.addEventListener("keydown", (event) => {
+  if (["ArrowDown", "ArrowUp", "PageDown", "PageUp", "Home", "End", " "].includes(event.key)) {
+    releaseReadingPosition();
+  }
+});
+logEl?.addEventListener("scroll", () => {
+  if (holdReadingPosition && logEl.clientHeight && !isNearTail(logEl)) releaseReadingPosition();
+});
+copyButton?.addEventListener("click", copyLog);
+updateCopyButtonState();
+
 // development/web/src/webrtc.js
 var video = document.getElementById("video");
 var statusPill = document.getElementById("status-pill");
@@ -616,7 +953,6 @@ var statusSubtextEl = document.getElementById("status-subtext");
 var statusLineEl = document.getElementById("status-line");
 var overlay = document.getElementById("video-overlay");
 var overlayText = document.getElementById("overlay-text");
-var logEl = document.getElementById("log");
 function setStatus(state, label, subtext) {
   if (statusPill) {
     statusPill.classList.remove("connecting", "connected", "reconnecting", "disconnected", "stopped");
@@ -651,16 +987,6 @@ function setStatusLine(text2) {
     statusLineEl.textContent = text2;
   }
 }
-function appendLog(message, type = "info") {
-  const div = document.createElement("div");
-  div.className = "log-line" + (type === "error" ? " error" : "");
-  const time = (/* @__PURE__ */ new Date()).toLocaleTimeString();
-  div.innerHTML = `<span>[${time}]</span> <span class="log-tag">${type === "error" ? "ERR" : "LOG"}</span>`;
-  div.append(String(message));
-  logEl.appendChild(div);
-  logEl.scrollTop = logEl.scrollHeight;
-  console[type === "error" ? "error" : "log"]("[WebRTC UI]", message);
-}
 var WS_PROTO = location.protocol === "https:" ? "wss" : "ws";
 var WS_HOST = location.hostname;
 var WS_PORT = window.OPK_CONFIG && window.OPK_CONFIG.wsPort || (location.port || (location.protocol === "https:" ? 443 : 80));
@@ -672,14 +998,14 @@ var client = createWebRtcClient({
   signalingUrl: SIGNALING_URL,
   ...WEBRTC_TIMING_CONFIG,
   ...WEBRTC_ICE_CONFIG,
-  logger: appendLog,
+  logger: appendWebRtcLog,
   onStatus: setStatus,
   onVideoFrame: (message) => {
     window.dispatchEvent(new CustomEvent("video-frame-metadata", { detail: message }));
   },
   onRemoteTrack: (track) => {
     if (track.kind === "audio")
-      appendLog("Audio track attached. If muted=false, you should hear sound.");
+      appendWebRtcLog("Audio track attached. If muted=false, you should hear sound.");
   },
   WebSocketFactory: (url) => new WebSocket(url),
   RTCPeerConnectionFactory: (options) => new RTCPeerConnection(options),
@@ -2092,12 +2418,8 @@ function setPanelButtonState(panel2, visible) {
   if (!panel2.button) {
     return;
   }
-  const icon2 = panel2.button.querySelector("[data-icon]");
   panel2.button.setAttribute("aria-pressed", visible ? "true" : "false");
   panel2.button.setAttribute("aria-label", (visible ? "Hide " : "Show ") + panel2.label);
-  if (icon2) {
-    icon2.dataset.icon = visible ? "eye" : "eye-off";
-  }
 }
 function applyPanelState(key) {
   const panel2 = panels[key];
@@ -2239,12 +2561,31 @@ function dockColumnAvailableWidth() {
   const handleSpace = visibleDockColumnHandles().length * dockColumnHandleWidth();
   return Math.max(0, dockPanels.getBoundingClientRect().width - handleSpace);
 }
-function dockColumnMinimums(available2) {
+function debugFilterMinimumWidth() {
+  const panel2 = dockSections.debug;
+  if (!panel2 || !panel2.getBoundingClientRect().width) return 0;
+  const filters = panel2.querySelector(".debug-log-filters");
+  const groups = filters.querySelectorAll('[role="group"]');
+  const inset = panel2.getBoundingClientRect().width - filters.getBoundingClientRect().width;
+  const widest = Math.max(...Array.from(groups, (group) => group.getBoundingClientRect().width));
+  return Math.ceil(inset + widest);
+}
+function dockColumnMinimums(available2, visibleKeys = visibleDockColumnKeys()) {
   const compact = available2 < 900;
-  return {
+  const minimums = {
     metrics: compact ? 180 : 220,
     inference: compact ? 220 : 260,
-    debug: compact ? 220 : 260
+    debug: Math.max(compact ? 220 : 260, debugFilterMinimumWidth())
+  };
+  const total = visibleKeys.reduce((sum, key) => sum + minimums[key], 0);
+  if (total <= available2) return minimums;
+  const debugWidth = visibleKeys.includes("debug") ? minimums.debug : 0;
+  const otherTotal = total - debugWidth;
+  const scale = otherTotal ? Math.max(0, available2 - debugWidth) / otherTotal : 0;
+  return {
+    metrics: minimums.metrics * scale,
+    inference: minimums.inference * scale,
+    debug: Math.min(minimums.debug, available2)
   };
 }
 function defaultDockColumnWidths() {
@@ -2273,21 +2614,19 @@ function normalizeDockColumnWidths(widths) {
     return widths;
   if (!visibleKeys.length)
     return Object.fromEntries(dockColumnKeys.map((key) => [key, 0]));
-  const minimums = dockColumnMinimums(available2);
-  const minTotal = visibleKeys.reduce((sum, key) => sum + minimums[key], 0);
-  const usableMinimums = minTotal > available2 ? Object.fromEntries(visibleKeys.map((key) => [key, minimums[key] * available2 / minTotal])) : minimums;
+  const minimums = dockColumnMinimums(available2, visibleKeys);
   const next = Object.fromEntries(dockColumnKeys.map((key) => {
     if (!visibleKeys.includes(key)) {
       return [key, 0];
     }
     const requestedWidth = Number.isFinite(widths[key]) ? widths[key] : 0;
-    return [key, Math.max(usableMinimums[key], requestedWidth)];
+    return [key, Math.max(minimums[key], requestedWidth)];
   }));
   let total = visibleKeys.reduce((sum, key) => sum + next[key], 0);
   if (total > available2) {
     let excess = total - available2;
     for (const key of ["inference", "metrics", "debug"].filter((item) => visibleKeys.includes(item))) {
-      const shrinkable = Math.max(0, next[key] - usableMinimums[key]);
+      const shrinkable = Math.max(0, next[key] - minimums[key]);
       const shrink = Math.min(shrinkable, excess);
       next[key] -= shrink;
       excess -= shrink;
@@ -2321,25 +2660,7 @@ function setDockColumnWidths(widths, persist2 = false) {
 }
 function setEqualDockColumnWidths(persist2 = false) {
   configureDockColumnHandles();
-  if (!dockPanels)
-    return;
-  const available2 = dockColumnAvailableWidth();
-  const visibleKeys = visibleDockColumnKeys();
-  const evenWidth = visibleKeys.length ? available2 / visibleKeys.length : 0;
-  const next = Object.fromEntries(dockColumnKeys.map((key) => [
-    key,
-    visibleKeys.includes(key) ? evenWidth : 0
-  ]));
-  root.style.setProperty("--bottom-metrics-column", `${Math.round(next.metrics)}px`);
-  root.style.setProperty("--bottom-inference-column", `${Math.round(next.inference)}px`);
-  root.style.setProperty("--bottom-debug-column", `${Math.round(next.debug)}px`);
-  if (persist2) {
-    localStorage.setItem(dockColumnStorageKey, JSON.stringify({
-      metrics: Math.round(next.metrics),
-      inference: Math.round(next.inference),
-      debug: Math.round(next.debug)
-    }));
-  }
+  setDockColumnWidths(defaultDockColumnWidths(), persist2);
 }
 function scheduleDockColumnFit(persist2 = false) {
   if (dockColumnFitFrame)
@@ -2642,72 +2963,6 @@ videoFeedButton?.addEventListener("click", () => {
   setVideoFeedHidden(!videoFeedHidden);
 });
 
-// development/web/src/copy-utils.js?v=icon-copy-buttons-20260608
-async function writeClipboard(text2) {
-  if (navigator.clipboard?.writeText) {
-    try {
-      await navigator.clipboard.writeText(text2);
-      return;
-    } catch {
-    }
-  }
-  const buffer = document.createElement("textarea");
-  buffer.value = text2;
-  buffer.readOnly = true;
-  buffer.style.position = "fixed";
-  buffer.style.opacity = "0";
-  document.body.appendChild(buffer);
-  const activeElement = document.activeElement;
-  let copied = false;
-  try {
-    buffer.focus();
-    buffer.select();
-    copied = document.execCommand("copy");
-  } finally {
-    buffer.remove();
-    activeElement?.focus?.();
-  }
-  if (!copied) throw new Error("Clipboard write failed");
-}
-function setButtonIcon(button2, iconName) {
-  const icon2 = button2?.querySelector("[data-icon]");
-  if (!icon2)
-    return;
-  icon2.dataset.icon = iconName;
-}
-function setButtonFeedback(button2, state, label) {
-  button2.dataset.copyState = state;
-  button2.setAttribute("aria-label", label);
-  button2.title = label;
-  setButtonIcon(button2, state === "copied" ? "check" : "copy");
-}
-async function copyTextWithFeedback(button2, text2, emptyText = "Empty") {
-  if (!button2) return;
-  if (!String(text2 || "").trim()) return;
-  const originalLabel = button2.getAttribute("aria-label") || button2.title || "Copy";
-  if (button2.copyFeedbackTimer) {
-    clearTimeout(button2.copyFeedbackTimer);
-    button2.copyFeedbackTimer = null;
-  }
-  button2.dataset.copyState = "copying";
-  try {
-    await writeClipboard(text2);
-    setButtonFeedback(button2, text2 ? "copied" : "empty", text2 ? "Copied" : emptyText);
-  } catch (error) {
-    console.debug("Clipboard copy failed", error);
-    setButtonFeedback(button2, "failed", "Copy failed");
-  }
-  button2.copyFeedbackTimer = setTimeout(() => {
-    setButtonFeedback(button2, "idle", originalLabel);
-    button2.copyFeedbackTimer = null;
-  }, 1500);
-}
-function setCopyButtonAvailable(button2, available2) {
-  if (!button2) return;
-  button2.disabled = !available2;
-  button2.setAttribute("aria-disabled", available2 ? "false" : "true");
-}
-
 // development/web/src/performance-low-pass.js
 var DISPLAY_INTERVAL_MS = 1e3;
 var SMOOTHING_WEIGHT = 0.5;
@@ -2808,7 +3063,7 @@ function formatPerformanceLines(measurement) {
 
 // development/web/src/performance-metrics.js
 var body = document.getElementById("performanceMetricsBody");
-var copyButton = document.getElementById("copyPerformanceMetricsBtn");
+var copyButton2 = document.getElementById("copyPerformanceMetricsBtn");
 var currentRows = [];
 var filterMetrics = createPerformanceLowPass();
 function createCell(text2, className) {
@@ -2836,7 +3091,7 @@ function renderMetricRow(metric) {
 function renderRows(rows) {
   if (!body) return;
   currentRows = rows;
-  updateCopyButtonState();
+  updateCopyButtonState2();
   body.replaceChildren(...rows.length ? rows.map(renderMetricRow) : [renderEmptyRow()]);
 }
 function renderPerformanceMetrics(performance2) {
@@ -2844,8 +3099,8 @@ function renderPerformanceMetrics(performance2) {
   const rows = filterMetrics(performanceRows(measurements));
   if (rows !== null) renderRows(rows);
 }
-function updateCopyButtonState() {
-  setCopyButtonAvailable(copyButton, currentRows.length > 0);
+function updateCopyButtonState2() {
+  setCopyButtonAvailable(copyButton2, currentRows.length > 0);
 }
 function getMetricsText() {
   if (!currentRows.length) return "";
@@ -2854,15 +3109,15 @@ function getMetricsText() {
     ...currentRows.map((row) => `${row.stage}	${formatMetricValue(row.current, row.unit)}	${formatMetricValue(row.p95, row.unit)}`)
   ].join("\n");
 }
-copyButton?.addEventListener("click", () => {
-  copyTextWithFeedback(copyButton, getMetricsText());
+copyButton2?.addEventListener("click", () => {
+  copyTextWithFeedback(copyButton2, getMetricsText());
 });
 window.addEventListener("metadata-message", (event) => {
   if (event.detail?.performance) {
     renderPerformanceMetrics(event.detail.performance);
   }
 });
-updateCopyButtonState();
+updateCopyButtonState2();
 
 // generated/open_perception_kit/ts/dist/open_perception_kit/fb/open-perception-kit/metadata/track-observation-state.js
 var TrackObservationState;
@@ -3153,7 +3408,7 @@ function validAudioResult(data, probability, decision) {
 
 // development/web/src/inference-output.js
 var body2 = document.getElementById("inferenceOutputBody");
-var copyButton2 = document.getElementById("copyInferenceOutputBtn");
+var copyButton3 = document.getElementById("copyInferenceOutputBtn");
 var currentLayers = [];
 var latestOutput = null;
 var audioAssessments = /* @__PURE__ */ new Map();
@@ -3346,13 +3601,13 @@ function renderInferenceOutput(output) {
   latestOutput = output || latestOutput;
   if (window.OPK_FEED_PAUSED) {
     currentLayers = [];
-    updateCopyButtonState2();
+    updateCopyButtonState3();
     body2.replaceChildren(renderEmpty("Inference paused."));
     return;
   }
   const layers = Array.isArray(output?.layers) ? output.layers.filter((layer2) => layer2.payloadType) : [];
   currentLayers = layers;
-  updateCopyButtonState2();
+  updateCopyButtonState3();
   if (output?.decodeError) {
     body2.replaceChildren(renderEmpty(`Metadata unavailable: ${output.decodeError}`));
     return;
@@ -3370,8 +3625,8 @@ function copyableLayers() {
     return layer2.status === "empty" || layer2.status === "invalid" || detections.length > 0;
   });
 }
-function updateCopyButtonState2() {
-  setCopyButtonAvailable(copyButton2, copyableLayers().length > 0);
+function updateCopyButtonState3() {
+  setCopyButtonAvailable(copyButton3, copyableLayers().length > 0);
 }
 function getInferenceText() {
   const layers = copyableLayers();
@@ -3389,8 +3644,8 @@ function getInferenceText() {
     return lines.join("\n");
   }).join("\n\n");
 }
-copyButton2?.addEventListener("click", () => {
-  copyTextWithFeedback(copyButton2, getInferenceText());
+copyButton3?.addEventListener("click", () => {
+  copyTextWithFeedback(copyButton3, getInferenceText());
 });
 window.addEventListener("metadata-message", (event) => {
   const layers = event.detail?.inference_output?.layers;
@@ -3469,32 +3724,40 @@ window.addEventListener("feed-pause-change", () => {
   if (window.OPK_FEED_PAUSED) resetAudioAssessments();
   else renderInferenceOutput(latestOutput);
 });
-updateCopyButtonState2();
-
-// development/web/src/debug-log.js
-var copyButton3 = document.getElementById("copyDebugLogBtn");
-var logEl2 = document.getElementById("log");
-function getLogText() {
-  if (!logEl2) return "";
-  return Array.from(logEl2.querySelectorAll(".log-line")).map((line) => line.textContent.trim()).filter(Boolean).join("\n");
-}
-async function copyLog() {
-  if (!copyButton3) return;
-  const logText = getLogText();
-  await copyTextWithFeedback(copyButton3, logText, "Copy");
-}
-function updateCopyButtonState3() {
-  setCopyButtonAvailable(copyButton3, !!getLogText());
-}
-copyButton3?.addEventListener("click", copyLog);
-if (logEl2) {
-  new MutationObserver(updateCopyButtonState3).observe(logEl2, {
-    childList: true,
-    subtree: true,
-    characterData: true
-  });
-}
 updateCopyButtonState3();
+
+// development/web/src/runtime-log-ws.js
+var port = window.OPK_CONFIG?.runtimeLogPort;
+var protocol = location.protocol === "https:" ? "wss:" : "ws:";
+var subscription = JSON.stringify({ type: "subscribe_runtime_logs" });
+var initialReconnectDelayMs = 1e3;
+var maxReconnectDelayMs = 15e3;
+var reconnectDelayMs = initialReconnectDelayMs;
+function connect() {
+  const socket2 = new WebSocket(`${protocol}//${location.hostname}:${port}/ws`);
+  const receiveLogs = createRuntimeLogReceiver();
+  socket2.onopen = () => {
+    reconnectDelayMs = initialReconnectDelayMs;
+    socket2.send(subscription);
+  };
+  socket2.onmessage = (event) => {
+    let data;
+    try {
+      data = JSON.parse(event.data);
+    } catch {
+      return;
+    }
+    if (data?.type === "runtime_logs") {
+      receiveLogs(data);
+    }
+  };
+  socket2.onclose = () => {
+    socket2.onmessage = null;
+    window.setTimeout(connect, reconnectDelayMs);
+    reconnectDelayMs = Math.min(reconnectDelayMs * 1.2, maxReconnectDelayMs);
+  };
+}
+if (port) connect();
 
 // development/web/.opk-web-build/flatbuffers/mjs/constants.js
 var SIZEOF_SHORT = 2;
@@ -10375,9 +10638,9 @@ function metadataUrl() {
   if (config.metadataUrl) {
     return config.metadataUrl;
   }
-  const port = config.metadataPort || DEFAULT_METADATA_PORT;
+  const port2 = config.metadataPort || DEFAULT_METADATA_PORT;
   const endpoint = config.metadataEndpoint || "/ws";
-  return `${WS_PROTO2}://${WS_HOST2}:${port}${endpoint}`;
+  return `${WS_PROTO2}://${WS_HOST2}:${port2}${endpoint}`;
 }
 function normaliseInferenceOutput(frameResults, decodeError) {
   const layers = Array.isArray(frameResults?.layers) ? frameResults.layers : [];
@@ -10446,7 +10709,7 @@ window.addEventListener("video-frame-metadata", (event) => {
 });
 var socket = null;
 var reconnectDelay = RECONNECT_DELAY_MS;
-function connect() {
+function connect2() {
   if (socket && (socket.readyState === WebSocket.OPEN || socket.readyState === WebSocket.CONNECTING)) {
     return;
   }
@@ -10465,11 +10728,11 @@ function connect() {
     window.dispatchEvent(new CustomEvent("metadata-connection", { detail: { connected: false } }));
     window.setTimeout(() => {
       reconnectDelay = Math.min(reconnectDelay * BACKOFF_FACTOR, RECONNECT_DELAY_MAX_MS);
-      connect();
+      connect2();
     }, reconnectDelay);
   };
 }
-connect();
+connect2();
 
 // development/web/src/overlay-drawing.js
 function createCoordinateMapper({ canvasWidth, canvasHeight, videoWidth, videoHeight, perception }) {

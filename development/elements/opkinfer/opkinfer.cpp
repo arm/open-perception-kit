@@ -33,6 +33,7 @@
 #include "glib.h"
 
 #include "Log.h"
+#include "LogReplay.h"
 #include "opk/InputBindings.h"
 #include "opk/PcmRingBuffer.h"
 #include "opk/Result.h"
@@ -49,6 +50,7 @@
 #include "mediaio/GstVideoFrame.h"
 
 struct GstOpkInferMembers {
+    std::shared_ptr<const opk::log::StageContext> logStage;
     static constexpr size_t audioBufferCapacity = size_t{16000} * 60;
     std::unique_ptr<opk::PcmRingBuffer> pcmAudioBuffer;
     size_t audioWindowSamples = 0;
@@ -309,8 +311,12 @@ static gboolean gst_opkinfer_start(GstBaseTransform *selfInParentType) {
     gst_opkinfer_reset_qos(self);
 
     auto members = std::make_unique<GstOpkInferMembers>();
+    members->logStage = std::make_shared<const opk::log::StageContext>(
+        gst::Tools::logPipelineId(GST_ELEMENT(self)), gst_opkinfer_get_effective_inferId(self));
+    const opk::log::ScopedStageLog stageLog(members->logStage);
 
     if (!self->opChainPath || !self->opChainPath[0]) {
+        opk::log::error("opchain-path is mandatory but not set\n");
         GST_ELEMENT_ERROR(
             self, RESOURCE, SETTINGS, ("opchain-path is mandatory but not set"), (nullptr));
         return FALSE;
@@ -333,6 +339,7 @@ static gboolean gst_opkinfer_start(GstBaseTransform *selfInParentType) {
     GST_OBJECT_LOCK(self);
     if (const auto valid = members->opChain.validateInputBindings(self->inputBindings); !valid) {
         GST_OBJECT_UNLOCK(self);
+        opk::log::error("Invalid input connections: {}\n", valid.error().info);
         GST_ELEMENT_ERROR(self,
                           RESOURCE,
                           SETTINGS,
@@ -719,6 +726,7 @@ gst_opkinfer_process_audio_window(GstOpkInfer *self,
     const auto execution = members.executeOpChain(context, GST_BASE_TRANSFORM_SINK_PAD(self));
     if (!execution) {
         opChainError = execution.error().info;
+        opk::log::error("{}\n", execution.error().toString());
         GST_ERROR_OBJECT(self, "%s", execution.error().toString().c_str());
         return GST_FLOW_ERROR;
     }
@@ -992,6 +1000,8 @@ static GstFlowReturn gst_opkinfer_process_video_buffer(GstOpkInfer *self, GstBuf
 static GstFlowReturn gst_opkinfer_transform_ip(GstBaseTransform *selfInParentType,
                                                GstBuffer *buffer) {
     auto *self = GST_OPKINFER(selfInParentType);
+    const opk::log::ScopedStageLog stageLog(self->runtimeMembers ? self->runtimeMembers->logStage
+                                                                 : nullptr);
     if (self->isAudio)
         return gst_opkinfer_process_audio_buffer(self, buffer);
     return gst_opkinfer_process_video_buffer(self, buffer);

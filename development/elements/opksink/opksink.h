@@ -33,6 +33,7 @@
 
 #include "ctrl_ws.h"
 #include "http_server.h"
+#include "runtime_log_ws.h"
 #include "webrtc_ws.h"
 
 class ModelManager;
@@ -67,6 +68,7 @@ struct GstOpkPrivate {
 
     std::unique_ptr<WebRtcWebSocket> webrtc_websocket;
     std::unique_ptr<CtrlWebSocket> ctrl_websocket;
+    std::unique_ptr<RuntimeLogWebSocket> runtime_log_websocket;
 
     std::unique_ptr<ModelManager> modelManager;
     std::unique_ptr<PipelineStateReporter> pipeline_state_reporter;
@@ -117,6 +119,7 @@ struct _GstOpkSink {
     gchar *webrtc_turn_server;
     gint http_port;
     gint ctrl_port;
+    gint runtime_log_port;
     gint ws_port;
     guint metadata_port;
     gboolean qos_enabled;

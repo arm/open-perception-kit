@@ -22,6 +22,8 @@
   "files": [
     "dist",
     "src",
+    "docs",
+    "README.md",
     "LICENSE",
     "NOTICE"
   ],
