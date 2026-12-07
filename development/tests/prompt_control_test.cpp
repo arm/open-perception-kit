@@ -90,8 +90,17 @@ class PromptControlTest : public ::testing::Test {
     bool nested = false;
     json nestedReply;
 
-    void SetUp() override {
+    static void SetUpTestSuite() {
         gst_init(nullptr, nullptr);
+        for (const char *const path :
+             {OPKPROMPT_PLUGIN_PATH, OPKINFER_PLUGIN_PATH, OPKSINK_PLUGIN_PATH}) {
+            g_autoptr(GError) error = nullptr;
+            g_autoptr(GstPlugin) plugin = gst_plugin_load_file(path, &error);
+            ASSERT_NE(plugin, nullptr) << (error ? error->message : path);
+        }
+    }
+
+    void SetUp() override {
         g_autoptr(GError) error = nullptr;
         pipeline = gst_parse_launch(
             "videotestsrc ! opkprompt name=prompts "
@@ -583,7 +592,7 @@ TEST_F(PromptControlTest, CloseRacingAcceptedSubmissionCannotRetainController) {
     }
     control->close(session);
     {
-        const std::lock_guard lock(gate.mutex);
+        const std::scoped_lock lock(gate.mutex);
         gate.release = true;
     }
     gate.changed.notify_one();

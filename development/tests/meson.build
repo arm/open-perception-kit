@@ -1255,13 +1255,17 @@ test('bilinear_model_tests', bilinear_model_tests)
 prompt_control_tests = executable(
   'prompt_control_tests',
   ['prompt_control_test.cpp', '../elements/opksink/prompt_control.cpp', '../elements/opksink/prompt_targets.cpp', '../elements/opksink/utils.cpp'],
+  cpp_args : [
+    '-DOPKPROMPT_PLUGIN_PATH="' + gstopkprompt.full_path() + '"',
+    '-DOPKINFER_PLUGIN_PATH="' + gstopkinfer.full_path() + '"',
+    '-DOPKSINK_PLUGIN_PATH="' + opkinferpre.full_path() + '"',
+  ],
   include_directories : [common_include],
   dependencies : [gtest_main_dep, gtest_dep, opk_deps],
   link_with : [common],
 )
 test('prompt_control_tests', prompt_control_tests,
   env : [
-    'GST_PLUGIN_PATH=' + fs.parent(gstopkinfer.full_path()),
     'LD_LIBRARY_PATH=' + fs.parent(common.full_path()),
     'G_DEBUG=fatal-criticals',
     'OPK_CONTROL_TEST_CHAIN=' + meson.current_source_dir() / 'data/prompt-control/opchain.json',

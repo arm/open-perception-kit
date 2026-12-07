@@ -387,6 +387,7 @@ def replace_bound_chain():
             assert fixture.pipeline.get_state(5 * Gst.SECOND)[1] == Gst.State.READY
             fixture.pipeline.get_by_name("mobileSam").props.opchain_path = str(replacement)
             fixture.start()
+
             def renewal():
                 return next((message for message in reversed(owner.messages)
                              if message.get("type") == "prompt_capabilities"

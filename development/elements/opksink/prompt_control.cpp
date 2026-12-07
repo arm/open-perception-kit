@@ -120,7 +120,7 @@ GBytes *submissionPayload(const PromptTarget &target,
         }
     }
     if (decoded) {
-        return g_bytes_new_take(g_steal_pointer(&decoded), packet.size());
+        return g_bytes_new_take(std::exchange(decoded, nullptr), packet.size());
     }
     return g_bytes_new(packet.data(), packet.size());
 }
@@ -213,12 +213,11 @@ struct PromptControl::Capture {
     PromptControl *const owner;
     GstObject *const source;
     const guint32 sequence;
-    Capture *const previous;
+    Capture *const previous = capture_;
     std::optional<json> reply;
 
     Capture(PromptControl *const control, GstElement *const ingress, GstEvent *const event)
-        : owner(control), source(GST_OBJECT(ingress)), sequence(gst_event_get_seqnum(event)),
-          previous(capture_) {
+        : owner(control), source(GST_OBJECT(ingress)), sequence(gst_event_get_seqnum(event)) {
         capture_ = this;
     }
 
@@ -232,7 +231,7 @@ thread_local PromptControl::Capture *PromptControl::capture_ = nullptr;
 PromptControl::PromptControl(GstElement *const sink, Post post, Notify notify, Post cleanup)
     : post_(std::move(post)), notify_(std::move(notify)), cleanup_(std::move(cleanup)) {
     if (!cleanup_) {
-        cleanup_ = [](std::function<void()> callback) { callback(); };
+        cleanup_ = [](const std::function<void()> &callback) { callback(); };
     }
     g_weak_ref_init(&sink_, G_OBJECT(sink));
 }
@@ -271,7 +270,7 @@ void PromptControl::stop() {
     }
     std::vector<std::string> sessions;
     {
-        const std::lock_guard lock(sessionsMutex_);
+        const std::scoped_lock lock(sessionsMutex_);
         for (const auto &[id, session] : sessions_) {
             sessions.push_back(id);
         }
@@ -292,7 +291,7 @@ nlohmann::json PromptControl::open() {
     const auto session = std::make_shared<Session>();
     session->id = uuid;
     {
-        const std::lock_guard lock(sessionsMutex_);
+        const std::scoped_lock lock(sessionsMutex_);
         sessions_.emplace(session->id, session);
     }
     return {{"type", "prompt_capabilities"},
@@ -320,7 +319,7 @@ nlohmann::json PromptControl::inventory() const {
 
 std::vector<std::string> PromptControl::staleSessions(const json &inventory) {
     std::vector<std::string> stale;
-    const std::lock_guard lock(sessionsMutex_);
+    const std::scoped_lock lock(sessionsMutex_);
     for (const auto &[id, session] : sessions_) {
         if (session->renewing) {
             continue;
@@ -343,7 +342,7 @@ std::vector<std::string> PromptControl::staleSessions(const json &inventory) {
 void PromptControl::close(const std::string &id) {
     std::shared_ptr<Session> session;
     {
-        const std::lock_guard lock(sessionsMutex_);
+        const std::scoped_lock lock(sessionsMutex_);
         const auto found = sessions_.find(id);
         if (found == sessions_.end()) {
             return;
@@ -354,7 +353,7 @@ void PromptControl::close(const std::string &id) {
     }
     std::map<std::string, Element> touched;
     {
-        const std::lock_guard lock(sessionsMutex_);
+        const std::scoped_lock lock(sessionsMutex_);
         for (const auto &[name, target] : session->touched) {
             if (!session->ended.contains(name) && !session->ending.contains(name) &&
                 session->cleaning.insert(name).second) {
@@ -388,7 +387,7 @@ nlohmann::json PromptControl::command(const std::string &id,
         const std::string operation = field(message, "command");
         std::shared_ptr<Session> session;
         {
-            const std::lock_guard lock(sessionsMutex_);
+            const std::scoped_lock lock(sessionsMutex_);
             const auto found = sessions_.find(id);
             if (found == sessions_.end()) {
                 return error(message, "Prompt session is closed");
@@ -409,7 +408,7 @@ std::optional<std::string> PromptControl::targetError(const Session &session,
                                                       const PromptTarget &target,
                                                       const std::string &operation,
                                                       const json &message) {
-    const std::lock_guard lock(sessionsMutex_);
+    const std::scoped_lock lock(sessionsMutex_);
     if (session.closed || session.renewing || !active_.load()) {
         return "Prompt session is closed";
     }
@@ -440,7 +439,7 @@ bool PromptControl::sendCommand(Session &session,
     g_autoptr(GstEvent) pendingEvent = event;
     std::optional<decltype(session.submitting)::iterator> submitting;
     {
-        const std::lock_guard lock(sessionsMutex_);
+        const std::scoped_lock lock(sessionsMutex_);
         if (operation == "submit") {
             submitting =
                 session.submitting.emplace(GST_OBJECT(target.destination.get()), targetName);
@@ -450,11 +449,11 @@ bool PromptControl::sendCommand(Session &session,
     }
 
     const bool accepted =
-        gst_element_send_event(target.ingress.get(), g_steal_pointer(&pendingEvent));
+        gst_element_send_event(target.ingress.get(), std::exchange(pendingEvent, nullptr));
 
     bool cleanup = false;
     {
-        const std::lock_guard lock(sessionsMutex_);
+        const std::scoped_lock lock(sessionsMutex_);
         if (submitting) {
             session.submitting.erase(*submitting);
         }
@@ -521,7 +520,7 @@ nlohmann::json PromptControl::dispatch(const std::shared_ptr<Session> &session,
     }
 
     GstEvent *const event =
-        gst_event_new_custom(GST_EVENT_CUSTOM_DOWNSTREAM_OOB, g_steal_pointer(&structure));
+        gst_event_new_custom(GST_EVENT_CUSTOM_DOWNSTREAM_OOB, std::exchange(structure, nullptr));
     Capture capture(this, target.ingress.get(), event);
     const bool accepted = sendCommand(*session, targetName, target, operation, event);
 
@@ -580,7 +579,7 @@ void PromptControl::observe(GstMessage *const message) {
     std::shared_ptr<Session> session;
     std::string targetName;
     {
-        const std::lock_guard lock(sessionsMutex_);
+        const std::scoped_lock lock(sessionsMutex_);
         const auto found = sessions_.find(sessionId);
         if (found == sessions_.end()) {
             return;
@@ -621,7 +620,7 @@ void PromptControl::observe(GstMessage *const message) {
         if (const auto owner = weak.lock(); owner && owner->active_.load()) {
             bool connected = false;
             {
-                const std::lock_guard lock(owner->sessionsMutex_);
+                const std::scoped_lock lock(owner->sessionsMutex_);
                 connected = owner->sessions_.contains(session->id);
             }
             if (connected) {
