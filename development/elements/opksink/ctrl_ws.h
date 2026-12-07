@@ -42,6 +42,8 @@
 #pragma GCC diagnostic pop
 
 struct _GstOpkSink;
+class PromptControl;
+struct CtrlPromptState;
 
 enum class CtrlSockerError {
     OK,
@@ -64,7 +66,15 @@ class CtrlWebSocket {
     mutable std::mutex command_status_mutex;
     std::string command_error;
     std::string last_report;
+    std::shared_ptr<GThreadPool> prompt_queue;
+    std::shared_ptr<PromptControl> prompt_control;
+    std::shared_ptr<CtrlPromptState> prompt_state;
 
+    void setup_prompt_control();
+    void enqueue_prompt(const std::string &id,
+                        nlohmann::json command,
+                        const ws_server::message_ptr &message,
+                        const size_t packetOffset);
     void schedule_report();
     void enqueue_command(const BrowserSessionId &browserSessionId, const nlohmann::json &message);
     void execute_command(const BrowserSessionId &browserSessionId, const nlohmann::json &message);

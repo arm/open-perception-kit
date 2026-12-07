@@ -1,0 +1,12 @@
+{
+  "version": "3.0.0",
+  "name": "PromptControlProbe",
+  "description": "Bound test consumer for DebugUI prompt target discovery.",
+  "ops": [
+    {
+      "id": "opk-test-prompt-probe/inference/PromptInference",
+      "instanceId": "sam",
+      "attributes": {}
+    }
+  ]
+}

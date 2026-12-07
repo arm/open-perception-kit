@@ -19,6 +19,7 @@
 #include "opk/BoxPromptInputs.h"
 #include "opk/QueryPromptInputs.h"
 
+#include <array>
 #include <atomic>
 #include <cstdint>
 #include <cstring>
@@ -35,7 +36,7 @@ class ProbeInference : public opk::op::Op, public opk::op::OpInterfaceInference 
 
     opk::Result<void> configure(const opk::AttributeMap &attributes) override {
         counter = reinterpret_cast<std::atomic<unsigned> *>(
-            static_cast<std::uintptr_t>(attributes.getInt("counterAddress")));
+            static_cast<std::uintptr_t>(attributes.getIntOrDefault("counterAddress", 0)));
         promptCounter = reinterpret_cast<std::atomic<unsigned> *>(
             static_cast<std::uintptr_t>(attributes.getIntOrDefault("promptCounterAddress", 0)));
         return {};
@@ -54,7 +55,9 @@ class ProbeInference : public opk::op::Op, public opk::op::OpInterfaceInference 
     }
 
     opk::Result<opk::op::OpSignal> process(opk::op::OpChainContext &context) override {
-        counter->fetch_add(1);
+        if (counter) {
+            counter->fetch_add(1);
+        }
         if (context.prompt && promptCounter) {
             promptCounter->fetch_add(1);
         }
@@ -114,6 +117,15 @@ class PromptProbeInference final : public ProbeInference,
   public:
     bool consumesPrompt() const override {
         return true;
+    }
+
+    std::span<const opk::op::PromptConsumerCapability> promptCapabilities() const override {
+        static constexpr std::array capabilities{
+            opk::op::PromptConsumerCapability{opk::BoxPromptFormat, "probe", {}},
+            opk::op::PromptConsumerCapability{opk::TextPromptFormat, "probe", {}},
+            opk::op::PromptConsumerCapability{opk::VisualPromptFormat, "probe", {}},
+        };
+        return capabilities;
     }
 
     bool acceptsPrompt(const opk::PromptFormat format,
