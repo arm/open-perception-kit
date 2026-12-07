@@ -21,7 +21,6 @@
 #include "opk/QueryPromptInputs.h"
 
 #include <glib.h>
-#include <gst/allocators/gstdmabuf.h>
 #include <gst/app/gstappsink.h>
 #include <gst/app/gstappsrc.h>
 #include <gtest/gtest.h>
@@ -33,7 +32,6 @@
 #include <chrono>
 #include <condition_variable>
 #include <cstdint>
-#include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <memory>
@@ -844,7 +842,7 @@ TEST_F(PromptInference, MalformedReplacementRetainsPromptAndBusReportsBoundaryRe
 }
 
 TEST_F(PromptInference, ActualQueryPreparationSurvivesCancelAndSessionHandoverAndRecreates) {
-    const char *const assetPath = std::getenv("OPK_QUERY_TEST_ASSETS");
+    const char *const assetPath = g_getenv("OPK_QUERY_TEST_ASSETS");
     if (!assetPath) {
         GTEST_SKIP() << "Requires qualified actual query models and fixtures";
     }
