@@ -549,7 +549,7 @@ TEST_F(PromptControlTest, StandaloneSinkReportsNoTargetsAndCannotDispatch) {
     ASSERT_NE(standalone, nullptr);
     auto adapter = std::make_shared<PromptControl>(
         standalone,
-        [](std::function<void()> callback) { callback(); },
+        [](const std::function<void()> &callback) { callback(); },
         [](const std::string &, const json &, bool) {});
     adapter->start();
     const json capabilities = adapter->open();
