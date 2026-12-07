@@ -766,6 +766,7 @@ COPY --from=opk-release-sources /work/generated generated
 COPY --from=opk-release-sources /work/LICENSE /work/NOTICE ./
 COPY --from=opk-release-sources /work/docs/third-party-licenses.md docs/third-party-licenses.md
 COPY --from=opk-release-sources /work/docs/public/licensing.md docs/public/licensing.md
+COPY --from=opk-release-sources /work/docs/public/sdk docs/public/sdk
 COPY --from=opk-release-sources /work/requirements/build.json /work/requirements/python-ops.txt requirements/
 COPY --from=opk-release-sources /work/data data
 # Release and deployment images contain descriptors only. Users download models
