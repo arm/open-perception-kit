@@ -26,19 +26,19 @@ and check the built artifacts before publication.
 | --- | --- | --- | --- |
 | [annotated-doc](https://github.com/fastapi/annotated-doc) | [0.0.5](https://pypi.org/project/annotated-doc/0.0.5/) | MIT | PyPI |
 | [anyio](https://github.com/agronholm/anyio) | [4.15.1](https://pypi.org/project/anyio/4.15.1/) | MIT | PyPI |
-| [argcomplete](https://github.com/kislyuk/argcomplete) | [3.7.2](https://pypi.org/project/argcomplete/3.7.2/) | Apache-2.0 | PyPI |
+| [argcomplete](https://github.com/kislyuk/argcomplete) | [3.8.0](https://pypi.org/project/argcomplete/3.8.0/) | Apache-2.0 | PyPI |
 | [Asio](https://github.com/chriskohlhoff/asio) | [1.30.2](https://github.com/chriskohlhoff/asio/tree/asio-1-30-2) | BSL-1.0 | Conan |
 | [autocommand](https://github.com/Lucretiel/autocommand) | [2.2.2](https://pypi.org/project/autocommand/2.2.2/) | LGPL-3.0-only | PyPI |
 | [autopep8](https://github.com/hhatto/autopep8) | [2.3.2](https://pypi.org/project/autopep8/2.3.2/) | MIT (Expat) | PyPI |
 | [bitflags](https://github.com/bitflags/bitflags) | [2.13.1](https://docs.rs/crate/bitflags/2.13.1) | MIT OR Apache-2.0 | crates.io |
 | [cfgv](https://github.com/asottile/cfgv) | [3.5.0](https://pypi.org/project/cfgv/3.5.0/) | MIT | PyPI |
 | [cmake-format](https://github.com/cheshirekow/cmake_format) | [0.6.13](https://pypi.org/project/cmake-format/0.6.13/) | GPL-3.0-or-later | PyPI |
-| [clang-tidy](https://github.com/ssciwr/clang-tidy-wheel) | [23.1.3](https://pypi.org/project/clang-tidy/23.1.3/) | Apache-2.0 | PyPI |
+| [clang-tidy](https://github.com/ssciwr/clang-tidy-wheel) | [23.1.6](https://pypi.org/project/clang-tidy/23.1.6/) | Apache-2.0 | PyPI |
 | [clang-format](https://github.com/ssciwr/clang-format-wheel) | [23.1.5](https://pypi.org/project/clang-format/23.1.5/) | Apache-2.0 | PyPI |
 | [Click](https://github.com/pallets/click) | [8.5.0](https://pypi.org/project/click/8.5.0/) | BSD-3-Clause | PyPI |
 | [cmakelang](https://github.com/cheshirekow/cmake_format) | [0.6.13](https://pypi.org/project/cmakelang/0.6.13/) | GPL-3.0-or-later | PyPI |
 | [convert-source-map](https://github.com/thlorenz/convert-source-map) | [2.0.0](https://www.npmjs.com/package/convert-source-map/v/2.0.0) | MIT | npm |
-| [coverage.py](https://github.com/nedbat/coveragepy) | [7.17.3](https://pypi.org/project/coverage/7.17.3/) | Apache-2.0 | PyPI |
+| [coverage.py](https://github.com/nedbat/coveragepy) | [7.18.0](https://pypi.org/project/coverage/7.18.0/) | Apache-2.0 | PyPI |
 | [esbuild-wasm](https://github.com/evanw/esbuild) | [0.28.2](https://www.npmjs.com/package/esbuild-wasm/v/0.28.2) | MIT | npm |
 | [ExecuTorch](https://github.com/pytorch/executorch) | 1.3.1-3 | BSD-3-Clause and bundled terms | Debian package |
 | [expected](https://github.com/TartanLlama/expected) | [1.3.1](https://github.com/TartanLlama/expected/tree/v1.3.1) | CC0-1.0 | Fedora |
@@ -63,7 +63,7 @@ and check the built artifacts before publication.
 | [hf-xet](https://github.com/huggingface/xet-core) | [1.6.0](https://pypi.org/project/hf-xet/1.6.0/) | Apache-2.0 | PyPI |
 | [httpcore](https://github.com/encode/httpcore) | [1.0.9](https://pypi.org/project/httpcore/1.0.9/) | BSD-3-Clause | PyPI |
 | [httpx](https://github.com/encode/httpx) | [0.28.1](https://pypi.org/project/httpx/0.28.1/) | BSD-3-Clause | PyPI |
-| [huggingface-hub](https://github.com/huggingface/huggingface_hub) | [2.4.0](https://pypi.org/project/huggingface-hub/2.4.0/) | Apache-2.0 | PyPI |
+| [huggingface-hub](https://github.com/huggingface/huggingface_hub) | [2.5.0](https://pypi.org/project/huggingface-hub/2.5.0/) | Apache-2.0 | PyPI |
 | [identify](https://github.com/pre-commit/identify) | [2.6.19](https://pypi.org/project/identify/2.6.19/) | MIT | PyPI |
 | [idna](https://github.com/kjd/idna) | [3.19](https://pypi.org/project/idna/3.19/) | BSD-3-Clause | PyPI |
 | [inflect](https://github.com/jaraco/inflect) | [7.3.1](https://pypi.org/project/inflect/7.3.1/) | MIT | PyPI |
@@ -126,7 +126,7 @@ and check the built artifacts before publication.
 | [six](https://github.com/benjaminp/six) | [1.17.0](https://pypi.org/project/six/1.17.0/) | MIT | PyPI |
 | [typing-extensions](https://github.com/python/typing_extensions) | [4.16.0](https://pypi.org/project/typing-extensions/4.16.0/) | Python Software Foundation 2.0 | PyPI |
 | [wheel](https://github.com/pypa/wheel) | [0.45.1](https://pypi.org/project/wheel/0.45.1/) | MIT (Expat) | PyPI |
-| [PyYAML](https://github.com/yaml/pyyaml) | [6.0.3](https://pypi.org/project/PyYAML/6.0.3/) | MIT | PyPI |
+| [PyYAML](https://github.com/yaml/pyyaml) | [6.0.4](https://pypi.org/project/PyYAML/6.0.4/) | MIT | PyPI |
 | [referencing](https://github.com/python-jsonschema/referencing) | [0.37.0](https://pypi.org/project/referencing/0.37.0/) | MIT | PyPI |
 | [rpds-py](https://github.com/crate-py/rpds) | [2026.6.3](https://pypi.org/project/rpds-py/2026.6.3/) | MIT | PyPI |
 | [rusty\_link](https://github.com/anzbert/rusty_link) | [0.4.5](https://docs.rs/crate/rusty_link/0.4.5) | GPL-2.0-or-later | crates.io |
