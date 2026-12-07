@@ -130,7 +130,7 @@ TEST(BilinearImageTensor, UsesDeclaredChannelOrderForSmallHwcImages) {
         input.dataKind = opk::DataKind::ImageRgbHwc;
         input.shape = opk::Shape(1, height, 5, 3);
         input.keepAspectRatio = true;
-        const std::vector<uint8_t> rgb(height * 5 * 3, 128);
+        const std::vector<uint8_t> rgb(static_cast<size_t>(height) * 5 * 3, 128);
         const auto image =
             opk::buildBilinearImageTensor(rgb, 5, height, 15, opk::RawImagePixelFormat::Rgb, input);
         ASSERT_TRUE(image);
@@ -145,7 +145,7 @@ TEST(BilinearImageTensor, PreservesTiesToEvenAndRejectsInvalidStorageWithoutArbi
     input.dataKind = opk::DataKind::ImageRgbChw;
     input.shape = opk::Shape(1, 3, 5, 5);
     input.keepAspectRatio = true;
-    const std::vector<uint8_t> rgb(4 * 2 * 3, 128);
+    const std::vector<uint8_t> rgb(size_t{4} * 2 * 3, 128);
     const auto output =
         opk::buildBilinearImageTensor(rgb, 4, 2, 12, opk::RawImagePixelFormat::Rgb, input);
     ASSERT_TRUE(output);

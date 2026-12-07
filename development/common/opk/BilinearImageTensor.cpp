@@ -92,8 +92,8 @@ size_t roundEven(const double value) {
 
 bool supportsBilinearImageTensor(const ModelInput &input) {
     const bool hwc = input.dataKind == DataKind::ImageRgbHwc;
-    const bool color = hwc || input.dataKind == DataKind::ImageBgrChw ||
-                       input.dataKind == DataKind::ImageRgbChw;
+    const bool color =
+        hwc || input.dataKind == DataKind::ImageBgrChw || input.dataKind == DataKind::ImageRgbChw;
     size_t width = 0, height = 0;
     return color && input.valueType == Dtype::Float32 && input.shape.rank == 4 &&
            input.shape.dims[0] == 1 && input.tryGetImageTensorSize(width, height) &&
@@ -164,7 +164,8 @@ Result<BilinearImageTensor> buildBilinearImageTensor(const std::span<const uint8
                         const float bottom = (1.0F - sx.weight) * sample(sy.second, sx.first) +
                                              sx.weight * sample(sy.second, sx.second);
                         const float value = (1.0F - sy.weight) * top + sy.weight * bottom;
-                        const size_t index = hwc ? position * RgbChannels + c : c * plane + position;
+                        const size_t index =
+                            hwc ? position * RgbChannels + c : c * plane + position;
                         result.pixels[index] = (value - means[c]) / deviations[c];
                     }
                 }

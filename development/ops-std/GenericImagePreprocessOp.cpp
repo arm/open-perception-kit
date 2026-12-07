@@ -173,8 +173,9 @@ opk::Result<void> GenericImagePreprocessOp::bind(size_t index,
 
     if (bilinear &&
         !opk::supportsBilinearImageTensor(upcomingInferenceModel.inputs[inputImageTensorIndex])) {
-        return tl::unexpected(OPK_ERROR(opk::ErrorFlag::InvalidOpChain,
-                                        "Bilinear sampling requires a fixed Float32 RGB/BGR input"));
+        return tl::unexpected(
+            OPK_ERROR(opk::ErrorFlag::InvalidOpChain,
+                      "Bilinear sampling requires a fixed Float32 RGB/BGR input"));
     }
 
     return {};

@@ -761,8 +761,8 @@ TEST(ConfigValidator, ExplicitRolesClassifyCustomStageNames) {
 }
 
 TEST(ConfigValidator, GenericImageSamplingAcceptsNearestAndBilinear) {
-    const auto path = std::filesystem::path{OPK_REPOSITORY_ROOT} /
-                      "config/models/ultraface-rfb-320/opchain.json";
+    const auto path =
+        std::filesystem::path{OPK_REPOSITORY_ROOT} / "config/models/ultraface-rfb-320/opchain.json";
     std::ifstream input(path);
     ASSERT_TRUE(input);
     auto document = nlohmann::json::parse(input);
