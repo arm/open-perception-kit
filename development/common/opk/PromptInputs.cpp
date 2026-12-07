@@ -202,11 +202,11 @@ Result<bool> PromptController::checkRetention(const PromptSnapshot &prompt) {
 }
 
 Result<void> PromptController::submit(PromptSnapshot prompt) {
-    const auto validation = validatePromptSnapshot(prompt);
+    auto validation = validatePromptSnapshot(prompt);
     if (!validation) {
         return validation;
     }
-    const std::lock_guard lock(mutex);
+    const std::scoped_lock lock(mutex);
     if (const auto session = validateSession(prompt.sessionId); !session) {
         return session;
     }
@@ -233,7 +233,7 @@ Result<void> PromptController::submit(PromptSnapshot prompt) {
 Result<void> PromptController::cancel(const std::string &session,
                                       const uint64_t requestId,
                                       const uint64_t revision) {
-    const std::lock_guard lock(mutex);
+    const std::scoped_lock lock(mutex);
     if (session != controller || !active || active->requestId() != requestId ||
         active->revision() != revision) {
         return invalid("Cancel must identify the controlling session's current request/revision");
@@ -243,7 +243,7 @@ Result<void> PromptController::cancel(const std::string &session,
 }
 
 Result<void> PromptController::endSession(const std::string &session) {
-    const std::lock_guard lock(mutex);
+    const std::scoped_lock lock(mutex);
     if (!validName(session) || session != controller) {
         return invalid("Session end must identify the destination's controlling session");
     }
@@ -255,7 +255,7 @@ Result<void> PromptController::endSession(const std::string &session) {
 }
 
 std::shared_ptr<const PromptSnapshot> PromptController::snapshot() const {
-    const std::lock_guard lock(mutex);
+    const std::scoped_lock lock(mutex);
     return active && active->payload ? active : nullptr;
 }
 

@@ -1122,13 +1122,16 @@ prompt_probe_op = shared_module(
 prompt_inference_tests = executable(
   'prompt_inference_tests',
   ['prompt_inference_test.cpp'],
+  cpp_args : [
+    '-DOPKPROMPT_PLUGIN_PATH="' + gstopkprompt.full_path() + '"',
+    '-DOPKINFER_PLUGIN_PATH="' + gstopkinfer.full_path() + '"',
+  ],
   include_directories : [common_include],
   dependencies : [gtest_main_dep, gtest_dep, opk_deps, dependency('gstreamer-app-1.0')],
   link_with : [common],
 )
 test('prompt_inference_tests', prompt_inference_tests,
   env : [
-    'GST_PLUGIN_PATH=' + fs.parent(gstopkinfer.full_path()),
     'LD_LIBRARY_PATH=' + fs.parent(common.full_path()) + ':' + onnx_libdir,
   ],
   depends : [gstopkprompt, gstopkinfer, prompt_probe_op],

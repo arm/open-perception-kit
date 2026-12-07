@@ -17,6 +17,7 @@
 
 #include <gtest/gtest.h>
 
+#include <array>
 #include <filesystem>
 #include <fstream>
 #include <utility>
@@ -108,7 +109,7 @@ TEST(OpChainDescriptor, ResolvesCustomOpModelDescriptorAttributes) {
 TEST(OpChainDescriptor, ResolvesOnlyFileAttributesDeclaredByTheOperation) {
     struct CustomOp final : opk::op::Op, opk::op::OpInterfaceDescriptorFiles {
         std::span<const std::string_view> descriptorFileAttributes() const override {
-            static constexpr std::string_view files[]{"script", "vocabulary"};
+            static constexpr std::array<std::string_view, 2> files{"script", "vocabulary"};
             return files;
         }
 

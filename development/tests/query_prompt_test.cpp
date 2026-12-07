@@ -217,7 +217,7 @@ TEST(QueryPrompt, RejectsInvalidReferenceEncodingLengthsGeometryAndIndices) {
 
 TEST(QueryPrompt, AliasedReferencesCannotBypassAggregateAllocationLimit) {
     flatbuffers::FlatBufferBuilder builder;
-    const std::vector<uint8_t> pixels(2048 * 2048 * 3, 0);
+    const std::vector<uint8_t> pixels(size_t{2048} * 2048 * 3, 0);
     const auto bytes = builder.CreateVector(pixels);
     const auto reference =
         CreatePromptReferenceImage(builder, 2048, 2048, PromptReferenceEncoding::RGB8, bytes);

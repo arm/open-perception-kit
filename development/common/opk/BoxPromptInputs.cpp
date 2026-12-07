@@ -75,7 +75,7 @@ Result<void> validateBoxPrompt(const open_perception_kit::metadata::BoxPromptInp
         !request.request->destination) {
         return invalid("Prompt requires schema 1.0 and a request destination");
     }
-    const auto envelopeValidation = validatePromptRequest(*request.request);
+    auto envelopeValidation = validatePromptRequest(*request.request);
     if (!envelopeValidation) {
         return envelopeValidation;
     }
@@ -96,7 +96,7 @@ Result<void> validateBoxPrompt(const open_perception_kit::metadata::BoxPromptInp
 Result<void> validateBoxPrompt(const PromptSnapshot &snapshot,
                                const std::string &inferenceInstance,
                                const std::string &sourceName) {
-    const auto validation = validatePromptSnapshot(snapshot);
+    auto validation = validatePromptSnapshot(snapshot);
     if (!validation) {
         return validation;
     }

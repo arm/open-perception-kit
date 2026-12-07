@@ -31,7 +31,7 @@ namespace op {
 namespace {
 Result<void> validateInput(const OpInterfacePromptConsumer &consumer,
                            const PromptSnapshot &snapshot) {
-    const auto valid = validatePromptSnapshot(snapshot);
+    auto valid = validatePromptSnapshot(snapshot);
     if (!valid) {
         return valid;
     }
@@ -64,8 +64,8 @@ Result<void> PromptPrepareOp::configure(const AttributeMap &attributes) {
     if (!option) {
         return tl::unexpected(option.error());
     }
-    skipIncompatibleFormats = option->has_value() && (*option)->asBool();
-    const auto configured = adapter->configure(attributes);
+    skipIncompatibleFormats = option->value_or(false).asBool();
+    auto configured = adapter->configure(attributes);
     if (!configured) {
         return configured;
     }

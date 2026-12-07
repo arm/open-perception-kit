@@ -730,8 +730,8 @@ TEST(ConfigValidator, GenericImageSamplingAcceptsNearestAndBilinear) {
 }
 
 TEST(ConfigValidator, ExplicitImageBindingDefersCustomInputCapabilitiesToRuntime) {
-    const auto path = std::filesystem::path{OPK_REPOSITORY_ROOT} /
-                      "config/models/ultraface-rfb-320/opchain.json";
+    const auto path =
+        std::filesystem::path{OPK_REPOSITORY_ROOT} / "config/models/ultraface-rfb-320/opchain.json";
     std::ifstream input(path);
     ASSERT_TRUE(input);
     auto document = nlohmann::json::parse(input);
@@ -855,18 +855,12 @@ TEST(ConfigValidator, QueryStageKeepsExplicitImageBindingAndTerminalContract) {
     descriptor.ops[2].instanceId = "query";
     descriptor.ops[3].id = "custom/Results";
     descriptor.ops[3].role = opk::op::StageRole::Postprocess;
-    descriptor.ops.insert(descriptor.ops.begin() + 2,
-                          {"vendor/PromptPack",
-                           std::nullopt,
-                           {},
-                           {},
-                           opk::op::StageRole::InputPreprocess});
-    descriptor.ops.insert(descriptor.ops.begin(),
-                          {"vendor/PromptPrepare",
-                           std::nullopt,
-                           {},
-                           {},
-                           opk::op::StageRole::IntermediateProcess});
+    descriptor.ops.insert(
+        descriptor.ops.begin() + 2,
+        {"vendor/PromptPack", std::nullopt, {}, {}, opk::op::StageRole::InputPreprocess});
+    descriptor.ops.insert(
+        descriptor.ops.begin(),
+        {"vendor/PromptPrepare", std::nullopt, {}, {}, opk::op::StageRole::IntermediateProcess});
     EXPECT_TRUE(opk::config::validateOpChainSemantics(descriptor).ok());
 
     auto invalid = descriptor;

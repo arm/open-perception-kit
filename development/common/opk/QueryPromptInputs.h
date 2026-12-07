@@ -28,9 +28,9 @@ inline constexpr size_t MaxPromptGroupNameBytes = 128;
 inline constexpr size_t MaxPromptDescriptionBytes = 1024;
 inline constexpr size_t MaxPromptReferences = 4;
 inline constexpr uint32_t MaxPromptReferenceDimension = 2048;
-inline constexpr size_t MaxPromptReferenceBytes = 16 * 1024 * 1024;
-inline constexpr size_t MaxTextPromptRequestBytes = 64 * 1024;
-inline constexpr size_t MaxVisualPromptRequestBytes = MaxPromptReferenceBytes + 64 * 1024;
+inline constexpr size_t MaxPromptReferenceBytes = size_t{16} * 1024 * 1024;
+inline constexpr size_t MaxTextPromptRequestBytes = size_t{64} * 1024;
+inline constexpr size_t MaxVisualPromptRequestBytes = MaxPromptReferenceBytes + size_t{64} * 1024;
 inline constexpr PromptFormat TextPromptFormat{"TPRM", 1, 0};
 inline constexpr PromptFormat VisualPromptFormat{"VPRM", 1, 0};
 

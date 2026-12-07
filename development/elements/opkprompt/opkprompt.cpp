@@ -169,7 +169,7 @@ opk::Result<void> handleCommand(GstOpkPrompt *const self,
             OPK_ERROR(opk::ErrorFlag::InvalidData, "Missing or oversized command/session"));
     }
     auto &members = *self->members;
-    const std::lock_guard lock(members.mutex);
+    const std::scoped_lock lock(members.mutex);
     if (members.inferenceInstance.empty() || members.destinationElement.empty() ||
         members.sourceName.empty()) {
         return tl::unexpected(
@@ -248,7 +248,7 @@ gboolean start(GstBaseTransform *const transform) {
     bool valid = false;
     {
         auto &members = *self->members;
-        const std::lock_guard lock(members.mutex);
+        const std::scoped_lock lock(members.mutex);
         const auto validName = [](const std::string &name) {
             return !name.empty() && name.size() <= opk::PromptController::MaxNameBytes &&
                    std::ranges::none_of(name, [](const unsigned char value) {
@@ -284,7 +284,7 @@ gboolean setCaps(GstBaseTransform *const transform, GstCaps *const input, GstCap
         return FALSE;
     }
     auto &members = *GST_OPKPROMPT(transform)->members;
-    const std::lock_guard lock(members.mutex);
+    const std::scoped_lock lock(members.mutex);
     members.width = GST_VIDEO_INFO_WIDTH(&info);
     members.height = GST_VIDEO_INFO_HEIGHT(&info);
     return TRUE;
@@ -338,7 +338,7 @@ GstFlowReturn attach(GstBaseTransform *const transform, GstBuffer *const buffer)
     guint width = 0;
     guint height = 0;
     {
-        const std::lock_guard lock(members.mutex);
+        const std::scoped_lock lock(members.mutex);
         if (members.inferenceInstance.empty() || members.destinationElement.empty() ||
             members.width == 0 || members.height == 0 || opk::PromptInputsMeta::get(buffer)) {
             failure = "Invalid prompt binding or duplicate PromptInputsMeta";
@@ -374,7 +374,7 @@ void setProperty(GObject *const object,
         return;
     }
     auto &members = *self->members;
-    const std::lock_guard lock(members.mutex);
+    const std::scoped_lock lock(members.mutex);
     const char *const text = g_value_get_string(value);
     switch (id) {
     case InferenceInstance:
@@ -399,7 +399,7 @@ void getProperty(GObject *const object,
                  GValue *const value,
                  GParamSpec *const spec) {
     auto &members = *GST_OPKPROMPT(object)->members;
-    const std::lock_guard lock(members.mutex);
+    const std::scoped_lock lock(members.mutex);
     switch (id) {
     case InferenceInstance:
         g_value_set_string(value, members.inferenceInstance.c_str());

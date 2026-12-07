@@ -87,6 +87,11 @@ class PromptInference : public ::testing::Test {
     void SetUp() override {
         gst_init(nullptr, nullptr);
         g_autoptr(GError) error = nullptr;
+        // Load only the tested plugins so GStreamer need not scan other build artifacts.
+        for (const char *const pluginPath : {OPKPROMPT_PLUGIN_PATH, OPKINFER_PLUGIN_PATH}) {
+            g_autoptr(GstPlugin) plugin = gst_plugin_load_file(pluginPath, &error);
+            ASSERT_NE(plugin, nullptr) << (error ? error->message : pluginPath);
+        }
         gchar *const path = g_dir_make_tmp("opk-prompt-inference-XXXXXX", &error);
         ASSERT_EQ(error, nullptr) << (error ? error->message : "");
         ASSERT_NE(path, nullptr);
@@ -300,7 +305,7 @@ class PromptInference : public ::testing::Test {
     static GstPadProbeReturn capture(GstPad *, GstPadProbeInfo *const info, gpointer userData) {
         auto &self = *static_cast<PromptInference *>(userData);
         const auto *const meta = opk::PromptInputsMeta::get(GST_PAD_PROBE_INFO_BUFFER(info));
-        const std::lock_guard lock(self.capturedMutex);
+        const std::scoped_lock lock(self.capturedMutex);
         self.captured.push_back(meta ? meta->snapshot : nullptr);
         return GST_PAD_PROBE_OK;
     }
@@ -312,13 +317,13 @@ class PromptInference : public ::testing::Test {
     }
 
     std::shared_ptr<const opk::PromptSnapshot> bound(const size_t index) {
-        const std::lock_guard lock(capturedMutex);
+        const std::scoped_lock lock(capturedMutex);
         return captured.at(index);
     }
 
     static GstPadProbeReturn holdPairedBuffer(GstPad *, GstPadProbeInfo *, gpointer userData) {
         auto &self = *static_cast<PromptInference *>(userData);
-        const std::lock_guard lock(self.gateMutex);
+        const std::scoped_lock lock(self.gateMutex);
         self.gateBlocked = true;
         self.gateChanged.notify_all();
         return GST_PAD_PROBE_OK;

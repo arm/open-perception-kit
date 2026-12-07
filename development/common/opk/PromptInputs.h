@@ -98,7 +98,7 @@ class PromptController {
     static constexpr size_t MaxRequestsPerSession = 4096;
     static constexpr size_t MaxEndedSessions = 1024;
     static constexpr size_t MaxRetainedRevisions = 8;
-    static constexpr size_t MaxRetainedBytes = 64 * 1024 * 1024;
+    static constexpr size_t MaxRetainedBytes = size_t{64} * 1024 * 1024;
 
     Result<void> submit(PromptSnapshot prompt);
     Result<void>

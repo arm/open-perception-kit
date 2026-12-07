@@ -76,7 +76,7 @@ template <typename Groups> Result<void> validateGroups(const Groups *const group
 }
 
 Result<void> validatePayload(const open_perception_kit::metadata::TextPromptPayload &payload) {
-    const auto validation = validateGroups(payload.groups());
+    auto validation = validateGroups(payload.groups());
     if (!validation) {
         return validation;
     }
@@ -101,7 +101,7 @@ Result<void> validatePayload(const open_perception_kit::metadata::TextPromptPayl
 }
 
 Result<void> validatePayload(const open_perception_kit::metadata::VisualPromptPayload &payload) {
-    const auto validation = validateGroups(payload.groups());
+    auto validation = validateGroups(payload.groups());
     if (!validation) {
         return validation;
     }
@@ -145,7 +145,7 @@ Result<void> validateSnapshot(const PromptSnapshot &snapshot,
                               const PromptFormat format,
                               const std::string &inferenceInstance,
                               const std::string &sourceName) {
-    const auto validation = validatePromptSnapshot(snapshot);
+    auto validation = validatePromptSnapshot(snapshot);
     if (!validation) {
         return validation;
     }

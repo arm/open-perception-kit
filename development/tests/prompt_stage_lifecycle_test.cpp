@@ -122,7 +122,7 @@ TEST_F(PromptStageLifecycle, RealOcrPreparationCannotInheritEarlierPromptAssocia
     ASSERT_TRUE(chain.bind());
     context.prompt = snapshot();
     context.videoFrames["pipelineVideoFrame"] = opk::mediaio::PixelBufferVideoFrame::take(
-        std::vector<uint8_t>(2 * 2 * 4, 128), 2, 2, opk::RawImagePixelFormat::Bgra);
+        std::vector<uint8_t>(size_t{2} * 2 * 4, 128), 2, 2, opk::RawImagePixelFormat::Bgra);
     ASSERT_TRUE(chain.execute(context));
     ASSERT_EQ(observer.observed.size(), 1U);
     EXPECT_EQ(observer.observed.front(), context.prompt);

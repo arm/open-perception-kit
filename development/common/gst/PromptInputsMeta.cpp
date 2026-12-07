@@ -17,6 +17,7 @@
 
 #include "gst/PromptInputsMeta.h"
 
+#include <array>
 #include <gst/video/video.h>
 #include <new>
 #include <utility>
@@ -61,26 +62,18 @@ gboolean transform(GstBuffer *const destination,
 } // namespace
 
 GType PromptInputsMeta::apiType() {
-    static gsize type = 0;
-    if (g_once_init_enter(&type)) {
-        static const gchar *tags[] = {GST_META_TAG_VIDEO_STR, nullptr};
-        const GType registered = gst_meta_api_type_register("OpkPromptInputsMetaAPI_v1", tags);
-        g_once_init_leave(&type, registered);
-    }
-    return static_cast<GType>(type);
+    static std::array<const gchar *, 2> tags{GST_META_TAG_VIDEO_STR, nullptr};
+    static const GType type = gst_meta_api_type_register("OpkPromptInputsMetaAPI_v1", tags.data());
+    return type;
 }
 
 const GstMetaInfo *PromptInputsMeta::info() {
-    static const GstMetaInfo *registered = nullptr;
-    if (g_once_init_enter_pointer(&registered)) {
-        const GstMetaInfo *const value = gst_meta_register(apiType(),
-                                                           "OpkPromptInputsMeta_v1",
-                                                           sizeof(PromptInputsMeta),
-                                                           initialize,
-                                                           release,
-                                                           transform);
-        g_once_init_leave_pointer(&registered, const_cast<GstMetaInfo *>(value));
-    }
+    static const GstMetaInfo *const registered = gst_meta_register(apiType(),
+                                                                   "OpkPromptInputsMeta_v1",
+                                                                   sizeof(PromptInputsMeta),
+                                                                   initialize,
+                                                                   release,
+                                                                   transform);
     return registered;
 }
 
