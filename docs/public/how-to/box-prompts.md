@@ -60,6 +60,32 @@ The ready-to-use [model](../../../config/models/mobile-sam-int8-executorch/index
 provide the initial integration. Enable the packaged ExecuTorch backend when
 building. Model provenance and qualification limits are recorded with the model.
 
+## Try a box prompt in the DebugUI
+
+From the repository root in the OPK development container, use a build with
+ExecuTorch enabled. This example repeats the model's sample image as a live
+stream so the box can be revised without a camera.
+
+```sh
+export GST_PLUGIN_PATH="$PWD/development/build-active/meson-out"
+export LD_LIBRARY_PATH="$GST_PLUGIN_PATH${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+model=config/models/mobile-sam-int8-executorch
+python scripts/download-models.py --models-dir config/models --model mobile-sam-int8-executorch
+gst-launch-1.0 -e filesrc location="$model/sample_input.jpg" ! jpegdec ! \
+  imagefreeze is-live=true ! video/x-raw,framerate=2/1 ! videoconvert ! video/x-raw,format=BGRA ! \
+  opkprompt name=prompts destination-element=mobileSam inference-instance=mobileSam ! \
+  opkinfer name=mobileSam opchain-path="$model/opchain.json" ! \
+  opkcomm method=websocket endpoint=/ws ! opksink static-files="$PWD/development/web/content"
+```
+
+Open the DebugUI at `http://localhost:9999` on the host. Expand **Model Prompting**
+on the MobileSAM card. Use **Draw box** on the live view or enter normalized
+corner coordinates, then select **Apply**. A white outline marks a draft and
+an orange outline marks the accepted box. Edit one corner and apply again to
+replace that revision. **Clear prompt** cancels future pairing and leaves the
+video running. **Changes applied** means the ingress accepted the revision.
+A matching result is reported separately when the model produces it.
+
 ## Public GStreamer protocol version 1
 
 Locate the named `opkprompt` with `gst_bin_get_by_name()` and call
@@ -104,6 +130,8 @@ limit. No ingress preparation queue or automatic retry is implemented.
 Ingress posts a `GST_MESSAGE_ELEMENT` structure `opk-prompt-ack-v1`:
 `boundary="opkprompt"`, `command`, `session-id`, `request-id`/`revision` (uint64),
 `accepted` (boolean) and `reason` (string). Packets rejected before decoding (including disabled formats) report zero IDs.
+The acknowledgement's GStreamer message sequence number matches the command
+event's sequence number, including on rejection.
 Malformed packets may also have zero IDs. Submission requires a linked destination
 with a bound OpChain (PAUSED or PLAYING). Acceptance includes the destination's
 model-specific input checks. There is no first-use/applied notification.

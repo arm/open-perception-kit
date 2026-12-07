@@ -26,6 +26,7 @@ import {ObjectEmbeddingsT} from '../../../generated/open_perception_kit/ts/dist/
 import {ObjectTracksT} from '../../../generated/open_perception_kit/ts/dist/open_perception_kit/fb/open-perception-kit/metadata/object-tracks.js';
 import {PerformanceMeasurementsT} from '../../../generated/open_perception_kit/ts/dist/open_perception_kit/fb/open-perception-kit/metadata/performance-measurements.js';
 import {GazeMeasurementsT} from '../../../generated/open_perception_kit/ts/dist/open_perception_kit/fb/open-perception-kit/metadata/gaze-measurements.js';
+import {PromptAssociationT} from '../../../generated/open_perception_kit/ts/dist/open_perception_kit/fb/open-perception-kit/metadata/prompt-association.js';
 import {SegmentationMasksT} from '../../../generated/open_perception_kit/ts/dist/open_perception_kit/fb/open-perception-kit/metadata/segmentation-masks.js';
 import {SemanticSegmentationMasksT} from '../../../generated/open_perception_kit/ts/dist/open_perception_kit/fb/open-perception-kit/metadata/semantic-segmentation-masks.js';
 import {maskData} from './mask-data.js';
@@ -303,6 +304,20 @@ export function decodeFrameResultsMessage(message) {
             type, data: {...objectData(item?.object), ...maskData(item)},
         })), layers);
     }
+
+    addPayloadLayers(envelope, PromptAssociationT, 'PromptAssociation', (payload) => [{
+        type: 'PromptAssociation',
+        data: {
+            sessionId: text(payload.sessionId),
+            requestId: identifier(payload.request?.requestId),
+            revision: identifier(payload.request?.revision),
+            inferenceInstance: text(payload.request?.destination?.inferenceInstance),
+            sourceName: text(payload.request?.destination?.sourceName),
+            application: payload.request?.application,
+            parentId: identifier(payload.parentId),
+            matches: (payload.matches || []).map(match => ({objectId: identifier(match.objectId), groupId: text(match.groupId)})),
+        },
+    }], layers);
 
     addPayloadLayers(envelope, ObjectEmbeddingsT, 'ObjectEmbeddings', (payload) =>
         payload.embeddings.map((item) => {

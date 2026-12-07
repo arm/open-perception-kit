@@ -343,14 +343,14 @@ summary:hover { color: var(--wfr-txt-interactive-hover); }
 /* Forms */
 .overlay-field { display: grid; gap: var(--wfr-margin-xs); margin-block: var(--wfr-margin-lg); min-width: 0; }
 .overlay-visibility { display: flex; align-items: center; gap: var(--wfr-margin-sm); margin-block: var(--wfr-margin-sm); }
-select, input[type="color"] {
+select, input[type="color"], .prompt-form :is(input, textarea) {
   background: var(--wfr-bg-input-default); color: var(--wfr-txt-interactive-default);
   border: 1px solid var(--wfr-bdr-input-default); border-radius: var(--wfr-rounded-md);
   min-height: var(--wfr-element-lg); padding: var(--wfr-padding-sm) var(--wfr-padding-md);
 }
 select:not(:disabled):hover, input[type="color"]:not(:disabled):hover { background: var(--wfr-bg-input-hover); border-color: var(--wfr-bdr-input-hover); }
 select:not(:disabled):active, input[type="color"]:not(:disabled):active { background: var(--wfr-bg-input-active); border-color: var(--wfr-bdr-input-active); }
-select:disabled, input:disabled { background: var(--wfr-bg-input-disabled); color: var(--wfr-txt-disabled); border-color: var(--wfr-bdr-disabled); cursor: default; }
+select:disabled, input:disabled, .prompt-form textarea:disabled { background: var(--wfr-bg-input-disabled); color: var(--wfr-txt-disabled); border-color: var(--wfr-bdr-disabled); cursor: default; }
 .overlay-field select, .model-input-binding select, .log-stage-select select { width: 100%; min-width: 0; padding-inline-end: calc(var(--wfr-icon-md) + 2 * var(--wfr-padding-lg)); appearance: none; }
 .overlay-field:has(> select), .model-input-binding:has(> select), .log-stage-select:has(> select) { position: relative; }
 .overlay-field:has(> select)::after, .model-input-binding:has(> select)::after, .log-stage-select:has(> select)::after {
@@ -652,3 +652,22 @@ body.is-resizing-sidebar, body.is-resizing-sidebar *, body.is-resizing-bottom-co
 .model-edit-mode .model-toggle-switch,
 .model-edit-mode .model-actions { display: none; }
 .model-edit-mode { grid-template-columns: minmax(0, 1fr); }
+
+.prompt-panel { grid-column: 1 / -1; min-width: 0; }
+.prompt-panel summary { cursor: pointer; }
+.prompt-form { display: grid; gap: var(--wfr-margin-md); padding-block-start: var(--wfr-padding-md); }
+.prompt-form label { display: grid; gap: var(--wfr-margin-xs); }
+.prompt-form :is(select, textarea, input) { min-width: 0; width: 100%; box-sizing: border-box; }
+.prompt-form textarea { resize: vertical; font: inherit; }
+.prompt-coordinates input { appearance: textfield; padding-inline: var(--wfr-padding-xs); }
+.prompt-coordinates input::-webkit-inner-spin-button { appearance: none; }
+.prompt-form p { margin: 0; }
+.prompt-form [hidden], .prompt-live-surface[hidden] { display: none; }
+.prompt-buttons { display: flex; flex-wrap: wrap; gap: var(--wfr-margin-sm); }
+.prompt-coordinates { display: grid; grid-template-columns: 1fr 1fr auto 1fr 1fr; align-items: center; gap: var(--wfr-margin-xs); }
+.prompt-surface { position: relative; pointer-events: none; }
+.prompt-live-surface { position: absolute; inset: 0; z-index: 10; }
+.prompt-surface.is-drawing { cursor: crosshair; pointer-events: auto; touch-action: none; }
+.prompt-reference canvas { display: block; width: 100%; height: auto; }
+.prompt-box { position: absolute; pointer-events: none; box-sizing: border-box; border: 2px dashed white; }
+.prompt-box.applied { border: 2px solid #ff9800; }

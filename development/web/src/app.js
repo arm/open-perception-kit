@@ -16,8 +16,8 @@
  */
 
 import './webrtc.js';
-import './ctrlws.js';
-import './models.js';
+import {ctrlSendPrompt} from './ctrlws.js';
+import {modelsManager} from './models.js';
 import './video-controls.js';
 import './audio.js';
 import './microphone.js';
@@ -30,3 +30,6 @@ import './debug-log.js';
 import './runtime-log-ws.js';
 import './metadata-ws.js';
 import './client-osd.js';
+import {PromptPanels} from './prompt-panels.js';
+
+modelsManager.promptPanels = new PromptPanels(ctrlSendPrompt, () => modelsManager.repaint());
