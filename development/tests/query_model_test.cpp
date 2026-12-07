@@ -23,10 +23,10 @@
 #include "opk/QueryPromptInputs.h"
 #include <climits>
 #include <cmath>
-#include <cstdlib>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <glib.h>
 #include <gtest/gtest.h>
 #include <limits>
 #include <nlohmann/json.hpp>
@@ -84,7 +84,7 @@ class QueryModel : public testing::Test {
     nlohmann::json oracle;
     void runQueries(const bool visual);
     void SetUp() override {
-        const char *const root = std::getenv("OPK_QUERY_TEST_ASSETS");
+        const char *const root = g_getenv("OPK_QUERY_TEST_ASSETS");
         if (!root) {
             GTEST_SKIP() << "Set OPK_QUERY_TEST_ASSETS to qualified real-model oracle fixtures";
         }
@@ -477,7 +477,8 @@ void QueryModel::runQueries(const bool visual) {
     }
     const auto originalPrediction = context.inferenceOutputTensors[0];
     const auto originalPrototype = context.inferenceOutputTensors[1];
-    std::vector<float> malformed(37 * 8400);
+    constexpr size_t anchors = 8400;
+    std::vector<float> malformed(37 * anchors);
     context.inferenceOutputTensors[0] = opk::TensorView(malformed.data(),
                                                         malformed.size() * sizeof(float),
                                                         opk::Shape(1, 37, 8400),
@@ -495,10 +496,10 @@ void QueryModel::runQueries(const bool visual) {
         image.letterboxTop = image.letterboxBottom = 140;
         for (size_t anchor = 0; anchor < 9; ++anchor) {
             malformed[anchor] = static_cast<float>(10 * anchor + 1);
-            malformed[8400 + anchor] = 1;
-            malformed[2 * 8400 + anchor] = 1;
-            malformed[3 * 8400 + anchor] = 1;
-            malformed[4 * 8400 + anchor] = 1;
+            malformed[anchors + anchor] = 1;
+            malformed[2 * anchors + anchor] = 1;
+            malformed[3 * anchors + anchor] = 1;
+            malformed[4 * anchors + anchor] = 1;
         }
         open_perception_kit::FrameResults clipped;
         context.frameResults = &clipped;
@@ -514,9 +515,9 @@ void QueryModel::runQueries(const bool visual) {
         std::fill(malformed.begin(), malformed.end(), 0.0F);
         constexpr float scale = 0x1p80F;
         for (size_t anchor = 0; anchor < 3; ++anchor) {
-            malformed[2 * 8400 + anchor] = (anchor == 0 ? 10.0F : 7.0F) * scale;
-            malformed[3 * 8400 + anchor] = scale;
-            malformed[4 * 8400 + anchor] = 1.0F;
+            malformed[2 * anchors + anchor] = (anchor == 0 ? 10.0F : 7.0F) * scale;
+            malformed[3 * anchors + anchor] = scale;
+            malformed[4 * anchors + anchor] = 1.0F;
         }
         open_perception_kit::FrameResults suppressed;
         context.frameResults = &suppressed;
@@ -539,10 +540,10 @@ void QueryModel::runQueries(const bool visual) {
                                                                 1,
                                                                 0);
         } else {
-            malformed[4 * 8400] = failure == 1 ? std::numeric_limits<float>::quiet_NaN() : 1.0F;
+            malformed[4 * anchors] = failure == 1 ? std::numeric_limits<float>::quiet_NaN() : 1.0F;
             if (failure == 2) {
                 malformed[0] = std::numeric_limits<float>::max();
-                malformed[2 * 8400] = std::numeric_limits<float>::max();
+                malformed[2 * anchors] = std::numeric_limits<float>::max();
             }
             context.inferenceOutputTensors[0] = opk::TensorView(malformed.data(),
                                                                 malformed.size() * sizeof(float),
@@ -557,7 +558,8 @@ void QueryModel::runQueries(const bool visual) {
         EXPECT_EQ(failedResults.count<PromptAssociationT>(), 0);
     }
     context.inferenceOutputTensors[0] = originalPrediction;
-    std::vector<float> badPrototype(32 * 160 * 160, std::numeric_limits<float>::quiet_NaN());
+    std::vector<float> badPrototype(size_t{32} * 160 * 160,
+                                    std::numeric_limits<float>::quiet_NaN());
     context.inferenceOutputTensors[1] = opk::TensorView(badPrototype.data(),
                                                         badPrototype.size() * sizeof(float),
                                                         opk::Shape(1, 32, 160, 160),

@@ -30,7 +30,7 @@ constexpr size_t Side = 640;
 constexpr size_t PrototypeSide = 160;
 constexpr size_t Coefficients = 32;
 constexpr size_t Anchors = 8400;
-constexpr size_t MaxMaskBytes = 64 * 1024 * 1024;
+constexpr size_t MaxMaskBytes = size_t{64} * 1024 * 1024;
 struct Candidate {
     size_t anchor;
     size_t group;

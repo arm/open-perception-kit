@@ -60,7 +60,7 @@ class YoloePreparationAdapter final : public op::PromptPreparationAdapter {
         return YoloePreparationContract;
     }
     size_t maxPreparedBytes() const override {
-        return 64 * 1024;
+        return size_t{64} * 1024;
     }
     Result<std::shared_ptr<const PreparedPrompt>>
     prepare(const std::shared_ptr<const PromptSnapshot> &snapshot) override;
@@ -371,8 +371,9 @@ rasterizeRegions(const open_perception_kit::metadata::VisualPromptPayload &paylo
 
 Result<void> YoloePreparationAdapter::writeVisualInputs(const BilinearImageTensor &image,
                                                         const std::span<const float> regions) {
+    constexpr size_t imageElements = size_t{3} * 640 * 640;
     const auto imageResized = resizable->resizeInputTensor(
-        0, Shape(1, 3, 640, 640), Dtype::Float32, 3 * 640 * 640 * sizeof(float));
+        0, Shape(1, 3, 640, 640), Dtype::Float32, imageElements * sizeof(float));
     if (!imageResized) {
         return tl::unexpected(imageResized.error());
     }
@@ -386,7 +387,7 @@ Result<void> YoloePreparationAdapter::writeVisualInputs(const BilinearImageTenso
     }
     auto *const pixels = encoder->getTensorDataAddress(0);
     auto *const masks = encoder->getTensorDataAddress(1);
-    if (!pixels || !masks || image.pixels.size() != 3 * 640 * 640) {
+    if (!pixels || !masks || image.pixels.size() != imageElements) {
         return tl::unexpected(OPK_ERROR(ErrorFlag::TensorError,
                                         "Invalid visual encoder input storage or image size"));
     }
@@ -415,7 +416,7 @@ YoloePreparationAdapter::prepareVisual(const std::shared_ptr<const PromptSnapsho
             buildBilinearImageTensor({reference.pixels()->data(), reference.pixels()->size()},
                                      reference.width(),
                                      reference.height(),
-                                     reference.width() * 3,
+                                     static_cast<size_t>(reference.width()) * 3,
                                      RawImagePixelFormat::Rgb,
                                      encoder->getModel().inputs[0]);
         if (!image) {
@@ -443,7 +444,7 @@ Result<void> YoloePreparationAdapter::begin(const std::shared_ptr<const PromptSn
             return written;
         }
     } else {
-        const auto valid = validateVisualPrompt(*snapshot, inferenceInstance, sourceName);
+        auto valid = validateVisualPrompt(*snapshot, inferenceInstance, sourceName);
         if (!valid) {
             return valid;
         }
@@ -597,7 +598,7 @@ Result<void> YoloePromptPackOp::bind(const size_t index, const std::vector<op::O
     inference = ops[index + 1]->as<op::OpInterfaceInference>();
     resizable = ops[index + 1]->as<op::OpInterfaceResizableInput>();
     shared = ops[index + 1]->as<op::OpInterfaceSharedInput>();
-    const auto bindings = bindProviders(std::span(ops).first(index - 1));
+    auto bindings = bindProviders(std::span(ops).first(index - 1));
     if (!bindings) {
         return bindings;
     }
@@ -718,7 +719,7 @@ Result<op::OpSignal> YoloePromptPrepareOp::collect(op::OpChainContext &context) 
     if (!*complete) {
         return op::OpSignal::Continue;
     }
-    const auto published = finishPreparation(context);
+    auto published = finishPreparation(context);
     if (!published) {
         return published;
     }

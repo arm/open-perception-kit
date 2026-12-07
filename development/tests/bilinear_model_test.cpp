@@ -16,10 +16,10 @@
  */
 
 #include "opk/BilinearImageTensor.h"
-#include <cstdlib>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <glib.h>
 #include <gtest/gtest.h>
 #include <iterator>
 #include <nlohmann/json.hpp>
@@ -39,7 +39,7 @@ class BilinearModel : public testing::Test {
     fs::path assets;
     nlohmann::json oracle;
     void SetUp() override {
-        const char *const root = std::getenv("OPK_QUERY_TEST_ASSETS");
+        const char *const root = g_getenv("OPK_QUERY_TEST_ASSETS");
         if (!root) {
             GTEST_SKIP() << "Set OPK_QUERY_TEST_ASSETS to qualified real-model oracle fixtures";
         }
