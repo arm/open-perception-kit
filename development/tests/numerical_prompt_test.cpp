@@ -53,7 +53,7 @@ class FakeInference : public opk::op::Op,
         box.shape = opk::Shape(1, 1, 2, 2);
         model.name = "box-test";
         model.inputs = {image, box};
-        imageValues.resize(3 * 1024 * 1024);
+        imageValues.resize(size_t{3} * 1024 * 1024);
         boxValues.fill(-123.0F);
         oldBoxValues.fill(-42.0F);
     }
@@ -157,7 +157,7 @@ struct BoxFixture {
         publishBox();
         context.prompt = snapshot;
         context.videoFrames["pipelineVideoFrame"] = opk::mediaio::PixelBufferVideoFrame::take(
-            std::vector<uint8_t>(4 * 8 * 4, 128), 8, 4, opk::RawImagePixelFormat::Bgra);
+            std::vector<uint8_t>(size_t{4} * 8 * 4, 128), 8, 4, opk::RawImagePixelFormat::Bgra);
         context.inferenceInfo.parentId = ParentId;
         context.inferenceInfo.image = {.width = 8,
                                        .height = 4,
@@ -511,8 +511,10 @@ TEST(BoxPromptPreprocess, ImageOpRecordsActualStretchBeforePackingBox) {
     EXPECT_EQ(fixture.inference.boxValues, (std::array<float, 4>{256, 128, 768, 1024}));
 }
 
+constexpr size_t MaskPlane = size_t{256} * 256;
+
 struct MaskFixture {
-    std::vector<float> logits = std::vector<float>(3 * 256 * 256, -1.0F);
+    std::vector<float> logits = std::vector<float>(3 * MaskPlane, -1.0F);
     std::array<float, 3> scores{0.5F, 0.9F, 0.6F};
     opk::TensorView logitView{logits.data(),
                               logits.size() * sizeof(float),
@@ -582,7 +584,7 @@ TEST(PromptMaskDecode, BestIoUAndHalfPixelThresholdThenNearestRestore) {
     MaskFixture fixture;
     for (size_t y = 0; y < 256; ++y) {
         for (size_t x = 128; x < 256; ++x) {
-            fixture.logits[256 * 256 + y * 256 + x] = 1;
+            fixture.logits[MaskPlane + y * 256 + x] = 1;
         }
     }
     ASSERT_TRUE(fixture.parser.parse(fixture.input, fixture.output));
@@ -612,7 +614,7 @@ TEST(PromptMaskDecode, ThresholdIn1024SpaceBeforeNativeNearestIsRequired) {
     // the top-left label; directly resizing logits to width 7 would erase it.
     for (size_t y = 0; y < 256; ++y) {
         for (size_t x = 1; x < 256; ++x) {
-            fixture.logits[256 * 256 + y * 256 + x] = 1.0F;
+            fixture.logits[MaskPlane + y * 256 + x] = 1.0F;
         }
     }
     ASSERT_TRUE(fixture.parser.parse(fixture.input, fixture.output));
@@ -627,8 +629,8 @@ TEST(PromptMaskDecode, ThresholdIn1024SpaceBeforeNativeNearestIsRequired) {
 TEST(PromptMaskDecode, FirstMaximumWinsAndZeroIsBackground) {
     MaskFixture fixture;
     fixture.scores = {0.9F, 0.9F, 0.1F};
-    std::fill(fixture.logits.begin(), fixture.logits.begin() + 256 * 256, 0.0F);
-    std::fill(fixture.logits.begin() + 256 * 256, fixture.logits.begin() + 2 * 256 * 256, 1.0F);
+    std::fill(fixture.logits.begin(), fixture.logits.begin() + MaskPlane, 0.0F);
+    std::fill(fixture.logits.begin() + MaskPlane, fixture.logits.begin() + 2 * MaskPlane, 1.0F);
     ASSERT_TRUE(fixture.parser.parse(fixture.input, fixture.output));
     ASSERT_EQ(fixture.output.count<InstanceSegmentationMasksT>(), 1U);
     fixture.output.for_each<InstanceSegmentationMasksT>([](const auto &payload) {
@@ -641,7 +643,7 @@ TEST(PromptMaskDecode, MatchesIndependentPytorchBinaryReferenceExactly) {
     MaskFixture fixture(13, 7);
     for (size_t y = 0; y < 256; ++y) {
         for (size_t x = 0; x < 256; ++x) {
-            fixture.logits[256 * 256 + y * 256 + x] =
+            fixture.logits[MaskPlane + y * 256 + x] =
                 static_cast<float>(static_cast<int>((x * 13 + y * 7) % 23) - 11);
         }
     }
@@ -659,9 +661,9 @@ TEST(PromptMaskDecode, RejectsMalformedOutputsAndUnsupportedGeometryWithoutAppen
     fixture.scores[1] = std::numeric_limits<float>::quiet_NaN();
     EXPECT_FALSE(fixture.parser.parse(fixture.input, fixture.output));
     fixture.scores[1] = 0.9;
-    fixture.logits[256 * 256] = std::numeric_limits<float>::infinity();
+    fixture.logits[MaskPlane] = std::numeric_limits<float>::infinity();
     EXPECT_FALSE(fixture.parser.parse(fixture.input, fixture.output));
-    fixture.logits[256 * 256] = -1;
+    fixture.logits[MaskPlane] = -1;
     fixture.input.inferenceInfo.image.letterboxTop = 1;
     EXPECT_FALSE(fixture.parser.parse(fixture.input, fixture.output));
     fixture.input.inferenceInfo.image.letterboxTop = 0;
