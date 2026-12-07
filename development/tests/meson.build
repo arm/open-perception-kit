@@ -1254,7 +1254,7 @@ test('bilinear_model_tests', bilinear_model_tests)
 
 prompt_control_tests = executable(
   'prompt_control_tests',
-  ['prompt_control_test.cpp', '../elements/opksink/prompt_control.cpp', '../elements/opksink/prompt_targets.cpp', '../elements/opksink/utils.cpp'],
+  ['prompt_control_test.cpp', '../elements/opksink/prompt_control.cpp', '../elements/opksink/prompt_targets.cpp'],
   cpp_args : [
     '-DOPKPROMPT_PLUGIN_PATH="' + gstopkprompt.full_path() + '"',
     '-DOPKINFER_PLUGIN_PATH="' + gstopkinfer.full_path() + '"',

@@ -17,8 +17,8 @@
 
 #include "prompt_targets.h"
 
+#include "gst/Tools.h"
 #include "opk/PromptInputs.h"
-#include "utils.h"
 
 #include <algorithm>
 #include <set>
@@ -283,7 +283,7 @@ bool validPromptName(const std::string_view value) {
 
 std::map<std::string, PromptTarget> discoverPromptTargets(GstElement *const sink) {
     std::map<std::string, PromptTarget> result;
-    g_autoptr(GstElement) pipeline = sink ? get_top_pipeline(sink) : nullptr;
+    g_autoptr(GstElement) pipeline = gst::Tools::topPipeline(sink);
     if (!pipeline) {
         return result;
     }

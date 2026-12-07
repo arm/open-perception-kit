@@ -28,9 +28,9 @@
 #include <vector>
 
 #include "Log.h"
+#include "gst/Tools.h"
 #include "opk/PromptCodecs.h"
 #include "prompt_targets.h"
-#include "utils.h"
 
 namespace {
 
@@ -243,7 +243,7 @@ PromptControl::~PromptControl() {
 
 void PromptControl::start() {
     g_autoptr(GstElement) sink = GST_ELEMENT(g_weak_ref_get(&sink_));
-    g_autoptr(GstElement) pipeline = sink ? get_top_pipeline(sink) : nullptr;
+    g_autoptr(GstElement) pipeline = gst::Tools::topPipeline(sink);
     if (!pipeline) {
         active_.store(true);
         return;
