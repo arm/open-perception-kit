@@ -19,12 +19,13 @@
 # hadolint global ignore=DL3008
 
 # Match the development image's Python minor and Debian distribution for the same check environment.
-FROM python:3.13-slim-trixie
+FROM debian:trixie-slim
 
 ENV DEBIAN_FRONTEND=noninteractive \
   PIP_DISABLE_PIP_VERSION_CHECK=1 \
   PYTHONDONTWRITEBYTECODE=1 \
-  PYTHONUNBUFFERED=1
+  PYTHONUNBUFFERED=1 \
+  PATH=/opt/opk-venvs/tools/bin:${PATH}
 
 # Keep workflow diagnostics consistent with Dockerfile and scripts/setup-lxc-dev.sh.
 ARG ACTIONLINT_VERSION=1.7.12
@@ -37,6 +38,7 @@ RUN set -eux; \
   ca-certificates \
   curl \
   git \
+  python3-venv \
   shellcheck \
   shfmt; \
   rm -rf /var/lib/apt/lists/*; \
@@ -65,7 +67,8 @@ COPY tools/opk-ci /tmp/opk-tools/opk-ci
 # Formatter versions must agree with development and CI to avoid formatting churn.
 COPY requirements/sdk.txt /tmp/opk-requirements/sdk.txt
 
-RUN python3 -m pip install --no-cache-dir -c /tmp/opk-requirements/sdk.txt /tmp/opk-tools/opk-ci && \
+RUN /usr/bin/python3 -m venv /opt/opk-venvs/tools && \
+  python3 -m pip install --no-cache-dir -c /tmp/opk-requirements/sdk.txt /tmp/opk-tools/opk-ci && \
   rm -rf /tmp/opk-tools && \
   groupadd --system repo-checks && \
   useradd \

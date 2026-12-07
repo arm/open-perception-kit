@@ -555,8 +555,7 @@ image_conversion_oracle_test = executable(
 )
 
 python = test_python
-# The distro GStreamer bindings use the distro Python ABI, not the Python Ops venv.
-gst_python = import('python').find_installation('/usr/bin/python3', modules : ['gi'])
+gst_python = import('python').find_installation(python.full_path(), modules : ['gi'])
 perception_python_sdk_path = meson.project_source_root() / '../generated/open_perception_kit/python/src'
 python_guest_script_test_env = environment()
 python_guest_script_test_env.prepend('PYTHONPATH', perception_python_sdk_path)

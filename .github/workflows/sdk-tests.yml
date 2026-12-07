@@ -62,6 +62,7 @@ jobs:
               - '.github/workflows/sdk-tests.yml'
               - 'requirements/sdk.txt'
               - 'requirements/build.json'
+              - 'development/ops-python/runtime.json'
               - 'schemas/perception/**'
               - 'docs/public/sdk/**'
               - 'tools/perception/**'

@@ -40,16 +40,19 @@ relationships.
 ```text
 External bases
   debian:trixie-slim
-  python:3.13-slim-trixie
+  ghcr.io/astral-sh/uv (Trixie slim)
 
 Shared base and artifact stages
   debian:trixie-slim
+    -> opk-python-lock
+       -> gst-python-source
     -> opk-demo-media
-  python:3.13-slim-trixie
-    -> opk-build-base
-       -> opk-cross-build-base
-    -> opk-models
-    -> opk-release-sources
+  ghcr.io/astral-sh/uv
+    -> opk-python-tools
+       -> opk-build-base
+          -> opk-cross-build-base
+       -> opk-models
+       -> opk-release-sources
 
 Development tooling lane
   opk-build-base
@@ -64,7 +67,7 @@ Development tooling lane
     --copy demo videos--> opk-dev
 
 Documentation lane
-  python:3.13-slim-trixie
+  opk-python-tools
     -> opk-docs-prepare
        --copy PlantUML JAR--> opk-docs
   opk-dev-base
@@ -80,15 +83,26 @@ Deployment lane
     --copy demo videos--> opk-deployment-build
   opk-deployment-build
     --copy selected /opt/opk-app, release archive, and ONNX Runtime outputs-->
-  python:3.13-slim-trixie
+  opk-gst-python
+    --copy target CPython and GStreamer bindings--> opk-gstreamer-runtime-base
+  debian:trixie-slim
     -> opk-gstreamer-runtime-base
        -> opk-python-ops-runtime
           -> opk-deployment-base
+       -> opk-cairn-runtime
 
 Helper lane
-  python:3.13-slim-trixie
+  debian:trixie-slim
     -> opk-pre-commit-runtime
 ```
+
+Set the Python minor (`python.version`), the CPython patch level
+(`python.patch`), and both architecture-specific NumPy wheel locks in
+[`development/ops-python/runtime.json`](../../development/ops-python/runtime.json).
+When the selected minor matches Trixie, the containers use Debian's interpreter
+and patch updates for that minor. For another minor, uv installs the locked
+upstream release. The development and runtime images build their GI/GStreamer
+bindings for the selected interpreter.
 
 APT packages follow the selected Debian or Raspberry Pi distribution without
 exact revision pins, allowing security updates and architecture-specific package
@@ -203,9 +217,11 @@ The lists below name the tools or runtime packages added by each layer. Child
 stages inherit everything from their parent unless noted otherwise.
 
 - `opk-build-base`: `ca-certificates`, `curl`, `git`, `build-essential`,
-  `meson`, `ninja-build`, `pkg-config`, `cmake`, `unzip`, `python3` with venv,
-  OpenSSL, fmt, FFTW, libsoup, JSON-GLib, and GStreamer development
-  headers.
+  `ninja-build`, `pkg-config`, `cmake`, `unzip`, and the selected Python with
+  matching development headers and shared library. It installs pinned Meson
+  and the common requirements for release validation in the shared devtools venv.
+  It also provides OpenSSL, fmt, FFTW, libsoup, JSON-GLib, and GStreamer
+  development headers.
 - `opk-cross-build-base`: currently inherits `opk-build-base` and gives the
   deployment build lane a named cross-build root.
 - `opk-demo-media`: starts from `debian:trixie-slim`, adds `ca-certificates`,
@@ -219,7 +235,7 @@ stages inherit everything from their parent unless noted otherwise.
   The checked-in manifest locks each file from the Arm Multimedia Hugging Face
   bucket by SHA-256, and a completed download emits `data/videos/SHA256SUMS`
   beside the verified media. `--check` remains strict even without a token.
-- `opk-models`: starts from `python:3.13-slim-trixie`, installs the model
+- `opk-models`: creates a venv with the selected CPython and installs the model
   downloader dependencies from `requirements/models.txt`, then runs
   `scripts/download-models.py` with the optional Hugging Face build secret to
   resolve model artifacts under `config/models`.
@@ -227,12 +243,12 @@ stages inherit everything from their parent unless noted otherwise.
   `scripts/private/copy-without-models.py`, excluding descriptor-referenced
   model files and partial downloads. Deployment and Cairn stages consume this
   output; the stage has no download dependencies.
-- `opk-dev-base`: adds `wget`, `sudo`, `gnupg`, `shfmt`, `zip`, `python3-pip`,
+- `opk-dev-base`: adds `wget`, `sudo`, `gnupg`, `shfmt`, `zip`, `python3-gi`,
   `pre-commit`, `lldb-17`, `ccache`, `file`, GStreamer runtime plugins,
   `actionlint`, ONNX Runtime, `uv`, the `opk-ci` tool, and `plumber`.
   It installs the dependencies from `requirements/models.txt` in the devtools
-  venv and owns the shared mounted-checkout entrypoint used by development and
-  CI targets.
+  venv alongside its GI/GStreamer bindings. It owns
+  the shared mounted-checkout entrypoint used by development and CI targets.
 - `opk-dev-tools`: adds ExecuTorch packages, locale support, shell/editor tools
   such as `zsh`, Vim, Neovim, Nano, tmux, bash completion, `mc`, debugging and
   language tools such as `gdb` and `clangd`, browser and device tools such as
@@ -265,16 +281,19 @@ stages inherit everything from their parent unless noted otherwise.
   outside the archive. Cross builds omit the embedded Python
   operation module because its target Python development dependency cannot be
   discovered through the current cross file.
-- `opk-python-ops-runtime`: runs on the target platform and creates the embedded
-  Python virtual environment from the pinned target-architecture NumPy wheel,
-  the pinned FlatBuffers wheel, and the generated Open Perception Kit Python package.
+- `opk-python-ops-runtime`: uses the selected Python and its matching shared library
+  on the target platform. The embedded Python venv contains the pinned
+  target-architecture NumPy wheel, the pinned FlatBuffers wheel, and the
+  generated Open Perception Kit Python package.
+- `opk-cairn-runtime`: installs the selected Python and its GI and GStreamer
+  bindings for the Cairn integration.
 - `opk-deployment-base`: contains only the selected deployment outputs and
   runtime dependencies: OpenSSL, fmt, FFTW, libsoup, JSON-GLib,
   libusb, zlib, GStreamer runtime/tools/plugins, optional Raspberry Pi camera
   packages, ONNX Runtime libraries, the target-platform Python operation
   runtime, the OPK app, and any release tarball copied from
   `opk-deployment-build`.
-- `opk-pre-commit-runtime`: starts from `python:3.13-slim-trixie` and adds
+- `opk-pre-commit-runtime`: starts from `debian:trixie-slim` and adds
   `ca-certificates`, `curl`, `git`, `shfmt`, `actionlint`, and `opk-ci`.
 
 Quick-start builds mount a compiler cache at `$OPK_PROJECT_ROOT/.cache/ccache`.

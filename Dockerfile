@@ -21,6 +21,7 @@
 ARG BUILDPLATFORM
 ARG TARGETPLATFORM
 ARG TARGETARCH
+ARG UV_BASE=ghcr.io/astral-sh/uv:0.13.5-trixie-slim@sha256:95611d89b7324e0517fe7257bb00979cf1f68461e5fb2b2d027d039da054bc07
 
 # ==============================================================================
 # External Base Images
@@ -30,8 +31,41 @@ ARG TARGETARCH
 # Development Tooling Images
 # ==============================================================================
 
-# Trixie supplies the native library ABI; Python 3.13 matches the embedded runtime and cp313 wheels.
-FROM --platform=${BUILDPLATFORM} python:3.13-slim-trixie AS opk-build-base
+FROM --platform=$BUILDPLATFORM debian:trixie-slim AS opk-python-lock
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl jq python3-minimal xz-utils && rm -rf /var/lib/apt/lists/*
+COPY development/ops-python/runtime.json /runtime.json
+WORKDIR /selection
+# Use the distro interpreter for its own minor and the upstream patch for other minors.
+RUN set -eu; request="$(jq -r '.python | "\(.version).\(.patch)"' /runtime.json)"; \
+  python_package="python${request%.*}"; \
+  touch runtime-debs dev-debs; \
+  if [ "$python_package" = "$(py3versions -d)" ]; then \
+    echo "${python_package}-venv lib${python_package}" > runtime-debs; \
+    echo "${python_package}-dev" > dev-debs; \
+    request="/usr/bin/$python_package"; \
+  fi; \
+  echo "$request" > python
+
+FROM opk-python-lock AS gst-python-source
+COPY requirements/build.json /build.json
+WORKDIR /src
+RUN set -eu; version="$(jq -r '."gst-python"' /build.json)"; \
+  curl -fsSL --retry 3 "https://gstreamer.freedesktop.org/src/gst-python/gst-python-$version.tar.xz" -o gst.tar.xz; \
+  jq -r '."gst-python-sha256" + "  gst.tar.xz"' /build.json > /tmp/gst.sha256; \
+  sha256sum -c /tmp/gst.sha256; \
+  tar -xf gst.tar.xz --strip-components=1; rm gst.tar.xz
+
+FROM --platform=${BUILDPLATFORM} ${UV_BASE} AS opk-python-tools
+
+RUN --mount=from=opk-python-lock,source=/selection,target=/selection \
+  apt-get update && xargs -a /selection/runtime-debs apt-get install -y --no-install-recommends ca-certificates && \
+  rm -rf /var/lib/apt/lists/* && \
+  UV_PYTHON_INSTALL_DIR=/opt/python/managed uv venv --python "$(cat /selection/python)" /opt/python/env
+ENV PATH=/opt/python/env/bin:${PATH}
+RUN python3 -c 'import sysconfig; print(sysconfig.get_config_var("LIBDIR"))' > /etc/ld.so.conf.d/opk-python.conf && ldconfig
+CMD ["bash"]
+
+FROM opk-python-tools AS opk-build-base
 
 # Match the headers and libraries packaged by scripts/private/executorch/setup-executorch-1.3.1-deps.sh.
 ARG EXECUTORCH_VERSION=1.3.1
@@ -50,6 +84,7 @@ ENV DEBIAN_FRONTEND=noninteractive \
   LC_ALL=C.UTF-8 \
   PIP_DISABLE_PIP_VERSION_CHECK=1 \
   PYTHONDONTWRITEBYTECODE=1 \
+  PATH=/opt/opk-venvs/devtools/bin:${PATH} \
   LD_LIBRARY_PATH=/opt/opk-deps/onnxruntime/lib
 
 SHELL ["/bin/bash", "-o", "pipefail", "-c"]
@@ -58,9 +93,10 @@ SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 # hadolint ignore=DL3008
 RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
   --mount=type=cache,target=/var/lib/apt/lists,sharing=locked \
+  --mount=from=opk-python-lock,source=/selection/dev-debs,target=/dev-debs \
   set -eux; \
   apt-get update; \
-  apt-get install -y --no-install-recommends \
+  xargs -a /dev-debs apt-get install -y --no-install-recommends \
   build-essential \
   ca-certificates \
   cargo \
@@ -81,9 +117,6 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
   libssl-dev \
   ninja-build \
   pkg-config \
-  python3 \
-  python3-dev \
-  python3-venv \
   rustc \
   rustfmt \
   unzip; \
@@ -91,8 +124,9 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
 
 # Meson is shared with native builds; ONNX Runtime archives have version-specific SHA-256 locks.
 COPY requirements/build.json requirements/meson.txt requirements/common.txt /opt/opk-deps/requirements/
-RUN python3 -m pip install --no-cache-dir \
-  -r /opt/opk-deps/requirements/meson.txt -r /opt/opk-deps/requirements/common.txt
+RUN python3 -m venv /opt/opk-venvs/devtools && \
+  /opt/opk-venvs/devtools/bin/pip install --no-cache-dir \
+    -r /opt/opk-deps/requirements/meson.txt -r /opt/opk-deps/requirements/common.txt
 
 # SDK generator/runtime versions and NumPy wheels must match their checksums and Python ABI.
 COPY tools/perception/sdk.json /tmp/perception-sdk.json
@@ -189,13 +223,15 @@ RUN --mount=type=secret,id=huggingface_token,env=HF_TOKEN \
 
 # Model artifacts are resolved in a dedicated stage so Hugging Face tokens stay
 # scoped to build-time model download.
-FROM --platform=${BUILDPLATFORM} python:3.13-slim-trixie AS opk-models
+FROM opk-python-tools AS opk-models
 
-ENV PIP_DISABLE_PIP_VERSION_CHECK=1 \
+ENV PATH=/opt/opk-venvs/tools/bin:${PATH} \
+  PIP_DISABLE_PIP_VERSION_CHECK=1 \
   PYTHONDONTWRITEBYTECODE=1
 
 COPY requirements/common.txt requirements/models.txt /opt/opk-deps/requirements/
-RUN python3 -m pip install --no-cache-dir -r /opt/opk-deps/requirements/models.txt
+RUN python3 -m venv /opt/opk-venvs/tools && \
+  python3 -m pip install --no-cache-dir -r /opt/opk-deps/requirements/models.txt
 
 WORKDIR /work
 COPY config config
@@ -215,7 +251,7 @@ RUN --mount=type=cache,target=/root/.cache/huggingface \
 
 # Filter descriptor-resolved model paths before any release source COPY. The
 # read-only context mount keeps excluded bytes out of the resulting image layers.
-FROM --platform=${BUILDPLATFORM} python:3.13-slim-trixie AS opk-release-sources
+FROM opk-python-tools AS opk-release-sources
 
 RUN --network=none --mount=type=bind,target=/source,readonly \
   python3 /source/scripts/private/copy-without-models.py /source /work
@@ -265,7 +301,7 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
   gstreamer1.0-plugins-good gstreamer1.0-plugins-ugly \
   gstreamer1.0-tools gstreamer1.0-x lldb-17 \
   pre-commit \
-  python3-gi python3-pip \
+  gir1.2-gst-plugins-base-1.0 libcairo2-dev libgirepository-2.0-dev python-gi-dev \
   shellcheck shfmt sudo \
   wget zip; \
   update-ca-certificates; \
@@ -357,23 +393,23 @@ RUN set -eux; \
   test -p /tmp/opkcomm || mkfifo --mode=640 /tmp/opkcomm; \
   chown "${USERNAME}" /tmp/opkcomm
 
-RUN set -eux; \
-  curl --proto "=https" --retry 3 --retry-all-errors --retry-delay 2 \
-    -LsSf https://astral.sh/uv/install.sh | \
-  env UV_INSTALL_DIR=/usr/local/bin UV_NO_MODIFY_PATH=1 sh; \
-  uv --version
+RUN --mount=from=gst-python-source,source=/src,target=/src \
+  --mount=type=bind,source=requirements,target=/requirements \
+  uv pip install --no-cache --python /opt/opk-venvs/devtools/bin/python -c /requirements/build.txt PyGObject && \
+  meson setup /tmp/gst-build /src --prefix=/opt/opk-venvs/devtools -Dpython=/opt/opk-venvs/devtools/bin/python3 \
+    -Dplugin=disabled -Dtests=disabled && \
+  meson install -C /tmp/gst-build && \
+  install -Dm644 /src/COPYING /opt/opk-venvs/devtools/share/doc/gst-python/COPYING && rm -rf /tmp/gst-build
 
 COPY tools/opk-ci /tmp/opk-tools/opk-ci
 COPY tools/plumber /tmp/opk-tools/plumber
 COPY generated/open_perception_kit/python /tmp/opk-tools/perception
 COPY requirements/common.txt requirements/models.txt requirements/sdk.txt /opt/opk-deps/requirements/
 RUN set -eux; \
-  uv pip install --system --break-system-packages -r /opt/opk-deps/requirements/common.txt; \
   runtime_arch="$(dpkg --print-architecture)"; \
   case "${runtime_arch}" in amd64) runtime_arch=x86_64 ;; arm64) runtime_arch=aarch64 ;; *) exit 1 ;; esac; \
   numpy_wheel="$(python3 -c 'import json, sys; wheel=json.load(open(sys.argv[1]))["numpy"]["wheels"][sys.argv[2]]; print(wheel["url"] + "#sha256=" + wheel["sha256"])' /tmp/python-ops-runtime.json "${runtime_arch}")"; \
   flatbuffers_wheel="$(python3 -c 'import json; wheel=json.load(open("/tmp/perception-sdk.json"))["flatbuffers"]["python_wheel"]; print(wheel["url"] + "#sha256=" + wheel["sha256"])')"; \
-  uv venv --python /usr/bin/python3 --system-site-packages /opt/opk-venvs/devtools; \
   uv pip install --python /opt/opk-venvs/devtools/bin/python \
   -c /opt/opk-deps/requirements/sdk.txt \
   /tmp/opk-tools/opk-ci \
@@ -386,6 +422,7 @@ RUN set -eux; \
     --no-deps /tmp/opk-tools/perception; \
   /opt/opk-venvs/devtools/bin/python -I -c 'import open_perception_kit, plumber, gi; gi.require_version("Gst", "1.0"); from gi.repository import Gst; Gst.init(None)'; \
   /opt/opk-venvs/python-ops-runtime/bin/python -I -c 'import open_perception_kit'; \
+  echo "export PATH=/opt/opk-venvs/devtools/bin:\$PATH" > /etc/profile.d/opk-devtools.sh; \
   chown -R "${USER_UID}:${USER_GID}" /opt/opk-venvs/devtools; \
   rm -rf /tmp/opk-tools /tmp/perception-sdk.json /tmp/python-ops-runtime.json
 
@@ -395,8 +432,7 @@ ENV GST_DEBUG=2 \
   GST_PLUGIN_PATH=/work/development/build/meson-out \
   LD_LIBRARY_PATH=/opt/opk-deps/onnxruntime/lib:/work/development/build/meson-out \
   OPK_PYTHON_RUNTIME_VENV=/opt/opk-venvs/python-ops-runtime \
-  OPK_DEVTOOLS_VENV=/opt/opk-venvs/devtools \
-  PATH=/opt/opk-venvs/devtools/bin:${PATH}
+  OPK_DEVTOOLS_VENV=/opt/opk-venvs/devtools
 
 USER ${USERNAME}
 WORKDIR /work
@@ -562,7 +598,7 @@ USER dev
 # Documentation Image Lane
 # ==============================================================================
 
-FROM python:3.13-slim-trixie AS opk-docs-prepare
+FROM opk-python-tools AS opk-docs-prepare
 
 ENV DEBIAN_FRONTEND=noninteractive
 
@@ -626,7 +662,25 @@ WORKDIR /work
 # Deployment Build and Runtime Images
 # ==============================================================================
 
-FROM python:3.13-slim-trixie AS opk-gstreamer-runtime-base
+FROM ${UV_BASE} AS opk-gst-python
+RUN --mount=from=opk-python-lock,source=/selection,target=/selection \
+  apt-get update && xargs -a /selection/dev-debs apt-get install -y --no-install-recommends \
+    ca-certificates build-essential meson pkg-config libcairo2-dev libgirepository-2.0-dev \
+    python-gi-dev libgstreamer-plugins-base1.0-dev && rm -rf /var/lib/apt/lists/* && \
+  UV_PYTHON_INSTALL_DIR=/opt/python/managed uv venv --python "$(cat /selection/python)" /opt/python/env
+ENV PATH=/opt/python/env/bin:${PATH}
+RUN --mount=from=gst-python-source,source=/src,target=/src \
+  --mount=type=bind,source=requirements,target=/requirements \
+  uv pip install --no-cache --python /opt/python/env/bin/python3 -c /requirements/build.txt PyGObject && \
+  meson setup /tmp/gst-build /src --prefix=/opt/python/env -Dpython=/opt/python/env/bin/python3 \
+    -Dplugin=disabled -Dtests=disabled && \
+  meson install -C /tmp/gst-build && \
+  install -Dm644 /src/COPYING /opt/python/share/doc/gst-python/COPYING && rm -rf /tmp/gst-build
+
+FROM debian:trixie-slim AS opk-gstreamer-runtime-base
+
+COPY --from=opk-gst-python /opt/python/ /opt/python/
+ENV PATH=/opt/python/env/bin:${PATH}
 
 ENV DEBIAN_FRONTEND=noninteractive \
   LANG=C.UTF-8 \
@@ -636,15 +690,19 @@ ENV DEBIAN_FRONTEND=noninteractive \
 # hadolint ignore=DL3008
 RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
   --mount=type=cache,target=/var/lib/apt/lists,sharing=locked \
+  --mount=from=opk-python-lock,source=/selection/runtime-debs,target=/runtime-debs \
   set -eux; \
   apt-get update; \
-  apt-get install -y --no-install-recommends \
+  xargs -a /runtime-debs apt-get install -y --no-install-recommends \
   ca-certificates \
   gstreamer1.0-plugins-base \
   gstreamer1.0-tools \
   libgstreamer1.0-0 \
   libvulkan1 \
-  mesa-vulkan-drivers; \
+  mesa-vulkan-drivers \
+  libcairo2 libgirepository-2.0-0 gir1.2-gst-plugins-base-1.0; \
+  python3 -c 'import sysconfig; print(sysconfig.get_config_var("LIBDIR"))' > /etc/ld.so.conf.d/opk-python.conf; \
+  ldconfig; \
   update-ca-certificates; \
   rm -rf /var/lib/apt/lists/*
 
@@ -652,18 +710,6 @@ FROM opk-gstreamer-runtime-base AS opk-python-ops-runtime
 
 ENV PIP_DISABLE_PIP_VERSION_CHECK=1 \
   PYTHONDONTWRITEBYTECODE=1
-
-# ignore version pinning
-# hadolint ignore=DL3008
-RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
-  --mount=type=cache,target=/var/lib/apt/lists,sharing=locked \
-  set -eux; \
-  apt-get update; \
-  apt-get install -y --no-install-recommends \
-    python3 \
-    python3-venv; \
-  update-ca-certificates; \
-  rm -rf /var/lib/apt/lists/*
 
 COPY tools/perception/sdk.json /tmp/perception-sdk.json
 COPY development/ops-python/runtime.json /tmp/python-ops-runtime.json
@@ -935,7 +981,6 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
   libsoup-3.0-0 \
   libssl3t64 \
   libusb-1.0-0 \
-  python3 \
   zlib1g; \
   if [ "${OPK_PICAMERA}" = enabled ]; then \
     test "$(dpkg --print-architecture)" = arm64; \
@@ -1103,21 +1148,6 @@ ENV DEBIAN_FRONTEND=noninteractive \
   LC_ALL=C.UTF-8 \
   GST_PLUGIN_PATH=/work/runtime \
   LD_LIBRARY_PATH=/work/runtime
-
-# ignore version pinning
-# hadolint ignore=DL3008
-RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
-  --mount=type=cache,target=/var/lib/apt/lists,sharing=locked \
-  set -eux; \
-  apt-get update; \
-  apt-get install -y --no-install-recommends \
-  gir1.2-glib-2.0 \
-  gir1.2-gstreamer-1.0 \
-  libgirepository-2.0-0 \
-  python3 \
-  python3-gi \
-  python3-gst-1.0; \
-  rm -rf /var/lib/apt/lists/*
 
 RUN set -eux; \
   getent group "${USER_GID}" >/dev/null || groupadd --gid "${USER_GID}" "${USERNAME}"; \

@@ -260,6 +260,7 @@ tokenizer_wheels = {name: package["wheels"][sys.argv[3]] for name, package in to
 for value in (
     numpy["version"], numpy_wheel["url"], numpy_wheel["sha256"],
     flatbuffers["version"], flatbuffers_wheel["url"], flatbuffers_wheel["sha256"],
+    runtime["python"]["version"],
 ):
     print(value)
 import shlex
@@ -271,7 +272,7 @@ print(";".join(name + "=" + tokenizer[name]["version"] + ":" + wheel["sha256"] f
         "${runtime_architecture}"
 )"
 mapfile -t python_dependency_lock <<< "${python_dependency_output}"
-[[ ${#python_dependency_lock[@]} -eq 9 ]] ||
+[[ ${#python_dependency_lock[@]} -eq 10 ]] ||
     die "invalid Python runtime dependency descriptors"
 numpy_version="${python_dependency_lock[0]}"
 numpy_wheel="${python_dependency_lock[1]}"
@@ -279,9 +280,11 @@ numpy_sha256="${python_dependency_lock[2]}"
 flatbuffers_version="${python_dependency_lock[3]}"
 flatbuffers_wheel="${python_dependency_lock[4]}"
 flatbuffers_sha256="${python_dependency_lock[5]}"
-tokenizer_versions="${python_dependency_lock[6]}"
-tokenizer_wheels="${python_dependency_lock[7]}"
-tokenizer_contract="${python_dependency_lock[8]}"
+python_minor="${python_dependency_lock[6]}"
+[[ "${python_minor}" =~ ^[0-9]+\.[0-9]+$ ]] || die "invalid Python minor version"
+tokenizer_versions="${python_dependency_lock[7]}"
+tokenizer_wheels="${python_dependency_lock[8]}"
+tokenizer_contract="${python_dependency_lock[9]}"
 if [[ "${tokenizer_contract}" == - ]]; then
     tokenizer_contract=
 else
@@ -331,7 +334,7 @@ if [ ! -e "\${target}" ] && [ ! -L "\${target}" ] && \
 fi
 
 echo "Installing OPK Python runtime dependencies..."
-/usr/bin/python3.13 -m pip install \
+/usr/bin/python${python_minor} -m pip install \
     --disable-pip-version-check \
     --no-cache-dir \
     --no-compile \
@@ -341,7 +344,7 @@ echo "Installing OPK Python runtime dependencies..."
     '${numpy_wheel}#sha256=${numpy_sha256}' \
     '${flatbuffers_wheel}#sha256=${flatbuffers_sha256}' ${tokenizer_wheels}
 
-/usr/bin/python3.13 - "\${temporary}" '${numpy_version}' '${flatbuffers_version}' << 'PYTHON'
+/usr/bin/python${python_minor} - "\${temporary}" '${numpy_version}' '${flatbuffers_version}' << 'PYTHON'
 import importlib
 import importlib.metadata
 import pathlib
@@ -483,12 +486,9 @@ Architecture: any
 Description: Open Perception Kit GStreamer inference runtime
 EOF
 
-# The release build embeds the Python interpreter from /usr/local, so
-# dpkg-shlibdeps cannot associate its SONAME with a Debian package through the
-# dpkg database. The installed package deliberately uses Trixie's ABI-matching
-# libpython instead.
+# Also resolve builds whose embedded interpreter lives outside the dpkg database.
 cat > "${work_root}/debian/shlibs.local" << EOF
-libpython3.13 1.0 libpython3.13 (>= 3.13)
+libpython${python_minor} 1.0 libpython${python_minor} (>= ${python_minor})
 EOF
 
 declare -A shlib_lookup_directories_seen=()
@@ -502,7 +502,7 @@ for binary in "${elf_files[@]}"; do
 done
 shlibs_output="$(
     cd "${work_root}"
-    dpkg-shlibdeps -O -xlibpython3.13 \
+    dpkg-shlibdeps -O "-xlibpython${python_minor}" \
         "${shlib_lookup_arguments[@]}" "${elf_files[@]}"
 )"
 shlibs_depends="${shlibs_output#shlibs:Depends=}"
@@ -515,8 +515,8 @@ runtime_depends=(
     gstreamer1.0-plugins-bad
     gstreamer1.0-plugins-base
     gstreamer1.0-plugins-good
-    libpython3.13
-    python3.13
+    "libpython${python_minor}"
+    "python${python_minor}"
     python3-pip
 )
 if [[ -n "${MLWL_PREFIX}" ]]; then

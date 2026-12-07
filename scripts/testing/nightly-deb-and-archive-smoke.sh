@@ -69,9 +69,12 @@ smoke_cascade() {
 }
 
 apt-get update
+apt-get install -y --no-install-recommends python3-minimal
+python="python$(python3 -c 'import json; print(json.load(open("/source/development/ops-python/runtime.json"))["python"]["version"])')"
+apt-get install -y --no-install-recommends "lib${python}" "${python}-venv"
 if [[ "$1" == debian ]]; then
     # The demo DEB supplies its launcher, models and thumbnail.
-    apt-get install -y --no-install-recommends "${runtime[0]}" "${demo[0]}" gstreamer1.0-tools python3-venv
+    apt-get install -y --no-install-recommends "${runtime[0]}" "${demo[0]}" gstreamer1.0-tools
     dpkg-query -W -f='${db:Status-Status}\n' opk-runtime opk-demo | grep -x -c installed | grep -x 2
     smoke_runtime
     python3 /source/scripts/testing/nightly_image_pipeline.py image \
@@ -84,7 +87,7 @@ if [[ "$1" == debian ]]; then
         echo 'Packaged pipeline has missing inputs' >&2
         exit 1
     fi
-    /source/scripts/setup-python-ops-runtime.sh --python /usr/bin/python3 \
+    /source/scripts/setup-python-ops-runtime.sh --python "${python}" \
         --venv /tmp/opk-python \
         --runtime-json /source/development/ops-python/runtime.json \
         --sdk-json /source/tools/perception/sdk.json
@@ -97,7 +100,7 @@ else
         ca-certificates gstreamer1.0-tools gstreamer1.0-nice \
         gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-plugins-bad \
         libfftw3-single3 libfmt10 libjson-glib-1.0-0 libsoup-3.0-0 libssl3t64 \
-        libusb-1.0-0 libvulkan1 libpython3.13 python3 python3-venv zlib1g
+        libusb-1.0-0 libvulkan1 zlib1g
     tar -C /tmp -xzf "${archives[0]}"
     package_root="/tmp/$(basename "${archives[0]}" .tar.gz)"
     unset LD_LIBRARY_PATH
@@ -115,7 +118,7 @@ else
         echo 'Expected one bundled SDK wheel' >&2
         exit 1
     fi
-    /source/scripts/setup-python-ops-runtime.sh --python /usr/bin/python3 \
+    /source/scripts/setup-python-ops-runtime.sh --python "${python}" \
         --venv /tmp/opk-python \
         --runtime-json /source/development/ops-python/runtime.json \
         --sdk-json /source/tools/perception/sdk.json

@@ -27,7 +27,7 @@ python_ops_sources = [
   'TensorBridge.cpp',
 ]
 
-python_executable = release_package ? 'python3.13' : opk_python.full_path()
+python_executable = release_package ? 'python' + opk_python.language_version() : opk_python.full_path()
 installed_python_runtime_path = ''
 python_runtime_versions = ['', '']
 

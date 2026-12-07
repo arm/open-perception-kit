@@ -98,9 +98,10 @@ def main():
                             target=release_pipeline, args=(pipeline, gst), daemon=True
                         )
                     else:
+                        # Release the GIL while the native setter waits for the disconnect callback.
                         stopper = threading.Thread(
-                            target=publisher.set_property,
-                            args=("endpoint", replacement), daemon=True
+                            target=gst.util_set_object_arg,
+                            args=(publisher, "endpoint", replacement), daemon=True
                         )
                     stopper.start()
                     close = receive_until(stream, 8)

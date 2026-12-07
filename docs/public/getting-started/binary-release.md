@@ -76,14 +76,16 @@ tools with the Base, Good, and Bad plugin sets, including Nice and the WebRTC
 plugins. GLib, OpenSSL, zlib, Brotli, zstd, libsoup 3, json-glib, the
 C/C++ runtimes, and any required accelerator driver and firmware remain host
 dependencies. The Arm package also requires the system `libusb-1.0` runtime.
-PythonScript OpChains require Python 3.13 and its shared library. Install
-Debian's `python3.13-venv` and `python3-gst-1.0` packages. From a checkout at
-the release's source revision, create a virtual environment with access to
-the system PyGObject bindings, then install the Python runtime dependencies:
+PythonScript OpChains require the Python minor specified in
+`development/ops-python/runtime.json` at the release revision and its matching
+shared library. Provide venv support and GI/GStreamer bindings for that
+interpreter. Debian's `python3-venv` and `python3-gst-1.0` packages supply these
+for the distribution's default minor. From the release's source checkout, run:
 
 ```bash
-/usr/bin/python3.13 -m venv --system-site-packages "$PWD/.venv-python-ops"
-./scripts/setup-python-ops-runtime.sh --python /usr/bin/python3.13 \
+python="python$(python3 -c 'import json; print(json.load(open("development/ops-python/runtime.json"))["python"]["version"])')"
+"$python" -m venv --system-site-packages "$PWD/.venv-python-ops"
+./scripts/setup-python-ops-runtime.sh --python "$python" \
   --venv "$PWD/.venv-python-ops" \
   --perception-sdk generated/open_perception_kit/python
 export OPK_PYTHON_RUNTIME_VENV="$PWD/.venv-python-ops"

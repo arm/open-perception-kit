@@ -271,10 +271,14 @@ class PackageOpkRuntimeDebTests(unittest.TestCase):
             )
             (repo_root / "development/ops-python").mkdir(parents=True)
             (repo_root / "tools/perception").mkdir(parents=True)
+            lock = json.loads((REPO_ROOT / "development/ops-python/runtime.json").read_text())
+            # A fixed production package name must fail against this fixture.
+            major, minor = lock["python"]["version"].split(".")
+            python_minor = f"{major}.{int(minor) + 1}"
             (repo_root / "development/ops-python/runtime.json").write_text(
                 json.dumps(
                     {
-                        "python": {"version": "3.13"},
+                        "python": {"version": python_minor},
                         **({"tokenizer": {
                             name: {"version": "1.2.3", "wheels": {
                                 arch: {"url": f"https://example.test/{name}-{arch}.whl", "sha256": "c" * 64}
@@ -366,8 +370,9 @@ class PackageOpkRuntimeDebTests(unittest.TestCase):
             self.assertIn(f"Architecture: {architecture}", control)
             self.assertIn("ca-certificates", control)
             self.assertIn("gstreamer1.0-plugins-bad", control)
-            self.assertIn("libpython3.13", control)
-            self.assertIn("python3.13", control)
+            depends = self.run_command(["dpkg-deb", "--field", str(output), "Depends"]).stdout.strip().split(", ")
+            self.assertIn(f"libpython{python_minor}", depends)
+            self.assertIn(f"python{python_minor}", depends)
             self.assertIn("python3-pip", control)
             self.assertIn("libstdc++6", control)
             self.assertTrue((extracted / f"usr/lib/{multiarch}/opk/libopk-onnx.so").is_file())
@@ -429,7 +434,7 @@ class PackageOpkRuntimeDebTests(unittest.TestCase):
             )
             postinst = (control_root / "postinst").read_text(encoding="utf-8")
             self.run_command(["sh", "-n", str(control_root / "postinst")])
-            self.assertIn("/usr/bin/python3.13 -m pip install", postinst)
+            self.assertIn(f"/usr/bin/python{python_minor} -m pip install", postinst)
             expected_numpy_wheel = {
                 "amd64": "numpy-amd64.whl",
                 "arm64": "numpy-arm64.whl",

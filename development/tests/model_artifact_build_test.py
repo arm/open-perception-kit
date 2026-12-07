@@ -35,10 +35,16 @@ COMPOSE_FILE = "compose.yaml"
 DOCKER_UNAVAILABLE = "Docker CLI is not installed"
 MODELS_DIR = "config/models"
 MODEL_DESCRIPTOR = "model.json"
+RUNTIME_LOCK = Path("development/ops-python/runtime.json")
 SCHEMAS_DIR = Path("config/schemas")
 MODEL_SCHEMA = SCHEMAS_DIR / "v2/model.schema.json"
 # Temporary EXPKITS-1084 quality gate while stale model artifacts may remain in build contexts.
 RETIRED_MODEL_SUFFIXES = {".hef"}
+
+
+def copy_runtime_lock(context: Path) -> None:
+    (context / RUNTIME_LOCK).parent.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(REPO_ROOT / RUNTIME_LOCK, context / RUNTIME_LOCK)
 
 
 class ModelArtifactBuildTest(unittest.TestCase):
@@ -307,7 +313,6 @@ class ModelArtifactBuildTest(unittest.TestCase):
         )[0]
         self.assertIn("-r /opt/opk-deps/requirements/models.txt", runtime_stage)
         self.assertRegex(dev_tools_stage, r"\bffmpeg\b")
-        self.assertIn("-r /opt/opk-deps/requirements/common.txt", runtime_stage)
         self.assertIn(
             "COPY --from=opk-models \\\n"
             "  /work/config/models /opt/opk-app/config/models",
@@ -480,6 +485,7 @@ class ModelArtifactBuildTest(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as temporary_directory:
             context = Path(temporary_directory)
+            copy_runtime_lock(context)
             shutil.copy2(REPO_ROOT / "Dockerfile", context / "Dockerfile")
             shutil.copytree(REPO_ROOT / "requirements", context / "requirements")
             shutil.copytree(
@@ -580,15 +586,11 @@ class ModelArtifactBuildTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             context = Path(temporary) / "context"
             context.mkdir()
+            copy_runtime_lock(context)
             shutil.copy2(REPO_ROOT / ".dockerignore", context / ".dockerignore")
             dockerfile = (REPO_ROOT / "Dockerfile").read_text()
-            source_stage = next(
-                "FROM " + stage for stage in dockerfile.split("\nFROM ")
-                if stage.splitlines()[0].endswith(" AS opk-release-sources")
-            )
-            (context / "Dockerfile").write_text(
-                source_stage + "\nFROM scratch\nCOPY --from=opk-release-sources /work/ /\n"
-            )
+            # Exercise the real source stage and append an export target to its build graph.
+            (context / "Dockerfile").write_text(dockerfile + "\nFROM scratch\nCOPY --from=opk-release-sources /work/ /\n")
             copier = Path("scripts/private/copy-without-models.py")
             (context / copier).parent.mkdir(parents=True)
             shutil.copy2(REPO_ROOT / copier, context / copier)
@@ -613,7 +615,8 @@ class ModelArtifactBuildTest(unittest.TestCase):
                 path.write_bytes(b"must not be published")
             descriptor = context / "config/models/example/model.json"
             descriptor.write_text("{}\n")
-            expected = {"Dockerfile", ".dockerignore", "config/models/example/model.json", str(copier)}
+            expected = {"Dockerfile", ".dockerignore",
+                        "config/models/example/model.json", str(copier), str(RUNTIME_LOCK)}
             for directory, filename in (
                 ("config/models/custom", "weights.dat"),
                 ("development/examples/custom", "weights"),
@@ -676,7 +679,7 @@ class ModelArtifactBuildTest(unittest.TestCase):
             operation.parent.mkdir(parents=True)
             operation.touch()
             gst_stub = context / "gst-stub"
-            gst_stub.write_text("""#!/usr/local/bin/python3
+            gst_stub.write_text("""#!/usr/bin/env python3
 import json
 import os
 import sys
@@ -697,10 +700,9 @@ for arg in sys.argv:
             dockerfile = (REPO_ROOT / "Dockerfile").read_text()
             stage_start = 'ARG TARGETARCH\nARG OPK_RELEASE_VERSION=""\nRUN --network=none'
             smoke_stage = stage_start + dockerfile.split(stage_start, 1)[1].split("\n# ===", 1)[0]
+            copy_runtime_lock(context)
             (context / "Dockerfile").write_text(
-                "FROM python:3.13-slim-trixie AS opk-models\n"
-                "RUN exit 99\n"
-                "FROM python:3.13-slim-trixie AS opk-deployment-base\n"
+                dockerfile + "\nFROM opk-python-tools AS package-smoke-fixture\n"
                 "COPY package.tar.gz /opt/opk-release-artifacts/opk-1.0.0-linux-x86_64.tar.gz\n"
                 "COPY smoke.sh /work/scripts/release/smoke-opk-package.sh\n"
                 "COPY ReleaseTool.py /work/scripts/release/ReleaseTool.py\n"
@@ -718,7 +720,7 @@ for arg in sys.argv:
                 f"opk-1.0.0-linux-x86_64.tar.gz').read_bytes()).hexdigest() == '{digest}'\"\n"
             )
             result = subprocess.run(
-                [docker, "buildx", "build", "--target", "opk-deployment-base", "--build-arg", "OPK_RELEASE_VERSION=1.0.0",
+                [docker, "buildx", "build", "--target", "package-smoke-fixture", "--build-arg", "OPK_RELEASE_VERSION=1.0.0",
                  "--build-arg", "TARGETARCH=amd64", "--output", "type=cacheonly", str(context)],
                 text=True, capture_output=True, check=False,
             )
