@@ -1274,28 +1274,13 @@ test('prompt_control_tests', prompt_control_tests,
   timeout : 60,
 )
 
-
-prompt_control_python_paths = run_command(
-  test_python,
-  '-c',
-  '''import sys
-sys.path.insert(0, sys.argv[1])
-from sdk_config import load_sdk_config
-config = load_sdk_config()
-print(config.python_project / "src")
-print("/opt/opk-deps/open-perception-kit-artifacts/" + config.flatbuffers_wheel.filename)
-''',
-  opk_repository_root / 'tools/perception',
-  check : true,
-).stdout().strip().split('\n')
 prompt_control_env = environment()
 prompt_control_env.set('G_DEBUG', 'fatal-criticals')
-# The GI interpreter can import the cached pure-Python wheel without another install.
-prompt_control_env.prepend('PYTHONPATH', prompt_control_python_paths)
+prompt_control_env.prepend('PYTHONPATH', perception_python_sdk_path)
 
 test(
   'opksink_prompt_control',
-  gst_python,
+  test_python,
   args : [files('opksink_prompt_control_test.py'), opkinferpre.full_path(), gstopkprompt.full_path(), gstopkinfer.full_path()],
   depends : [opkinferpre, gstopkprompt, gstopkinfer, prompt_probe_op],
   env : prompt_control_env,
