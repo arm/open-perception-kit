@@ -19,6 +19,7 @@
 from contextlib import ExitStack
 import errno
 import json
+import os
 from pathlib import Path
 import socket
 import sys
@@ -80,7 +81,8 @@ class MetadataDiscoveryTest(unittest.TestCase):
         prefix = "window.OPK_CONFIG = "
         self.assertTrue(script.startswith(prefix), script)
         config = json.loads(script[len(prefix):].removesuffix(";"))
-        self.assertEqual(config.get("metadataPort"), port, config)
+        expected = int(os.environ.get(f"OPK_PUBLISHED_PORT_{port}", port))
+        self.assertEqual(config.get("metadataPort"), expected, config)
         self.assertEqual(config.get("metadataEndpoint"), endpoint, config)
 
     def set_metadata_port(self, sink, port):

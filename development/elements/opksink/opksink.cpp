@@ -264,13 +264,23 @@ static std::string env_or_empty(const char *name) {
     return value ? value : "";
 }
 
+static std::string turn_endpoint() {
+    constexpr auto defaultPort = "3478";
+    const auto host = env_or_empty("WEBRTC_HOST_IP");
+    if (host.empty()) {
+        return {};
+    }
+    const auto port = env_or_empty("OPK_WEBRTC_TURN_PORT");
+    return host + ":" + (port.empty() ? defaultPort : port);
+}
+
 static std::string default_stun_server() {
     if (auto value = env_or_empty("OPK_WEBRTC_STUN_SERVER"); !value.empty()) {
         return value;
     }
 
-    if (auto host = env_or_empty("WEBRTC_HOST_IP"); !host.empty()) {
-        return "stun://" + host + ":3478";
+    if (const auto endpoint = turn_endpoint(); !endpoint.empty()) {
+        return "stun://" + endpoint;
     }
 
     return "stun://stun.l.google.com:19302";
@@ -281,8 +291,8 @@ static std::string default_turn_server() {
         return value;
     }
 
-    const auto host = env_or_empty("WEBRTC_HOST_IP");
-    if (host.empty()) {
+    const auto endpoint = turn_endpoint();
+    if (endpoint.empty()) {
         return "";
     }
 
@@ -295,7 +305,7 @@ static std::string default_turn_server() {
     gchar *esc_user = g_uri_escape_string(username.c_str(), nullptr, TRUE);
     gchar *esc_cred = g_uri_escape_string(credential.c_str(), nullptr, TRUE);
     std::string url = "turn://" + std::string(esc_user ? esc_user : "") + ":" +
-                      std::string(esc_cred ? esc_cred : "") + "@" + host + ":3478";
+                      std::string(esc_cred ? esc_cred : "") + "@" + endpoint;
     g_free(esc_user);
     g_free(esc_cred);
     return url;
