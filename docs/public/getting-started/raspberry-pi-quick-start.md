@@ -242,17 +242,10 @@ Expected result: OPK starts the selected ONNX pipeline.
 
 ## 12. Open The Web UI
 
-Open a browser on your normal computer:
-
-```text
-http://raspberrypi.local:9999
-```
-
-If that does not work, use the Pi IP address:
-
-```text
-http://<raspberry-pi-ip-address>:9999
-```
+Open the **OPK browser** URL printed at startup on your normal computer.
+Replace `localhost` with `raspberrypi.local` or the Pi's IP address and keep
+the published port. Run `./scripts/quick_start.sh` again in the same folder
+on the Pi to display the current URL.
 
 In the **Model Selector** panel, enable a model to start inference.
 

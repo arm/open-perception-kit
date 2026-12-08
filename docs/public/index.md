@@ -163,19 +163,19 @@ until you stop it with `Ctrl+C`.
 > **Expected outcome:** the terminal prints the generated `gst-launch-1.0`
 > command and the pipeline keeps running.
 
-The target Pi serves the WebRTC inference viewer on port `9999`. Open it from
-the host machine while the pipeline terminal keeps running.
+Keep the pipeline running. Quick start prints the Web UI port for this checkout
+on the Pi. Run `./scripts/quick_start.sh` again in the same folder to see it.
 
 #### 5.2 Open the WebRTC viewer
 
-On the host machine, open:
+For a checkout in the first port slot, open this URL on the host machine:
 
 ```text
-http://<raspberry-pi-ip-address>:9999
+http://<raspberry-pi-ip-address>:9099
 ```
 
 You can use the hostname instead if it resolves reliably on your network:
-`http://<raspberry-pi-hostname>:9999`.
+`http://<raspberry-pi-hostname>:9099`.
 
 > **Expected outcome:** the viewer loads and shows the sample video stream,
 > connection status, controls, the **Model Selector** panel, and the
@@ -234,7 +234,7 @@ Pick your next step.
 | Docker Compose cannot find the service | Rerun `./scripts/quick_start.sh` to regenerate the container configuration. |
 | Build fails | Fix the first missing package, permission, or container error shown in the build output. |
 | Pipeline exits immediately | Rerun `./scripts/run.sh yolo26n-320` and inspect the first missing plugin, model, or file. |
-| Viewer does not load | Keep the pipeline terminal running, use the target Pi IP address, and check port `9999`. |
+| Viewer does not load | Keep the pipeline terminal running, use the target Pi IP address and the Web UI port printed for this checkout. |
 | A model produces no overlay | Confirm the model and any upstream dependencies are enabled, then check the debug log or model state in the viewer. |
 
 ## Advanced
