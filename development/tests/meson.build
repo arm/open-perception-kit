@@ -292,6 +292,19 @@ qos_delay_op = shared_module(
   install : false,
 )
 
+image_feedback_reset_tests = executable(
+  'image_feedback_reset_tests', ['image_feedback_reset_test.cpp'],
+  include_directories : [common_include],
+  cpp_args : ['-DOPK_REPOSITORY_ROOT="' + opk_repository_root + '"',
+              '-DOPK_STDOPS_PATH="' + stdops.full_path() + '"',
+              '-DOPK_ONNXOPS_PATH="' + onnxops.full_path() + '"',
+              '-DOPK_DELAY_PATH="' + qos_delay_op.full_path() + '"'],
+  dependencies : [gtest_main_dep, gtest_dep, opk_deps],
+  link_with : [common],
+)
+test('image_feedback_reset_tests', image_feedback_reset_tests,
+     depends : [stdops, onnxops, qos_delay_op])
+
 matrix_operations_tests = executable(
   'matrix_operations_tests',
   ['matrix_operations_test.cpp'],
@@ -699,7 +712,13 @@ test(
     opksrc.full_path(),
   ],
   depends : [qos_delay_op, gstopkinfer, gstopktracker, gstopkosd,
-             gstopkperformance, opkcomm, opkinferpre, opksrc],
+              gstopkperformance, opkcomm, opkinferpre, opksrc],
+)
+test(
+  'benchmark_inference_region_tests',
+  gst_python,
+  args : [files('benchmark_inference_region_test.py'), qos_delay_op.full_path(), gstopkinfer.full_path()],
+  depends : [qos_delay_op, gstopkinfer],
 )
 test('model_descriptor_tests', model_descriptor_tests)
 test('base64_tests', base64_tests)
@@ -789,6 +808,15 @@ test(
           opkcomm.full_path(), gstopkperformance.full_path(), gstopkinfer.full_path()],
   env : python_guest_script_test_env,
   depends : [qos_delay_op, opkcomm, gstopkperformance, gstopkinfer],
+  timeout : 60,
+)
+test(
+  'inference_region_pipeline_tests',
+  test_python,
+  args : [files('inference_region_pipeline_test.py'), qos_delay_op.full_path(),
+          gstopkinfer.full_path(), gstopktracker.full_path(), opkcomm.full_path()],
+  env : python_guest_script_test_env,
+  depends : [qos_delay_op, gstopkinfer, gstopktracker, opkcomm],
   timeout : 60,
 )
 test('opktracker_matching_tests', opktracker_matching_tests)

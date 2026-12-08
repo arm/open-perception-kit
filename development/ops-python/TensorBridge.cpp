@@ -42,6 +42,7 @@ struct TensorObject {
 struct ContextObject {
     PyObject_HEAD PyObject *producerInfo;
     PyObject *inputProducers;
+    PyObject *image;
 };
 
 struct BridgeState {
@@ -153,6 +154,7 @@ void contextDealloc(PyObject *self) {
     auto *context = reinterpret_cast<ContextObject *>(self);
     Py_XDECREF(context->producerInfo);
     Py_XDECREF(context->inputProducers);
+    Py_XDECREF(context->image);
     Py_TYPE(self)->tp_free(self);
 }
 
@@ -167,6 +169,10 @@ PyObject *getProducerInfo(PyObject *self, void *) {
 
 PyObject *getInputProducers(PyObject *self, void *) {
     return Py_NewRef(reinterpret_cast<ContextObject *>(self)->inputProducers);
+}
+
+PyObject *getImage(PyObject *self, void *) {
+    return Py_NewRef(reinterpret_cast<ContextObject *>(self)->image);
 }
 
 PyObject *pythonScript(PyObject *, PyObject *callback) {
@@ -189,8 +195,8 @@ std::array<PyMethodDef, 2> &moduleMethods() {
     return definitions;
 }
 
-std::array<PyGetSetDef, 3> &contextGetSet() {
-    static std::array<PyGetSetDef, 3> definitions = {{
+std::array<PyGetSetDef, 4> &contextGetSet() {
+    static std::array<PyGetSetDef, 4> definitions = {{
         {const_cast<char *>("producer_info"),
          getProducerInfo,
          nullptr,
@@ -201,6 +207,12 @@ std::array<PyGetSetDef, 3> &contextGetSet() {
          nullptr,
          const_cast<char *>(
              "Read-only input ID to concrete producer ID connections; empty IDs are unbound."),
+         nullptr},
+        {const_cast<char *>("image"),
+         getImage,
+         nullptr,
+         const_cast<char *>("Read-only actual crop, source and model padding geometry; None "
+                            "without image preprocessing."),
          nullptr},
         {nullptr, nullptr, nullptr, nullptr, nullptr},
     }};
@@ -428,7 +440,9 @@ PyObject *wrapTensors(const opk::op::OpChainContext &context, const opk::Model *
     return result;
 }
 
-PyObject *wrapContext(PyObject *producerInfo, PyObject *inputProducers) {
+PyObject *wrapContext(PyObject *producerInfo,
+                      PyObject *inputProducers,
+                      const opk::ImageInferenceMetadata &image) {
     if (producerInfo == nullptr || inputProducers == nullptr || !PyDict_Check(inputProducers)) {
         PyErr_SetString(PyExc_ValueError,
                         "producer_info and an input connection dictionary are required");
@@ -445,7 +459,41 @@ PyObject *wrapContext(PyObject *producerInfo, PyObject *inputProducers) {
         return nullptr;
     context->producerInfo = Py_NewRef(producerInfo);
     context->inputProducers = PyDictProxy_New(inputProducers);
-    if (!context->inputProducers) {
+    context->image = Py_NewRef(Py_None);
+    if (image.frameId) {
+        PyObject *const geometry = PyDict_New();
+        if (!geometry) {
+            Py_DECREF(reinterpret_cast<PyObject *>(context));
+            return nullptr;
+        }
+        const std::array<std::pair<const char *, uint64_t>, 13> fields{
+            {{"width", image.width},
+             {"height", image.height},
+             {"model_width", image.modelWidth},
+             {"model_height", image.modelHeight},
+             {"letterbox_left", image.letterboxLeft},
+             {"letterbox_right", image.letterboxRight},
+             {"letterbox_top", image.letterboxTop},
+             {"letterbox_bottom", image.letterboxBottom},
+             {"frame_id", image.frameId},
+             {"frame_width", image.frameWidth},
+             {"frame_height", image.frameHeight},
+             {"crop_x", image.cropX},
+             {"crop_y", image.cropY}}};
+        for (const auto &[key, value] : fields) {
+            PyObject *const number = PyLong_FromUnsignedLongLong(value);
+            const bool success = number && PyDict_SetItemString(geometry, key, number) == 0;
+            Py_XDECREF(number);
+            if (!success) {
+                Py_DECREF(geometry);
+                Py_DECREF(reinterpret_cast<PyObject *>(context));
+                return nullptr;
+            }
+        }
+        Py_SETREF(context->image, PyDictProxy_New(geometry));
+        Py_DECREF(geometry);
+    }
+    if (!context->inputProducers || !context->image) {
         Py_DECREF(reinterpret_cast<PyObject *>(context));
         return nullptr;
     }

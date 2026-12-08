@@ -71,6 +71,8 @@ mod gaze_measurements_generated;
 pub use self::gaze_measurements_generated::*;
 mod image_space_generated;
 pub use self::image_space_generated::*;
+mod inference_region_generated;
+pub use self::inference_region_generated::*;
 mod instance_segmentation_mask_generated;
 pub use self::instance_segmentation_mask_generated::*;
 mod instance_segmentation_masks_generated;

@@ -43,6 +43,7 @@ class DistanceSpec:
 
 
 DISTANCE_SPECS: dict[str, DistanceSpec] = {
+    "InferenceRegion": DistanceSpec(lambda a, b, _ac, _bc: 0.0 if a["data"] == b["data"] else 1.0, threshold=0.0),
     "VideoFrame": DistanceSpec(dvf.distance_video_frame, threshold=0.1, skip=True),
     "AudioFrame": DistanceSpec(dvf.distance_video_frame, threshold=0.1, skip=True),
     "AudioWindow": DistanceSpec(distance_audio_window, threshold=0.0),
@@ -73,6 +74,8 @@ def _format_payload_key(key: PayloadKey) -> str:
 
 
 def _item_context(item: dict) -> dict | None:
+    if item.get("item_type") == "InferenceRegion":
+        return item if item["data"].get("spatialValid") else None
     if item.get("item_type") == "ObjectTrack":
         return item if valid_track(item["data"]) else None
     if item.get("item_type") == "TrackTrace":

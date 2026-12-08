@@ -130,6 +130,45 @@ TEST(PythonRuntime, FormatsMissingPythonExceptions) {
     EXPECT_EQ(opk::python::formatPythonError(), "Python operation failed without an exception");
 }
 
+TEST(TensorBridge, ImageGeometryIsAnOwnedReadOnlySnapshot) {
+    opk::python::ensureRuntime();
+    opk::python::GILGuard gil;
+    opk::python::PyObjectPtr runtimeModule(PyImport_ImportModule("opk_python_ops"));
+    ASSERT_TRUE(runtimeModule);
+    opk::python::PyObjectPtr inputs(PyDict_New());
+    const opk::ImageInferenceMetadata image{.width = 31,
+                                            .height = 21,
+                                            .modelWidth = 64,
+                                            .modelHeight = 64,
+                                            .letterboxTop = 10,
+                                            .letterboxBottom = 11,
+                                            .frameId = 42,
+                                            .frameWidth = 99,
+                                            .frameHeight = 67,
+                                            .cropX = 20,
+                                            .cropY = 11};
+    opk::python::PyObjectPtr context(opk::python::wrapContext(Py_None, inputs.get(), image));
+    ASSERT_TRUE(context) << opk::python::formatPythonError();
+    opk::python::PyObjectPtr geometry(PyObject_GetAttrString(context.get(), "image"));
+    ASSERT_TRUE(geometry);
+    for (const auto &[key, expected] :
+         std::array<std::pair<const char *, long>, 5>{{{"width", 31},
+                                                       {"frame_id", 42},
+                                                       {"crop_x", 20},
+                                                       {"letterbox_top", 10},
+                                                       {"frame_width", 99}}}) {
+        opk::python::PyObjectPtr value(PyMapping_GetItemString(geometry.get(), key));
+        ASSERT_TRUE(value);
+        EXPECT_EQ(PyLong_AsLong(value.get()), expected);
+    }
+    EXPECT_EQ(PyMapping_SetItemString(geometry.get(), "width", Py_None), -1);
+    EXPECT_TRUE(PyErr_ExceptionMatches(PyExc_TypeError));
+    PyErr_Clear();
+    context = opk::python::PyObjectPtr(opk::python::wrapContext(Py_None, inputs.get(), {}));
+    opk::python::PyObjectPtr absent(PyObject_GetAttrString(context.get(), "image"));
+    EXPECT_EQ(absent.get(), Py_None);
+}
+
 TEST(TensorBridge, PythonScriptDecoratorPreservesCallableIdentity) {
     opk::python::ensureRuntime();
     opk::python::GILGuard gil;
@@ -220,7 +259,7 @@ TEST(TensorBridge, RequiresProducerInfoForContext) {
     opk::python::PyObjectPtr runtimeModule(PyImport_ImportModule("opk_python_ops"));
     ASSERT_TRUE(runtimeModule) << opk::python::formatPythonError();
 
-    opk::python::PyObjectPtr context(opk::python::wrapContext(nullptr, nullptr));
+    opk::python::PyObjectPtr context(opk::python::wrapContext(nullptr, nullptr, {}));
 
     EXPECT_FALSE(context);
     EXPECT_NE(opk::python::formatPythonError().find(

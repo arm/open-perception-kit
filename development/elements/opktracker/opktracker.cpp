@@ -16,6 +16,7 @@
  */
 
 #include "gst/PropertyGuard.h"
+#include "gst/ResultInvalidationEvent.h"
 
 #include "Tracker.h"
 #include "opk/InputBindings.h"
@@ -83,6 +84,8 @@ G_END_DECLS
 
 struct _GstOpkTracker::Members {
     opk::tracker::Tracker tracker;
+    // Stream-serialized delivery state; flushing must not discard an undelivered reset.
+    std::vector<opk::OutputReference> pendingInvalidation;
 };
 
 G_DEFINE_TYPE(GstOpkTracker, gst_opktracker, GST_TYPE_BASE_TRANSFORM)
@@ -273,6 +276,69 @@ gst_opktracker_set_caps(GstBaseTransform *selfInParentType, GstCaps *inCaps, Gst
     return TRUE;
 }
 
+static GstFlowReturn gst_opktracker_deliver_invalidation(GstOpkTracker *const self) {
+    auto &pending = self->runtimeMembers->pendingInvalidation;
+    if (pending.empty())
+        return GST_FLOW_OK;
+    if (!gst_pad_push_event(GST_BASE_TRANSFORM_SRC_PAD(self),
+                            opk::result_invalidation_event::create(pending))) {
+        if (GST_PAD_IS_FLUSHING(GST_BASE_TRANSFORM_SRC_PAD(self)) ||
+            GST_PAD_IS_FLUSHING(GST_BASE_TRANSFORM_SINK_PAD(self)))
+            return GST_FLOW_FLUSHING;
+        GST_ELEMENT_ERROR(
+            self, STREAM, FAILED, ("Failed to deliver result invalidation"), (nullptr));
+        return GST_FLOW_ERROR;
+    }
+    pending.clear();
+    return GST_FLOW_OK;
+}
+
+static gboolean gst_opktracker_sink_event(GstBaseTransform *const base, GstEvent *event) {
+    auto *const self = GST_OPKTRACKER(base);
+    if (opk::result_invalidation_event::matches(event)) {
+        auto affected =
+            opk::result_requirement_event::readOutputs(gst_event_get_structure(event), "outputs");
+        if (affected.empty()) {
+            gst_event_unref(event);
+            GST_ELEMENT_ERROR(
+                self, STREAM, FAILED, ("Invalid result invalidation event"), (nullptr));
+            return FALSE;
+        }
+        const auto config = trackerConfigFromElement(self);
+        const auto boxes =
+            opk::outputCapability<open_perception_kit::metadata::BoxDetectionsT>().payloadType;
+        const auto embeddings =
+            opk::outputCapability<open_perception_kit::metadata::ObjectEmbeddingsT>().payloadType;
+        const bool reset = std::ranges::any_of(affected, [&](const auto &output) {
+            return (output.payloadType == boxes &&
+                    std::ranges::find(config.inputProducers, output.producerId) !=
+                        config.inputProducers.end()) ||
+                   (output.payloadType == embeddings &&
+                    output.producerId == config.embeddingProducerId);
+        });
+        if (reset && self->runtimeMembers) {
+            self->runtimeMembers->tracker.reset();
+            self->kalmanDtFallbackActive = FALSE;
+            opk::result_invalidation_event::append(
+                affected,
+                {opk::outputCapability<open_perception_kit::metadata::ObjectTracksT>().payloadType,
+                 opk::producerInstanceId(config.inferId, config.producerInstanceId)});
+            opk::result_invalidation_event::append(
+                affected,
+                {opk::outputCapability<open_perception_kit::metadata::TrackTracesT>().payloadType,
+                 opk::producerInstanceId(config.inferId, config.producerInstanceId)});
+        }
+        if (self->runtimeMembers) {
+            for (const auto &output : affected)
+                opk::result_invalidation_event::append(self->runtimeMembers->pendingInvalidation,
+                                                       output);
+            gst_event_unref(event);
+            return gst_opktracker_deliver_invalidation(self) == GST_FLOW_OK;
+        }
+    }
+    return GST_BASE_TRANSFORM_CLASS(gst_opktracker_parent_class)->sink_event(base, event);
+}
+
 static GstFlowReturn gst_opktracker_transform_ip(GstBaseTransform *selfInParentType,
                                                  GstBuffer *buffer) {
     auto *self = reinterpret_cast<GstOpkTracker *>(selfInParentType);
@@ -281,7 +347,12 @@ static GstFlowReturn gst_opktracker_transform_ip(GstBaseTransform *selfInParentT
         return GST_FLOW_OK;
     }
 
-    if (!opk::FrameResultsMeta::has(buffer)) {
+    // A queue may have accepted the upstream event before a downstream sink
+    // rejected it. Never admit/forward its following buffer without delivery.
+    if (const auto delivered = gst_opktracker_deliver_invalidation(self); delivered != GST_FLOW_OK)
+        return delivered;
+
+    if (!opk::FrameResultsMeta::has(buffer) || opk::FrameResultsMeta::auxiliaryOnly(buffer)) {
         return GST_FLOW_OK;
     }
 
@@ -962,6 +1033,7 @@ static void gst_opktracker_class_init(GstOpkTrackerClass *trackerClass) {
     baseTransformClass->start = gst_opktracker_start;
     baseTransformClass->stop = gst_opktracker_stop;
     baseTransformClass->set_caps = gst_opktracker_set_caps;
+    baseTransformClass->sink_event = gst_opktracker_sink_event;
     baseTransformClass->transform_ip = gst_opktracker_transform_ip;
     baseTransformClass->prepare_output_buffer =
         [](GstBaseTransform *selfInParentType, GstBuffer *inputBuffer, GstBuffer **outputBuffer) {

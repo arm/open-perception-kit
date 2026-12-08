@@ -69,6 +69,29 @@ uses `circle-producers` and `box-producers`; browser overlays store the selected
 renderer and source. Saved overlay v2 records migrate to v3 by retaining those
 choices and removing retired selector fields. The previous record remains a backup.
 
+## Image state invalidation
+
+Video ROI, source-basis and adopted input-binding changes propagate through
+serialized `opk-results-invalidated` downstream events. Their `outputs` list
+contains deduplicated `payload-type` and `producer-id` addresses. Old queued
+buffers precede the event; it is not an out-of-band, flush or restart command.
+Downstream inference elements expand affected outputs through their stream-applied
+external bindings, local `sourceOp` references and declared custom/Python inputs.
+Independent stages do not become affected merely because they share an OpChain.
+Controller input changes invalidate the model/crop stage and its derived outputs.
+A postprocessor-only input change invalidates that Op's outputs and their declared
+consumers, not earlier inference feedback or independent postprocessors sharing
+the same model tensors. Connection changes take effect at the next buffer boundary,
+even when inference is inactive or skipped.
+
+A tracker resets its entire history/session when an affected `BoxDetections`
+address matches `input-producers`, or an `ObjectEmbeddings` address matches
+`embedding-producer-id`. The latter applies even with `use-embeddings=false`,
+because retained active/dormant history may contain embeddings. Reset clears
+predictions, traces and diagnostics and adds the tracker's own `ObjectTracks`
+and `TrackTraces` addresses to the event. Unrelated trackers only forward it.
+Pending delivery survives flushing; a persistent delivery failure stops flow.
+
 ## Migration and compatibility
 
 Removing `LayerInfo.content_type` is a schema-set-wide breaking change. It remains

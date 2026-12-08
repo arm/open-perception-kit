@@ -70,6 +70,11 @@ Consumers must allow gaps, repeated delivery of the same frame ID, and restartin
 the sequence for a new stream run. This wrapper behavior change is separate from
 the additive SDK schema change.
 
+`InferenceRegion` requires SDK 1.6 or later;
+this additive root leaves existing schemas and payload identities unchanged.
+Older same-major readers may forward these
+unknown payloads but cannot infer their meaning.
+
 ## Forwarding and editing
 
 | Requirement | Approach |

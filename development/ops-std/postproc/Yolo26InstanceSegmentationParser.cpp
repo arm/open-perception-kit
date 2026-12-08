@@ -87,11 +87,10 @@ opk::Result<void> validateGeometry(const opk::TensorParser::Input &input) {
     }
 
     const auto space = open_perception_kit::makeImageSpace(image);
-    if (!open_perception_kit::validImageSpace(space.get()) || image.cropX != 0 ||
-        image.cropY != 0 || image.width != image.frameWidth || image.height != image.frameHeight) {
+    if (!open_perception_kit::validImageSpace(space.get())) {
         return tl::unexpected(OPK_ERROR(opk::ErrorFlag::InvalidData,
                                         "Yolo26InstanceSegmentationParser: requires an explicit "
-                                        "full-frame image space; ROI inference is unsupported"));
+                                        "valid image space"));
     }
 
     return {};

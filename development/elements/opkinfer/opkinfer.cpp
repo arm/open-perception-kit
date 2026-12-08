@@ -38,6 +38,7 @@
 #include "AdaptiveInference.h"
 #include "Log.h"
 #include "LogReplay.h"
+#include "opk/InferenceRegion.h"
 #include "opk/InputBindings.h"
 #include "opk/PcmRingBuffer.h"
 #include "opk/Result.h"
@@ -50,6 +51,7 @@
 #include "gst/FrameResultsMeta.h"
 #include "gst/PromptInputsMeta.h"
 #include "gst/PropertyGuard.h"
+#include "gst/ResultInvalidationEvent.h"
 #include "gst/ResultRequirementEvent.h"
 #include "gst/Tools.h"
 #include "mediaio/GstAudioFrame.h"
@@ -82,6 +84,8 @@ struct GstOpkInferMembers {
     opk::FiltersSnapshot runtimeFilterUpdates;
     std::map<std::string, std::vector<opk::OutputReference>> upstreamOutputs;
     std::optional<bool> inputIsLive;
+    std::vector<opk::InputBinding> appliedInputBindings;
+    std::vector<opk::OutputReference> pendingInvalidation;
 
     opk::Result<void> executeOpChain(opk::op::OpChainContext &opChainContext,
                                      GstPad *const inputPad) {
@@ -104,6 +108,24 @@ struct GstOpkInferMembers {
         }
         return {};
     }
+};
+
+// Property-owned state survives READY stop/start. Access only under the object lock.
+struct GstOpkInferRegionControl {
+    opk::InferenceRegion accepted;
+    std::string startupError;
+    uint32_t width = 0;
+    uint32_t height = 0;
+    bool audio = false;
+    bool geometryChanged = false;
+    std::vector<std::string> changedConsumers;
+};
+
+struct GstOpkInferRegionSnapshot {
+    opk::PixelRect rect;
+    bool explicitlyConfigured;
+    bool active;
+    std::vector<opk::InputBinding> bindings;
 };
 
 #ifndef PACKAGE
@@ -148,6 +170,7 @@ struct _GstOpkInfer {
     // a safe place for c++ stuff
     std::shared_ptr<GstOpkInferMembers> runtimeMembers;
     std::vector<opk::InputBinding> inputBindings;
+    GstOpkInferRegionControl region;
 };
 
 G_END_DECLS
@@ -408,6 +431,19 @@ static gboolean gst_opkinfer_start(GstBaseTransform *selfInParentType) {
     self->frameIdsExhausted = FALSE;
     gst_opkinfer_reset_qos(self);
 
+    GST_OBJECT_LOCK(self);
+    const auto roiError = self->region.startupError;
+    self->region.width = self->region.height = 0;
+    self->region.audio = false;
+    self->region.geometryChanged = false;
+    self->region.changedConsumers.clear();
+    GST_OBJECT_UNLOCK(self);
+    if (!roiError.empty()) {
+        GST_ELEMENT_ERROR(
+            self, RESOURCE, SETTINGS, ("Invalid startup ROI: %s", roiError.c_str()), (nullptr));
+        return FALSE;
+    }
+
     auto members = std::make_unique<GstOpkInferMembers>();
     members->logStage = std::make_shared<const opk::log::StageContext>(
         gst::Tools::logPipelineId(GST_ELEMENT(self)), gst_opkinfer_get_effective_inferId(self));
@@ -446,6 +482,13 @@ static gboolean gst_opkinfer_start(GstBaseTransform *selfInParentType) {
             self, RESOURCE, SETTINGS, ("opchain-path changed during setup"), (nullptr));
         return FALSE;
     }
+    if (!self->region.startupError.empty()) {
+        const auto error = self->region.startupError;
+        GST_OBJECT_UNLOCK(self);
+        GST_ELEMENT_ERROR(
+            self, RESOURCE, SETTINGS, ("Invalid startup ROI: %s", error.c_str()), (nullptr));
+        return FALSE;
+    }
     if (const auto valid = members->opChain.validateInputBindings(self->inputBindings); !valid) {
         GST_OBJECT_UNLOCK(self);
         opk::log::error("Invalid input connections: {}\n", valid.error().info);
@@ -456,6 +499,7 @@ static gboolean gst_opkinfer_start(GstBaseTransform *selfInParentType) {
                           (nullptr));
         return FALSE;
     }
+    members->appliedInputBindings = self->inputBindings;
     self->runtimeMembers = std::move(members);
     // A reloaded descriptor can reuse member IDs from the previous installation.
     g_object_set_data(G_OBJECT(self), opk::detectionFilterTargetIdKey, nullptr);
@@ -473,6 +517,8 @@ static gboolean gst_opkinfer_stop(GstBaseTransform *selfInParentType) {
     std::shared_ptr<GstOpkInferMembers> retiredMembers;
     GST_OBJECT_LOCK(self);
     retiredMembers.swap(self->runtimeMembers);
+    self->region.width = self->region.height = 0;
+    self->region.audio = false;
     GST_OBJECT_UNLOCK(self);
     g_object_notify(G_OBJECT(self), opk::membersSupportingDetectionFilterProperty);
     return TRUE;
@@ -538,6 +584,16 @@ gst_opkinfer_set_caps(GstBaseTransform *selfInParentType, GstCaps *inCaps, GstCa
     if (self->runtimeMembers)
         self->runtimeMembers->resetAudio();
     if (gst_structure_has_name(gst_caps_get_structure(inCaps, 0), "audio/x-raw")) {
+        GST_OBJECT_LOCK(self);
+        self->region.audio = true;
+        self->region.width = self->region.height = 0;
+        const bool hasRegion = self->region.accepted.explicitlyConfigured;
+        GST_OBJECT_UNLOCK(self);
+        if (hasRegion) {
+            GST_ELEMENT_ERROR(
+                self, RESOURCE, SETTINGS, ("roi is not supported for audio"), (nullptr));
+            return FALSE;
+        }
         if (!gst_audio_info_from_caps(&self->audioInfo, inCaps) ||
             !opk::mediaio::gst::GstAudioFrame::supports(self->audioInfo)) {
             GST_ERROR_OBJECT(self, "Unsupported raw audio caps");
@@ -563,12 +619,14 @@ gst_opkinfer_set_caps(GstBaseTransform *selfInParentType, GstCaps *inCaps, GstCa
         return TRUE;
     }
 
-    if (!gst_video_info_from_caps(&self->videoInfo, inCaps)) {
+    GstVideoInfo videoInfo;
+    gst_video_info_init(&videoInfo);
+    if (!gst_video_info_from_caps(&videoInfo, inCaps)) {
         GST_ERROR_OBJECT(self, "Failed to parse input caps");
         return FALSE;
     }
 
-    const auto format = GST_VIDEO_INFO_FORMAT(&self->videoInfo);
+    const auto format = GST_VIDEO_INFO_FORMAT(&videoInfo);
     if (format != GST_VIDEO_FORMAT_BGRA && format != GST_VIDEO_FORMAT_RGB &&
         format != GST_VIDEO_FORMAT_I420 && format != GST_VIDEO_FORMAT_NV12 &&
         format != GST_VIDEO_FORMAT_YUY2) {
@@ -577,12 +635,34 @@ gst_opkinfer_set_caps(GstBaseTransform *selfInParentType, GstCaps *inCaps, GstCa
     }
 
     if (gst_opkinfer_is_yuv_format(format) &&
-        !gst_opkinfer_has_supported_or_defaultable_yuv_colorimetry(self->videoInfo)) {
-        const GstVideoColorimetry colorimetry = GST_VIDEO_INFO_COLORIMETRY(&self->videoInfo);
+        !gst_opkinfer_has_supported_or_defaultable_yuv_colorimetry(videoInfo)) {
+        const GstVideoColorimetry colorimetry = GST_VIDEO_INFO_COLORIMETRY(&videoInfo);
         GST_ERROR_OBJECT(self,
                          "Unsupported YUV colorimetry/range (matrix=%d, range=%d)",
                          static_cast<int>(colorimetry.matrix),
                          static_cast<int>(colorimetry.range));
+        return FALSE;
+    }
+
+    GST_OBJECT_LOCK(self);
+    auto &region = self->region;
+    const auto width = GST_VIDEO_INFO_WIDTH(&videoInfo);
+    const auto height = GST_VIDEO_INFO_HEIGHT(&videoInfo);
+    const auto resolved = region.accepted.resolve(width, height);
+    if (resolved) {
+        // Compare the accepted interpretation, not just its dimensions: PAR,
+        // colorimetry, chroma site and timing can also change model inputs/basis.
+        region.geometryChanged |=
+            region.audio || !region.width || !gst_video_info_is_equal(&self->videoInfo, &videoInfo);
+        self->videoInfo = videoInfo;
+        region.width = width;
+        region.height = height;
+        region.audio = false;
+    }
+    GST_OBJECT_UNLOCK(self);
+    if (!resolved) {
+        GST_ELEMENT_ERROR(
+            self, RESOURCE, SETTINGS, ("%s", resolved.error().info.c_str()), (nullptr));
         return FALSE;
     }
 
@@ -722,6 +802,34 @@ static gboolean gst_opkinfer_src_event(GstBaseTransform *selfInParentType, GstEv
 static gboolean gst_opkinfer_sink_event(GstBaseTransform *selfInParentType, GstEvent *event) {
     auto *const self = GST_OPKINFER(selfInParentType);
     const auto eventType = GST_EVENT_TYPE(event);
+    auto *const infer = GST_OPKINFER(selfInParentType);
+    if (opk::result_invalidation_event::matches(event)) {
+        const auto members = gst_opkinfer_get_members(infer);
+        auto affected =
+            opk::result_requirement_event::readOutputs(gst_event_get_structure(event), "outputs");
+        gst_event_unref(event);
+        if (affected.empty()) {
+            GST_ELEMENT_ERROR(
+                infer, STREAM, FAILED, ("Invalid result invalidation event"), (nullptr));
+            return FALSE;
+        }
+        if (members) {
+            affected =
+                members->opChain.invalidateImageState(std::move(affected),
+                                                      gst_opkinfer_get_effective_inferId(infer),
+                                                      members->appliedInputBindings);
+            for (const auto &output : affected)
+                opk::result_invalidation_event::append(members->pendingInvalidation, output);
+            if (!gst_pad_push_event(
+                    GST_BASE_TRANSFORM_SRC_PAD(infer),
+                    opk::result_invalidation_event::create(members->pendingInvalidation)))
+                return FALSE;
+            members->pendingInvalidation.clear();
+            return TRUE;
+        }
+        return gst_pad_push_event(GST_BASE_TRANSFORM_SRC_PAD(infer),
+                                  opk::result_invalidation_event::create(affected));
+    }
     if (eventType == GST_EVENT_CUSTOM_DOWNSTREAM_OOB) {
         const auto *const structure = gst_event_get_structure(event);
         if (structure && gst_structure_has_name(structure, "opk-model-register")) {
@@ -757,7 +865,10 @@ static gboolean gst_opkinfer_sink_event(GstBaseTransform *selfInParentType, GstE
     switch (eventType) {
     case GST_EVENT_STREAM_START:
         gst_opkinfer_reset_cadence(self);
-        if (const auto members = gst_opkinfer_get_members(self)) {
+        GST_OBJECT_LOCK(infer);
+        infer->region.geometryChanged = true;
+        GST_OBJECT_UNLOCK(infer);
+        if (const auto members = gst_opkinfer_get_members(GST_OPKINFER(selfInParentType))) {
             members->resetAudio();
             members->inputIsLive.reset();
         }
@@ -773,6 +884,11 @@ static gboolean gst_opkinfer_sink_event(GstBaseTransform *selfInParentType, GstE
         if (eventType != GST_EVENT_FLUSH_START) {
             if (const auto members = gst_opkinfer_get_members(self))
                 members->resetAudio();
+            if (eventType == GST_EVENT_FLUSH_STOP) {
+                GST_OBJECT_LOCK(infer);
+                infer->region.geometryChanged = true;
+                GST_OBJECT_UNLOCK(infer);
+            }
         }
         if (eventType == GST_EVENT_GAP) {
             GST_OBJECT_LOCK(self);
@@ -799,9 +915,8 @@ struct GstOpkInferFramePolicy {
     guint64 qosGeneration;
 };
 
-static GstOpkInferFramePolicy gst_opkinfer_get_frame_policy(GstOpkInfer *self,
-                                                            GstClockTime runningTime) {
-    GST_OBJECT_LOCK(self);
+static GstOpkInferFramePolicy gst_opkinfer_get_frame_policy_unlocked(GstOpkInfer *self,
+                                                                     GstClockTime runningTime) {
     const bool controlsCadence = self->adaptive.enabled;
     const bool legacyQos = self->active && self->qosEnabled && !controlsCadence;
     const bool qosSkip = legacyQos && GST_CLOCK_TIME_IS_VALID(runningTime) &&
@@ -824,7 +939,6 @@ static GstOpkInferFramePolicy gst_opkinfer_get_frame_policy(GstOpkInfer *self,
         qosSkip ? GST_CLOCK_DIFF(runningTime, self->qosEarliestTime) : 0,
         self->qosTimestamp,
         self->qosGeneration};
-    GST_OBJECT_UNLOCK(self);
     return policy;
 }
 
@@ -950,9 +1064,54 @@ static void gst_opkinfer_prompt_failure(GstOpkInfer *const self,
                              gst_message_new_element(GST_OBJECT(self), diagnostic));
 }
 
+static GstFlowReturn gst_opkinfer_publish_region(GstOpkInfer *const self,
+                                                 GstBuffer *const buffer,
+                                                 open_perception_kit::FrameResults &results,
+                                                 const GstOpkInferRegionSnapshot &snapshot,
+                                                 opk::op::OpChainContext *const context = nullptr) {
+    const auto producer = open_perception_kit::makeProducerInfo(
+        GST_OBJECT_NAME(self), "gstreamer/opkinfer", "inference-region");
+    const auto inferId = std::string(gst_opkinfer_get_effective_inferId(self));
+    const auto width = GST_VIDEO_INFO_WIDTH(&self->videoInfo);
+    const auto height = GST_VIDEO_INFO_HEIGHT(&self->videoInfo);
+    const auto frameId =
+        context ? context->videoFrameId("pipelineVideoFrame", *producer)
+                : opk::op::OpChainContext::appendVideoSource(
+                      results, inferId, *producer, width, height, GST_BUFFER_PTS(buffer));
+    opk::ImageInferenceMetadata image;
+    image.frameId = frameId;
+    image.frameWidth = width;
+    image.frameHeight = height;
+    image.cropX = snapshot.rect.x;
+    image.cropY = snapshot.rect.y;
+    image.width = snapshot.rect.width;
+    image.height = snapshot.rect.height;
+    open_perception_kit::metadata::InferenceRegionT payload;
+    payload.layer =
+        open_perception_kit::makeLayerInfo({.inferElementId = inferId, .producer = producer.get()});
+    payload.space = open_perception_kit::makeImageSpace(image);
+    payload.explicitly_configured = snapshot.explicitlyConfigured;
+    size_t sourceMatches = 0;
+    bool dimensionsMatch = false;
+    results.for_each<open_perception_kit::metadata::FrameContextT>([&](const auto &source) {
+        if (source.video && source.video->object && source.video->object->id == frameId) {
+            ++sourceMatches;
+            dimensionsMatch = source.video->original_width == static_cast<uint64_t>(width) &&
+                              source.video->original_height == static_cast<uint64_t>(height);
+        }
+    });
+    if (!frameId || sourceMatches != 1 || !dimensionsMatch ||
+        !open_perception_kit::validImageSpace(payload.space.get()))
+        return GST_FLOW_ERROR;
+    results.add(std::move(payload));
+    return GST_FLOW_OK;
+}
+
 /// Execute one mapped video frame against writable result metadata.
 static GstFlowReturn
 gst_opkinfer_process_video_frame(GstOpkInfer *self,
+                                 GstBuffer *const buffer,
+                                 const GstOpkInferRegionSnapshot &snapshot,
                                  const std::shared_ptr<opk::mediaio::VideoFrame> &sharedMediaFrame,
                                  const std::shared_ptr<const opk::PromptSnapshot> &prompt,
                                  open_perception_kit::FrameResults &frameResults,
@@ -962,9 +1121,10 @@ gst_opkinfer_process_video_frame(GstOpkInfer *self,
     opk::op::OpChainContext opChainContext;
     {
         g_autoptr(GMutexLocker) lock = g_mutex_locker_new(GST_OBJECT_GET_LOCK(self));
-        opChainContext.inputBindings = self->inputBindings;
         opChainContext.runtimeFilterUpdates = self->runtimeMembers->runtimeFilterUpdates;
     }
+    opChainContext.inputBindings = snapshot.bindings;
+    opChainContext.inferenceRegion = snapshot.rect;
     opChainContext.inferenceInfo.inferElementId =
         std::string(gst_opkinfer_get_effective_inferId(self));
 
@@ -983,7 +1143,11 @@ gst_opkinfer_process_video_frame(GstOpkInfer *self,
         return GST_FLOW_CUSTOM_ERROR;
     }
 
-    return GST_FLOW_OK;
+    const auto published =
+        gst_opkinfer_publish_region(self, buffer, frameResults, snapshot, &opChainContext);
+    if (published != GST_FLOW_OK)
+        opChainError = "Failed to publish inference region with a unique matching video source";
+    return published;
 }
 
 /// Convert incoming audio and execute all complete windows in chronological order.
@@ -1176,7 +1340,18 @@ static GstFlowReturn gst_opkinfer_process_video_buffer(GstOpkInfer *self, GstBuf
                                                                        GST_FORMAT_TIME,
                                                                        GST_BUFFER_PTS(buffer))
                                          : GST_CLOCK_TIME_NONE;
-    const auto framePolicy = gst_opkinfer_get_frame_policy(self, runningTime);
+    // One boundary snapshot: active/cadence and ROI/inputs cannot disagree if a
+    // property changes while identity or prompt metadata is being prepared.
+    g_autoptr(GMutexLocker) boundaryLock = g_mutex_locker_new(GST_OBJECT_GET_LOCK(self));
+    const auto framePolicy = gst_opkinfer_get_frame_policy_unlocked(self, runningTime);
+    const auto resolved = self->region.accepted.resolve(self->region.width, self->region.height);
+    const auto configured = self->region.accepted.explicitlyConfigured;
+    const auto active = framePolicy.active;
+    const auto bindings = self->inputBindings;
+    const auto geometryChanged = std::exchange(self->region.geometryChanged, false);
+    auto changedConsumers = std::move(self->region.changedConsumers);
+    self->region.changedConsumers.clear();
+    g_clear_pointer(&boundaryLock, g_mutex_locker_free);
 
     // Identity belongs to the buffer, even when inference is inactive or skipped.
     try {
@@ -1215,11 +1390,63 @@ static GstFlowReturn gst_opkinfer_process_video_buffer(GstOpkInfer *self, GstBuf
     if (consumed != GST_FLOW_OK) {
         return consumed;
     }
-    if (!framePolicy.active)
-        return GST_FLOW_OK;
+    if (!resolved || !self->runtimeMembers) {
+        GST_ELEMENT_ERROR(self,
+                          RESOURCE,
+                          SETTINGS,
+                          ("Invalid ROI or missing runtime at video boundary"),
+                          (nullptr));
+        return GST_FLOW_ERROR;
+    }
+    const GstOpkInferRegionSnapshot snapshot{
+        *resolved, configured, static_cast<bool>(active), bindings};
+    auto &members = *self->runtimeMembers;
+    members.appliedInputBindings = snapshot.bindings;
+    if (geometryChanged || !changedConsumers.empty())
+        members.pendingInvalidation =
+            members.opChain.invalidateImageState(std::move(members.pendingInvalidation),
+                                                 gst_opkinfer_get_effective_inferId(self),
+                                                 snapshot.bindings,
+                                                 geometryChanged,
+                                                 changedConsumers);
+    if (!members.pendingInvalidation.empty()) {
+        if (!gst_pad_push_event(
+                GST_BASE_TRANSFORM_SRC_PAD(self),
+                opk::result_invalidation_event::create(members.pendingInvalidation))) {
+            if (GST_PAD_IS_FLUSHING(GST_BASE_TRANSFORM_SRC_PAD(self)))
+                return GST_FLOW_FLUSHING;
+            GST_ELEMENT_ERROR(
+                self, STREAM, FAILED, ("Failed to deliver result invalidation"), (nullptr));
+            return GST_FLOW_ERROR;
+        }
+        members.pendingInvalidation.clear();
+    }
+    // Auxiliary snapshots must not admit formerly metadata-free inactive frames to tracking.
+    if (!(snapshot.active ? opk::FrameResultsMeta::add(buffer)
+                          : opk::FrameResultsMeta::addAuxiliary(buffer))) {
+        GST_ELEMENT_ERROR(self, RESOURCE, FAILED, ("Failed to attach FrameResultsMeta"), (nullptr));
+        return GST_FLOW_ERROR;
+    }
+    const auto publishSkipped = [&]() {
+        const auto result =
+            opk::FrameResultsMeta::mutateAuxiliary<GstFlowReturn>(buffer, [&](auto &results) {
+                return gst_opkinfer_publish_region(self, buffer, results, snapshot);
+            });
+        if (std::holds_alternative<GstFlowReturn>(result) &&
+            std::get<GstFlowReturn>(result) == GST_FLOW_OK)
+            return GST_FLOW_OK;
+        GST_ELEMENT_ERROR(
+            self, RESOURCE, FAILED, ("Failed to publish inference region"), (nullptr));
+        return GST_FLOW_ERROR;
+    };
+    if (!snapshot.active)
+        return publishSkipped();
 
     const bool measure = GST_CLOCK_TIME_IS_VALID(framePolicy.frameStartedAt);
     if (framePolicy.skipInference) {
+        const auto published = publishSkipped();
+        if (published != GST_FLOW_OK)
+            return published;
         GST_OBJECT_LOCK(self);
         if (framePolicy.qosGeneration != self->qosGeneration) {
             GST_OBJECT_UNLOCK(self);
@@ -1283,9 +1510,9 @@ static GstFlowReturn gst_opkinfer_process_video_buffer(GstOpkInfer *self, GstBuf
 
     std::string opChainError;
     const auto mutationResult = opk::FrameResultsMeta::mutate<GstFlowReturn>(
-        buffer, [self, &sharedMediaFrame, &prompt, &opChainError](auto &frameResults) {
+        buffer, [self, buffer, &snapshot, &sharedMediaFrame, &prompt, &opChainError](auto &frameResults) {
             return gst_opkinfer_process_video_frame(
-                self, sharedMediaFrame, prompt, frameResults, opChainError);
+                self, buffer, snapshot, sharedMediaFrame, prompt, frameResults, opChainError);
         });
 
     if ((std::holds_alternative<GstFlowReturn>(mutationResult) &&
@@ -1343,9 +1570,19 @@ static GstFlowReturn gst_opkinfer_transform_ip(GstBaseTransform *selfInParentTyp
     auto *self = GST_OPKINFER(selfInParentType);
     const opk::log::ScopedStageLog stageLog(self->runtimeMembers ? self->runtimeMembers->logStage
                                                                  : nullptr);
-    if (g_atomic_int_get(&self->isAudio))
-        return gst_opkinfer_process_audio_buffer(self, buffer);
-    return gst_opkinfer_process_video_buffer(self, buffer);
+    try {
+        if (g_atomic_int_get(&self->isAudio))
+            return gst_opkinfer_process_audio_buffer(self, buffer);
+        return gst_opkinfer_process_video_buffer(self, buffer);
+    } catch (const std::exception &error) {
+        {
+            g_autoptr(GMutexLocker) lock = g_mutex_locker_new(GST_OBJECT_GET_LOCK(self));
+            self->adaptive.cancelInference();
+        }
+        GST_ELEMENT_ERROR(
+            self, RESOURCE, FAILED, ("Failed to process buffer: %s", error.what()), (nullptr));
+        return GST_FLOW_ERROR;
+    }
 }
 
 // ---------------- properties & class init ----------------
@@ -1370,6 +1607,7 @@ enum class PropertyId : guint {
     MaxInferenceN,
     ManualInferenceN,
     CurrentInferenceN,
+    Roi,
 };
 
 } // namespace
@@ -1383,6 +1621,39 @@ static void gst_opkinfer_set_property(GObject *selfInParentType,
     if (!propertyGuard.isChangeAllowed())
         return;
     switch (static_cast<PropertyId>(propertyId)) {
+    case PropertyId::Roi: {
+        const auto requested = opk::InferenceRegion::parse(g_value_get_string(value));
+        std::string error = requested ? "" : requested.error().info;
+        GST_OBJECT_LOCK(self);
+        auto &control = self->region;
+        if (requested && control.audio && requested->explicitlyConfigured)
+            error = "roi is not supported for audio";
+        bool changed = requested && !requested->sameGeometry(control.accepted);
+        if (error.empty() && control.width && control.height) {
+            const auto pixels = requested->resolve(control.width, control.height);
+            const auto previous = control.accepted.resolve(control.width, control.height);
+            if (!pixels)
+                error = pixels.error().info;
+            else if (previous)
+                changed = pixels->x != previous->x || pixels->y != previous->y ||
+                          pixels->width != previous->width || pixels->height != previous->height;
+        }
+        if (error.empty()) {
+            control.accepted = *requested;
+            control.startupError.clear();
+            control.geometryChanged |= changed;
+        } else if (!self->runtimeMembers) {
+            control.startupError = error;
+        }
+        GST_OBJECT_UNLOCK(self);
+        if (!error.empty())
+            GST_ELEMENT_WARNING(self,
+                                RESOURCE,
+                                SETTINGS,
+                                ("%s", error.c_str()),
+                                ("Previous accepted ROI is unchanged"));
+        break;
+    }
     case PropertyId::InputBindings: {
         auto bindings = opk::parseInputBindings(g_value_get_string(value));
         if (!bindings) {
@@ -1398,6 +1669,17 @@ static void gst_opkinfer_set_property(GObject *selfInParentType,
                                "Input binding must name a declared external consumer/type input");
             gst_opkinfer_push_model_registration(self);
             break;
+        }
+        if (self->runtimeMembers) {
+            const auto &chain = self->runtimeMembers->opChain;
+            const auto inferId = gst_opkinfer_get_effective_inferId(self);
+            const auto oldInputs = chain.getRequiredInputs(inferId, self->inputBindings);
+            const auto newInputs = chain.getRequiredInputs(inferId, *bindings);
+            for (size_t index = 0; index < oldInputs.size(); ++index)
+                if (oldInputs[index].producerId != newInputs[index].producerId &&
+                    std::ranges::find(self->region.changedConsumers, oldInputs[index].consumerId) ==
+                        self->region.changedConsumers.end())
+                    self->region.changedConsumers.push_back(oldInputs[index].consumerId);
         }
         self->inputBindings = std::move(*bindings);
         GST_OBJECT_UNLOCK(self);
@@ -1528,6 +1810,11 @@ static void gst_opkinfer_get_property(GObject *selfInParentType,
             value,
             static_cast<gpointer>(gst_opkinfer_get_members_supporting_detection_filter(self)));
         break;
+    case PropertyId::Roi:
+        GST_OBJECT_LOCK(self);
+        g_value_set_string(value, self->region.accepted.json().c_str());
+        GST_OBJECT_UNLOCK(self);
+        break;
     case PropertyId::InputBindings: {
         auto encoded = nlohmann::json::array();
         for (const auto &binding : gst_opkinfer_input_bindings(self))
@@ -1613,6 +1900,7 @@ static void gst_opkinfer_finalize(GObject *selfInParentType) {
     std::destroy_at(&self->adaptive);
     std::destroy_at(&self->runtimeMembers);
     std::destroy_at(&self->inputBindings);
+    std::destroy_at(&self->region);
     g_clear_pointer(&self->opChainPath, g_free);
     g_clear_pointer(&self->inferId, g_free);
 
@@ -1680,6 +1968,19 @@ static void gst_opkinfer_class_init(GstOpkInferClass *inferClass) {
         objectClass,
         static_cast<guint>(PropertyId::MembersSupportingDetectionFilter),
         G_CALLBACK(gst_opkinfer_set_detection_filter));
+
+    g_object_class_install_property(
+        objectClass,
+        static_cast<guint>(PropertyId::Roi),
+        g_param_spec_string(
+            "roi",
+            "Inference region",
+            "Rectangular JSON {x,y,width,height}, optional units: normalized (default) or pixels; "
+            "pixels require source-frame integers; null resets full frame; "
+            "independent bounded positive extents; atomic at video buffer boundaries; Changeable "
+            "while playing",
+            "null",
+            static_cast<GParamFlags>(G_PARAM_READWRITE | GST_PARAM_MUTABLE_PLAYING)));
 
     g_object_class_install_property(
         objectClass,
@@ -1892,6 +2193,7 @@ static void gst_opkinfer_init(GstOpkInfer *self) {
     std::construct_at(&self->runtimeMembers);
     std::construct_at(&self->inputBindings);
     std::construct_at(&self->adaptive);
+    std::construct_at(&self->region);
     self->inferId = nullptr;
     self->qosEnabled = false;
     self->qosAcceptedEventsDebug = 0;

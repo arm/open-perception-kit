@@ -164,4 +164,24 @@ TEST_F(Yolo26SemanticSegmentationParserTest, ImageSpaceDoesNotDependOnDerivation
     EXPECT_FALSE(parser.parse(input, independent));
 }
 
+TEST_F(Yolo26SemanticSegmentationParserTest, CropPlacementSurvivesMaskRestoration) {
+    input.inferenceInfo.image.frameWidth = 19;
+    input.inferenceInfo.image.frameHeight = 13;
+    input.inferenceInfo.image.cropX = 5;
+    input.inferenceInfo.image.cropY = 7;
+    ASSERT_TRUE(parser.parse(input, output));
+    output.for_each<SemanticSegmentationMasksT>([](const auto &payload) {
+        const auto &bitmap = *payload.masks[0]->bitmap;
+        EXPECT_EQ(bitmap.width, 3U);
+        EXPECT_EQ(bitmap.height, 2U);
+        EXPECT_EQ(bitmap.space->origin_x, 5);
+        EXPECT_EQ(bitmap.space->origin_y, 7);
+        EXPECT_EQ(bitmap.space->extent_width, 3);
+        EXPECT_EQ(bitmap.space->extent_height, 2);
+        EXPECT_TRUE(open_perception_kit::validMask(*payload.masks[0]));
+    });
+    input.inferenceInfo.image.cropX = 18;
+    EXPECT_FALSE(parser.parse(input, output));
+}
+
 } // namespace

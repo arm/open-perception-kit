@@ -22,7 +22,7 @@
 namespace opk::stdop::postproc {
 
 /**
- * @brief YOLO26n-seg full-frame instance segmentation parser.
+ * @brief YOLO26n-seg source/crop-local instance segmentation parser.
  *
  * Expects Float32 detection rows [1,300,38] and prototypes [1,32,160,160].
  * Produces source-sized binary masks with their class, confidence and source-pixel box.

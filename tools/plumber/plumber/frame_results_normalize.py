@@ -32,6 +32,7 @@ from open_perception_kit.fb.open_perception_kit.metadata.PersonPresences import 
 from open_perception_kit.fb.open_perception_kit.metadata.FilteredDetections import FilteredDetectionsT
 from open_perception_kit.fb.open_perception_kit.metadata.FrameContext import FrameContextT
 from open_perception_kit.fb.open_perception_kit.metadata.FrameIdentity import FrameIdentityT
+from open_perception_kit.fb.open_perception_kit.metadata.InferenceRegion import InferenceRegionT
 from open_perception_kit.fb.open_perception_kit.metadata.ObjectEmbeddings import ObjectEmbeddingsT
 from .tracking import State, identity_key, valid_track
 from open_perception_kit.fb.open_perception_kit.metadata.ObjectTracks import ObjectTracksT
@@ -482,6 +483,46 @@ def _normalize_frame_contexts(frame_results: FrameResults, snapshot: FrameResult
         )
 
 
+def _normalize_inference_regions(frame_results: FrameResults, snapshot: FrameResultsSnapshot) -> None:
+    frames = {}
+    source_counts = {}
+    producer_regions = {}
+    for key, payload in snapshot.payloads.items():
+        for item in payload.items:
+            if item["item_type"] == "VideoFrame":
+                frames.setdefault(item["data"]["id"], []).append((key, item["data"]))
+                source_counts[key] = source_counts.get(key, 0) + 1
+    for payload in frame_results.for_each(InferenceRegionT):
+        space = payload.space
+        data = _image_space_data(space)
+        data["explicitlyConfigured"] = payload.explicitlyConfigured
+        candidates = frames.get(space.frameId, []) if space else []
+        producer = _layer_info_dict(payload.layer)["producer"]
+        valid = (data["spatialValid"] and type(payload.explicitlyConfigured) is bool
+                 and producer is not None and bool(producer["instanceId"])
+                 and producer["component"] == "gstreamer/opkinfer" and len(candidates) == 1)
+        if valid:
+            source, frame = candidates[0]
+            valid = (source_counts[source] == 1 and frame["originalWidth"] == space.width
+                     and frame["originalHeight"] == space.height
+                     and all(float(value).is_integer() for value in
+                             (space.originX, space.originY, space.extentWidth, space.extentHeight)))
+            data.update(source=astuple(source), presentationTsNs=frame["presentationTsNs"],
+                        x=space.originX, y=space.originY, width=space.extentWidth, height=space.extentHeight)
+            if payload.explicitlyConfigured is False:
+                valid = valid and (space.originX, space.originY, space.extentWidth,
+                                   space.extentHeight) == (0, 0, space.width, space.height)
+        data["spatialValid"] = valid
+        if producer and producer["instanceId"]:
+            producer_regions.setdefault(producer["instanceId"], []).append(data)
+        _add_payload_items(snapshot, _payload_key("open_perception_kit.metadata.InferenceRegion", payload.layer),
+                           payload.layer, [{"item_type": "InferenceRegion", "data": data}])
+    for regions in producer_regions.values():
+        if len(regions) != 1:
+            for data in regions:
+                data["spatialValid"] = False
+
+
 def _normalize_payload_collection(
     frame_results: FrameResults,
     snapshot: FrameResultsSnapshot,
@@ -617,6 +658,7 @@ def normalize_frame_results(frame_results: FrameResults, frame_counter: int | No
             snapshot.frame_counter = snapshot.frame_id
             snapshot.handled_payloads += 1
     _normalize_frame_contexts(frame_results, snapshot)
+    _normalize_inference_regions(frame_results, snapshot)
     _normalize_payload_collection(
         frame_results, snapshot, PitchEstimatesT,
         "open_perception_kit.metadata.PitchEstimates", "estimates", _normalize_pitch,
