@@ -102,7 +102,7 @@ class ElementPropertiesTest(unittest.TestCase):
     def sample_value(self, prop):
         special = {"bg-image": str(self.image), "opchain-path": str(self.opchain),
                    "association-mode": "iou", "static-files": self.directory.name,
-                   "method": TCP_METHOD, "input-bindings": "[]",
+                   "method": TCP_METHOD, "input-bindings": "[]", "roi": "null",
                    "input-producers": '["fixture/output"]',
                    "circle-producers": '["fixture/output"]',
                    "box-producers": '["fixture/output"]'}

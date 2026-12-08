@@ -147,4 +147,42 @@ TEST(OutputCapabilities, MissingForwardAndIncompatibleLocalConnectionsFail) {
     chain.add(consumer);
     EXPECT_FALSE(chain.bind());
 }
+
+TEST(OutputCapabilities,
+     InvalidationUsesTypedExternalAndLocalEdgesWithoutResettingIndependentStages) {
+    opk::op::OpChain chain;
+    for (const auto &[id, source, parser] :
+         std::array{std::tuple{"first", "upstream/boxes", "YoloParser"},
+                    std::tuple{"derived", "first", "ObjectEmbeddingParser"},
+                    std::tuple{"independent", "other/boxes", "YoloParser"}}) {
+        opk::op::OpRef controller, output;
+        ASSERT_TRUE(controller.bind(OPK_STDOPS_PATH, "InferenceController"));
+        ASSERT_TRUE(output.bind(OPK_STDOPS_PATH, "GenericPostprocess"));
+        controller->libName = "opk-std-ops";
+        controller->opName = "InferenceController";
+        controller->instanceId = std::string(id) + "-crop";
+        output->instanceId = id;
+        opk::AttributeMap input, attributes;
+        ASSERT_TRUE(controller->configure(
+            input.set(std::string_view(id) == "derived" ? "sourceOp" : "sourceProducer", source)));
+        ASSERT_TRUE(output->configure(attributes.set("parser", parser)));
+        chain.add(controller, opk::op::StageRole::Controller);
+        chain.add(output);
+    }
+    ASSERT_TRUE(chain.bind());
+    const auto boxes = outputCapability<BoxDetectionsT>().payloadType;
+    const auto embeddings = outputCapability<ObjectEmbeddingsT>().payloadType;
+    const std::vector<opk::OutputReference> expected{
+        {boxes, "upstream/boxes"}, {boxes, "infer/first"}, {embeddings, "infer/derived"}};
+    EXPECT_EQ(chain.invalidateImageState({{boxes, "upstream/boxes"}}, "infer", {}), expected);
+    EXPECT_EQ(chain.invalidateImageState({{embeddings, "upstream/boxes"}}, "infer", {}).size(), 1U);
+    EXPECT_EQ(
+        chain.invalidateImageState({}, "infer", {}, false, {"first-crop"}),
+        (std::vector<opk::OutputReference>{{boxes, "infer/first"}, {embeddings, "infer/derived"}}));
+    const std::vector<opk::InputBinding> bindings{{"first-crop", "input", boxes, "rebound/boxes"}};
+    EXPECT_EQ(chain.invalidateImageState({{boxes, "upstream/boxes"}}, "infer", bindings).size(),
+              1U);
+    EXPECT_EQ(chain.invalidateImageState({{boxes, "rebound/boxes"}}, "infer", bindings).size(), 3U);
+    EXPECT_EQ(chain.invalidateImageState({}, "infer", bindings, true).size(), 3U);
+}
 } // namespace

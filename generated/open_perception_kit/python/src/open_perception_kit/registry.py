@@ -72,6 +72,14 @@ _TYPE_REGISTRY = {
         'qualified_root_type': 'open_perception_kit.metadata.GazeMeasurements',
         'file_identifier': 'GZMS',
     },
+    6128765272610794795: {
+        'name': 'open_perception_kit::metadata::InferenceRegion',
+        'module': 'open_perception_kit.fb.open_perception_kit.metadata.InferenceRegion',
+        'root_type': 'InferenceRegion',
+        'native_type': 'InferenceRegionT',
+        'qualified_root_type': 'open_perception_kit.metadata.InferenceRegion',
+        'file_identifier': 'IREG',
+    },
     7634499802271603959: {
         'name': 'open_perception_kit::metadata::InstanceSegmentationMasks',
         'module': 'open_perception_kit.fb.open_perception_kit.metadata.InstanceSegmentationMasks',

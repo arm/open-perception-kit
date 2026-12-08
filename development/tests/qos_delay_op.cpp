@@ -59,6 +59,8 @@ class DelayOp final : public opk::op::Op,
 
     opk::Result<void> configure(const opk::AttributeMap &attributes) override {
         processError_ = attributes.getStringOrDefault("process-error", "");
+        emitBox_ = attributes.getBoolOrDefault("emit-box", false);
+        consumeCrop_ = attributes.getBoolOrDefault("consume-crop", false);
         provided_ = {attributes.getStringOrDefault("provided-payload-type", "")};
         required_ = {"input",
                      attributes.getStringOrDefault("required-payload-type", ""),
@@ -77,7 +79,13 @@ class DelayOp final : public opk::op::Op,
         return {};
     }
 
-    opk::Result<opk::op::OpSignal> process(opk::op::OpChainContext &) override {
+    opk::Result<opk::op::OpSignal> process(opk::op::OpChainContext &context) override {
+        if (consumeCrop_) {
+            if (context.inferenceImageCrops.empty())
+                return opk::op::OpSignal::BreakLoop;
+            context.inferenceImageCrops.pop_back();
+            context.inferenceImageCropIds.pop_back();
+        }
         if (!processError_.empty()) {
             return tl::unexpected(OPK_ERROR(opk::ErrorFlag::InvalidData, processError_));
         }
@@ -93,6 +101,34 @@ class DelayOp final : public opk::op::Op,
             }
         }
         std::this_thread::sleep_for(std::chrono::milliseconds(delayMilliseconds_.load()));
+        if (emitBox_) {
+            const auto producer =
+                producerInfo(context.inferenceInfo.inferElementId, "fixture", "test/Delay");
+            const auto frameId = context.videoFrameId("pipelineVideoFrame", producer);
+            const auto *const frame = context.getVideoFrame("pipelineVideoFrame");
+            const auto crop = context.inferenceRegion.value_or(
+                opk::PixelRect{0, 0, frame->width(), frame->height()});
+            open_perception_kit::metadata::BoxDetectionsT boxes;
+            boxes.layer = open_perception_kit::makeLayerInfo({.producer = &producer});
+            auto box = std::make_unique<open_perception_kit::metadata::BoxDetectionT>();
+            box->object = open_perception_kit::makeObjectMeta();
+            box->box = open_perception_kit::makeImageBoundingBox(
+                {.width = crop.width,
+                 .height = crop.height,
+                 .frameId = frameId,
+                 .frameWidth = static_cast<uint32_t>(frame->width()),
+                 .frameHeight = static_cast<uint32_t>(frame->height()),
+                 .cropX = crop.x,
+                 .cropY = crop.y},
+                .25f,
+                .25f,
+                .5f,
+                .5f,
+                true);
+            box->confidence = .9f;
+            boxes.detections.push_back(std::move(box));
+            context.frameResults->add(std::move(boxes));
+        }
         return opk::op::OpSignal::Continue;
     }
 
@@ -132,6 +168,8 @@ class DelayOp final : public opk::op::Op,
 
   private:
     std::string processError_;
+    bool emitBox_ = false;
+    bool consumeCrop_ = false;
     opk::OutputCapability provided_;
     opk::InputReference required_;
     DelayOpHandle *handle_ = nullptr;

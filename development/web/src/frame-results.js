@@ -21,6 +21,7 @@ import {ByteBuffer} from 'flatbuffers';
 import {WireEnvelope} from '../../../generated/open_perception_kit/ts/dist/open_perception_kit/fb/open-perception-kit/internalfb/wire-envelope.js';
 import {_TYPE_REGISTRY} from '../../../generated/open_perception_kit/ts/dist/open_perception_kit/registry.js';
 import {FrameContextT} from '../../../generated/open_perception_kit/ts/dist/open_perception_kit/fb/open-perception-kit/metadata/frame-context.js';
+import {InferenceRegionT} from '../../../generated/open_perception_kit/ts/dist/open_perception_kit/fb/open-perception-kit/metadata/inference-region.js';
 import {InstanceSegmentationMasksT} from '../../../generated/open_perception_kit/ts/dist/open_perception_kit/fb/open-perception-kit/metadata/instance-segmentation-masks.js';
 import {ObjectEmbeddingsT} from '../../../generated/open_perception_kit/ts/dist/open_perception_kit/fb/open-perception-kit/metadata/object-embeddings.js';
 import {ObjectTracksT} from '../../../generated/open_perception_kit/ts/dist/open_perception_kit/fb/open-perception-kit/metadata/object-tracks.js';
@@ -249,6 +250,17 @@ export function decodeFrameResultsMessage(message) {
     addPayloadLayers(envelope, BoxDetectionsT, 'BoxDetections', (payload) =>
         payload.detections.map((item) => ({type: 'Rect', data: boxData(item)})), layers);
 
+    addPayloadLayers(envelope, InferenceRegionT, 'InferenceRegion', payload => [{
+        type: 'InferenceRegion', data: {
+            explicitlyConfigured: payload.explicitlyConfigured,
+            frameId: identifier(payload.space?.frameId),
+            frameWidth: payload.space?.width, frameHeight: payload.space?.height,
+            x: payload.space?.originX, y: payload.space?.originY,
+            width: payload.space?.extentWidth, height: payload.space?.extentHeight,
+            spatialValid: validImageSpace(payload.space),
+        },
+    }], layers);
+
     addPayloadLayers(envelope, ObjectTracksT, 'ObjectTracks', (payload) =>
         payload.tracks.map((item) => {
             const trackingValid = validTrack(item);
@@ -366,7 +378,25 @@ export function decodeFrameResultsMessage(message) {
         if (candidates.length > 1) for (const item of candidates)
             if (item.type === 'AudioWindow') item.data.ambiguousSubject = true;
     }
+    const regionProducers = new Map();
+    for (const output of layers.filter(output => output.payloadType === 'InferenceRegion')) {
+        const producer = output.producer?.instanceId;
+        regionProducers.set(producer, (regionProducers.get(producer) || 0) + 1);
+    }
     for (const output of layers) for (const item of output.detections) {
+        if (item.type === 'InferenceRegion') {
+            const data = item.data;
+            const candidates = subjects.get(data.frameId) || [];
+            const frame = candidates.length === 1 && candidates[0].type === 'VideoFrame' ? candidates[0].data : null;
+            data.spatialValid = Boolean(data.spatialValid && typeof data.explicitlyConfigured === 'boolean'
+                && output.producer?.instanceId && output.producer?.component === 'gstreamer/opkinfer'
+                && regionProducers.get(output.producer.instanceId) === 1
+                && frame && frame.originalWidth === data.frameWidth && frame.originalHeight === data.frameHeight
+                && [data.x, data.y, data.width, data.height].every(Number.isInteger)
+                && (data.explicitlyConfigured || data.x === 0 && data.y === 0
+                    && data.width === data.frameWidth && data.height === data.frameHeight));
+            if (!data.spatialValid) output.status = 'invalid';
+        }
         if (item.type !== 'Classification' || item.data.subjectUuid == null) continue;
         const candidates = subjects.get(item.data.subjectUuid) || [];
         const subject = candidates.length === 1 ? candidates[0] : null;

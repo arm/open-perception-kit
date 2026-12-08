@@ -79,6 +79,33 @@ TEST_F(FrameResultsPacketTest, ReusesSameAllocationAcrossReadsAndBufferCopies) {
     EXPECT_EQ(decode(packet.get()).count<Detection>(), 1U);
 }
 
+TEST_F(FrameResultsPacketTest, AuxiliaryAdmissionIsLocalToBufferAndPromotedByOrdinaryProducers) {
+    g_autoptr(GstBuffer) auxiliary = gst_buffer_new();
+    ASSERT_NE(Meta::addAuxiliary(auxiliary), nullptr);
+    EXPECT_TRUE(Meta::auxiliaryOnly(auxiliary));
+    const auto initial = Meta::readCached(auxiliary);
+    g_autoptr(GstBuffer) copy = gst_buffer_copy(auxiliary);
+    EXPECT_TRUE(Meta::auxiliaryOnly(copy));
+    ASSERT_NE(Meta::addAuxiliary(copy), nullptr);
+    auto mutation = Meta::mutateAuxiliary<bool>(copy, [](auto &results) {
+        results.add(open_perception_kit::metadata::InferenceRegionT{});
+        return true;
+    });
+    ASSERT_TRUE(std::holds_alternative<bool>(mutation));
+    EXPECT_TRUE(Meta::auxiliaryOnly(copy));
+    EXPECT_EQ(Meta::read(auxiliary)->size(), 0U);
+    EXPECT_EQ(Meta::read(copy)->size(), 1U);
+    EXPECT_EQ(Meta::readCached(auxiliary), initial);
+    mutation =
+        Meta::mutate<bool>(copy, [](auto &) { return true; }); // Empty ordinary output admits.
+    EXPECT_FALSE(Meta::auxiliaryOnly(copy));
+    EXPECT_TRUE(Meta::auxiliaryOnly(auxiliary));
+    ASSERT_NE(Meta::add(auxiliary), nullptr); // Active QoS/device gap admits without payloads.
+    EXPECT_FALSE(Meta::auxiliaryOnly(auxiliary));
+    ASSERT_NE(Meta::addAuxiliary(buffer), nullptr);
+    EXPECT_FALSE(Meta::auxiliaryOnly(buffer)); // Existing ordinary upstream metadata survives.
+}
+
 TEST_F(FrameResultsPacketTest, ConcurrentFirstRequestsShareSnapshotAndPacket) {
     constexpr std::size_t readers = 8;
     std::barrier<> start(static_cast<std::ptrdiff_t>(readers));

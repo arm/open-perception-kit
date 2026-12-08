@@ -24,6 +24,7 @@
 #include <utility>
 
 #include "opk/FrameResults.h"
+#include "opk/InferenceRegion.h"
 #include "opk/Result.h"
 #include "opk/Types.h"
 #include "tl/expected.hpp"
@@ -85,18 +86,18 @@ InferenceControllerOp::process(opk::op::OpChainContext &opChainContext) {
     opChainContext.inferenceInfo.modelName.clear();
     opChainContext.inferenceImageCrops.clear();
     opChainContext.inferenceImageCropIds.clear();
+    const auto region = opChainContext.inferenceRegion.value_or(
+        opk::PixelRect{0, 0, pipelineVideoFrame->width(), pipelineVideoFrame->height()});
+    if (region.isEmpty() ||
+        !region.fitsWithin(pipelineVideoFrame->width(), pipelineVideoFrame->height()))
+        return tl::unexpected(OPK_ERROR(opk::ErrorFlag::InvalidData, "Invalid execution ROI"));
 
     if (!useBoxes) {
         const auto producer = producerInfo(
             opChainContext.inferenceInfo.inferElementId, opName, "opk-std-ops/InferenceController");
         const auto frameId = opChainContext.videoFrameId("pipelineVideoFrame", producer);
 
-        opk::PixelRect rect;
-        rect.x = 0;
-        rect.y = 0;
-        rect.width = pipelineVideoFrame->width();
-        rect.height = pipelineVideoFrame->height();
-        opChainContext.inferenceImageCrops.push_back(rect);
+        opChainContext.inferenceImageCrops.push_back(region);
 
         opChainContext.inferenceImageCropIds.push_back(frameId);
     } else {
@@ -110,7 +111,7 @@ InferenceControllerOp::process(opk::op::OpChainContext &opChainContext) {
         open_perception_kit::forEachBoxDetectionFromProducer(
             *opChainContext.frameResults,
             producerId,
-            [&opChainContext, pipelineVideoFrame, &identities](const auto &r) {
+            [&opChainContext, pipelineVideoFrame, &identities, &region](const auto &r) {
                 if (!r.box || !r.object || r.object->id == 0 || identities[r.object->id] != 1) {
                     return;
                 }
@@ -130,10 +131,12 @@ InferenceControllerOp::process(opk::op::OpChainContext &opChainContext) {
                                                top,
                                                static_cast<double>(pipelineVideoFrame->height()));
                 // Preserve existing truncation for valid, unclipped pixel crops.
-                const opk::PixelRect rect{static_cast<size_t>(left),
-                                          static_cast<size_t>(top),
-                                          static_cast<size_t>(right - left),
-                                          static_cast<size_t>(bottom - top)};
+                const auto rect =
+                    opk::intersectPixelRects(opk::PixelRect{static_cast<size_t>(left),
+                                                            static_cast<size_t>(top),
+                                                            static_cast<size_t>(right - left),
+                                                            static_cast<size_t>(bottom - top)},
+                                             region);
                 if (rect.isEmpty())
                     return;
 

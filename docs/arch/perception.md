@@ -370,8 +370,8 @@ region opacity after its threshold/gamma transform, not calibrated probabilities
 Their model-grid letterbox is removed before publication, retaining its sampling
 density and mapping the active grid to the declared image region. YOLO semantic
 and instance parsers already restore their grids to source pixels; they declare
-`opk:cityscapes-19` and `opk:coco-80` respectively. Their full-frame-only inference
-restriction remains, but validity no longer depends on a derivation-parent lookup.
+`opk:cityscapes-19` and `opk:coco-80` respectively. They support actual cropped
+image spaces; validity does not depend on a derivation-parent lookup.
 
 The native opacity compositor retains its existing tint and binary background
 threshold of 150; the browser background feature retains graded alpha and its

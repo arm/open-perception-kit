@@ -16,17 +16,17 @@ specific language governing permissions and limitations under the License.
 <!-- Generated from tools/perception/generator-inputs/reference.md and SDK metadata. Run ./scripts/perception-sdk.sh generate; do not edit the public reference copy directly. -->
 
 This reference is generated from the SDK descriptor, language integrations, and
-verified generation receipts. It describes SDK **1.3.0**, independently
+verified generation receipts. It describes SDK **1.4.0**, independently
 of the OPK product version. Use the copy shipped with your package when versions differ.
 
 ## Requirements
 
 | Language | Package version | Requirement | FlatBuffers |
 | --- | --- | --- | --- |
-| C++ | 1.3.0 | C++20 | Exactly 25.12.19 headers; install separately |
-| Python | 1.3.0.dev0 | Python >=3.10 | `>=24.3.25,<26.0.0`; bundle supplies 25.12.19 |
-| Rust | 1.3.0-dev.0 | Edition 2021; compatible toolchain and dependencies | Exactly 25.12.19; vendor tree in ZIP |
-| TypeScript | 1.3.0-dev.0 | Node >=20; ES modules | 25.9.23; tarball in ZIP |
+| C++ | 1.4.0 | C++20 | Exactly 25.12.19 headers; install separately |
+| Python | 1.4.0.dev0 | Python >=3.10 | `>=24.3.25,<26.0.0`; bundle supplies 25.12.19 |
+| Rust | 1.4.0-dev.0 | Edition 2021; compatible toolchain and dependencies | Exactly 25.12.19; vendor tree in ZIP |
+| TypeScript | 1.4.0-dev.0 | Node >=20; ES modules | 25.9.23; tarball in ZIP |
 
 The Python dependency range permits compatible installed runtimes; the bundle
 supplies its checksum-locked runtime. TypeScript's npm runtime version can differ
@@ -44,6 +44,7 @@ range is checked during generation. C++ and Rust require their exact pins.
 | [`open_perception_kit.metadata.Classifications`](results.md#classifications-and-decisions) | `CLSF` | `classifications.fbs` |
 | [`open_perception_kit.metadata.FrameContext`](results.md#identities-and-references) | `FCTX` | `frame_context.fbs` |
 | [`open_perception_kit.metadata.GazeMeasurements`](results.md#classifications-and-decisions) | `GZMS` | `gaze_measurements.fbs` |
+| [`open_perception_kit.metadata.InferenceRegion`](results.md#inference-region-snapshots) | `IREG` | `inference_region.fbs` |
 | [`open_perception_kit.metadata.InstanceSegmentationMasks`](results.md#masks) | `ISGM` | `instance_segmentation_masks.fbs` |
 | [`open_perception_kit.metadata.ObjectEmbeddings`](results.md#tracking-and-embeddings) | `EMBE` | `object_embeddings.fbs` |
 | [`open_perception_kit.metadata.ObjectTracks`](results.md#tracking-and-embeddings) | `TRKS` | `object_tracks.fbs` |

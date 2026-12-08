@@ -135,6 +135,70 @@ Audio caps also validate the PCM inference window and configured hop.
 
 On `stop()`, it releases OpChain state and resources.
 
+## Inference region
+
+The live `roi` string property accepts JSON such as
+`{"x":0.25,"y":0.25,"width":0.5,"height":0.25}`. The optional `units` string
+selects `"normalized"` (the default) or `"pixels"` for the entire rectangle;
+units are never inferred from values or mixed between axes. Normalized coordinates
+are fractions of the full source with endpoints bounded by 1. Pixel coordinates,
+for example `{"x":80,"y":60,"width":160,"height":120,"units":"pixels"}`,
+are source-frame pixels, not model-input pixels. Pixel values must be finite,
+nonnegative integers with positive extents; integral JSON numbers such as `480.0`
+are accepted. Coordinates and endpoints must fit uint32, then fit the actual
+source dimensions when caps are known. Unknown, non-string or null units,
+unknown or duplicate fields, nonnumeric coordinates and malformed JSON are rejected.
+The JSON limit is 4096 bytes. Width and height are independent extents; the rectangle
+need not match the source aspect ratio. The crop is resized or letterboxed using
+the model's existing preprocessing configuration. Its `keepAspectRatio` setting
+and model input tensor dimensions are unchanged.
+
+Normalized endpoints resolve independently as `round(x * W)` and `round((x + width) * W)`
+(and likewise for height). Integer rounding can change an extent by up to one
+pixel. An empty or out-of-bounds pixel selection is an error, including after
+caps changes. Pixel coordinates remain fixed across caps changes, while normalized
+coordinates rescale. Neither mode clamps an invalid selection or falls back to the
+full frame. A pixel rectangle `(0,0,1,1)` selects one pixel, not the full frame.
+A pixel request accepted before caps is validated at negotiation.
+JSON `null` or an unset property resets to the full frame. Explicit
+full-frame JSON remains distinguishable from the default. Audio rejects an
+explicit ROI. Invalid startup configuration fails startup; an invalid live write
+reports a warning and retains the previously accepted configuration. Readback is
+canonical accepted JSON, also while inactive, paused or stopped. Normalized
+readback retains the four-field shape without `units`, even when `"normalized"`
+was explicit. Pixel readback retains `"units":"pixels"` and integer coordinates;
+the default reads back as `null`. A READY
+stop/start preserves the property but recreates execution state.
+
+The element snapshots ROI and input bindings once at each video-buffer boundary,
+before inactive, QoS and device-startup skips. Changes during inference apply only
+to a later buffer. `InferenceController` selects that region for root inference;
+cascade box crops retain their existing projection/truncation and are then
+intersected with the integer ROI. Disjoint crops are skipped and retained crops
+keep their source observation IDs. Preprocessing uses the existing CPU, Vulkan
+and PaddleOCR crop paths; the source pixels, caps, PTS and buffer dimensions are
+unchanged. Result spaces describe actual crops, not model padding.
+
+Effective geometry changes invalidate image feedback state and explicitly
+dependent downstream state. Changes A→B→A before another buffer still invalidate;
+default-full↔explicit-full alone does not. Switching units without changing the
+resolved pixel rectangle under known caps does not invalidate state. A later caps
+change still invalidates the image basis. ONNX feedback reset stays pending per
+inference Op until that Op actually runs and resets successfully. Inactive,
+QoS/device skips and empty cascade crops do not consume it. Source stream changes
+and changes to the negotiated video interpretation (including dimensions, pixel
+aspect ratio and colorimetry) also invalidate the image basis. Repeating equivalent
+video caps does not invalidate it. See
+[typed invalidation](../explicit-input-connections.md#image-state-invalidation).
+
+Every forwarded valid video buffer receives one
+[`InferenceRegion`](../../public/sdk/results.md#inference-region-snapshots)
+snapshot from this element, including skipped and inactive buffers. It records
+configuration, not execution. It references a matching same-packet video source
+observation; skipped buffers do not need their pixels mapped for publication.
+Its `ImageSpace` always describes actual source pixels; property units add no wire field.
+Metadata attachment/publication failure stops the flow.
+
 ## PCM Audio Scheduling
 
 `audio-hop-samples` controls the distance between consecutive inference windows in
@@ -214,15 +278,22 @@ rate, sample-count and optional PTS fields describe that buffer, not a normalize
 
 ## Per-Frame Execution
 
-For each active frame:
+For each video buffer:
 
-1. Ensure `FrameResultsMeta` is attached, including on QoS-skipped frames.
-2. Evaluate the QoS and processing-latency skip policy.
+1. Snapshot ROI and connections and deliver pending serialized invalidation.
+2. Attach `FrameResultsMeta` and evaluate active/QoS/processing-latency policy.
 3. Retain an executable frame as a `VideoFrame`, deferring DMA-BUF CPU mapping.
 4. Construct an `OpChainContext`.
 5. Add the frame as `videoFrames["pipelineVideoFrame"]`.
 6. Expose the frame's `FrameResults` envelope to Ops.
-7. Execute the OpChain.
+7. Execute the OpChain when scheduled, then append its region snapshot using the
+   same source observation. Skipped buffers publish the snapshot directly.
+
+Native metadata records whether it exists only for auxiliary ROI/source records.
+Inactive buffers that previously had no ordinary metadata remain ineligible for
+tracker prediction/age ticks. Existing ordinary metadata, any ordinary producer
+mutation (including empty output), and active QoS/device gaps retain admission.
+Buffer copies preserve this marker independently; it is not serialized.
 
 Persistent outputs must be appended to `FrameResults`; `OpChainContext` is
 transient and discarded after the execution step.
@@ -337,6 +408,7 @@ writes to those states. Read-only entries cannot be set.
 | --- | --- | --- | --- | --- |
 | `opchain-path` | OpChain JSON descriptor to load. | Unset (`null`) | Path; e.g. `config/models/yolo26n-320/opchain.json`. Required for startup. | NULL/READY |
 | `active` | Enable per-frame OpChain execution. | `true` | `true`, `false` | Live |
+| `roi` | Atomic rectangular inference selection. | `"null"` | JSON `null` or `{x,y,width,height}` with optional `units`: `"normalized"` (default) or `"pixels"`; e.g. `{"x":80,"y":60,"width":160,"height":120,"units":"pixels"}`. See [Inference region](#inference-region) for bounds and readback. | Live |
 | `auto-activate-model-dependencies` | Activate upstream content providers when this model is enabled. Set `false` when the caller selects providers explicitly. | `true` | `true`, `false` | NULL/READY |
 | `infer-id` | Producer identifier attached to result layers. | `""` → element name | String; e.g. `detector`. Empty uses the element name. | NULL/READY |
 | `qos-enabled` | Enable experimental inference skipping from QoS feedback. | `false` | `true`, `false` | Live |

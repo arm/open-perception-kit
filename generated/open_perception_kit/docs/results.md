@@ -83,6 +83,28 @@ parent, payload order, or another frame. A cached result may retain its image ba
 without retaining the original frame observation. Category ID absence differs
 from valid category zero.
 
+## Inference region snapshots
+<!-- SDK payloads: InferenceRegion -->
+
+`InferenceRegion` records a video inference element's effective configuration at
+the buffer boundary, **not evidence that inference executed**. Each video
+`opkinfer` publishes one snapshot per forwarded valid buffer, including inactive,
+skipped, empty-result and full-frame buffers. Audio and direct-runtime callers do
+not publish this record; absence means unknown, not full-frame selection.
+
+`layer.producer` identifies the actual element with component `gstreamer/opkinfer`.
+`space` contains the actual integer source-pixel selection: finite, positive,
+bounded extents and integral origins. Its nonzero `frame_id` must resolve to exactly
+one same-packet `FrameContext.video` observation with matching full dimensions.
+Retain that observation when forwarding the snapshot.
+
+`explicitly_configured=false` means default/reset full-frame selection; `true`
+means explicit selection, including explicit full-frame. An absent value is
+unknown and invalid for a produced snapshot, not false. Per-subject cascade crops
+remain in the individual result spaces and may be smaller than this selection.
+Compare configuration, producer and effective geometry in corresponding source
+bases, not nondeterministic packet-local frame IDs.
+
 ## Classifications and decisions
 <!-- SDK payloads: Classifications CameraContacts PersonPresences GazeMeasurements -->
 

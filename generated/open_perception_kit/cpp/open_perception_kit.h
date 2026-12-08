@@ -41,6 +41,7 @@
 #include "fb/classifications_generated.h"
 #include "fb/frame_context_generated.h"
 #include "fb/gaze_measurements_generated.h"
+#include "fb/inference_region_generated.h"
 #include "fb/instance_segmentation_masks_generated.h"
 #include "fb/internal/wire_envelope_generated.h"
 #include "fb/object_embeddings_generated.h"
@@ -60,10 +61,10 @@
 
 namespace open_perception_kit {
 
-inline constexpr std::string_view OPEN_PERCEPTION_KIT_VERSION = "1.3.0";
+inline constexpr std::string_view OPEN_PERCEPTION_KIT_VERSION = "1.4.0";
 inline constexpr std::string_view OPEN_PERCEPTION_KIT_NAME = "open_perception_kit";
 inline constexpr std::string_view OPEN_PERCEPTION_KIT_SCHEMA_SET_SHA256 =
-    "2e48ca4b9ae4c638d83aaf7bc7124ae24929ef4d568d7ec3b8f3fe2ce662bec7";
+    "35aeca6a5a02b7e9c18c0806877d8765eac0a22fea22b4fcea5de849eccec2bf";
 inline constexpr std::string_view OPEN_PERCEPTION_KIT_FLATBUFFERS_VERSION_REQUIREMENT =
     "==25.12.19";
 
@@ -189,6 +190,23 @@ template <> struct native_traits<open_perception_kit::metadata::GazeMeasurements
 
     static auto pack(flatbuffers::FlatBufferBuilder &builder, const native_type *obj) {
         return open_perception_kit::metadata::CreateGazeMeasurements(builder, obj);
+    }
+};
+
+template <> struct native_traits<open_perception_kit::metadata::InferenceRegionT> {
+    using table_type = open_perception_kit::metadata::InferenceRegion;
+    using native_type = open_perception_kit::metadata::InferenceRegionT;
+
+    static constexpr id_t id = 6128765272610794795ULL;
+    static constexpr std::string_view qualified_root_type =
+        "open_perception_kit.metadata.InferenceRegion";
+
+    static constexpr const char *file_identifier() {
+        return "IREG";
+    }
+
+    static auto pack(flatbuffers::FlatBufferBuilder &builder, const native_type *obj) {
+        return open_perception_kit::metadata::CreateInferenceRegion(builder, obj);
     }
 };
 
@@ -442,6 +460,7 @@ using payload_data = std::variant<encoded_payload,
                                   open_perception_kit::metadata::ClassificationsT,
                                   open_perception_kit::metadata::FrameContextT,
                                   open_perception_kit::metadata::GazeMeasurementsT,
+                                  open_perception_kit::metadata::InferenceRegionT,
                                   open_perception_kit::metadata::InstanceSegmentationMasksT,
                                   open_perception_kit::metadata::ObjectEmbeddingsT,
                                   open_perception_kit::metadata::ObjectTracksT,

@@ -150,6 +150,17 @@ The producer records the runtime instance ID, the
 property is read-only. Do not mutate its producer object; use it while
 constructing payloads for the current invocation.
 
+Spatial postprocessors can read `context.image`, an immutable mapping of the
+actual preprocessing geometry, or `None` when no image geometry is available.
+Its integer fields are `width`, `height` (crop pixels), `crop_x`, `crop_y`,
+`frame_id`, `frame_width`, `frame_height`, `model_width`, `model_height`, and
+`letterbox_left`, `letterbox_right`, `letterbox_top`, `letterbox_bottom` (model
+pixels). Undo model padding/resize before constructing crop-local coordinates;
+use the frame and crop fields to construct the generated `ImageSpaceT`.
+The mapping is a snapshot for this invocation, not the configured ROI: cascade
+intersections may be smaller. OPK does not automatically transform arbitrary
+custom or opaque Python payloads.
+
 ## Tensor contract
 
 Each `opk_python_ops.Tensor` provides:

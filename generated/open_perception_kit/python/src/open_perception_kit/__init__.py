@@ -23,8 +23,8 @@ from .sdk import (
     external_key,
     is_external_key,
 )
-OPEN_PERCEPTION_KIT_VERSION = "1.3.0"
+OPEN_PERCEPTION_KIT_VERSION = "1.4.0"
 OPEN_PERCEPTION_KIT_NAME = "open_perception_kit"
-SCHEMA_SET_SHA256 = "2e48ca4b9ae4c638d83aaf7bc7124ae24929ef4d568d7ec3b8f3fe2ce662bec7"
+SCHEMA_SET_SHA256 = "35aeca6a5a02b7e9c18c0806877d8765eac0a22fea22b4fcea5de849eccec2bf"
 FLATBUFFERS_VERSION_REQUIREMENT = ">=24.3.25,<26.0.0"
 __version__ = OPEN_PERCEPTION_KIT_VERSION

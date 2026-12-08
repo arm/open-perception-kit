@@ -295,4 +295,24 @@ TEST(Yolo26InstanceSegmentationParser, SerializesMaskPixelsAndMetadata) {
     EXPECT_EQ(mask.bitmap->pixels, std::vector<std::uint8_t>(12U, 1U));
 }
 
+TEST(Yolo26InstanceSegmentationParser, RestoresMaskAndBoxWithinCropNotFullFrame) {
+    ParserFixture fixture(4U, 3U);
+    std::fill_n(fixture.prototypes.begin(), PrototypePixels, 1.0F);
+    fixture.input.inferenceInfo.image.frameWidth = 19;
+    fixture.input.inferenceInfo.image.frameHeight = 13;
+    fixture.input.inferenceInfo.image.cropX = 5;
+    fixture.input.inferenceInfo.image.cropY = 7;
+    ASSERT_TRUE(fixture.parser.parse(fixture.input, fixture.output));
+    const auto &mask = *fixture.masks().masks[0];
+    EXPECT_TRUE(open_perception_kit::validMask(mask));
+    EXPECT_EQ(mask.bitmap->pixels, std::vector<uint8_t>(12, 1));
+    EXPECT_EQ(mask.bitmap->space->origin_x, 5);
+    EXPECT_EQ(mask.bitmap->space->origin_y, 7);
+    const auto box = open_perception_kit::projectBoundingBox(*mask.box, 19, 13);
+    ASSERT_TRUE(box);
+    EXPECT_EQ(*box, (std::array<double, 4>{5, 7, 4, 3}));
+    fixture.input.inferenceInfo.image.cropX = 18;
+    EXPECT_FALSE(fixture.parser.parse(fixture.input, fixture.output));
+}
+
 } // namespace

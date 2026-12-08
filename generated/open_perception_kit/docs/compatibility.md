@@ -57,7 +57,9 @@ markers, not an alternative SDK negotiation mechanism.
 SDK 1.0 replaced the earlier content-derived payload IDs and requires coordinated
 upgrades from pre-1.0 SDKs. There are no legacy typed aliases or automatic packet
 converters. `PitchEstimates` requires SDK 1.1 or later; interpreting `AudioWindows`
-subjects requires SDK 1.2 or later. Older same-major readers may forward these
+subjects requires SDK 1.2 or later. `InferenceRegion` requires SDK 1.4 or later;
+this additive root leaves existing schemas and payload identities unchanged.
+Older same-major readers may forward these
 unknown payloads but cannot infer their meaning.
 
 ## Forwarding and editing

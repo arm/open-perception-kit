@@ -35,6 +35,7 @@ import {PersonPresencesT} from '../../../generated/open_perception_kit/ts/dist/o
 import {PersonPresenceT} from '../../../generated/open_perception_kit/ts/dist/open_perception_kit/fb/open-perception-kit/metadata/person-presence.js';
 import {PersonPresenceResultT} from '../../../generated/open_perception_kit/ts/dist/open_perception_kit/fb/open-perception-kit/metadata/person-presence-result.js';
 import {FrameContextT} from '../../../generated/open_perception_kit/ts/dist/open_perception_kit/fb/open-perception-kit/metadata/frame-context.js';
+import {InferenceRegionT} from '../../../generated/open_perception_kit/ts/dist/open_perception_kit/fb/open-perception-kit/metadata/inference-region.js';
 import {InstanceSegmentationMaskT} from '../../../generated/open_perception_kit/ts/dist/open_perception_kit/fb/open-perception-kit/metadata/instance-segmentation-mask.js';
 import {InstanceSegmentationMasksT} from '../../../generated/open_perception_kit/ts/dist/open_perception_kit/fb/open-perception-kit/metadata/instance-segmentation-masks.js';
 import {AudioFrameContextT} from '../../../generated/open_perception_kit/ts/dist/open_perception_kit/fb/open-perception-kit/metadata/audio-frame-context.js';
@@ -91,6 +92,39 @@ function layer() {
         new ProducerInfoT('infer/parser', 'opk-std-ops/GenericPostprocess', 'FixtureParser'),
     );
 }
+
+test('inference region inspection preserves null/false and validates its unique source without creating an overlay', () => {
+    const source = new FrameContextT();
+    source.video = new VideoFrameContextT();
+    source.video.object = new ObjectMetaT(7n);
+    source.video.originalWidth = 65n;
+    source.video.originalHeight = 47n;
+    const region = new InferenceRegionT();
+    region.layer = layer();
+    region.layer.producer = new ProducerInfoT('infer', 'gstreamer/opkinfer', 'inference-region');
+    region.space = new ImageSpaceT(7n, 65, 47, 0, 0, 65, 47);
+    const inspect = (...payloads) => {
+        const envelope = new Envelope();
+        for (const payload of payloads) envelope.add(payload);
+        return decodeFrameResultsMessage({frame_results_encoding: FRAME_RESULTS_ENCODING,
+            frame_results_packet_b64: Buffer.from(envelope.serialize()).toString('base64')}).frame_results;
+    };
+    for (const configured of [null, false, true]) {
+        region.explicitlyConfigured = configured;
+        const result = inspect(source, region);
+        const output = result.layers.find(item => item.payloadType === 'InferenceRegion');
+        assert.equal(output.detections[0].data.explicitlyConfigured, configured);
+        assert.equal(output.detections[0].data.spatialValid, configured !== null);
+        assert.equal(output.status, configured === null ? 'invalid' : 'available');
+        assert.equal(output.detections[0].type, 'InferenceRegion');
+        assert.equal(result.unsupportedPayloadCount, 0);
+    }
+    for (const payloads of [[region], [source, source, region], [source, region, region]])
+        assert.ok(inspect(...payloads).layers.filter(item => item.payloadType === 'InferenceRegion')
+            .every(item => item.status === 'invalid'));
+    region.space.originX = .5;
+    assert.equal(inspect(source, region).layers.at(-1).status, 'invalid');
+});
 
 test('performance wire producers remain distinct in live and saved overlay selections', () => {
     const publisher = (id, fps, component = 'opkperformance') => new PerformanceMeasurementsT(

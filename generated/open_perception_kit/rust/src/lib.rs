@@ -48,10 +48,10 @@ use crate::flowdata_internal::internalfb as wire;
 /// Generated SDK name written into serialized producer identity metadata.
 pub const OPEN_PERCEPTION_KIT_NAME: &str = "open_perception_kit";
 /// Generated SDK version written into serialized producer identity metadata.
-pub const OPEN_PERCEPTION_KIT_VERSION: &str = "1.3.0";
+pub const OPEN_PERCEPTION_KIT_VERSION: &str = "1.4.0";
 /// SHA-256 identity of the complete schema set used for generation.
 pub const SCHEMA_SET_SHA256: &str =
-    "2e48ca4b9ae4c638d83aaf7bc7124ae24929ef4d568d7ec3b8f3fe2ce662bec7"; // pragma: allowlist secret
+    "35aeca6a5a02b7e9c18c0806877d8765eac0a22fea22b4fcea5de849eccec2bf"; // pragma: allowlist secret
 /// Exact FlatBuffers runtime version required by this crate.
 pub const FLATBUFFERS_VERSION_REQUIREMENT: &str = "==25.12.19";
 /// Lowest numeric key reserved for application-defined external payloads.
@@ -200,20 +200,21 @@ pub enum PayloadData {
     Payload4(crate::fb::open_perception_kit::metadata::ClassificationsT),
     Payload5(crate::fb::open_perception_kit::metadata::FrameContextT),
     Payload6(crate::fb::open_perception_kit::metadata::GazeMeasurementsT),
-    Payload7(crate::fb::open_perception_kit::metadata::InstanceSegmentationMasksT),
-    Payload8(crate::fb::open_perception_kit::metadata::ObjectEmbeddingsT),
-    Payload9(crate::fb::open_perception_kit::metadata::ObjectTracksT),
-    Payload10(crate::fb::open_perception_kit::metadata::PerformanceMeasurementsT),
-    Payload11(crate::fb::open_perception_kit::metadata::PersonPresencesT),
-    Payload12(crate::fb::open_perception_kit::metadata::PitchEstimatesT),
-    Payload13(crate::fb::open_perception_kit::metadata::PromptAssociationT),
-    Payload14(crate::fb::open_perception_kit::metadata::SegmentationMasksT),
-    Payload15(crate::fb::open_perception_kit::metadata::SemanticSegmentationMasksT),
-    Payload16(crate::fb::open_perception_kit::metadata::TextPromptInputsT),
-    Payload17(crate::fb::open_perception_kit::metadata::TrackTracesT),
-    Payload18(crate::fb::open_perception_kit::metadata::TurnDetectionsT),
-    Payload19(crate::fb::open_perception_kit::metadata::VisualPromptInputsT),
-    Payload20(crate::fb::open_perception_kit::metadata::VoiceActivityDetectionsT),
+    Payload7(crate::fb::open_perception_kit::metadata::InferenceRegionT),
+    Payload8(crate::fb::open_perception_kit::metadata::InstanceSegmentationMasksT),
+    Payload9(crate::fb::open_perception_kit::metadata::ObjectEmbeddingsT),
+    Payload10(crate::fb::open_perception_kit::metadata::ObjectTracksT),
+    Payload11(crate::fb::open_perception_kit::metadata::PerformanceMeasurementsT),
+    Payload12(crate::fb::open_perception_kit::metadata::PersonPresencesT),
+    Payload13(crate::fb::open_perception_kit::metadata::PitchEstimatesT),
+    Payload14(crate::fb::open_perception_kit::metadata::PromptAssociationT),
+    Payload15(crate::fb::open_perception_kit::metadata::SegmentationMasksT),
+    Payload16(crate::fb::open_perception_kit::metadata::SemanticSegmentationMasksT),
+    Payload17(crate::fb::open_perception_kit::metadata::TextPromptInputsT),
+    Payload18(crate::fb::open_perception_kit::metadata::TrackTracesT),
+    Payload19(crate::fb::open_perception_kit::metadata::TurnDetectionsT),
+    Payload20(crate::fb::open_perception_kit::metadata::VisualPromptInputsT),
+    Payload21(crate::fb::open_perception_kit::metadata::VoiceActivityDetectionsT),
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -715,6 +716,51 @@ impl EnvelopeValue for crate::fb::open_perception_kit::metadata::GazeMeasurement
     }
 }
 
+impl private::SealedPayload for crate::fb::open_perception_kit::metadata::InferenceRegionT {}
+
+impl NativePayload for crate::fb::open_perception_kit::metadata::InferenceRegionT {
+    const NAME: &'static str = "open_perception_kit.metadata.InferenceRegion";
+
+    fn into_payload_data(self) -> PayloadData {
+        PayloadData::Payload7(self)
+    }
+
+    fn from_payload_data(data: &PayloadData) -> Option<&Self> {
+        match data {
+            PayloadData::Payload7(value) => Some(value),
+            _ => None,
+        }
+    }
+
+    fn decode_payload(bytes: &[u8]) -> Result<Self, PayloadDecodeError> {
+        use crate::fb::open_perception_kit::metadata as generated;
+        if bytes.len() < 8 || !generated::inference_region_buffer_has_identifier(bytes) {
+            return Err(PayloadDecodeError::InvalidIdentifier { expected: "IREG" });
+        }
+        generated::root_as_inference_region(bytes)
+            .map(|value| value.unpack())
+            .map_err(|error| PayloadDecodeError::InvalidFlatbuffer(error.to_string()))
+    }
+
+    fn encode_payload(&self) -> Vec<u8> {
+        use crate::fb::open_perception_kit::metadata as generated;
+        let mut builder = flatbuffers::FlatBufferBuilder::new();
+        let root = self.pack(&mut builder);
+        generated::finish_inference_region_buffer(&mut builder, root);
+        builder.finished_data().to_vec()
+    }
+}
+
+impl private::SealedEnvelopeValue for crate::fb::open_perception_kit::metadata::InferenceRegionT {}
+
+impl EnvelopeValue for crate::fb::open_perception_kit::metadata::InferenceRegionT {
+    fn append_to(self, envelope: &mut Envelope) {
+        envelope
+            .entries
+            .push(Entry::Known(self.into_payload_data()));
+    }
+}
+
 impl private::SealedPayload
     for crate::fb::open_perception_kit::metadata::InstanceSegmentationMasksT
 {
@@ -724,12 +770,12 @@ impl NativePayload for crate::fb::open_perception_kit::metadata::InstanceSegment
     const NAME: &'static str = "open_perception_kit.metadata.InstanceSegmentationMasks";
 
     fn into_payload_data(self) -> PayloadData {
-        PayloadData::Payload7(self)
+        PayloadData::Payload8(self)
     }
 
     fn from_payload_data(data: &PayloadData) -> Option<&Self> {
         match data {
-            PayloadData::Payload7(value) => Some(value),
+            PayloadData::Payload8(value) => Some(value),
             _ => None,
         }
     }
@@ -772,12 +818,12 @@ impl NativePayload for crate::fb::open_perception_kit::metadata::ObjectEmbedding
     const NAME: &'static str = "open_perception_kit.metadata.ObjectEmbeddings";
 
     fn into_payload_data(self) -> PayloadData {
-        PayloadData::Payload8(self)
+        PayloadData::Payload9(self)
     }
 
     fn from_payload_data(data: &PayloadData) -> Option<&Self> {
         match data {
-            PayloadData::Payload8(value) => Some(value),
+            PayloadData::Payload9(value) => Some(value),
             _ => None,
         }
     }
@@ -817,12 +863,12 @@ impl NativePayload for crate::fb::open_perception_kit::metadata::ObjectTracksT {
     const NAME: &'static str = "open_perception_kit.metadata.ObjectTracks";
 
     fn into_payload_data(self) -> PayloadData {
-        PayloadData::Payload9(self)
+        PayloadData::Payload10(self)
     }
 
     fn from_payload_data(data: &PayloadData) -> Option<&Self> {
         match data {
-            PayloadData::Payload9(value) => Some(value),
+            PayloadData::Payload10(value) => Some(value),
             _ => None,
         }
     }
@@ -862,12 +908,12 @@ impl NativePayload for crate::fb::open_perception_kit::metadata::PerformanceMeas
     const NAME: &'static str = "open_perception_kit.metadata.PerformanceMeasurements";
 
     fn into_payload_data(self) -> PayloadData {
-        PayloadData::Payload10(self)
+        PayloadData::Payload11(self)
     }
 
     fn from_payload_data(data: &PayloadData) -> Option<&Self> {
         match data {
-            PayloadData::Payload10(value) => Some(value),
+            PayloadData::Payload11(value) => Some(value),
             _ => None,
         }
     }
@@ -910,12 +956,12 @@ impl NativePayload for crate::fb::open_perception_kit::metadata::PersonPresences
     const NAME: &'static str = "open_perception_kit.metadata.PersonPresences";
 
     fn into_payload_data(self) -> PayloadData {
-        PayloadData::Payload11(self)
+        PayloadData::Payload12(self)
     }
 
     fn from_payload_data(data: &PayloadData) -> Option<&Self> {
         match data {
-            PayloadData::Payload11(value) => Some(value),
+            PayloadData::Payload12(value) => Some(value),
             _ => None,
         }
     }
@@ -955,12 +1001,12 @@ impl NativePayload for crate::fb::open_perception_kit::metadata::PitchEstimatesT
     const NAME: &'static str = "open_perception_kit.metadata.PitchEstimates";
 
     fn into_payload_data(self) -> PayloadData {
-        PayloadData::Payload12(self)
+        PayloadData::Payload13(self)
     }
 
     fn from_payload_data(data: &PayloadData) -> Option<&Self> {
         match data {
-            PayloadData::Payload12(value) => Some(value),
+            PayloadData::Payload13(value) => Some(value),
             _ => None,
         }
     }
@@ -1000,12 +1046,12 @@ impl NativePayload for crate::fb::open_perception_kit::metadata::PromptAssociati
     const NAME: &'static str = "open_perception_kit.metadata.PromptAssociation";
 
     fn into_payload_data(self) -> PayloadData {
-        PayloadData::Payload13(self)
+        PayloadData::Payload14(self)
     }
 
     fn from_payload_data(data: &PayloadData) -> Option<&Self> {
         match data {
-            PayloadData::Payload13(value) => Some(value),
+            PayloadData::Payload14(value) => Some(value),
             _ => None,
         }
     }
@@ -1045,12 +1091,12 @@ impl NativePayload for crate::fb::open_perception_kit::metadata::SegmentationMas
     const NAME: &'static str = "open_perception_kit.metadata.SegmentationMasks";
 
     fn into_payload_data(self) -> PayloadData {
-        PayloadData::Payload14(self)
+        PayloadData::Payload15(self)
     }
 
     fn from_payload_data(data: &PayloadData) -> Option<&Self> {
         match data {
-            PayloadData::Payload14(value) => Some(value),
+            PayloadData::Payload15(value) => Some(value),
             _ => None,
         }
     }
@@ -1093,12 +1139,12 @@ impl NativePayload for crate::fb::open_perception_kit::metadata::SemanticSegment
     const NAME: &'static str = "open_perception_kit.metadata.SemanticSegmentationMasks";
 
     fn into_payload_data(self) -> PayloadData {
-        PayloadData::Payload15(self)
+        PayloadData::Payload16(self)
     }
 
     fn from_payload_data(data: &PayloadData) -> Option<&Self> {
         match data {
-            PayloadData::Payload15(value) => Some(value),
+            PayloadData::Payload16(value) => Some(value),
             _ => None,
         }
     }
@@ -1141,12 +1187,12 @@ impl NativePayload for crate::fb::open_perception_kit::metadata::TextPromptInput
     const NAME: &'static str = "open_perception_kit.metadata.TextPromptInputs";
 
     fn into_payload_data(self) -> PayloadData {
-        PayloadData::Payload16(self)
+        PayloadData::Payload17(self)
     }
 
     fn from_payload_data(data: &PayloadData) -> Option<&Self> {
         match data {
-            PayloadData::Payload16(value) => Some(value),
+            PayloadData::Payload17(value) => Some(value),
             _ => None,
         }
     }
@@ -1186,12 +1232,12 @@ impl NativePayload for crate::fb::open_perception_kit::metadata::TrackTracesT {
     const NAME: &'static str = "open_perception_kit.metadata.TrackTraces";
 
     fn into_payload_data(self) -> PayloadData {
-        PayloadData::Payload17(self)
+        PayloadData::Payload18(self)
     }
 
     fn from_payload_data(data: &PayloadData) -> Option<&Self> {
         match data {
-            PayloadData::Payload17(value) => Some(value),
+            PayloadData::Payload18(value) => Some(value),
             _ => None,
         }
     }
@@ -1231,12 +1277,12 @@ impl NativePayload for crate::fb::open_perception_kit::metadata::TurnDetectionsT
     const NAME: &'static str = "open_perception_kit.metadata.TurnDetections";
 
     fn into_payload_data(self) -> PayloadData {
-        PayloadData::Payload18(self)
+        PayloadData::Payload19(self)
     }
 
     fn from_payload_data(data: &PayloadData) -> Option<&Self> {
         match data {
-            PayloadData::Payload18(value) => Some(value),
+            PayloadData::Payload19(value) => Some(value),
             _ => None,
         }
     }
@@ -1276,12 +1322,12 @@ impl NativePayload for crate::fb::open_perception_kit::metadata::VisualPromptInp
     const NAME: &'static str = "open_perception_kit.metadata.VisualPromptInputs";
 
     fn into_payload_data(self) -> PayloadData {
-        PayloadData::Payload19(self)
+        PayloadData::Payload20(self)
     }
 
     fn from_payload_data(data: &PayloadData) -> Option<&Self> {
         match data {
-            PayloadData::Payload19(value) => Some(value),
+            PayloadData::Payload20(value) => Some(value),
             _ => None,
         }
     }
@@ -1324,12 +1370,12 @@ impl NativePayload for crate::fb::open_perception_kit::metadata::VoiceActivityDe
     const NAME: &'static str = "open_perception_kit.metadata.VoiceActivityDetections";
 
     fn into_payload_data(self) -> PayloadData {
-        PayloadData::Payload20(self)
+        PayloadData::Payload21(self)
     }
 
     fn from_payload_data(data: &PayloadData) -> Option<&Self> {
         match data {
-            PayloadData::Payload20(value) => Some(value),
+            PayloadData::Payload21(value) => Some(value),
             _ => None,
         }
     }
@@ -1401,6 +1447,9 @@ fn decode_known(id: u64, bytes: Vec<u8>) -> Entry {
         2646100978796938776 => {
             decode_entry::<crate::fb::open_perception_kit::metadata::GazeMeasurementsT>(id, bytes)
         }
+        6128765272610794795 => {
+            decode_entry::<crate::fb::open_perception_kit::metadata::InferenceRegionT>(id, bytes)
+        }
         7634499802271603959 => decode_entry::<
             crate::fb::open_perception_kit::metadata::InstanceSegmentationMasksT,
         >(id, bytes),
@@ -1457,20 +1506,21 @@ fn known_type_name(data: &PayloadData) -> &'static str {
         PayloadData::Payload4(_) => "open_perception_kit.metadata.Classifications",
         PayloadData::Payload5(_) => "open_perception_kit.metadata.FrameContext",
         PayloadData::Payload6(_) => "open_perception_kit.metadata.GazeMeasurements",
-        PayloadData::Payload7(_) => "open_perception_kit.metadata.InstanceSegmentationMasks",
-        PayloadData::Payload8(_) => "open_perception_kit.metadata.ObjectEmbeddings",
-        PayloadData::Payload9(_) => "open_perception_kit.metadata.ObjectTracks",
-        PayloadData::Payload10(_) => "open_perception_kit.metadata.PerformanceMeasurements",
-        PayloadData::Payload11(_) => "open_perception_kit.metadata.PersonPresences",
-        PayloadData::Payload12(_) => "open_perception_kit.metadata.PitchEstimates",
-        PayloadData::Payload13(_) => "open_perception_kit.metadata.PromptAssociation",
-        PayloadData::Payload14(_) => "open_perception_kit.metadata.SegmentationMasks",
-        PayloadData::Payload15(_) => "open_perception_kit.metadata.SemanticSegmentationMasks",
-        PayloadData::Payload16(_) => "open_perception_kit.metadata.TextPromptInputs",
-        PayloadData::Payload17(_) => "open_perception_kit.metadata.TrackTraces",
-        PayloadData::Payload18(_) => "open_perception_kit.metadata.TurnDetections",
-        PayloadData::Payload19(_) => "open_perception_kit.metadata.VisualPromptInputs",
-        PayloadData::Payload20(_) => "open_perception_kit.metadata.VoiceActivityDetections",
+        PayloadData::Payload7(_) => "open_perception_kit.metadata.InferenceRegion",
+        PayloadData::Payload8(_) => "open_perception_kit.metadata.InstanceSegmentationMasks",
+        PayloadData::Payload9(_) => "open_perception_kit.metadata.ObjectEmbeddings",
+        PayloadData::Payload10(_) => "open_perception_kit.metadata.ObjectTracks",
+        PayloadData::Payload11(_) => "open_perception_kit.metadata.PerformanceMeasurements",
+        PayloadData::Payload12(_) => "open_perception_kit.metadata.PersonPresences",
+        PayloadData::Payload13(_) => "open_perception_kit.metadata.PitchEstimates",
+        PayloadData::Payload14(_) => "open_perception_kit.metadata.PromptAssociation",
+        PayloadData::Payload15(_) => "open_perception_kit.metadata.SegmentationMasks",
+        PayloadData::Payload16(_) => "open_perception_kit.metadata.SemanticSegmentationMasks",
+        PayloadData::Payload17(_) => "open_perception_kit.metadata.TextPromptInputs",
+        PayloadData::Payload18(_) => "open_perception_kit.metadata.TrackTraces",
+        PayloadData::Payload19(_) => "open_perception_kit.metadata.TurnDetections",
+        PayloadData::Payload20(_) => "open_perception_kit.metadata.VisualPromptInputs",
+        PayloadData::Payload21(_) => "open_perception_kit.metadata.VoiceActivityDetections",
     }
 }
 
@@ -1702,20 +1752,21 @@ fn encode_known(data: &PayloadData) -> (u64, Vec<u8>) {
         PayloadData::Payload4(value) => (3375056508603945320, value.encode_payload()),
         PayloadData::Payload5(value) => (5246681475592864076, value.encode_payload()),
         PayloadData::Payload6(value) => (2646100978796938776, value.encode_payload()),
-        PayloadData::Payload7(value) => (7634499802271603959, value.encode_payload()),
-        PayloadData::Payload8(value) => (6121378805478677067, value.encode_payload()),
-        PayloadData::Payload9(value) => (5316059591418463553, value.encode_payload()),
-        PayloadData::Payload10(value) => (2630163151625760217, value.encode_payload()),
-        PayloadData::Payload11(value) => (7550522492754457054, value.encode_payload()),
-        PayloadData::Payload12(value) => (4206868447697726802, value.encode_payload()),
-        PayloadData::Payload13(value) => (5708111647489290303, value.encode_payload()),
-        PayloadData::Payload14(value) => (3128408959875976772, value.encode_payload()),
-        PayloadData::Payload15(value) => (133049182594848948, value.encode_payload()),
-        PayloadData::Payload16(value) => (7676226797863811345, value.encode_payload()),
-        PayloadData::Payload17(value) => (7618457940451616939, value.encode_payload()),
-        PayloadData::Payload18(value) => (7194963704333257544, value.encode_payload()),
-        PayloadData::Payload19(value) => (1751078931098357144, value.encode_payload()),
-        PayloadData::Payload20(value) => (4750671262425495264, value.encode_payload()),
+        PayloadData::Payload7(value) => (6128765272610794795, value.encode_payload()),
+        PayloadData::Payload8(value) => (7634499802271603959, value.encode_payload()),
+        PayloadData::Payload9(value) => (6121378805478677067, value.encode_payload()),
+        PayloadData::Payload10(value) => (5316059591418463553, value.encode_payload()),
+        PayloadData::Payload11(value) => (2630163151625760217, value.encode_payload()),
+        PayloadData::Payload12(value) => (7550522492754457054, value.encode_payload()),
+        PayloadData::Payload13(value) => (4206868447697726802, value.encode_payload()),
+        PayloadData::Payload14(value) => (5708111647489290303, value.encode_payload()),
+        PayloadData::Payload15(value) => (3128408959875976772, value.encode_payload()),
+        PayloadData::Payload16(value) => (133049182594848948, value.encode_payload()),
+        PayloadData::Payload17(value) => (7676226797863811345, value.encode_payload()),
+        PayloadData::Payload18(value) => (7618457940451616939, value.encode_payload()),
+        PayloadData::Payload19(value) => (7194963704333257544, value.encode_payload()),
+        PayloadData::Payload20(value) => (1751078931098357144, value.encode_payload()),
+        PayloadData::Payload21(value) => (4750671262425495264, value.encode_payload()),
     }
 }
 

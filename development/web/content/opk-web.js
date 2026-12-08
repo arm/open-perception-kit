@@ -3522,6 +3522,11 @@ var number = (value, digits = 2) => {
 function detectionSummary(detection) {
   const type = detection?.type || "Detection";
   const data = detection?.data || {};
+  if (type === "InferenceRegion") return {
+    title: "Inference configuration",
+    detail: data.spatialValid ? `${data.explicitlyConfigured ? "Explicit" : "Default"} region: x ${data.x} y ${data.y} w ${data.width} h ${data.height}` : "Invalid or unavailable inference region",
+    meta: "Not execution evidence"
+  };
   if (type === "Rect") {
     const label = data.displayText || data.text || `Class ${data.classId ?? "-"}`;
     const confidence = number(data.confidence);
@@ -7185,6 +7190,108 @@ var GazeMeasurementsT = class {
     GazeMeasurements.addLayer(builder, layer2);
     GazeMeasurements.addMeasurements(builder, measurements);
     return GazeMeasurements.endGazeMeasurements(builder);
+  }
+};
+
+// generated/open_perception_kit/ts/dist/open_perception_kit/fb/open-perception-kit/metadata/inference-region.js
+var InferenceRegion = class _InferenceRegion {
+  constructor() {
+    this.bb = null;
+    this.bb_pos = 0;
+  }
+  __init(i, bb) {
+    this.bb_pos = i;
+    this.bb = bb;
+    return this;
+  }
+  static getRootAsInferenceRegion(bb, obj) {
+    return (obj || new _InferenceRegion()).__init(bb.readInt32(bb.position()) + bb.position(), bb);
+  }
+  static getSizePrefixedRootAsInferenceRegion(bb, obj) {
+    bb.setPosition(bb.position() + SIZE_PREFIX_LENGTH);
+    return (obj || new _InferenceRegion()).__init(bb.readInt32(bb.position()) + bb.position(), bb);
+  }
+  static bufferHasIdentifier(bb) {
+    return bb.__has_identifier("IREG");
+  }
+  schemaMajor() {
+    const offset = this.bb.__offset(this.bb_pos, 4);
+    return offset ? this.bb.readUint16(this.bb_pos + offset) : 1;
+  }
+  schemaMinor() {
+    const offset = this.bb.__offset(this.bb_pos, 6);
+    return offset ? this.bb.readUint16(this.bb_pos + offset) : 0;
+  }
+  layer(obj) {
+    const offset = this.bb.__offset(this.bb_pos, 8);
+    return offset ? (obj || new LayerInfo()).__init(this.bb.__indirect(this.bb_pos + offset), this.bb) : null;
+  }
+  space(obj) {
+    const offset = this.bb.__offset(this.bb_pos, 10);
+    return offset ? (obj || new ImageSpace()).__init(this.bb.__indirect(this.bb_pos + offset), this.bb) : null;
+  }
+  explicitlyConfigured() {
+    const offset = this.bb.__offset(this.bb_pos, 12);
+    return offset ? !!this.bb.readInt8(this.bb_pos + offset) : null;
+  }
+  static startInferenceRegion(builder) {
+    builder.startObject(5);
+  }
+  static addSchemaMajor(builder, schemaMajor) {
+    builder.addFieldInt16(0, schemaMajor, 1);
+  }
+  static addSchemaMinor(builder, schemaMinor) {
+    builder.addFieldInt16(1, schemaMinor, 0);
+  }
+  static addLayer(builder, layerOffset) {
+    builder.addFieldOffset(2, layerOffset, 0);
+  }
+  static addSpace(builder, spaceOffset) {
+    builder.addFieldOffset(3, spaceOffset, 0);
+  }
+  static addExplicitlyConfigured(builder, explicitlyConfigured) {
+    builder.addFieldInt8(4, +explicitlyConfigured, null);
+  }
+  static endInferenceRegion(builder) {
+    const offset = builder.endObject();
+    return offset;
+  }
+  static finishInferenceRegionBuffer(builder, offset) {
+    builder.finish(offset, "IREG");
+  }
+  static finishSizePrefixedInferenceRegionBuffer(builder, offset) {
+    builder.finish(offset, "IREG", true);
+  }
+  unpack() {
+    return new InferenceRegionT(this.schemaMajor(), this.schemaMinor(), this.layer() !== null ? this.layer().unpack() : null, this.space() !== null ? this.space().unpack() : null, this.explicitlyConfigured());
+  }
+  unpackTo(_o) {
+    _o.schemaMajor = this.schemaMajor();
+    _o.schemaMinor = this.schemaMinor();
+    _o.layer = this.layer() !== null ? this.layer().unpack() : null;
+    _o.space = this.space() !== null ? this.space().unpack() : null;
+    _o.explicitlyConfigured = this.explicitlyConfigured();
+  }
+};
+var InferenceRegionT = class {
+  constructor(schemaMajor = 1, schemaMinor = 0, layer2 = null, space = null, explicitlyConfigured = null) {
+    this.schemaMajor = schemaMajor;
+    this.schemaMinor = schemaMinor;
+    this.layer = layer2;
+    this.space = space;
+    this.explicitlyConfigured = explicitlyConfigured;
+  }
+  pack(builder) {
+    const layer2 = this.layer !== null ? this.layer.pack(builder) : 0;
+    const space = this.space !== null ? this.space.pack(builder) : 0;
+    InferenceRegion.startInferenceRegion(builder);
+    InferenceRegion.addSchemaMajor(builder, this.schemaMajor);
+    InferenceRegion.addSchemaMinor(builder, this.schemaMinor);
+    InferenceRegion.addLayer(builder, layer2);
+    InferenceRegion.addSpace(builder, space);
+    if (this.explicitlyConfigured !== null)
+      InferenceRegion.addExplicitlyConfigured(builder, this.explicitlyConfigured);
+    return InferenceRegion.endInferenceRegion(builder);
   }
 };
 
@@ -11081,6 +11188,8 @@ var decode_5246681475592864076 = (blob) => FrameContext.getRootAsFrameContext(ne
 var verify_5246681475592864076 = (blob) => FrameContext.bufferHasIdentifier(new ByteBuffer(blob));
 var decode_2646100978796938776 = (blob) => GazeMeasurements.getRootAsGazeMeasurements(new ByteBuffer(blob)).unpack();
 var verify_2646100978796938776 = (blob) => GazeMeasurements.bufferHasIdentifier(new ByteBuffer(blob));
+var decode_6128765272610794795 = (blob) => InferenceRegion.getRootAsInferenceRegion(new ByteBuffer(blob)).unpack();
+var verify_6128765272610794795 = (blob) => InferenceRegion.bufferHasIdentifier(new ByteBuffer(blob));
 var decode_7634499802271603959 = (blob) => InstanceSegmentationMasks.getRootAsInstanceSegmentationMasks(new ByteBuffer(blob)).unpack();
 var verify_7634499802271603959 = (blob) => InstanceSegmentationMasks.bufferHasIdentifier(new ByteBuffer(blob));
 var decode_6121378805478677067 = (blob) => ObjectEmbeddings.getRootAsObjectEmbeddings(new ByteBuffer(blob)).unpack();
@@ -11165,6 +11274,14 @@ var _TYPE_REGISTRY = /* @__PURE__ */ new Map([
     file_identifier: "GZMS",
     decode: decode_2646100978796938776,
     verify: verify_2646100978796938776
+  }],
+  [6128765272610794795n, {
+    name: "open_perception_kit::metadata::InferenceRegion",
+    root_type: "InferenceRegion",
+    qualified_root_type: "open_perception_kit.metadata.InferenceRegion",
+    file_identifier: "IREG",
+    decode: decode_6128765272610794795,
+    verify: verify_6128765272610794795
   }],
   [7634499802271603959n, {
     name: "open_perception_kit::metadata::InstanceSegmentationMasks",
@@ -11287,6 +11404,7 @@ var _CLASS_TO_ID = /* @__PURE__ */ new Map([
   [ClassificationsT, 3375056508603945320n],
   [FrameContextT, 5246681475592864076n],
   [GazeMeasurementsT, 2646100978796938776n],
+  [InferenceRegionT, 6128765272610794795n],
   [InstanceSegmentationMasksT, 7634499802271603959n],
   [ObjectEmbeddingsT, 6121378805478677067n],
   [ObjectTracksT, 5316059591418463553n],
@@ -11317,8 +11435,8 @@ var __classPrivateFieldGet = function(receiver, state, kind, f) {
 };
 var _ExternalKey_value;
 var SDK_NAME = "open_perception_kit";
-var SDK_VERSION = "1.3.0";
-var SCHEMA_SET_SHA256 = "2e48ca4b9ae4c638d83aaf7bc7124ae24929ef4d568d7ec3b8f3fe2ce662bec7";
+var SDK_VERSION = "1.4.0";
+var SCHEMA_SET_SHA256 = "35aeca6a5a02b7e9c18c0806877d8765eac0a22fea22b4fcea5de849eccec2bf";
 var EXTERNAL_KEY_MIN = BigInt("9223372036854775808");
 var EXTERNAL_KEY_MASK = EXTERNAL_KEY_MIN - BigInt(1);
 var EXTERNAL_HASH_OFFSET = BigInt("14695981039346656037");
@@ -11886,6 +12004,20 @@ function decodeFrameResultsMessage(message) {
     return detections;
   }, layers);
   addPayloadLayers(envelope, BoxDetectionsT, "BoxDetections", (payload) => payload.detections.map((item) => ({ type: "Rect", data: boxData(item) })), layers);
+  addPayloadLayers(envelope, InferenceRegionT, "InferenceRegion", (payload) => [{
+    type: "InferenceRegion",
+    data: {
+      explicitlyConfigured: payload.explicitlyConfigured,
+      frameId: identifier(payload.space?.frameId),
+      frameWidth: payload.space?.width,
+      frameHeight: payload.space?.height,
+      x: payload.space?.originX,
+      y: payload.space?.originY,
+      width: payload.space?.extentWidth,
+      height: payload.space?.extentHeight,
+      spatialValid: validImageSpace(payload.space)
+    }
+  }], layers);
   addPayloadLayers(envelope, ObjectTracksT, "ObjectTracks", (payload) => payload.tracks.map((item) => {
     const trackingValid = validTrack(item);
     return {
@@ -12011,7 +12143,19 @@ function decodeFrameResultsMessage(message) {
         if (item.type === "AudioWindow") item.data.ambiguousSubject = true;
     }
   }
+  const regionProducers = /* @__PURE__ */ new Map();
+  for (const output of layers.filter((output2) => output2.payloadType === "InferenceRegion")) {
+    const producer = output.producer?.instanceId;
+    regionProducers.set(producer, (regionProducers.get(producer) || 0) + 1);
+  }
   for (const output of layers) for (const item of output.detections) {
+    if (item.type === "InferenceRegion") {
+      const data = item.data;
+      const candidates2 = subjects.get(data.frameId) || [];
+      const frame = candidates2.length === 1 && candidates2[0].type === "VideoFrame" ? candidates2[0].data : null;
+      data.spatialValid = Boolean(data.spatialValid && typeof data.explicitlyConfigured === "boolean" && output.producer?.instanceId && output.producer?.component === "gstreamer/opkinfer" && regionProducers.get(output.producer.instanceId) === 1 && frame && frame.originalWidth === data.frameWidth && frame.originalHeight === data.frameHeight && [data.x, data.y, data.width, data.height].every(Number.isInteger) && (data.explicitlyConfigured || data.x === 0 && data.y === 0 && data.width === data.frameWidth && data.height === data.frameHeight));
+      if (!data.spatialValid) output.status = "invalid";
+    }
     if (item.type !== "Classification" || item.data.subjectUuid == null) continue;
     const candidates = subjects.get(item.data.subjectUuid) || [];
     const subject = candidates.length === 1 ? candidates[0] : null;

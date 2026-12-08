@@ -22,7 +22,7 @@
 namespace opk::stdop::postproc {
 
 /**
- * @brief YOLO26n-sem full-frame Cityscapes segmentation parser.
+ * @brief YOLO26n-sem source/crop-local Cityscapes segmentation parser.
  *
  * Expects a Uint8 class map [1,1024,1024] with IDs 0 through 18.
  * Produces one source-sized class-ID bitmap after removing recorded letterboxing.
