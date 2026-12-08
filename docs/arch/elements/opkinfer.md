@@ -289,12 +289,6 @@ For each video buffer:
 7. Execute the OpChain when scheduled, then append its region snapshot using the
    same source observation. Skipped buffers publish the snapshot directly.
 
-Native metadata records whether it exists only for auxiliary ROI/source records.
-Inactive buffers that previously had no ordinary metadata remain ineligible for
-tracker prediction/age ticks. Existing ordinary metadata, any ordinary producer
-mutation (including empty output), and active QoS/device gaps retain admission.
-Buffer copies preserve this marker independently; it is not serialized.
-
 Persistent outputs must be appended to `FrameResults`; `OpChainContext` is
 transient and discarded after the execution step.
 
@@ -326,8 +320,9 @@ execution only while their running-time is earlier than the recovery point
 `event timestamp + lateness`. This ignores small spikes that the next frame has
 already recovered from and can skip multiple inference executions after a larger
 delay. The original video buffers are still forwarded with `FrameResultsMeta`
-(newly empty when no upstream result exists), allowing `opktracker` to emit
-prediction-only detections in the absence of new inference results. `opkinfer`
+and the same-frame region snapshot, preserving upstream results. Independently,
+[`opktracker`](opktracker.md#scheduling-and-lifecycle) advances on each arriving
+video buffer, including inactive and skipped inference frames. `opkinfer`
 posts a standard `GST_MESSAGE_QOS`
 for each skip. The policy is source-independent because both live sources and
 file playback map PTS onto pipeline running-time. It cannot interrupt inference

@@ -1260,15 +1260,13 @@ static GstFlowReturn gst_opkinfer_process_video_buffer(GstOpkInfer *self, GstBuf
         }
         members.pendingInvalidation.clear();
     }
-    // Auxiliary snapshots must not admit formerly metadata-free inactive frames to tracking.
-    if (!(snapshot.active ? opk::FrameResultsMeta::add(buffer)
-                          : opk::FrameResultsMeta::addAuxiliary(buffer))) {
+    if (!opk::FrameResultsMeta::has(buffer) && !opk::FrameResultsMeta::add(buffer)) {
         GST_ELEMENT_ERROR(self, RESOURCE, FAILED, ("Failed to attach FrameResultsMeta"), (nullptr));
         return GST_FLOW_ERROR;
     }
     const auto publishSkipped = [&]() {
         const auto result =
-            opk::FrameResultsMeta::mutateAuxiliary<GstFlowReturn>(buffer, [&](auto &results) {
+            opk::FrameResultsMeta::mutate<GstFlowReturn>(buffer, [&](auto &results) {
                 return gst_opkinfer_publish_region(self, buffer, results, snapshot);
             });
         if (std::holds_alternative<GstFlowReturn>(result) &&

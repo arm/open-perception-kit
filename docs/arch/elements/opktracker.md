@@ -20,6 +20,36 @@ limitations under the License.
 `opktracker` adds tracked identities, optional predictions and traces to
 FrameResults. It reads a synchronized property snapshot at each frame.
 
+## Scheduling and lifecycle
+
+Each arriving supported video buffer advances tracking exactly once, regardless of
+whether it carries metadata. Valid detections from the selected producers update
+tracks. Missing selected payloads and present-but-empty detections both mean no
+observations: tracks predict, age and eventually expire. ROI snapshots, performance
+measurements, unrelated outputs and other trackers do not control this scheduling.
+The tracker never fabricates detector output.
+
+With `max-missed-frames=5`, a track survives five unmatched buffers and expires on
+the sixth. Disabling an upstream detector does not freeze tracking while video
+continues. Pausing the pipeline stops progress when buffers stop; preroll and
+in-flight buffers still count. There is no independent timer. Missing or invalid
+media timestamps use the existing per-buffer fallback time step. Prediction and
+trace output flags control publication, not track aging.
+
+`STREAM_START`, `FLUSH_STOP` and a change to the negotiated video interpretation
+(including dimensions, pixel aspect ratio or colorimetry) clear local history,
+session and timing diagnostics, even without upstream inference. Initial and
+equivalent caps do not trigger an extra reset; invalid caps are not installed.
+Ordinary `SEGMENT`, `GAP` and `DISCONT` do not reset history.
+
+After forwarding a stream-start or flush-stop event, the tracker queues its own
+`ObjectTracks` and `TrackTraces` invalidation addresses. Caps changes queue the same
+addresses. Pending invalidation must reach downstream before the next buffer;
+flushing preserves all undelivered addresses, including upstream sources.
+[Typed input invalidation](../explicit-input-connections.md#image-state-invalidation)
+still resets only trackers connected to the affected addresses. Attachment,
+mutation and processing failures stop flow rather than silently skipping a tick.
+
 ## Properties
 
 In the table, **Live** permits
@@ -37,7 +67,7 @@ writes to those states. Read-only entries cannot be set.
 | `reid-reassociate-threshold` | Minimum similarity for restoring a dormant track; values ≤ 0 disable dormant reassociation. | `0.65` | Float, −1–1; e.g. `0.75`. | Live |
 | `dormant-track-history-seconds` | Retention of expired track embeddings for reassociation. | `8.0` | Float seconds, 0–G_MAXFLOAT; e.g. `10.0`. | Live |
 | `iou-threshold` | Minimum intersection-over-union for matching detections to tracks. | `0.3` | Float, 0–1; e.g. `0.4`. | Live |
-| `max-missed-frames` | Number of unmatched frames before expiring a track. | `5` | Integer, 0–2147483647; e.g. `10`. | Live |
+| `max-missed-frames` | Number of unmatched buffers to keep a track alive; the next expires it. | `5` | Integer, 0–2147483647; e.g. `10`. | Live |
 | `min-hits-to-confirm` | Hits required before showing a track. | `5` | Integer, 1–2147483647; e.g. `3`. | Live |
 | `append-track-id-to-text` | Request ID/association suffixes on rendered track labels; stored labels remain original. | `true` | `true`, `false` | Live |
 | `trace-history-seconds` | Elapsed-time window retained for track traces, independent of forced Kalman timing. | `5.0` | Float seconds, 0–G_MAXFLOAT; e.g. `2.0`. | Live |
@@ -83,7 +113,8 @@ invalid, zero or missing vectors cannot create a similarity score. Hybrid mode
 falls back to IoU when no usable comparison exists; embedding-only mode does not.
 See [embedding spaces and selection](../perception.md#embedding-spaces-and-selection).
 
-Each processing step publishes `ObjectTracks`, even when no tracks are confirmed
-or all tracks have expired. With `emit-trace=true`, `TrackTraces` is also present
+Each arriving buffer publishes `ObjectTracks`, including a fresh or unconnected
+tracker, when no tracks are confirmed, or when all tracks have expired.
+With `emit-trace=true`, `TrackTraces` is also present
 with an empty collection when no history is ready. Disabling trace output omits
 that root; an empty result is not the same as disabled or unavailable output.

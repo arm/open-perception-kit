@@ -808,6 +808,14 @@ test(
 )
 test('opktracker_matching_tests', opktracker_matching_tests)
 test('opktracker_tracking_output_tests', opktracker_tracking_output_tests)
+opktracker_pipeline_tests = executable(
+  'opktracker_pipeline_tests', ['opktracker_pipeline_test.cpp'],
+  include_directories : [common_include],
+  cpp_args : ['-DOPK_TRACKER_PATH="' + gstopktracker.full_path() + '"'],
+  dependencies : [gtest_main_dep, gtest_dep, opk_deps],
+  link_with : [common],
+)
+test('opktracker_pipeline_tests', opktracker_pipeline_tests, depends : [gstopktracker])
 test('webrtc_session_tests', webrtc_session_tests)
 test(
   'opksrc_audio',

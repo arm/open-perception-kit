@@ -13,7 +13,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-"""Live buffer-boundary configuration, targeted resets and native admission."""
+"""Live buffer-boundary configuration, targeted resets and tracker scheduling."""
 import json
 from pathlib import Path
 import sys
@@ -41,7 +41,8 @@ class InferenceRegionPipelineTest(unittest.TestCase):
         cls.Gst = load_gstreamer_plugins([Path(path).resolve() for path in sys.argv[2:]])
         import gi
         gi.require_version("GstVideo", "1.0")
-        from gi.repository import GstVideo
+        from gi.repository import GObject, GstVideo
+        cls.GObject = GObject
         cls.GstVideo = GstVideo
 
     def setUp(self):
@@ -92,6 +93,8 @@ class InferenceRegionPipelineTest(unittest.TestCase):
             message = pipeline.get_bus().pop_filtered(self.Gst.MessageType.ERROR)
             self.fail(str(message.parse_error()) if message else "buffer timed out")
         buffer = sample.get_buffer()
+        self.assertEqual(buffer.get_n_meta(self.GObject.type_from_name(
+            "com_arm_opk_meta_FrameResultsAPI_v2")), 1)
         info = self.GstVideo.VideoInfo.new_from_caps(sample.get_caps())
         self.assertEqual(buffer.get_size(), info.size)
         self.assertEqual(buffer.extract_dup(0, buffer.get_size()), bytes([19]) * info.size)
@@ -253,18 +256,23 @@ class InferenceRegionPipelineTest(unittest.TestCase):
         self.assertEqual(infer.get_property("roi"), accepted)
         self.assertIsNone(pipeline.get_by_name("frames").emit("try-pull-sample", 0))
 
-    def test_inactive_auxiliary_metadata_does_not_admit_tracker_but_active_qos_does(self):
+    def test_inactive_and_active_qos_buffers_advance_tracker(self):
         pipeline = self.pipeline(
             active=False, extra=f'opkinfer name=shadow active=false opchain-path="{self.other_descriptor}" ! ')
         infer = pipeline.get_by_name("infer")
         packet = self.push(pipeline)
-        self.assertEqual(list(packet.for_each(ObjectTracksT)), [])
+        self.assertEqual(len(list(packet.for_each(ObjectTracksT))), 2)
+        self.assertEqual(self.tracks(packet), [])
         self.assertFalse(self.region(packet).explicitlyConfigured)
         infer.set_property("active", True)
         observed = self.push(pipeline)
         session = self.tracks(observed)[0].identity.sessionId
+        self.assertEqual(self.tracks(observed)[0].sample.frameIndex, 2)
         infer.set_property("active", False)
-        self.assertEqual(list(self.push(pipeline).for_each(ObjectTracksT)), [])
+        inactive = self.tracks(self.push(pipeline))[0]
+        self.assertEqual(inactive.identity.sessionId, session)
+        self.assertEqual(inactive.sample.state, TrackObservationState.Predicted)
+        self.assertEqual(inactive.sample.frameIndex, 3)
         infer.set_property("active", True)
         infer.set_property("qos-enabled", True)
         self.assertTrue(infer.get_static_pad("src").send_event(self.Gst.Event.new_qos(
@@ -272,11 +280,11 @@ class InferenceRegionPipelineTest(unittest.TestCase):
         predicted = self.tracks(self.push(pipeline))[0]
         self.assertEqual(predicted.identity.sessionId, session)
         self.assertEqual(predicted.sample.state, TrackObservationState.Predicted)
-        self.assertEqual(predicted.sample.frameIndex, 2)
+        self.assertEqual(predicted.sample.frameIndex, 4)
         infer.set_property("roi", ROI)
         self.assertEqual(self.tracks(self.push(pipeline)), [])  # Reset before the skipped buffer.
 
-    def test_ordinary_upstream_metadata_keeps_inactive_admission(self):
+    def test_independent_upstream_producer_survives_inactive_inference(self):
         pipeline = self.pipeline(independent=True, active=False)
         first = self.tracks(self.push(pipeline), "unrelated")[0]
         second = self.tracks(self.push(pipeline), "unrelated")[0]
@@ -503,6 +511,8 @@ class InferenceRegionPipelineTest(unittest.TestCase):
         self.assertIn('open_perception_kit.metadata.ObjectTracks', attempts[-1])
         self.assertIn('open_perception_kit.metadata.TrackTraces', attempts[-1])
         self.assertIn('tracker/tracker', attempts[-1])
+        self.assertIn(BOXES, attempts[-1])
+        self.assertIn('infer/opk-test-qos-delay-Delay-0', attempts[-1])
         self.assertIsNone(pipeline.get_bus().pop_filtered(self.Gst.MessageType.ERROR))
 
 

@@ -35,10 +35,10 @@ struct FrameResultsMetaTraits {
 
     static const std::string_view api_name() {
         // Native metadata layout includes a shared cache; not the wire format.
-        return "com_arm_opk_meta_FrameResultsAPI_v3";
+        return "com_arm_opk_meta_FrameResultsAPI_v2";
     }
     static const std::string_view meta_name() {
-        return "com_arm_opk_meta_FrameResults_v3";
+        return "com_arm_opk_meta_FrameResults_v2";
     }
     /**
      * Keep "GST_META_TAG_VIDEO_STR" as the only tag, followed by nullptr. GStreamer
@@ -62,48 +62,6 @@ struct FrameResultsMetaTraits {
     }
 };
 
-class FrameResultsMeta : public Meta<FrameResultsMetaTraits, FrameResultsPacket, true> {
-    using Base = Meta<FrameResultsMetaTraits, FrameResultsPacket, true>;
-
-  public:
-    /// Native scheduling provenance, deliberately absent from serialized packets.
-    static bool auxiliaryOnly(GstBuffer *const buffer) {
-        const auto *const meta = get(buffer);
-        return meta && meta->auxiliaryOnly;
-    }
-    static GstMeta *addAuxiliary(GstBuffer *const buffer) {
-        if (auto *const meta = get(buffer))
-            return &meta->meta;
-        auto *const added = Base::add(buffer);
-        if (added)
-            get(buffer)->auxiliaryOnly = true;
-        return added;
-    }
-    static GstMeta *add(GstBuffer *const buffer) {
-        if (auto *const meta = get(buffer)) {
-            meta->auxiliaryOnly = false;
-            return &meta->meta;
-        }
-        return Base::add(buffer);
-    }
-    static GstMeta *add(GstBuffer *const buffer, Payload payload) {
-        // Preserve the explicit-payload attachment API; never discard its value.
-        if (auto *const meta = get(buffer))
-            meta->auxiliaryOnly = false;
-        return Base::add(buffer, std::move(payload));
-    }
-    template <class R>
-    static std::variant<R, MetaError> mutate(GstBuffer *const buffer,
-                                             std::function<R(Payload &)> &&fn) {
-        if (auto *const meta = get(buffer))
-            meta->auxiliaryOnly = false;
-        return Base::mutate<R>(buffer, std::move(fn));
-    }
-    template <class R>
-    static std::variant<R, MetaError> mutateAuxiliary(GstBuffer *const buffer,
-                                                      std::function<R(Payload &)> &&fn) {
-        return Base::mutate<R>(buffer, std::move(fn));
-    }
-};
+using FrameResultsMeta = Meta<FrameResultsMetaTraits, FrameResultsPacket>;
 
 } // namespace opk
