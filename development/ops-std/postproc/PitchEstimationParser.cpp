@@ -16,11 +16,10 @@
  */
 
 #include "postproc/PitchEstimationParser.h"
+#include "Log.h"
 #include "opk/AudioResults.h"
 #include <algorithm>
 #include <cmath>
-#include <cstdio>
-#include <fmt/core.h>
 #include <limits>
 
 namespace opk::stdop::postproc {
@@ -196,11 +195,10 @@ opk::Result<void> PitchEstimationParser::parse(const opk::TensorParser::Input &i
                                             .inferElementId = input.inferenceInfo.inferElementId,
                                             .producer = &input.producerInfo});
     if (input.attributes.getBoolOrDefault("log", false) && estimate->frequency_hz.has_value()) {
-        fmt::print(stderr,
-                   "Pitch [{}]: {:.2f} Hz (periodicity={:.3f})\n",
-                   input.inferenceInfo.modelName,
-                   estimate->frequency_hz.value_or(0.0f),
-                   *estimate->periodicity);
+        opk::log::info("Pitch [{}]: {:.2f} Hz (periodicity={:.3f})\n",
+                       input.inferenceInfo.modelName,
+                       estimate->frequency_hz.value_or(0.0f),
+                       *estimate->periodicity);
     }
     payload.estimates.push_back(std::move(estimate));
     results.add(std::move(payload));

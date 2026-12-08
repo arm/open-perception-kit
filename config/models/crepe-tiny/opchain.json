@@ -1,5 +1,5 @@
 {
-  "version": "2.4.0",
+  "version": "2.4.1",
   "name": "crepe-tiny",
   "displayName": "CREPE tiny pitch",
   "task": "Pitch estimation",
@@ -19,7 +19,8 @@
     {
       "id": "opk-onnx-ops/Inference",
       "attributes": {
-        "modelDescriptor": "model.json"
+        "modelDescriptor": "model.json",
+        "intraOpNumThreads": 1
       }
     },
     {
