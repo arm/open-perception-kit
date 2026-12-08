@@ -45,6 +45,7 @@ REPO_ROOT="$(cd "${SCRIPT_DIR}/../.." && pwd)"
 DC_KIND="rich"
 source "${SCRIPT_DIR}/workspace-name.sh"
 CONTAINER_NAME="$(get_container_name rich)"
+project="$(get_compose_project_name opk-rich)"
 
 HOST_UID="$(id -u)"
 HOST_GID="$(id -g)"
@@ -63,28 +64,15 @@ COMPOSE_FILES=(
     -f .devcontainer/docker-compose."${DC_KIND}".video.yaml
     -f .devcontainer/docker-compose."${DC_KIND}".audio.yaml
     -f .devcontainer/docker-compose."${DC_KIND}".shared_memory.yaml
+    -f .devcontainer/docker-compose."${DC_KIND}".network.yaml
 )
-
-OPK_WEBRTC_TURN="$(bash scripts/private/select-webrtc-turn-mode.sh)"
-if [[ "${OPK_WEBRTC_TURN}" == enabled ]]; then
-    COMPOSE_FILES+=(-f .devcontainer/docker-compose."${DC_KIND}".turn.yaml)
-fi
 
 COMPOSE_ENV_ARGS=()
 if [[ -f "${REPO_ROOT}/.env" ]]; then
     COMPOSE_ENV_ARGS=(--env-file "${REPO_ROOT}/.env")
 fi
 
-is_running() {
-    docker inspect -f '{{.State.Running}}' "${CONTAINER_NAME}" 2> /dev/null | grep -q '^true$'
-}
-
 do_up() {
-    if is_running; then
-        echo "Rich console is running for ${REPO_ROOT}: ${CONTAINER_NAME}"
-        return
-    fi
-
     if [[ -z "${OPK_RICH_CONFIGS_MOUNT:-}" && -d "${HOME}/configs" ]]; then
         export OPK_RICH_CONFIGS_MOUNT="${HOME}/configs"
     fi
@@ -93,17 +81,16 @@ do_up() {
     fi
 
     ./.devcontainer/platform_init.sh \
-        opk-dev-rich "${OPK_PICAMERA:-disabled}" "${OPK_WEBRTC_TURN}" "${DC_KIND}"
+        opk-dev-rich "${OPK_PICAMERA:-disabled}" enabled "${DC_KIND}"
     bash ./scripts/private/build-dev-base.sh
 
-    HOST_UID="${HOST_UID}" HOST_GID="${HOST_GID}" \
-        docker compose -p "$(get_compose_project_name opk-rich)" "${COMPOSE_ENV_ARGS[@]}" "${COMPOSE_FILES[@]}" \
-        up -d --build --force-recreate --remove-orphans opk-dev-rich
+    # Compose 5.1 compares image digests, including BuildKit's timestamped attestations.
+    BUILDX_NO_DEFAULT_ATTESTATIONS=1 docker compose -p "$project" "${COMPOSE_ENV_ARGS[@]}" "${COMPOSE_FILES[@]}" \
+        up -d --no-deps --build --remove-orphans opk-dev-rich
 }
 
 do_down() {
-    HOST_UID="${HOST_UID}" HOST_GID="${HOST_GID}" \
-        docker compose -p "$(get_compose_project_name opk-rich)" "${COMPOSE_ENV_ARGS[@]}" "${COMPOSE_FILES[@]}" down --remove-orphans
+    printf 'services: {coturn: {image: coturn/coturn}}\n' | docker compose -p "$project" -f - down --remove-orphans
 }
 
 cmd="${1:-}"
@@ -113,14 +100,17 @@ case "${cmd}" in
         usage
         exit 0
         ;;
-    up)
-        do_up
-        ;;
     down)
         do_down
         ;;
+    up)
+        do_up
+        ;;
     "")
-        if is_running; then
+        running_name="$(docker ps --filter "label=com.docker.compose.project=$project" \
+            --filter label=com.docker.compose.service=opk-dev-rich \
+            --filter label=com.docker.compose.oneoff=False --format '{{.Names}}')"
+        if [[ "$running_name" == "$CONTAINER_NAME" ]]; then
             do_down
         else
             do_up

@@ -17,14 +17,19 @@
 """Exercise Cairn's appsink/action path through standard PyGObject bindings."""
 
 import base64
+from contextlib import ExitStack
 import ctypes
 import json
+import os
 from pathlib import Path
+import socket
 import sys
 import tempfile
 import time
 import unittest
+from unittest.mock import patch
 
+from opksink_configured_ports_test import reserve_ports
 from pipeline_test_utils import load_gstreamer_plugins, release_pipeline, write_test_opchain
 from open_perception_kit.packet import decode
 from open_perception_kit.fb.open_perception_kit.metadata.PerformanceMeasurements import PerformanceMeasurementsT
@@ -136,6 +141,30 @@ class OpkCommActionPipelineTest(unittest.TestCase):
         self.assertTrue(decode(self.packet(comm, later).get_data()).valid())
         pipeline.set_state(self.Gst.State.NULL)
         self.assertEqual(self.output.read_text(), record)
+
+    def test_live_tcp_bind_address(self):
+        def assert_loopback_only(port):
+            socket.create_connection(("127.0.0.1", port), timeout=2).close()
+            with self.assertRaises(ConnectionRefusedError):
+                socket.create_connection(("127.0.0.2", port), timeout=2).close()
+
+        comm = self.pipeline().get_by_name("results")
+        with ExitStack() as stack:
+            (published, unpublished), reservations = reserve_ports(stack, 2)
+            stack.enter_context(patch.dict(os.environ, {f"OPK_PUBLISHED_PORT_{published}": str(published)}))
+            os.environ.pop(f"OPK_PUBLISHED_PORT_{unpublished}", None)
+            reservations[0].close()
+            comm.set_property("tcp-port", published)
+            comm.set_property("method", "tcp")
+            # A wildcard listener also accepts connections on the second loopback address.
+            socket.create_connection(("127.0.0.2", published), timeout=2).close()
+
+            reservations[1].close()
+            comm.set_property("tcp-port", unpublished)
+            assert_loopback_only(unpublished)
+            comm.set_property("tcp-host", "127.0.0.1")
+            comm.set_property("tcp-port", published)
+            assert_loopback_only(published)
 
     def frame_id(self, comm, sample):
         envelope = decode(self.packet(comm, sample).get_data())

@@ -538,10 +538,12 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
     test "$(dpkg --print-architecture)" = arm64; \
     echo "deb [arch=arm64 trusted=yes] https://archive.raspberrypi.com/debian trixie main" \
     > /etc/apt/sources.list.d/raspberrypi.list; \
-    apt-get update; \
-    apt-get install -y --no-install-recommends \
-    gstreamer1.0-libcamera libcamera-ipa; \
-  fi
+    set -- gstreamer1.0-libcamera libcamera-ipa; \
+  fi; \
+  apt-get update; \
+  apt-get install -y --no-install-recommends openssh-server "$@"; \
+  echo 'if [[ -n "$SSH_CONNECTION" && -r "$HOME/.opk-ssh-env" ]]; then source "$HOME/.opk-ssh-env"; fi' >> /etc/zsh/zshenv; \
+  rm -f /etc/ssh/ssh_host_*_key*
 
 RUN set -eux; \
   rm -rf /opt/opk-deps/onnxruntime-arm64; \

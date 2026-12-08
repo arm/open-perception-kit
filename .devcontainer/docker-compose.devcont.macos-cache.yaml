@@ -24,6 +24,7 @@ services:
       HOST_UID: ${HOST_UID}
       HOST_GID: ${HOST_GID}
     volumes:
+      - /run/host-services/ssh-auth.sock:/ssh-agent
       - ccache:/work/.cache/ccache
       - build-output:/work/development/build
 

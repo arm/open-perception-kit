@@ -23,14 +23,9 @@ TARGET_SERVICE_KIND="${1:-opk-dev}"
 OPK_PICAMERA="${2:-disabled}"
 OPK_WEBRTC_TURN="${3:-disabled}"
 TARGET_CONTAINER_KIND="${4:-devcont}"
-OPK_BUILD_BASE_IMAGE="${OPK_BUILD_BASE_IMAGE:-${OPK_DEV_CONTAINER_NAME:-open-perception-kit}-build-base}"
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
 cd "$ROOT_DIR"
-
-if [[ "${OPK_WEBRTC_TURN}" == auto ]]; then
-    OPK_WEBRTC_TURN="$(bash scripts/private/select-webrtc-turn-mode.sh)"
-fi
 
 case "${OPK_PICAMERA}" in
     enabled | disabled) ;;
@@ -52,6 +47,13 @@ if [[ ! "${TARGET_CONTAINER_KIND}" =~ ^[a-zA-Z0-9_-]+$ ]]; then
     echo "Error: container kind contains unsupported characters." >&2
     exit 2
 fi
+
+# CLI and VS Code write the same checkout files. Bash holds the lock until this script exits.
+# This lock is needed to avoid race condition between concurrent CLI and VSCode starts from
+# the same workspace.
+mkdir -p .cache/ccache "${OPK_CCACHE_PATH:-.cache/ccache}"
+exec 9>> .cache/platform-init.lock
+python3 -c 'import fcntl, sys; fcntl.flock(sys.stdin, fcntl.LOCK_EX)' <&9
 
 upsert_env_value() {
     local file="$1"
@@ -83,13 +85,37 @@ else
     project_prefix=opk-dev
 fi
 workspace_project="$(get_compose_project_name "$project_prefix")"
+OPK_BUILD_BASE_IMAGE="${OPK_BUILD_BASE_IMAGE:-${workspace_project}-build-base}"
 workspace_container="$(get_container_name "$TARGET_CONTAINER_KIND")"
 printf 'name: %s\nservices:\n  %s:\n    container_name: %s\n' \
     "$workspace_project" "$TARGET_SERVICE_KIND" "$workspace_container" > \
     ".devcontainer/docker-compose.${TARGET_CONTAINER_KIND}.workspace.yaml"
+if [[ "$TARGET_CONTAINER_KIND" == devcont ]]; then
+    platform_override=.devcontainer/docker-compose.devcont.platform.yaml
+    if [[ "$(uname -s)" == Darwin ]]; then
+        cp .devcontainer/docker-compose.devcont.macos-cache.yaml "$platform_override"
+        for env_file in .env .devcontainer/.env; do
+            upsert_env_value "$env_file" HOST_UID "$(id -u)"
+            upsert_env_value "$env_file" HOST_GID "$(id -g)"
+        done
+    elif [[ -n "${XDG_RUNTIME_DIR:-}" && -d "$XDG_RUNTIME_DIR" ]]; then
+        cp .devcontainer/docker-compose.devcont.wayland.yaml "$platform_override"
+    else
+        printf 'services: {}\n' > "$platform_override"
+    fi
+fi
 if [[ "$TARGET_SERVICE_KIND" == opk-dev && "${5:-}" == vscode && "${OPK_WEBRTC_TURN}" == enabled ]]; then
-    printf '    restart: "no"\n  coturn:\n    restart: "no"\n' >> \
-        ".devcontainer/docker-compose.${TARGET_CONTAINER_KIND}.workspace.yaml"
+    # VS Code invokes Compose again outside this script, where its project override takes precedence.
+    editor_project="$(docker compose -f ".devcontainer/docker-compose.${TARGET_CONTAINER_KIND}.workspace.yaml" config --no-consistency --format json |
+        python3 -c 'import json, sys; print(json.load(sys.stdin)["name"])')"
+    if [[ "$editor_project" != "$workspace_project" ]]; then
+        echo "Unset COMPOSE_PROJECT_NAME to open this checkout as $workspace_project (resolved $editor_project)." >&2
+        exit 1
+    fi
+fi
+if [[ "$OPK_WEBRTC_TURN" == enabled ]]; then
+    turn_overrides="$(python3 scripts/private/workspace-network.py --export-turn-overrides "$workspace_project" "${OPK_COMPOSE_ENV_FILE:-}")"
+    eval "$turn_overrides"
 fi
 
 chmod +x scripts/private/dev-init.sh || true
@@ -97,20 +123,11 @@ touch devices.env
 bash ./scripts/private/dev-init.sh \
     "${TARGET_SERVICE_KIND}" "${TARGET_CONTAINER_KIND}" devices.env
 
-NETWORK_OVERRIDE=".devcontainer/docker-compose.${TARGET_CONTAINER_KIND}.network.yaml"
-TURN_OVERRIDE=".devcontainer/docker-compose.${TARGET_CONTAINER_KIND}.turn.yaml"
-if [[ "${OPK_WEBRTC_TURN}" = enabled ]]; then
-    cp "${TURN_OVERRIDE}" "${NETWORK_OVERRIDE}"
-else
-    printf "services:\n  %s: {}\n" "${TARGET_SERVICE_KIND}" > "${NETWORK_OVERRIDE}"
-fi
-
 upsert_env_value .env OPK_PICAMERA "$OPK_PICAMERA"
 upsert_env_value .devcontainer/.env OPK_PICAMERA "$OPK_PICAMERA"
 upsert_env_value devices.env OPK_PICAMERA "$OPK_PICAMERA"
 upsert_env_value .env OPK_BUILD_BASE_IMAGE "$OPK_BUILD_BASE_IMAGE"
 upsert_env_value .devcontainer/.env OPK_BUILD_BASE_IMAGE "$OPK_BUILD_BASE_IMAGE"
-upsert_env_value devices.env OPK_BUILD_BASE_IMAGE "$OPK_BUILD_BASE_IMAGE"
 # Compose build secrets require the source variable to exist. Keep only an empty
 # interpolation fallback on disk; an exported host HF_TOKEN overrides it.
 upsert_env_value .env HF_TOKEN ""
@@ -122,28 +139,14 @@ upsert_env_value .devcontainer/.env HF_DOWNLOAD_CACHEBUST "$HF_DOWNLOAD_CACHEBUS
 if [[ "${OPK_WEBRTC_TURN}" = enabled ]]; then
     chmod +x scripts/private/detect-webrtc-host-ip.sh || true
     WEBRTC_HOST_IP="${WEBRTC_HOST_IP:-"$(./scripts/private/detect-webrtc-host-ip.sh)"}"
-    OPK_WEBRTC_TURN_MIN_PORT="${OPK_WEBRTC_TURN_MIN_PORT:-49000}"
-    OPK_WEBRTC_TURN_MAX_PORT="${OPK_WEBRTC_TURN_MAX_PORT:-49050}"
-
-    for env_file in .env .devcontainer/.env devices.env; do
-        upsert_env_value "$env_file" WEBRTC_HOST_IP "$WEBRTC_HOST_IP"
-        upsert_env_value "$env_file" OPK_WEBRTC_TURN_MIN_PORT "$OPK_WEBRTC_TURN_MIN_PORT"
-        upsert_env_value "$env_file" OPK_WEBRTC_TURN_MAX_PORT "$OPK_WEBRTC_TURN_MAX_PORT"
-    done
-
-    echo "Using WebRTC host IP: ${WEBRTC_HOST_IP}"
-    echo "Using WebRTC TURN relay ports: ${OPK_WEBRTC_TURN_MIN_PORT}-${OPK_WEBRTC_TURN_MAX_PORT}"
-
+    export WEBRTC_HOST_IP
     if [[ "${TARGET_SERVICE_KIND}" == opk-dev && "${TARGET_CONTAINER_KIND}" == devcont && "${5:-}" == vscode ]]; then
         # VS Code can reuse running containers or start stopped ones without recreating them.
         workspace_containers="$(docker ps --all --filter "label=com.docker.compose.project=${workspace_project}" \
             --filter label=com.docker.compose.oneoff=False \
             --format '{{.ID}} {{.Label "com.docker.compose.service"}} {{.Label "com.docker.compose.project.config_files"}}')"
-        container_ids=()
         restart_ids=()
         dev_container=""
-        turn_container=""
-        refresh_containers=false
         while read -r container_id service config_files; do
             [[ -n "${container_id}" ]] || continue
             case "${service}" in
@@ -152,56 +155,31 @@ if [[ "${OPK_WEBRTC_TURN}" = enabled ]]; then
             esac
             case ",${config_files}," in
                 *"/.devcontainer/docker-compose.rich.yaml,"*) continue ;;
-                *"/.devcontainer/compose.devcont.yaml,"*) ;;
+                *"/.devcontainer/compose.devcont.yaml,"* | ",-,") ;;
                 *) continue ;;
             esac
             project_directory="$(docker inspect --format '{{index .Config.Labels "com.docker.compose.project.working_dir"}}' "${container_id}")"
             if [[ ! "${project_directory}" -ef "${ROOT_DIR}/.devcontainer" && ! "${project_directory}" -ef "${ROOT_DIR}" ]]; then
                 continue
             fi
-            container_ids+=("${container_id}")
             if [[ "${service}" == opk-dev ]]; then
                 dev_container="${container_id}"
-                container_settings="$(docker inspect --format '{{range .Config.Env}}{{println .}}{{end}}' "${container_id}")"
-                ip_prefix="WEBRTC_HOST_IP="
-            else
-                turn_container="${container_id}"
-                container_settings="$(docker inspect --format '{{range .Config.Cmd}}{{println .}}{{end}}' "${container_id}")"
-                ip_prefix="--external-ip="
             fi
-            stored_ip=""
-            while IFS= read -r setting; do
-                if [[ "${setting}" == "${ip_prefix}"* ]]; then
-                    stored_ip="${setting#"${ip_prefix}"}"
-                fi
-            done <<< "${container_settings}"
-            [[ "${stored_ip}" == "${WEBRTC_HOST_IP}" ]] || refresh_containers=true
             restart_policy="$(docker inspect --format '{{.HostConfig.RestartPolicy.Name}}' "${container_id}")"
             if [[ "${restart_policy}" != no ]]; then
                 restart_ids+=("${container_id}")
             fi
         done <<< "${workspace_containers}"
 
-        if [[ "${#container_ids[@]}" -gt 0 ]]; then
-            if [[ "${refresh_containers}" == true || -z "${dev_container}" || -z "${turn_container}" ]]; then
-                echo "Refreshing development containers for WebRTC."
-                docker rm -f "${container_ids[@]}" > /dev/null
-            else
-                if [[ "${#restart_ids[@]}" -gt 0 ]]; then
-                    docker update --restart=no "${restart_ids[@]}" > /dev/null
-                fi
-                dev_running="$(docker inspect --format '{{.State.Running}}' "${dev_container}")"
-                if [[ "${dev_running}" == true ]]; then
-                    turn_running="$(docker inspect --format '{{.State.Running}}' "${turn_container}")"
-                    if [[ "${turn_running}" == false ]]; then
-                        echo "Starting TURN relay."
-                        docker start "${turn_container}" > /dev/null
-                    fi
-                fi
-            fi
+        if [[ "${#restart_ids[@]}" -gt 0 ]]; then
+            docker update --restart=no "${restart_ids[@]}" > /dev/null
         fi
     fi
+    relay_name="$(get_container_name "$TARGET_CONTAINER_KIND" turn)"
+    python3 scripts/private/workspace-network.py "$workspace_project" "$TARGET_SERVICE_KIND" \
+        "$TARGET_CONTAINER_KIND" "$relay_name" "${dev_container:-}"
 else
+    printf 'services:\n  %s: {}\n' "$TARGET_SERVICE_KIND" > ".devcontainer/docker-compose.${TARGET_CONTAINER_KIND}.network.yaml"
     for env_file in .env .devcontainer/.env devices.env; do
         remove_env_value "$env_file" WEBRTC_HOST_IP
         remove_env_value "$env_file" OPK_WEBRTC_TURN_MIN_PORT

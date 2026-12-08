@@ -25,7 +25,7 @@ Enters the console based development environment.
 
 Notes:
   Requires the rich OPK development container to be running.
-  If it isn't running, start it with: ./scripts/private/run-console
+  If it isn't running, start it with: ./scripts/private/run-console.sh up
 EOF
 }
 
@@ -42,24 +42,16 @@ fi
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "${SCRIPT_DIR}/../.." && pwd)"
 
-DEV_ENV_FILE="devices.env"
-DC_KIND="rich"
 source "${SCRIPT_DIR}/workspace-name.sh"
 CONTAINER_NAME="$(get_container_name rich)"
 
 cd "${REPO_ROOT}"
 
 # Check if container is running
-if ! docker inspect -f '{{.State.Running}}' "${CONTAINER_NAME}" > /dev/null 2>&1; then
+if ! docker inspect -f '{{.State.Running}}' "${CONTAINER_NAME}" 2> /dev/null | grep -q '^true$'; then
     echo "Error: container '${CONTAINER_NAME}' is not running." >&2
-    echo "Please start it first by running: ./scripts/private/run-console" >&2
+    echo "Please start it first by running: ./scripts/private/run-console.sh up" >&2
     exit 1
 fi
 
-./scripts/private/dev-init.sh opk-dev-rich "$DC_KIND" "$DEV_ENV_FILE"
-
-DOCKER_EXEC_ENV_FILE_ARGS=()
-if [ -f "${REPO_ROOT}/${DEV_ENV_FILE}" ]; then
-    DOCKER_EXEC_ENV_FILE_ARGS=(--env-file "${REPO_ROOT}/${DEV_ENV_FILE}")
-fi
-docker exec -it -u dev "${DOCKER_EXEC_ENV_FILE_ARGS[@]}" -e TERM="$TERM" "${CONTAINER_NAME}" zsh
+docker exec -it -u dev -e TERM="$TERM" "${CONTAINER_NAME}" zsh
