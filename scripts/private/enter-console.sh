@@ -44,7 +44,8 @@ REPO_ROOT="$(cd "${SCRIPT_DIR}/../.." && pwd)"
 
 DEV_ENV_FILE="devices.env"
 DC_KIND="rich"
-CONTAINER_NAME="${OPK_RICH_CONTAINER_NAME:-opk-dev-rich}"
+source "${SCRIPT_DIR}/workspace-name.sh"
+CONTAINER_NAME="$(get_container_name rich)"
 
 cd "${REPO_ROOT}"
 

@@ -23,11 +23,14 @@ REPO_ROOT="$(cd "${SCRIPT_DIR}/../.." && pwd)"
 
 COMPOSE_FILES=(
     -f .devcontainer/compose.devcont.yaml
+    -f .devcontainer/docker-compose.devcont.workspace.yaml
 )
 
 command -v docker > /dev/null 2>&1 || exit 0
 
 cd "$REPO_ROOT"
+[[ -f .devcontainer/docker-compose.devcont.workspace.yaml ]] || exit 0
+source scripts/private/workspace-name.sh
 detect_output="$("${SCRIPT_DIR}/detect-environment.sh" --shell 2> /dev/null)" || true
 if [[ -n "$detect_output" ]]; then
     eval "$detect_output"
@@ -59,7 +62,7 @@ if docker compose version > /dev/null 2>&1; then
     if [[ "${CI:-}" == "true" || "${GITHUB_ACTIONS:-}" == "true" ]]; then
         DOWN_ARGS+=(--rmi local)
     fi
-    docker compose "${COMPOSE_FILES[@]}" "${DOWN_ARGS[@]}"
+    docker compose -p "$(get_compose_project_name opk-dev)" "${COMPOSE_FILES[@]}" "${DOWN_ARGS[@]}"
 fi
 
 if [[ "${CI:-}" == "true" || "${GITHUB_ACTIONS:-}" == "true" ]]; then

@@ -94,6 +94,7 @@ CONTAINER_READY_FILE="/tmp/opk-development-entrypoint-ready"
 
 COMPOSE_FILES=(
     -f .devcontainer/compose.devcont.yaml
+    -f .devcontainer/docker-compose.devcont.workspace.yaml
     -f .devcontainer/docker-compose.ssh-agent.yaml
     -f .devcontainer/docker-compose.devcont.video.yaml
     -f .devcontainer/docker-compose.devcont.audio.yaml
@@ -103,7 +104,8 @@ if [[ -n "${XDG_RUNTIME_DIR:-}" && -d "${XDG_RUNTIME_DIR}" ]]; then
     COMPOSE_FILES+=(-f .devcontainer/docker-compose.devcont.wayland.yaml)
 fi
 
-COMPOSE_COMMAND=(docker compose)
+source "${REPO_ROOT}/scripts/private/workspace-name.sh"
+COMPOSE_COMMAND=(docker compose -p "$(get_compose_project_name opk-dev)")
 if [[ -n "${COMPOSE_ENV_FILE}" ]]; then
     COMPOSE_COMMAND+=(--env-file "${COMPOSE_ENV_FILE}")
 fi

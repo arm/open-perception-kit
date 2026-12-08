@@ -43,7 +43,8 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "${SCRIPT_DIR}/../.." && pwd)"
 
 DC_KIND="rich"
-CONTAINER_NAME="${OPK_RICH_CONTAINER_NAME:-opk-dev-rich}"
+source "${SCRIPT_DIR}/workspace-name.sh"
+CONTAINER_NAME="$(get_container_name rich)"
 
 HOST_UID="$(id -u)"
 HOST_GID="$(id -g)"
@@ -58,6 +59,7 @@ cd "${REPO_ROOT}"
 COMPOSE_FILES=(
     -f .devcontainer/compose.devcont.yaml
     -f .devcontainer/docker-compose."${DC_KIND}".yaml
+    -f .devcontainer/docker-compose."${DC_KIND}".workspace.yaml
     -f .devcontainer/docker-compose."${DC_KIND}".video.yaml
     -f .devcontainer/docker-compose."${DC_KIND}".audio.yaml
     -f .devcontainer/docker-compose."${DC_KIND}".shared_memory.yaml
@@ -78,7 +80,10 @@ is_running() {
 }
 
 do_up() {
-    export OPK_RICH_CONTAINER_NAME="${CONTAINER_NAME}"
+    if is_running; then
+        echo "Rich console is running for ${REPO_ROOT}: ${CONTAINER_NAME}"
+        return
+    fi
 
     if [[ -z "${OPK_RICH_CONFIGS_MOUNT:-}" && -d "${HOME}/configs" ]]; then
         export OPK_RICH_CONFIGS_MOUNT="${HOME}/configs"
@@ -92,13 +97,13 @@ do_up() {
     bash ./scripts/private/build-dev-base.sh
 
     HOST_UID="${HOST_UID}" HOST_GID="${HOST_GID}" \
-        docker compose "${COMPOSE_ENV_ARGS[@]}" "${COMPOSE_FILES[@]}" \
+        docker compose -p "$(get_compose_project_name opk-rich)" "${COMPOSE_ENV_ARGS[@]}" "${COMPOSE_FILES[@]}" \
         up -d --build --force-recreate --remove-orphans opk-dev-rich
 }
 
 do_down() {
     HOST_UID="${HOST_UID}" HOST_GID="${HOST_GID}" \
-        docker compose "${COMPOSE_ENV_ARGS[@]}" "${COMPOSE_FILES[@]}" down --remove-orphans
+        docker compose -p "$(get_compose_project_name opk-rich)" "${COMPOSE_ENV_ARGS[@]}" "${COMPOSE_FILES[@]}" down --remove-orphans
 }
 
 cmd="${1:-}"

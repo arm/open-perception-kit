@@ -128,6 +128,8 @@ class PlatformInitScriptTests(unittest.TestCase):
             REPOSITORY_ROOT / PLATFORM_INIT_PATH,
             self.checkout / PLATFORM_INIT_PATH,
         )
+        helper = Path("scripts/private/workspace-name.sh")
+        shutil.copy2(REPOSITORY_ROOT / helper, self.checkout / helper)
         for kind in ("devcont", "rich"):
             name = f".devcontainer/docker-compose.{kind}.turn.yaml"
             shutil.copy2(REPOSITORY_ROOT / name, self.checkout / name)
@@ -165,8 +167,8 @@ class PlatformInitScriptTests(unittest.TestCase):
             capture_output=True,
             text=True,
             check=True,
-        ).stdout.strip()[:12]
-        self.project = f"opk-dev-{workspace_hash}"
+        ).stdout.strip()[:8]
+        self.project = f"opk-dev-checkout-with-spaces-{workspace_hash}"
 
     def container(
         self,
@@ -248,7 +250,7 @@ class PlatformInitScriptTests(unittest.TestCase):
             environment["WEBRTC_HOST_IP"] = explicit_ip
         arguments = [service, "disabled", turn, kind]
         if cleanup:
-            arguments.append("stop-other-devcontainers")
+            arguments.append("vscode")
         return subprocess.run(
             ["bash", str(self.checkout / PLATFORM_INIT_PATH), *arguments],
             cwd=self.temporary_root,
