@@ -20,6 +20,7 @@
 #include <fcntl.h>
 #include <memory>
 #include <mutex>
+#include <string>
 #include <sys/stat.h>
 #include <unistd.h>
 #include <vector>
@@ -132,6 +133,17 @@ static const char *gst_opk_comm_method_name(GstOpkCommMethod method) {
     }
 }
 
+constexpr guint kDefaultTcpPort = 7001;
+
+static const char *default_tcp_host(const guint port) {
+    const auto key = "OPK_PUBLISHED_PORT_" + std::to_string(port);
+    return g_getenv(key.c_str()) != nullptr ? "0.0.0.0" : "127.0.0.1";
+}
+
+static const char *tcp_bind_host(const GstOpkComm *self) {
+    return self->tcp_host != nullptr ? self->tcp_host : default_tcp_host(self->tcp_port);
+}
+
 static gchar *gst_opk_comm_open_failure_details(const GstOpkComm *self) {
     return g_strdup_printf("method=%s file-name='%s' ws-port=%u endpoint='%s' "
                            "tcp-host='%s' tcp-port=%u",
@@ -139,7 +151,7 @@ static gchar *gst_opk_comm_open_failure_details(const GstOpkComm *self) {
                            self->file_name ? self->file_name : "",
                            self->ws_port,
                            self->endpoint ? self->endpoint : "",
-                           self->tcp_host ? self->tcp_host : "",
+                           tcp_bind_host(self),
                            self->tcp_port);
 }
 
@@ -165,7 +177,7 @@ static bool gst_opk_comm_open_io(GstOpkComm *self) {
         break;
     case GST_OPK_COMM_METHOD_TCP:
         self->priv->writer = std::make_unique<TcpWriter>(
-            self, self->tcp_host ? self->tcp_host : "", static_cast<uint16_t>(self->tcp_port), 5);
+            self, tcp_bind_host(self), static_cast<uint16_t>(self->tcp_port), 5);
         success = self->priv->writer->start();
         break;
     default:
@@ -330,9 +342,6 @@ static void gst_opk_comm_set_property(GObject *object,
     case PropertyId::TcpHost:
         g_free(self->tcp_host);
         self->tcp_host = g_value_dup_string(value);
-        if (self->tcp_host == nullptr) {
-            self->tcp_host = g_strdup("127.0.0.1");
-        }
         break;
 
     case PropertyId::TcpPort:
@@ -384,7 +393,7 @@ static void gst_opk_comm_get_property(GObject *object,
         break;
 
     case PropertyId::TcpHost:
-        g_value_set_string(value, self->tcp_host);
+        g_value_set_string(value, tcp_bind_host(self));
         break;
 
     case PropertyId::TcpPort:
@@ -489,7 +498,7 @@ static void gst_opk_comm_class_init(GstOpkCommClass *self) {
                             "Bind host used when method=tcp"
                             "; Changeable while playing; synchronous reopen disconnects clients "
                             "and may discard queued output",
-                            "127.0.0.1",
+                            default_tcp_host(kDefaultTcpPort),
                             livePropertyFlags));
 
     g_object_class_install_property(
@@ -502,7 +511,7 @@ static void gst_opk_comm_class_init(GstOpkCommClass *self) {
                           "may discard queued output",
                           1,
                           65535,
-                          7001,
+                          kDefaultTcpPort,
                           livePropertyFlags));
 
     /* Add pad templates so the element has sink/src pads */
@@ -528,8 +537,8 @@ static void gst_opk_comm_init(GstOpkComm *self) {
     self->file_name = g_strdup("-");
     self->ws_port = 8002;
     self->endpoint = g_strdup("/ws");
-    self->tcp_host = g_strdup("127.0.0.1");
-    self->tcp_port = 7001;
+    self->tcp_host = nullptr;
+    self->tcp_port = kDefaultTcpPort;
 
     self->priv = new GstOpkCommPrivate{};
 

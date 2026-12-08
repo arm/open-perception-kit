@@ -5,24 +5,21 @@
     "${localWorkspaceFolder}/.devcontainer/docker-compose.devcont.video.yaml",
     "${localWorkspaceFolder}/.devcontainer/docker-compose.devcont.audio.yaml",
     "${localWorkspaceFolder}/.devcontainer/docker-compose.devcont.shared_memory.yaml",
+    "${localWorkspaceFolder}/.devcontainer/docker-compose.devcont.platform.yaml",
     "${localWorkspaceFolder}/.devcontainer/docker-compose.devcont.network.yaml",
     "${localWorkspaceFolder}/.devcontainer/docker-compose.devcont.workspace.yaml"
   ],
   "service": "opk-dev",
   "remoteUser": "dev",
   "workspaceFolder": "/work",
-  "initializeCommand": "bash .devcontainer/platform_init.sh opk-dev disabled auto devcont vscode && bash scripts/private/build-dev-base.sh",
+  "initializeCommand": "bash .devcontainer/platform_init.sh opk-dev disabled enabled devcont vscode && bash scripts/private/build-dev-base.sh",
   "containerEnv": {
     "CONTAINER_TYPE": "default",
     "HOST_OS": "${localEnv:OSTYPE}",
     "HOST_DISPLAY": "${localEnv:DISPLAY}"
   },
-  "features": {
-    "ghcr.io/devcontainers/features/sshd:1": {}
-  },
-  "overrideCommand": true,
+  "overrideCommand": false,
   "postCreateCommand": "bash .devcontainer/devsetup.sh",
-  "init": true,
   "shutdownAction": "stopCompose",
   "customizations": {
     "vscode": {
