@@ -23,6 +23,12 @@ follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.1.5]
+
+OPK retains the planned 0.1.5 product version as an explicit exception to the
+pre-1.0 minor-version rule for new functionality. This release ships the
+independently versioned SDK 1.2.0.
+
 ### Added
 
 - Restore YAMNet audio-event classification with model downloads, log-mel
@@ -31,12 +37,38 @@ follow [Semantic Versioning](https://semver.org/).
 - Add CREPE tiny monophonic pitch detection with pinned model downloads, PCM
   normalization and configurable pitch decoding and voicing thresholds. Publish
   typed `PitchEstimates` results and provide a browser microphone pipeline with
-  WebRTC playback, WebSocket results and optional terminal logging.
+  WebRTC playback, WebSocket results and optional logging of voiced estimates.
+- Add a WAV-file keyword-spotting example that publishes word candidates as
+  `Classifications` results. Keyword assessments use `subject_id` to reference
+  an `AudioWindows` observation with source and timing information, including
+  when an assessment completes without a candidate.
+- Save a binary FrameResults packet from single-image `opchain-exec` runs with
+  `--packet-out`. In GStreamer applications, use the `opkcomm` `serialize-results`
+  action to read the packet associated with the exact buffer pulled from appsink.
+- Stream runtime logs to the WebUI Debug log with replay and filters for log
+  source, severity and stage. The runtime log WebSocket uses port 8005 by default.
+- Publish SDK consumer guides with executable examples for C++, Python, Rust and
+  TypeScript. Include language-specific READMEs and offline reference material in
+  SDK packages. Document breakpoint debugging for Python postprocessors.
 
 ### Changed
 
-- Bump the independent SDK version to 1.1.0 for the backward-compatible
-  `PitchEstimates` payload addition and regenerate all language SDKs and integrations.
+- Release SDK 1.2.0 with the new `PitchEstimates` and `AudioWindows` payloads.
+  Use FlatBuffers 25.12.19 for the compiler and C++ and Rust SDKs, and include
+  the 25.12.19 Python runtime in the SDK bundle. TypeScript uses 25.9.23.
+- Support OpChain format 2.4, including the new audio preprocessing and
+  postprocessing settings.
+- Reduce CPU usage in the YAMNet and CREPE tiny presets by using one ONNX
+  Runtime intra-op thread. Route optional parser output through OPK logging.
+
+### Fixed
+
+- Restore native FlatBuffers licence staging and include the authored SDK
+  documentation in release archive builds so the packaged SDK can be verified.
+- Resolve descriptor schema references entirely within the release archive.
+- Reject unknown PythonScript payload declarations during preflight and keep
+  incompatible embeddings out of valid matching assignments.
+- Restore nightly coverage collection and reporting.
 
 ## [0.1.4]
 

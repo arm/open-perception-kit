@@ -5,7 +5,7 @@
   },
   "descriptor": {
     "path": "tools/perception/sdk.json",
-    "sha256": "fc25ca3a170b1041559c65d6e5087c8ea836a02a5b80f79223a9bf1bd350214e"
+    "sha256": "efe07f01c920b7f77c9b481deb7e9a5074fcfdfffe2db44f92ad8ff304046411"
   },
   "files": [
     {
@@ -60,8 +60,8 @@
     },
     {
       "path": "cpp/docs/reference.md",
-      "sha256": "45642b8b9845ab3e6760249ab6c3040b3563df6e0feb59eb7cc9156b52229ba9",
-      "size": 4363
+      "sha256": "5dca70e9e5d314a066f5ddd2b8ef76840b60eff97717ee95014f5ba5090f0334",
+      "size": 4346
     },
     {
       "path": "cpp/docs/results.md",
@@ -230,8 +230,8 @@
     },
     {
       "path": "docs/reference.md",
-      "sha256": "f056b1063bbc5d91776554ab329d27ae0a7a8ad1ec2b0e2fb894e2273158a69c",
-      "size": 4515
+      "sha256": "0692a4b9b5d992a274cb552c6f024f2c81328f8024aaae7bcd692822e96621d5",
+      "size": 4498
     },
     {
       "path": "docs/results.md",
@@ -265,8 +265,8 @@
     },
     {
       "path": "python/pyproject.toml",
-      "sha256": "2182391fefa45fca1fbd546b071e39acf83cf3a1ac40a1cd45a43c2170b765c0",
-      "size": 1316
+      "sha256": "73da25a1db29026738a5cfc26d5dc8e6c351d40b0ade72d5fd0d207d8876feac",
+      "size": 1311
     },
     {
       "path": "python/src/open_perception_kit/__init__.py",
@@ -300,8 +300,8 @@
     },
     {
       "path": "python/src/open_perception_kit/docs/reference.md",
-      "sha256": "45642b8b9845ab3e6760249ab6c3040b3563df6e0feb59eb7cc9156b52229ba9",
-      "size": 4363
+      "sha256": "5dca70e9e5d314a066f5ddd2b8ef76840b60eff97717ee95014f5ba5090f0334",
+      "size": 4346
     },
     {
       "path": "python/src/open_perception_kit/docs/results.md",
@@ -675,8 +675,8 @@
     },
     {
       "path": "rust/Cargo.toml",
-      "sha256": "e5b9d45f73f8695c285559c761dfce19d6707e214ed55607f104b2fd8dacfe6e",
-      "size": 881
+      "sha256": "b0474d4eb6c2e7bdf26897dd64d5c416d3baf805f96b1c8a639412c653f74225",
+      "size": 875
     },
     {
       "path": "rust/LICENSE",
@@ -720,8 +720,8 @@
     },
     {
       "path": "rust/docs/reference.md",
-      "sha256": "45642b8b9845ab3e6760249ab6c3040b3563df6e0feb59eb7cc9156b52229ba9",
-      "size": 4363
+      "sha256": "5dca70e9e5d314a066f5ddd2b8ef76840b60eff97717ee95014f5ba5090f0334",
+      "size": 4346
     },
     {
       "path": "rust/docs/results.md",
@@ -1785,8 +1785,8 @@
     },
     {
       "path": "ts/docs/reference.md",
-      "sha256": "45642b8b9845ab3e6760249ab6c3040b3563df6e0feb59eb7cc9156b52229ba9",
-      "size": 4363
+      "sha256": "5dca70e9e5d314a066f5ddd2b8ef76840b60eff97717ee95014f5ba5090f0334",
+      "size": 4346
     },
     {
       "path": "ts/docs/results.md",
@@ -1805,8 +1805,8 @@
     },
     {
       "path": "ts/package.json",
-      "sha256": "920ab89fbd17e484f20128bae3af586870d8ed47e277d74403bb57417018c3db",
-      "size": 909
+      "sha256": "ef29f3601c6b36bcaec89c254765fbcdec0f198f18a2ffc6000c0fa94bd47463",
+      "size": 903
     },
     {
       "path": "ts/src/open_perception_kit/envelope.ts",
