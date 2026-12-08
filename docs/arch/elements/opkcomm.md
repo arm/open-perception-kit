@@ -35,7 +35,7 @@ writes to those states. Read-only entries cannot be set.
 | `file-name` | Output file for `method=file`. | `-` (stdout) | File path; e.g. `/tmp/results.jsonl`. `-` selects stdout. | Live |
 | `ws-port` | Listening port for `method=websocket`. | `8002` | Unsigned integer, 1–65535; e.g. `9002`. | Live |
 | `endpoint` | WebSocket endpoint path for `method=websocket`. | `/ws` | Path; e.g. `/metadata`. | Live |
-| `tcp-host` | Bind address for `method=tcp`. | `127.0.0.1` | Address; e.g. `0.0.0.0` to listen on all IPv4 interfaces. | Live |
+| `tcp-host` | Bind address for `method=tcp`. | `127.0.0.1` (checkout-published port: `0.0.0.0`) | Address; e.g. `0.0.0.0` to listen on all IPv4 interfaces. | Live |
 | `tcp-port` | Listening port for `method=tcp`. | `7001` | Unsigned integer, 1–65535; e.g. `7002`. | Live |
 
 The existing setters also support live changes by synchronously closing and
