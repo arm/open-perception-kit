@@ -29,9 +29,9 @@ of the OPK product version. Use the copy shipped with your package when versions
 | Language | Package version | Requirement | FlatBuffers |
 | --- | --- | --- | --- |
 | C++ | 1.2.0 | C++20 | Exactly 25.12.19 headers; install separately |
-| Python | 1.2.0.dev0 | Python >=3.10 | `>=24.3.25,<26.0.0`; bundle supplies 25.12.19 |
-| Rust | 1.2.0-dev.0 | Edition 2021; compatible toolchain and dependencies | Exactly 25.12.19; vendor tree in ZIP |
-| TypeScript | 1.2.0-dev.0 | Node >=20; ES modules | 25.9.23; tarball in ZIP |
+| Python | 1.2.0 | Python >=3.10 | `>=24.3.25,<26.0.0`; bundle supplies 25.12.19 |
+| Rust | 1.2.0 | Edition 2021; compatible toolchain and dependencies | Exactly 25.12.19; vendor tree in ZIP |
+| TypeScript | 1.2.0 | Node >=20; ES modules | 25.9.23; tarball in ZIP |
 
 The Python dependency range permits compatible installed runtimes; the bundle
 supplies its checksum-locked runtime. TypeScript's npm runtime version can differ
