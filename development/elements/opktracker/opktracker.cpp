@@ -234,6 +234,7 @@ static gboolean gst_opktracker_start(GstBaseTransform *selfInParentType) {
     self->runtimeMembers =
         new GstOpkTracker::Members{opk::tracker::Tracker(std::move(configuredFilter))};
     self->kalmanDtFallbackActive = FALSE;
+    gst_video_info_init(&self->videoInfo);
 
     return TRUE;
 }
@@ -258,21 +259,45 @@ static bool gst_opktracker_is_supported_format(GstVideoFormat format) noexcept {
     }
 }
 
+static void gst_opktracker_reset_history(GstOpkTracker *const self,
+                                         const opk::tracker::Config &config,
+                                         std::vector<opk::OutputReference> &affected) {
+    self->runtimeMembers->tracker.reset();
+    self->kalmanDtFallbackActive = FALSE;
+    const auto producer = opk::producerInstanceId(config.inferId, config.producerInstanceId);
+    opk::result_invalidation_event::append(
+        affected,
+        {opk::outputCapability<open_perception_kit::metadata::ObjectTracksT>().payloadType,
+         producer});
+    opk::result_invalidation_event::append(
+        affected,
+        {opk::outputCapability<open_perception_kit::metadata::TrackTracesT>().payloadType,
+         producer});
+}
+
 static gboolean
 gst_opktracker_set_caps(GstBaseTransform *selfInParentType, GstCaps *inCaps, GstCaps *outCaps) {
     auto *self = reinterpret_cast<GstOpkTracker *>(selfInParentType);
     (void)outCaps;
 
-    if (!gst_video_info_from_caps(&self->videoInfo, inCaps)) {
+    GstVideoInfo videoInfo;
+    if (!gst_video_info_from_caps(&videoInfo, inCaps)) {
         GST_ERROR_OBJECT(self, "Failed to parse input caps");
         return FALSE;
     }
 
-    if (!gst_opktracker_is_supported_format(GST_VIDEO_INFO_FORMAT(&self->videoInfo))) {
+    if (!gst_opktracker_is_supported_format(GST_VIDEO_INFO_FORMAT(&videoInfo))) {
         GST_ERROR_OBJECT(self, "Unsupported format (expected BGRA, RGB, I420, NV12, or YUY2)");
         return FALSE;
     }
 
+    if (self->runtimeMembers &&
+        GST_VIDEO_INFO_FORMAT(&self->videoInfo) != GST_VIDEO_FORMAT_UNKNOWN &&
+        !gst_video_info_is_equal(&self->videoInfo, &videoInfo)) {
+        gst_opktracker_reset_history(
+            self, trackerConfigFromElement(self), self->runtimeMembers->pendingInvalidation);
+    }
+    self->videoInfo = videoInfo;
     return TRUE;
 }
 
@@ -317,16 +342,7 @@ static gboolean gst_opktracker_sink_event(GstBaseTransform *const base, GstEvent
                     output.producerId == config.embeddingProducerId);
         });
         if (reset && self->runtimeMembers) {
-            self->runtimeMembers->tracker.reset();
-            self->kalmanDtFallbackActive = FALSE;
-            opk::result_invalidation_event::append(
-                affected,
-                {opk::outputCapability<open_perception_kit::metadata::ObjectTracksT>().payloadType,
-                 opk::producerInstanceId(config.inferId, config.producerInstanceId)});
-            opk::result_invalidation_event::append(
-                affected,
-                {opk::outputCapability<open_perception_kit::metadata::TrackTracesT>().payloadType,
-                 opk::producerInstanceId(config.inferId, config.producerInstanceId)});
+            gst_opktracker_reset_history(self, config, affected);
         }
         if (self->runtimeMembers) {
             for (const auto &output : affected)
@@ -336,61 +352,84 @@ static gboolean gst_opktracker_sink_event(GstBaseTransform *const base, GstEvent
             return gst_opktracker_deliver_invalidation(self) == GST_FLOW_OK;
         }
     }
-    return GST_BASE_TRANSFORM_CLASS(gst_opktracker_parent_class)->sink_event(base, event);
+    const auto type = GST_EVENT_TYPE(event);
+    const auto forwarded =
+        GST_BASE_TRANSFORM_CLASS(gst_opktracker_parent_class)->sink_event(base, event);
+    if (forwarded && self->runtimeMembers &&
+        (type == GST_EVENT_STREAM_START || type == GST_EVENT_FLUSH_STOP)) {
+        // These events are stream-serialized. FLUSH_START may race with processing;
+        // leave history and undelivered addresses alone until FLUSH_STOP completes.
+        gst_opktracker_reset_history(
+            self, trackerConfigFromElement(self), self->runtimeMembers->pendingInvalidation);
+    }
+    return forwarded;
 }
 
 static GstFlowReturn gst_opktracker_transform_ip(GstBaseTransform *selfInParentType,
                                                  GstBuffer *buffer) {
     auto *self = reinterpret_cast<GstOpkTracker *>(selfInParentType);
 
-    if (!self->runtimeMembers) {
+    try {
+        if (!self->runtimeMembers) {
+            GST_ELEMENT_ERROR(self, RESOURCE, FAILED, ("Missing tracker runtime"), (nullptr));
+            return GST_FLOW_ERROR;
+        }
+
+        // A queue may have accepted the upstream event before a downstream sink
+        // rejected it. Never forward its following buffer without delivery.
+        if (const auto delivered = gst_opktracker_deliver_invalidation(self);
+            delivered != GST_FLOW_OK)
+            return delivered;
+
+        if (!opk::FrameResultsMeta::has(buffer) && !opk::FrameResultsMeta::add(buffer)) {
+            GST_ELEMENT_ERROR(
+                self, RESOURCE, FAILED, ("Failed to attach FrameResultsMeta"), (nullptr));
+            return GST_FLOW_ERROR;
+        }
+
+        const GstClockTime runningTime = GST_BUFFER_PTS_IS_VALID(buffer)
+                                             ? gst_segment_to_running_time(&self->parent.segment,
+                                                                           GST_FORMAT_TIME,
+                                                                           GST_BUFFER_PTS(buffer))
+                                             : GST_CLOCK_TIME_NONE;
+        const auto runningTimeMs = GST_CLOCK_TIME_IS_VALID(runningTime)
+                                       ? std::optional<uint64_t>{GST_TIME_AS_MSECONDS(runningTime)}
+                                       : std::nullopt;
+        const auto config = trackerConfigFromElement(self);
+        const auto result = opk::FrameResultsMeta::mutate<opk::Result<void>>(
+            buffer, [self, &config, runningTimeMs](auto &frameResults) {
+                return self->runtimeMembers->tracker.process(frameResults, config, runningTimeMs);
+            });
+        const auto *const trackingResult = std::get_if<opk::Result<void>>(&result);
+        if (!trackingResult) {
+            GST_ELEMENT_ERROR(
+                self, RESOURCE, FAILED, ("Failed to update tracker metadata"), (nullptr));
+            return GST_FLOW_ERROR;
+        }
+        if (!trackingResult->has_value()) {
+            GST_ELEMENT_ERROR(
+                self, STREAM, FAILED, ("%s", trackingResult->error().info.c_str()), (nullptr));
+            return GST_FLOW_ERROR;
+        }
+        const auto &kalmanDeltaTime = self->runtimeMembers->tracker.kalmanDeltaTimeTracking();
+        if (kalmanDeltaTime.usesFallback() && !self->kalmanDtFallbackActive) {
+            GST_DEBUG_OBJECT(self,
+                             "Using fallback Kalman dt %.6f seconds (%s)",
+                             kalmanDeltaTime.effectiveKalmanDt(),
+                             kalmanDeltaTime.fallbackForced() ? "forced"
+                                                              : "missing or invalid running time");
+            opk::log::warning("[opktracker] Using fallback Kalman dt={} seconds ({})\n",
+                              kalmanDeltaTime.effectiveKalmanDt(),
+                              kalmanDeltaTime.fallbackForced() ? "forced"
+                                                               : "missing or invalid running time");
+        }
+        self->kalmanDtFallbackActive = kalmanDeltaTime.usesFallback();
         return GST_FLOW_OK;
-    }
-
-    // A queue may have accepted the upstream event before a downstream sink
-    // rejected it. Never admit/forward its following buffer without delivery.
-    if (const auto delivered = gst_opktracker_deliver_invalidation(self); delivered != GST_FLOW_OK)
-        return delivered;
-
-    if (!opk::FrameResultsMeta::has(buffer) || opk::FrameResultsMeta::auxiliaryOnly(buffer)) {
-        return GST_FLOW_OK;
-    }
-
-    const GstClockTime runningTime = GST_BUFFER_PTS_IS_VALID(buffer)
-                                         ? gst_segment_to_running_time(&self->parent.segment,
-                                                                       GST_FORMAT_TIME,
-                                                                       GST_BUFFER_PTS(buffer))
-                                         : GST_CLOCK_TIME_NONE;
-    const auto runningTimeMs = GST_CLOCK_TIME_IS_VALID(runningTime)
-                                   ? std::optional<uint64_t>{GST_TIME_AS_MSECONDS(runningTime)}
-                                   : std::nullopt;
-    const auto mutationResult = opk::FrameResultsMeta::mutate<opk::Result<void>>(
-        buffer, [self, runningTimeMs](auto &frameResults) {
-            return self->runtimeMembers->tracker.process(
-                frameResults, trackerConfigFromElement(self), runningTimeMs);
-        });
-    const auto *trackingResult = std::get_if<opk::Result<void>>(&mutationResult);
-    if (!trackingResult)
-        return GST_FLOW_ERROR;
-    if (!trackingResult->has_value()) {
+    } catch (const std::exception &error) {
         GST_ELEMENT_ERROR(
-            self, STREAM, FAILED, ("%s", trackingResult->error().info.c_str()), (nullptr));
+            self, RESOURCE, FAILED, ("Failed to process buffer: %s", error.what()), (nullptr));
         return GST_FLOW_ERROR;
     }
-    const auto &kalmanDeltaTime = self->runtimeMembers->tracker.kalmanDeltaTimeTracking();
-    if (kalmanDeltaTime.usesFallback() && !self->kalmanDtFallbackActive) {
-        GST_DEBUG_OBJECT(self,
-                         "Using fallback Kalman dt %.6f seconds (%s)",
-                         kalmanDeltaTime.effectiveKalmanDt(),
-                         kalmanDeltaTime.fallbackForced() ? "forced"
-                                                          : "missing or invalid running time");
-        opk::log::warning("[opktracker] Using fallback Kalman dt={} seconds ({})\n",
-                          kalmanDeltaTime.effectiveKalmanDt(),
-                          kalmanDeltaTime.fallbackForced() ? "forced"
-                                                           : "missing or invalid running time");
-    }
-    self->kalmanDtFallbackActive = kalmanDeltaTime.usesFallback();
-    return GST_FLOW_OK;
 }
 
 static void gst_opktracker_set_property(GObject *selfInParentType,

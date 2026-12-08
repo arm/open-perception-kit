@@ -49,12 +49,11 @@ enum class MetaError {
 
 // ReadCache must retain its shared_ptr<const Payload> while it may read the
 // payload. It may release it after producing an independently owned result.
-template <class Traits, class ReadCache = void, bool AuxiliaryAdmission = false> class Meta {
+template <class Traits, class ReadCache = void> class Meta {
   public:
     using Payload = typename Traits::Payload;
 
   private:
-    struct NoAdmission {};
     using CacheStorage = std::conditional_t<std::is_void_v<ReadCache>,
                                             std::monostate,
                                             std::shared_ptr<MetaReadCache<ReadCache>>>;
@@ -62,8 +61,6 @@ template <class Traits, class ReadCache = void, bool AuxiliaryAdmission = false>
         GstMeta meta;
         std::shared_ptr<Payload> payload;
         [[no_unique_address]] CacheStorage cache;
-        [[no_unique_address]] std::conditional_t<AuxiliaryAdmission, bool, NoAdmission>
-            auxiliaryOnly;
     };
 
   public:
@@ -208,21 +205,18 @@ template <class Traits, class ReadCache = void, bool AuxiliaryAdmission = false>
         return std::move(fn(*m->payload));
     }
 
-  protected:
+  private:
     static MetaType *get(GstBuffer *const buf) {
         g_return_val_if_fail(GST_IS_BUFFER(buf), nullptr);
         return reinterpret_cast<MetaType *>(gst_buffer_get_meta(buf, api_type()));
     }
 
-  private:
     // init/free/transform for GstMeta
     static gboolean init(GstMeta *meta, gpointer, GstBuffer *) {
         auto *m = (MetaType *)meta;
         // GStreamer allocates raw memory; construct the C++ members without
         // overwriting the GstMeta header that GStreamer already initialized.
         if (m) {
-            if constexpr (AuxiliaryAdmission)
-                m->auxiliaryOnly = false;
             std::construct_at(&m->payload);
             if constexpr (!std::is_void_v<ReadCache>)
                 std::construct_at(&m->cache);
@@ -250,8 +244,6 @@ template <class Traits, class ReadCache = void, bool AuxiliaryAdmission = false>
         if (!dst)
             return FALSE;
         dst->payload = src->payload;
-        if constexpr (AuxiliaryAdmission)
-            dst->auxiliaryOnly = src->auxiliaryOnly;
         if constexpr (!std::is_void_v<ReadCache>)
             dst->cache = src->cache;
         return TRUE;

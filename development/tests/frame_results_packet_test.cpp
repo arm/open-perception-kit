@@ -148,31 +148,35 @@ TEST(FrameIdentityTest, CountsUnreadableEntriesBeforeTypedAccess) {
     }
 }
 
-TEST_F(FrameResultsPacketTest, AuxiliaryAdmissionIsLocalToBufferAndPromotedByOrdinaryProducers) {
-    g_autoptr(GstBuffer) auxiliary = gst_buffer_new();
-    ASSERT_NE(Meta::addAuxiliary(auxiliary), nullptr);
-    EXPECT_TRUE(Meta::auxiliaryOnly(auxiliary));
-    const auto initial = Meta::readCached(auxiliary);
-    g_autoptr(GstBuffer) copy = gst_buffer_copy(auxiliary);
-    EXPECT_TRUE(Meta::auxiliaryOnly(copy));
-    ASSERT_NE(Meta::addAuxiliary(copy), nullptr);
-    auto mutation = Meta::mutateAuxiliary<bool>(copy, [](auto &results) {
+TEST_F(FrameResultsPacketTest, RegionMutationPreservesUpstreamPayloadAndCopiedCache) {
+    const auto initial = Meta::readCached(buffer);
+    g_autoptr(GstBuffer) copy = gst_buffer_copy(buffer);
+    const auto mutation = Meta::mutate<bool>(copy, [](auto &results) {
         results.add(open_perception_kit::metadata::InferenceRegionT{});
         return true;
     });
     ASSERT_TRUE(std::holds_alternative<bool>(mutation));
-    EXPECT_TRUE(Meta::auxiliaryOnly(copy));
-    EXPECT_EQ(Meta::read(auxiliary)->size(), 0U);
-    EXPECT_EQ(Meta::read(copy)->size(), 1U);
-    EXPECT_EQ(Meta::readCached(auxiliary), initial);
-    mutation =
-        Meta::mutate<bool>(copy, [](auto &) { return true; }); // Empty ordinary output admits.
-    EXPECT_FALSE(Meta::auxiliaryOnly(copy));
-    EXPECT_TRUE(Meta::auxiliaryOnly(auxiliary));
-    ASSERT_NE(Meta::add(auxiliary), nullptr); // Active QoS/device gap admits without payloads.
-    EXPECT_FALSE(Meta::auxiliaryOnly(auxiliary));
-    ASSERT_NE(Meta::addAuxiliary(buffer), nullptr);
-    EXPECT_FALSE(Meta::auxiliaryOnly(buffer)); // Existing ordinary upstream metadata survives.
+    EXPECT_TRUE(std::get<bool>(mutation));
+    EXPECT_EQ(Meta::readCached(buffer), initial);
+    EXPECT_NE(Meta::readCached(copy), initial);
+    const auto original = decode(initial->bytes().get());
+    const auto changed = decode(Meta::readCached(copy)->bytes().get());
+    EXPECT_EQ(original.count<Detection>(), 1U);
+    EXPECT_EQ(original.count<open_perception_kit::metadata::InferenceRegionT>(), 0U);
+    EXPECT_EQ(changed.count<Detection>(), 1U);
+    EXPECT_EQ(changed.count<open_perception_kit::metadata::InferenceRegionT>(), 1U);
+    EXPECT_EQ(gst_buffer_get_n_meta(copy, Meta::api_type()), 1U);
+}
+
+TEST_F(FrameResultsPacketTest, ExplicitAttachmentKeepsSuppliedPayload) {
+    g_autoptr(GstBuffer) target = gst_buffer_new();
+    Results supplied;
+    supplied.add(open_perception_kit::metadata::InferenceRegionT{});
+    supplied.add(Detection{});
+    ASSERT_NE(Meta::add(target, std::move(supplied)), nullptr);
+    const auto decoded = decode(Meta::readCached(target)->bytes().get());
+    EXPECT_EQ(decoded.count<Detection>(), 1U);
+    EXPECT_EQ(decoded.count<open_perception_kit::metadata::InferenceRegionT>(), 1U);
 }
 
 TEST_F(FrameResultsPacketTest, ConcurrentFirstRequestsShareSnapshotAndPacket) {
