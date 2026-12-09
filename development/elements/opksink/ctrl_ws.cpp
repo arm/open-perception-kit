@@ -612,24 +612,45 @@ CtrlSockerError CtrlWebSocket::stop() {
     return CtrlSockerError::OK;
 }
 
+namespace {
+
+// Serialize sends and WebSocket++ queue-size reads on the socket thread.
+void dispatch_control_message(const std::shared_ptr<ws_server> &server,
+                              std::vector<BrowserSessionId> recipients,
+                              std::string payload) {
+    const std::weak_ptr<ws_server> weakServer = server;
+    server->get_io_service().dispatch(
+        [weakServer, recipients = std::move(recipients), payload = std::move(payload)] {
+            const auto current = weakServer.lock();
+            if (!current) {
+                return;
+            }
+            for (const auto &recipient : recipients) {
+                websocketpp::lib::error_code error;
+                const auto connection = current->get_con_from_hdl(recipient, error);
+                if (!error && connection->get_state() == websocketpp::session::state::open) {
+                    current->send(recipient, payload, websocketpp::frame::opcode::text, error);
+                }
+            }
+        });
+}
+
+} // namespace
+
 void CtrlWebSocket::send_to_all(const std::string &text) {
     std::scoped_lock lock(browserSessionsMutex);
-
-    if (!ws) {
-        return;
-    }
-
-    for (const auto &browserSessionId : browserSessionIds) {
-        websocketpp::lib::error_code ec;
-        ws->send(browserSessionId, text, websocketpp::frame::opcode::text, ec);
+    if (ws) {
+        std::vector<BrowserSessionId> recipients(browserSessionIds.begin(),
+                                                 browserSessionIds.end());
+        dispatch_control_message(ws, std::move(recipients), text);
     }
 }
 
 void CtrlWebSocket::send_to(const BrowserSessionId &browserSessionId, const json &message) {
     std::scoped_lock lock(browserSessionsMutex);
     if (ws && browserSessionIds.contains(browserSessionId)) {
-        websocketpp::lib::error_code error;
-        ws->send(browserSessionId, message.dump(), websocketpp::frame::opcode::text, error);
+        auto payload = message.dump();
+        dispatch_control_message(ws, {browserSessionId}, std::move(payload));
     }
 }
 
