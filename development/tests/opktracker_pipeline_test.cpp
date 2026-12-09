@@ -20,6 +20,7 @@
 #include "gst/FrameResultsMeta.h"
 #include "gst/ResultInvalidationEvent.h"
 #include <algorithm>
+#include <array>
 #include <gst/base/gstbasetransform.h>
 #include <string>
 #include <vector>
@@ -142,7 +143,8 @@ class TrackerPipelineTest : public testing::Test {
                                              const bool discontinuity = false) {
         auto *const buffer = gst_buffer_new_allocate(nullptr, 40000, nullptr);
         gst_buffer_memset(buffer, 0, 19, 40000);
-        GST_BUFFER_PTS(buffer) = timestamp ? frame * 100 * GST_MSECOND : GST_CLOCK_TIME_NONE;
+        GST_BUFFER_PTS(buffer) =
+            timestamp ? GstClockTime{frame} * 100 * GST_MSECOND : GST_CLOCK_TIME_NONE;
         GST_BUFFER_DURATION(buffer) = 100 * GST_MSECOND;
         if (discontinuity)
             GST_BUFFER_FLAG_SET(buffer, GST_BUFFER_FLAG_DISCONT);
@@ -167,8 +169,15 @@ class TrackerPipelineTest : public testing::Test {
     }
 
     void TearDown() override {
+        std::array<GWeakRef, 3> released;
+        g_weak_ref_init(&released[0], chain);
+        g_weak_ref_init(&released[1], tracker);
+        g_weak_ref_init(&released[2], bus);
         if (chain)
             gst_element_set_state(chain, GST_STATE_NULL);
+        // Unlike GstPipeline, this bare bin does not flush messages holding source references.
+        if (bus)
+            gst_bus_set_flushing(bus, TRUE);
         if (source)
             gst_pad_set_active(source, FALSE);
         if (sink)
@@ -179,6 +188,11 @@ class TrackerPipelineTest : public testing::Test {
         gst_clear_object(&tracker);
         gst_clear_object(&chain);
         gst_clear_object(&bus);
+        for (auto &reference : released) {
+            g_autoptr(GObject) retained = static_cast<GObject *>(g_weak_ref_get(&reference));
+            EXPECT_EQ(retained, nullptr) << "Fixture object retained after teardown";
+            g_weak_ref_clear(&reference);
+        }
     }
 };
 

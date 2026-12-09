@@ -1213,6 +1213,18 @@ gst_opkinfer_consume_prompt(GstOpkInfer *const self,
     return GST_FLOW_OK;
 }
 
+static GstFlowReturn gst_opkinfer_publish_skipped_region(
+    GstOpkInfer *const self, GstBuffer *const buffer, const GstOpkInferRegionSnapshot &snapshot) {
+    const auto result = opk::FrameResultsMeta::mutate<GstFlowReturn>(buffer, [&](auto &results) {
+        return gst_opkinfer_publish_region(self, buffer, results, snapshot);
+    });
+    if (std::holds_alternative<GstFlowReturn>(result) &&
+        std::get<GstFlowReturn>(result) == GST_FLOW_OK)
+        return GST_FLOW_OK;
+    GST_ELEMENT_ERROR(self, RESOURCE, FAILED, ("Failed to publish inference region"), (nullptr));
+    return GST_FLOW_ERROR;
+}
+
 /// Apply video QoS policy, map the frame, and run inference when scheduled.
 static GstFlowReturn gst_opkinfer_process_video_buffer(GstOpkInfer *self, GstBuffer *buffer) {
     std::shared_ptr<const opk::PromptSnapshot> prompt;
@@ -1264,20 +1276,8 @@ static GstFlowReturn gst_opkinfer_process_video_buffer(GstOpkInfer *self, GstBuf
         GST_ELEMENT_ERROR(self, RESOURCE, FAILED, ("Failed to attach FrameResultsMeta"), (nullptr));
         return GST_FLOW_ERROR;
     }
-    const auto publishSkipped = [&]() {
-        const auto result =
-            opk::FrameResultsMeta::mutate<GstFlowReturn>(buffer, [&](auto &results) {
-                return gst_opkinfer_publish_region(self, buffer, results, snapshot);
-            });
-        if (std::holds_alternative<GstFlowReturn>(result) &&
-            std::get<GstFlowReturn>(result) == GST_FLOW_OK)
-            return GST_FLOW_OK;
-        GST_ELEMENT_ERROR(
-            self, RESOURCE, FAILED, ("Failed to publish inference region"), (nullptr));
-        return GST_FLOW_ERROR;
-    };
     if (!snapshot.active)
-        return publishSkipped();
+        return gst_opkinfer_publish_skipped_region(self, buffer, snapshot);
 
     const GstClockTime runningTime = GST_BUFFER_PTS_IS_VALID(buffer)
                                          ? gst_segment_to_running_time(&self->parent.segment,
@@ -1291,7 +1291,7 @@ static GstFlowReturn gst_opkinfer_process_video_buffer(GstOpkInfer *self, GstBuf
         GST_OBJECT_LOCK(self);
         if (framePolicy.qosGeneration != self->qosGeneration) {
             GST_OBJECT_UNLOCK(self);
-            return publishSkipped();
+            return gst_opkinfer_publish_skipped_region(self, buffer, snapshot);
         }
         const guint64 processed = self->qosProcessed;
         const guint64 dropped = ++self->qosDropped;
@@ -1310,7 +1310,7 @@ static GstFlowReturn gst_opkinfer_process_video_buffer(GstOpkInfer *self, GstBuf
             message, framePolicy.qosJitter, framePolicy.qosProportion, GST_FORMAT_PERCENT_MAX);
         gst_message_set_qos_stats(message, GST_FORMAT_BUFFERS, processed, dropped);
         gst_element_post_message(GST_ELEMENT(self), message);
-        return publishSkipped();
+        return gst_opkinfer_publish_skipped_region(self, buffer, snapshot);
     }
 
     if (!self->runtimeMembers)
