@@ -156,23 +156,8 @@ InferenceControllerOp::process(opk::op::OpChainContext &opChainContext) {
                     *r.box, pipelineVideoFrame->width(), pipelineVideoFrame->height());
                 if (!projected)
                     return;
-                const auto left = std::clamp(
-                    (*projected)[0], 0.0, static_cast<double>(pipelineVideoFrame->width()));
-                const auto top = std::clamp(
-                    (*projected)[1], 0.0, static_cast<double>(pipelineVideoFrame->height()));
-                const auto right = std::clamp((*projected)[0] + (*projected)[2],
-                                              left,
-                                              static_cast<double>(pipelineVideoFrame->width()));
-                const auto bottom = std::clamp((*projected)[1] + (*projected)[3],
-                                               top,
-                                               static_cast<double>(pipelineVideoFrame->height()));
-                // Preserve existing truncation for valid, unclipped pixel crops.
-                const auto rect =
-                    opk::intersectPixelRects(opk::PixelRect{static_cast<size_t>(left),
-                                                            static_cast<size_t>(top),
-                                                            static_cast<size_t>(right - left),
-                                                            static_cast<size_t>(bottom - top)},
-                                             region);
+                const auto rect = opk::inferenceCrop(
+                    *projected, pipelineVideoFrame->width(), pipelineVideoFrame->height(), region);
                 if (rect.isEmpty())
                     return;
 

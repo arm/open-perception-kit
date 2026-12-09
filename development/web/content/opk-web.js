@@ -3456,6 +3456,18 @@ function imageBox(box) {
     frameHeight: space.height
   };
 }
+function inferenceCrop(box, region) {
+  const scaleX = region.frameWidth / box.frameWidth, scaleY = region.frameHeight / box.frameHeight;
+  const x = box.x * scaleX, y = box.y * scaleY;
+  const left = Math.max(0, Math.min(x, region.frameWidth));
+  const top = Math.max(0, Math.min(y, region.frameHeight));
+  const right = Math.max(left, Math.min(x + box.width * scaleX, region.frameWidth));
+  const bottom = Math.max(top, Math.min(y + box.height * scaleY, region.frameHeight));
+  const cropX = Math.max(Math.trunc(left), region.x), cropY = Math.max(Math.trunc(top), region.y);
+  const width = Math.min(Math.trunc(left) + Math.trunc(right - left), region.x + region.width) - cropX;
+  const height = Math.min(Math.trunc(top) + Math.trunc(bottom - top), region.y + region.height) - cropY;
+  return width > 0 && height > 0 ? { ...region, x: cropX, y: cropY, width, height } : null;
+}
 
 // development/web/src/tracking-data.js
 var positiveId = (value) => value != null && (typeof value !== "number" || Number.isSafeInteger(value)) && /^[1-9][0-9]{0,19}$/.test(String(value)) && BigInt(value) <= 0xffffffffffffffffn;
@@ -12938,19 +12950,31 @@ function classificationPanelHeight(candidateCount, heading) {
   const padding = 10;
   return candidateCount * lineHeight + (heading ? lineHeight : 0) + 2 * padding;
 }
-function drawPersonClassification(ctx, personClassification, display, now, color) {
+function drawPersonClassification(ctx, personClassification, display, now, color, fullDisplay) {
   const isPerson = presenceOutcome(personClassification);
-  if (now % 1e3 >= 800 || isPerson === null) {
+  if (!display || display.width <= 0 || display.height <= 0 || now % 1e3 >= 800 || isPerson === null) {
     return;
   }
   const label = isPerson ? "PERSON" : "NON-PERSON";
   const fontSize = Math.max(28, Math.min(64, display.width / 12));
   ctx.save();
+  ctx.beginPath();
+  ctx.rect(display.x, display.y, display.width, display.height);
+  ctx.clip();
+  if (display.x !== fullDisplay.x || display.y !== fullDisplay.y || display.width !== fullDisplay.width || display.height !== fullDisplay.height) {
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 2;
+    ctx.strokeRect(display.x, display.y, display.width, display.height);
+  }
   ctx.font = `700 ${fontSize}px monospace`;
   const metrics = ctx.measureText(label);
-  const x = display.x + (display.width - metrics.width) / 2;
-  const y = display.y + display.height / 2;
-  drawTextChip(ctx, label, x, y, fontSize, color);
+  const fittedSize = Math.min(fontSize, fontSize * (display.width - 8) / metrics.width, display.height - 4);
+  if (fittedSize >= 1) {
+    ctx.font = `${fittedSize}px monospace`;
+    const x = display.x + (display.width - ctx.measureText(label).width - 8) / 2;
+    const y = display.y + (display.height - fittedSize - 4) / 2;
+    drawTextChip(ctx, label, x, y, fittedSize, color);
+  }
   ctx.restore();
 }
 function drawTrackTrace(ctx, trace, mapper, color) {
@@ -13262,9 +13286,29 @@ var classifications_default = defineFeature({
   id: "classifications",
   label: "Classifications",
   accepts: (source) => ["Classifications", "PersonPresences"].includes(source.payloadType),
+  resolve(result, index) {
+    const items = result.items.map((item) => {
+      if (item.type !== "PersonClassification") return item;
+      const { subject } = item.data;
+      const inferId = item.layer.inferElementId;
+      let coverage = null;
+      if (subject?.valid && subject.type === "Rect" && !inferId) coverage = subject.data;
+      if (subject?.valid && inferId && ["VideoFrame", "Rect"].includes(subject.type)) {
+        const regions = (index.byPayload.get("InferenceRegion") || []).flatMap((output) => output.items).filter((region) => inferId && region.layer.inferElementId === inferId);
+        if (item.layer.producer?.instanceId?.startsWith(`${inferId}/`) && regions.length === 1 && regions[0].data.spatialValid === true) {
+          const region = regions[0].data;
+          if (subject.type === "Rect") coverage = inferenceCrop(subject.data, region);
+          else if (region.frameId === item.data.subjectUuid) coverage = region;
+        }
+      }
+      return { ...item, coverage };
+    });
+    return { ...result, items, ...items.some((item) => item.type === "PersonClassification" && !item.coverage) ? { state: "partial", message: "Person-presence coverage is missing, invalid or ambiguous." } : {} };
+  },
   render({ ctx, mapper, layout, now }, resolved, settings) {
-    for (const { type, data, layer: layer2 } of resolved.items) {
-      if (type === "PersonClassification") drawPersonClassification(ctx, data, mapper.display, now, settings.color);
+    for (const { type, data, layer: layer2, coverage } of resolved.items) {
+      if (type === "PersonClassification" && coverage)
+        drawPersonClassification(ctx, data, mapper.rect(coverage), now, settings.color, mapper.display);
       if (type !== "Classification") continue;
       if (!validClassificationContext(data)) continue;
       const right = layer2.compositingMode === "bottomRight";

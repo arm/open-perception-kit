@@ -78,6 +78,23 @@ class InferenceRegionComparisonTest(unittest.TestCase):
         for invalid in (packet(region), packet(source, source, region), packet(source, region, region)):
             self.assertFalse(self.compare(invalid, invalid))
 
+    def test_multiple_frames_from_one_source_match_by_id_then_source_and_timestamp(self):
+        def frames(first_id, second_id):
+            first, region = fixture(first_id)
+            second, _ = fixture(second_id)
+            first.video.presentationTsNs = 1_000_000_000
+            second.video.presentationTsNs = 2_000_000_000
+            return first, second, region
+
+        first, second, region = frames(71, 72)
+        original = packet(first, second, region)
+        self.assertTrue(self.compare(original, original))
+        self.assertTrue(self.compare(original, packet(*frames(171, 172))))
+        duplicate = packet(first, first, second, region)
+        self.assertFalse(self.compare(duplicate, duplicate))
+        region.space.frameId = 72
+        self.assertFalse(self.compare(original, packet(first, second, region)))
+
     def test_duplicate_producer_is_invalid_across_descriptive_layer_groups(self):
         source, first = fixture()
         _, second = fixture()
