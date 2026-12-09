@@ -21,6 +21,25 @@ websocketpp_dep = dependency('websocketpp', required: true,
 openssl_dep = dependency('openssl', required : true)
 gst_rtp_dep = dependency('gstreamer-rtp-1.0', required: true)
 
+pipeline_input_schema = import('fs').read(opk_repository_root / 'schemas/control/v1/pipeline-input.schema.json')
+if pipeline_input_schema.contains(')OPKSCHEMA"')
+  error('Pipeline input schema contains the embedded raw-string terminator')
+endif
+pipeline_input_configuration = configuration_data()
+pipeline_input_configuration.set('PIPELINE_INPUT_SCHEMA', pipeline_input_schema)
+configure_file(input : 'PipelineInputSchema.h.in', output : 'PipelineInputSchema.h',
+               configuration : pipeline_input_configuration)
+pipeline_input = static_library(
+  'opk-pipeline-input', 'pipeline_input.cpp',
+  dependencies : [jsoncons_dep, nlohmann_dep, tl_expected_dep],
+  install : false,
+)
+pipeline_input_dep = declare_dependency(
+  include_directories : include_directories('.'),
+  dependencies : [nlohmann_dep, tl_expected_dep],
+  link_with : pipeline_input,
+)
+
 opksink_cpp_args = []
 if get_option('tests') or get_option('debug')
   opksink_cpp_args += ['-DOPK_ENABLE_FACTORY_FAILURE_INJECTION']

@@ -1442,6 +1442,143 @@ enum class PropertyId : guint {
 
 } // namespace
 
+// Caller holds the object lock. Rejection changes nothing, including startup errors and resets.
+static opk::Result<void>
+gst_opkinfer_configure_region_unlocked(GstOpkInfer *const self,
+                                       const opk::InferenceRegion &requested) {
+    auto &control = self->region;
+    if (control.audio && requested.explicitlyConfigured)
+        return tl::unexpected(
+            OPK_ERROR(opk::ErrorFlag::InvalidData, "roi is not supported for audio"));
+    bool changed = !requested.sameGeometry(control.accepted);
+    if (control.width && control.height) {
+        const auto pixels = requested.resolve(control.width, control.height);
+        if (!pixels)
+            return tl::unexpected(pixels.error());
+        const auto previous = control.accepted.resolve(control.width, control.height);
+        if (previous)
+            changed = pixels->x != previous->x || pixels->y != previous->y ||
+                      pixels->width != previous->width || pixels->height != previous->height;
+    }
+    control.regionSnapshotChanged |=
+        changed || control.accepted.explicitlyConfigured != requested.explicitlyConfigured;
+    control.accepted = requested;
+    control.startupError.clear();
+    control.roiGeometryChanged |= changed;
+    return {};
+}
+
+static GstStructure *gst_opkinfer_input_error(const char *const code, const char *const message) {
+    return gst_structure_new("opk-input-result",
+                             "status",
+                             G_TYPE_STRING,
+                             "rejected",
+                             "error-code",
+                             G_TYPE_STRING,
+                             code,
+                             "message",
+                             G_TYPE_STRING,
+                             message,
+                             nullptr);
+}
+
+// Borrowed request; caller owns the returned structure. No state lock or runtime/Op access.
+static GstStructure *gst_opkinfer_input_request(GstOpkInfer *const self,
+                                                const GstStructure *const request) {
+    try {
+        if (!request || !gst_structure_has_name(request, "opk-input-request"))
+            return gst_opkinfer_input_error("invalid-request", "Expected opk-input-request");
+        for (int index = 0; index < gst_structure_n_fields(request); ++index) {
+            const std::string_view field = gst_structure_nth_field_name(request, index);
+            if (field != "operation" && field != "port" && field != "value-json" &&
+                field != "expected-source-width" && field != "expected-source-height")
+                return gst_opkinfer_input_error("invalid-request", "Unknown request field");
+        }
+        const char *const port = gst_structure_get_string(request, "port");
+        if (!port || std::string_view(port) != "roi")
+            return gst_opkinfer_input_error("unsupported-port", "Only the roi input is supported");
+        const char *const operation = gst_structure_get_string(request, "operation");
+        if (!operation ||
+            (std::string_view(operation) != "get" && std::string_view(operation) != "set"))
+            return gst_opkinfer_input_error("invalid-operation", "Expected get or set");
+        const bool set = std::string_view(operation) == "set";
+        const bool hasValue = gst_structure_has_field(request, "value-json");
+        const char *const value = gst_structure_get_string(request, "value-json");
+        if (set && (!hasValue || !value))
+            return gst_opkinfer_input_error(
+                "missing-value", "SET requires a value-json string, including null for reset");
+        if (!set && hasValue)
+            return gst_opkinfer_input_error("invalid-request", "GET must not contain a value");
+        const bool hasWidth = gst_structure_has_field(request, "expected-source-width");
+        const bool hasHeight = gst_structure_has_field(request, "expected-source-height");
+        guint width = 0, height = 0;
+        if ((hasWidth || hasHeight) &&
+            (!set || !hasWidth || !hasHeight ||
+             !gst_structure_get_uint(request, "expected-source-width", &width) ||
+             !gst_structure_get_uint(request, "expected-source-height", &height) || !width ||
+             !height))
+            return gst_opkinfer_input_error(
+                "invalid-source", "Expected positive guint source width and height on SET");
+        const auto requested = opk::InferenceRegion::parse(value);
+        if (!requested)
+            return gst_opkinfer_input_error("invalid-value", "Invalid ROI JSON or rectangle");
+        if (set && requested->units == opk::InferenceRegion::Units::Pixels && !hasWidth)
+            return gst_opkinfer_input_error("invalid-source",
+                                            "Pixel SET requires expected source dimensions");
+
+        g_autoptr(GMutexLocker) objectLock = g_mutex_locker_new(GST_OBJECT_GET_LOCK(self));
+        const auto &control = self->region;
+        const bool sourceKnown = !control.audio && control.width && control.height;
+        if (set && requested->explicitlyConfigured) {
+            if (control.audio)
+                return gst_opkinfer_input_error("unsupported-media",
+                                                "ROI is not supported for audio");
+            if (!sourceKnown)
+                return gst_opkinfer_input_error("source-unavailable",
+                                                "SET requires negotiated video dimensions");
+            if (hasWidth && (width != control.width || height != control.height))
+                return gst_opkinfer_input_error("source-mismatch",
+                                                "Source dimensions have changed");
+        }
+        // Allocate/canonicalize before committing. Capture the response under the same lock,
+        // never by setting a property and reading it back after a concurrent writer.
+        const auto canonical = (set ? *requested : control.accepted).json();
+        g_autoptr(GstStructure) response =
+            gst_structure_new("opk-input-result",
+                              "status",
+                              G_TYPE_STRING,
+                              set ? "accepted" : "snapshot",
+                              "value-json",
+                              G_TYPE_STRING,
+                              canonical.c_str(),
+                              "source-known",
+                              G_TYPE_BOOLEAN,
+                              sourceKnown,
+                              "source-width",
+                              G_TYPE_UINT,
+                              sourceKnown ? control.width : 0U,
+                              "source-height",
+                              G_TYPE_UINT,
+                              sourceKnown ? control.height : 0U,
+                              "producer-id",
+                              G_TYPE_STRING,
+                              GST_OBJECT_NAME(self),
+                              "infer-id",
+                              G_TYPE_STRING,
+                              gst_opkinfer_get_effective_inferId(self),
+                              nullptr);
+        if (set) {
+            const auto configured = gst_opkinfer_configure_region_unlocked(self, *requested);
+            if (!configured)
+                return gst_opkinfer_input_error("invalid-value",
+                                                "ROI does not fit the negotiated source");
+        }
+        return g_steal_pointer(&response);
+    } catch (...) {
+        return gst_opkinfer_input_error("internal-error", "Input request failed");
+    }
+}
+
 static void gst_opkinfer_set_property(GObject *selfInParentType,
                                       guint propertyId,
                                       const GValue *value,
@@ -1454,30 +1591,16 @@ static void gst_opkinfer_set_property(GObject *selfInParentType,
     case PropertyId::Roi: {
         const auto requested = opk::InferenceRegion::parse(g_value_get_string(value));
         std::string error = requested ? "" : requested.error().info;
-        GST_OBJECT_LOCK(self);
-        auto &control = self->region;
-        if (requested && control.audio && requested->explicitlyConfigured)
-            error = "roi is not supported for audio";
-        bool changed = requested && !requested->sameGeometry(control.accepted);
-        if (error.empty() && control.width && control.height) {
-            const auto pixels = requested->resolve(control.width, control.height);
-            const auto previous = control.accepted.resolve(control.width, control.height);
-            if (!pixels)
-                error = pixels.error().info;
-            else if (previous)
-                changed = pixels->x != previous->x || pixels->y != previous->y ||
-                          pixels->width != previous->width || pixels->height != previous->height;
+        {
+            g_autoptr(GMutexLocker) objectLock = g_mutex_locker_new(GST_OBJECT_GET_LOCK(self));
+            if (requested) {
+                const auto configured = gst_opkinfer_configure_region_unlocked(self, *requested);
+                if (!configured)
+                    error = configured.error().info;
+            }
+            if (!error.empty() && !self->runtimeMembers)
+                self->region.startupError = error;
         }
-        if (error.empty()) {
-            control.regionSnapshotChanged |=
-                changed || control.accepted.explicitlyConfigured != requested->explicitlyConfigured;
-            control.accepted = *requested;
-            control.startupError.clear();
-            control.roiGeometryChanged |= changed;
-        } else if (!self->runtimeMembers) {
-            control.startupError = error;
-        }
-        GST_OBJECT_UNLOCK(self);
         if (!error.empty())
             GST_ELEMENT_WARNING(self,
                                 RESOURCE,
@@ -1701,6 +1824,16 @@ static void gst_opkinfer_class_init(GstOpkInferClass *inferClass) {
                                2,
                                G_TYPE_STRING,
                                G_TYPE_STRING);
+    g_signal_new_class_handler("input-request",
+                               G_TYPE_FROM_CLASS(inferClass),
+                               static_cast<GSignalFlags>(G_SIGNAL_RUN_LAST | G_SIGNAL_ACTION),
+                               G_CALLBACK(gst_opkinfer_input_request),
+                               nullptr,
+                               nullptr,
+                               g_cclosure_marshal_generic,
+                               GST_TYPE_STRUCTURE,
+                               1,
+                               GST_TYPE_STRUCTURE);
 
     g_object_class_install_property(
         objectClass,

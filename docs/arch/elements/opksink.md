@@ -273,6 +273,42 @@ reload the browser page to load the new configuration. Pausing and resuming
 does not retarget the browser. `ws-port=0` is not supported by `opkcomm` or
 `opksink`; only `metadata-port=0` requests automatic discovery.
 
+## Pipeline input protocol helpers
+
+The standalone `pipeline_input` helpers define the executable request/result
+contract in `schemas/control/v1/pipeline-input.schema.json`. They are not yet
+connected to the control WebSocket; existing message handling is unchanged.
+The schema is embedded at build time and compiled/validated once, without file
+or remote-reference access at runtime. This is control protocol version `1.0.0`,
+not a configuration descriptor version or a FrameResults SDK payload.
+
+A request has `type: "pipeline_input"`, `version: "1.0.0"`, `requestId`,
+`operation` (`get`/`set`), `configurationId`, and
+`target: {elementPath: ["bin", "infer"], port: "roi"}`. The path consists of
+name segments relative to the owning pipeline, excluding its root. The
+configuration ID is the existing ModelManager unsigned 64-bit revision number.
+Request IDs correlate operations; they do not provide exactly-once execution.
+GET forbids `value` and `expectedSource`. SET requires `value` (ROI object or
+JSON null); pixel SET requires positive uint32 `expectedSource.width`/`height`.
+Normalized SET may supply the same guard. Null resets may carry a well-typed
+guard but do not depend on it. Media validation belongs exclusively to
+[opkinfer's native action](opkinfer.md#native-input-action).
+
+Requests are limited to 8192 bytes and 32 container nesting levels. Raw duplicate
+keys are rejected per object before reaching the DOM decoder; depth/syntax
+errors stop parsing. Request IDs and path segments are nonempty strings of at
+most 128 characters without control characters; paths contain at most 16 segments.
+Unknown fields, ports, types, and versions are rejected. The compact ROI passed
+to the native action is limited to 4096 bytes. Parsing failures return typed
+code/message errors, not an unvalidated correlation target or raw input text.
+
+`pipeline_input_result` echoes version, request ID, operation, configuration ID
+and target. A `snapshot` (GET) or `accepted` (SET) carries canonical `value`,
+`source: {available: false}` or `{available: true, width, height}`, and
+`outputIdentity: {producerId, inferId}`. `rejected` carries `error: {code, message}`
+instead. Target identity is not IREG output identity. Acceptance is configuration
+readback, not evidence that any frame applied or executed the selection.
+
 ## Lifecycle
 
 Initialization constructs the media chains. Each `NULL` to `READY` transition

@@ -136,6 +136,103 @@ class InferenceRegionPipelineTest(unittest.TestCase):
     def tracks(self, packet, producer="tracker"):
         return [t for p in packet.for_each(ObjectTracksT) if p.layer.producer.instanceId == f"{producer}/{producer}".encode() for t in (p.tracks or [])]
 
+    def input_request(self, infer, value=None, source=None):
+        request = self.Gst.Structure.new_empty("opk-input-request")
+        request.set_value("port", "roi")
+        request.set_value("operation", "get" if value is None else "set")
+        if value is not None:
+            request.set_value("value-json", value)
+        if source is not None:
+            for key, dimension in zip(("expected-source-width", "expected-source-height"), source):
+                request.set_value(key, self.GObject.Value(self.GObject.TYPE_UINT, dimension))
+        response = infer.emit("input-request", request)
+        self.assertIsNotNone(response)
+        return response
+
+    def test_input_action_pending_reset_equivalent_units_and_atomic_source_guard(self):
+        pipeline = self.pipeline()
+        infer = pipeline.get_by_name("infer")
+        session = self.tracks(self.push(pipeline))[0].identity.sessionId
+        snapshot = self.input_request(infer)
+        self.assertEqual(snapshot.get_value("status"), "snapshot")
+        self.assertTrue(snapshot.get_value("source-known"))
+        self.assertEqual((snapshot.get_value("source-width"), snapshot.get_value("source-height")), (65, 47))
+        self.assertEqual(snapshot.get_value("producer-id"), "infer")
+        # Commit then reject before a buffer: rejection must not consume the pending reset.
+        response = self.input_request(infer, ROI, (65, 47))
+        self.assertEqual(response.get_value("status"), "accepted")
+        self.assertEqual(json.loads(response.get_value("value-json")), json.loads(ROI))
+        for value, source, code in ((PIXELS, None, "invalid-source"),
+                                    (PIXELS, (66, 47), "source-mismatch"),
+                                    (ROI, (65, 48), "source-mismatch"),
+                                    ('{"x":0,"y":0,"width":1e-20,"height":1e-20}', None, "invalid-value"),
+                                    ('{"x":64,"y":0,"width":2,"height":1,"units":"pixels"}', (65, 47), "invalid-value")):
+            rejected = self.input_request(infer, value, source)
+            self.assertEqual(rejected.get_value("error-code"), code)
+            self.assertEqual(json.loads(infer.get_property("roi")), json.loads(ROI))
+        packet = self.push(pipeline)
+        changed = self.tracks(packet)[0].identity.sessionId
+        self.assertNotEqual(changed, session)
+        self.assertEqual(self.region(packet).space.extentWidth, 33)
+        # Equivalent pixels are accepted canonically but must not reset the same image basis.
+        accepted = self.input_request(infer, PIXELS, (65, 47))
+        self.assertEqual(accepted.get_value("status"), "accepted")
+        self.assertEqual(json.loads(accepted.get_value("value-json")), json.loads(PIXELS))
+        self.assertEqual(self.tracks(self.push(pipeline))[0].identity.sessionId, changed)
+        # Rejection with no pending change must not create one either.
+        self.assertEqual(self.input_request(infer, ROI, (64, 47)).get_value("status"), "rejected")
+        self.assertEqual(self.tracks(self.push(pipeline))[0].identity.sessionId, changed)
+        self.delay.block_next_process()
+        self.push(pipeline, pull=False)
+        self.assertTrue(self.delay.wait_until_blocked())
+        try:
+            # Acceptance doesn't claim that the already in-flight frame used the new ROI.
+            self.assertEqual(self.input_request(infer, "null").get_value("status"), "accepted")
+        finally:
+            self.delay.release_process()
+        self.assertTrue(self.region(self.pull(pipeline)).explicitlyConfigured)
+        self.assertFalse(self.region(self.push(pipeline)).explicitlyConfigured)
+        pipeline.get_by_name("source").set_property("caps", self.Gst.Caps.from_string(
+            "video/x-raw,format=BGRA,width=80,height=60,framerate=30/1"))
+        self.push(pipeline)
+        self.assertEqual(self.input_request(infer, PIXELS, (65, 47)).get_value("error-code"), "source-mismatch")
+        self.assertEqual(infer.get_property("roi"), "null")
+        self.assertEqual(self.input_request(infer, PIXELS, (80, 60)).get_value("status"), "accepted")
+        self.assertIsNone(pipeline.get_bus().pop_filtered(self.Gst.MessageType.ERROR))
+
+    def test_input_action_ready_rejection_preserves_startup_configuration_and_errors(self):
+        pipeline = self.pipeline(roi=ROI)
+        infer = pipeline.get_by_name("infer")
+        self.push(pipeline)
+        pipeline.set_state(self.Gst.State.READY)
+        self.assertEqual(pipeline.get_state(5 * self.Gst.SECOND)[1], self.Gst.State.READY)
+        snapshot = self.input_request(infer)
+        self.assertFalse(snapshot.get_value("source-known"))
+        self.assertEqual(json.loads(snapshot.get_value("value-json")), json.loads(ROI))
+        self.assertEqual(self.input_request(infer, PIXELS, (65, 47)).get_value("error-code"), "source-unavailable")
+        self.assertEqual(self.input_request(infer, "bad").get_value("error-code"), "invalid-value")
+        self.assertNotEqual(pipeline.set_state(self.Gst.State.PLAYING), self.Gst.StateChangeReturn.FAILURE)
+        self.delay.set_delay(0)
+        self.assertTrue(self.region(self.push(pipeline)).explicitlyConfigured)
+        pipeline.set_state(self.Gst.State.READY)
+        self.assertEqual(pipeline.get_state(5 * self.Gst.SECOND)[1], self.Gst.State.READY)
+        # Property startup errors remain fatal; neither GET nor a rejected action clears one.
+        infer.set_property("roi", "bad")
+        self.input_request(infer)
+        self.assertEqual(self.input_request(infer, ROI).get_value("status"), "rejected")
+        self.assertEqual(pipeline.set_state(self.Gst.State.PLAYING), self.Gst.StateChangeReturn.FAILURE)
+        error = pipeline.get_bus().timed_pop_filtered(self.Gst.SECOND, self.Gst.MessageType.ERROR)
+        self.assertIsNotNone(error)
+        self.assertIn("Invalid startup ROI", error.parse_error()[0].message)
+        pipeline.set_state(self.Gst.State.READY)
+        pipeline.get_state(5 * self.Gst.SECOND)
+        # A successful reset is configuration, so it clears the startup error without caps.
+        self.assertEqual(self.input_request(infer, "null", (1, 1)).get_value("status"), "accepted")
+        self.assertEqual(infer.get_property("roi"), "null")
+        self.assertNotEqual(pipeline.set_state(self.Gst.State.PLAYING), self.Gst.StateChangeReturn.FAILURE)
+        self.delay.set_delay(0)
+        self.assertFalse(self.region(self.push(pipeline)).explicitlyConfigured)
+
     def test_atomic_snapshot_inflight_aba_and_unrelated_history(self):
         pipeline = self.pipeline(independent=True)
         infer = pipeline.get_by_name("infer")
@@ -551,6 +648,10 @@ def process(env, tensors, context):
                 message = pipeline.get_bus().timed_pop_filtered(5 * self.Gst.SECOND, self.Gst.MessageType.ERROR)
                 self.assertIsNotNone(message)
                 self.assertIn("roi is not supported for audio", message.parse_error()[0].message)
+                infer = pipeline.get_by_name("infer")
+                self.assertFalse(self.input_request(infer).get_value("source-known"))
+                self.assertEqual(self.input_request(infer, FULL).get_value("error-code"), "unsupported-media")
+                self.assertEqual(self.input_request(infer, "null").get_value("status"), "accepted")
                 release_pipeline(pipeline, self.Gst)
 
     def test_declared_dependency_and_binding_changes_reset_an_inactive_consumer(self):
