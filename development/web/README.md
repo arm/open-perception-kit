@@ -96,7 +96,7 @@ overlays when their real producer identities first arrive. Each source gets its
 own row, including models enabled later. Defaults show detection boxes, movement
 trails, classifications, camera contact, gaze, performance text and supported
 mask features. Tracker boxes are not added alongside detector boxes; add
-**Tracked objects** explicitly for that presentation. OCR and circular markers
+**Tracked objects** explicitly for that presentation. OCR, circular markers and inference regions
 remain explicit choices. Styles, visibility and removal use the same controls as
 manually added overlays. A source is initialized only once: removing its row does
 not recreate it on later frames, reconnects or reloads. Existing saved lists,
@@ -164,6 +164,7 @@ multiple related payloads, and one payload can support multiple features.
 | Semantic segmentation | `SemanticSegmentationMasks` with declared label namespace, encoding, image region and optional void value; per-class controls and displayed-mask presence. |
 | Instance segmentation | `InstanceSegmentationMasks` with binary membership and declared image regions; contrasting outlines and optional boxes/class/confidence labels. |
 | OCR | Explicitly selected recognized-text `Classifications` with `BoxDetections` subjects, or a `BoxDetections` source directly; explicit geometry and independent text/region controls. |
+| Inference region | `InferenceRegion` from the selected producer: the effective rectangular region for the displayed frame, with an optional ROI/Full frame label. No metadata hold. |
 
 `FrameContext` supplies video geometry rather than a selectable visualization.
 
@@ -233,7 +234,7 @@ survives reloads. Its full source descriptor is saved when uniquely discovered;
 no producer names or identifiers are invented in advance. Features whose renderer
 is unsupported still cannot be added as working overlays.
 
-- **Ready**: the feature's inputs are available in the latest metadata frame.
+- **Ready**: the feature's inputs are available in the latest metadata frame; inference regions instead require the currently displayed frame's matched metadata.
 - **Ready · no results**: the selected payload arrived but contains no results.
 - **Partial**: related data is missing. Tracked-object boxes can still draw while
   waiting for trails; subject-linked markers without valid subjects are omitted.
@@ -245,6 +246,8 @@ is unsupported still cannot be added as working overlays.
   exists in the latest metadata frame. Drawing follows the [overlay timing](#overlay-timing) below.
 - **Choose a source**: an unbound overlay has multiple compatible observed sources
   and needs an explicit choice. Once selected, normal source matching applies.
+- **Waiting for matching video metadata**: the inference-region overlay has no
+  current displayed match. Independent discovery or retained metadata cannot make it ready.
 
 Discovery remembers source descriptors until metadata disconnects; empty results
 do not remove options. Disconnect clears live frames and discovery, while saved
@@ -293,7 +296,7 @@ replaced on the next message and cleared on disconnect.
 ### Overlay timing
 
 Rendering normally uses WebRTC metadata matched to the displayed frame's RTP timestamp.
-When frame metadata is missing, overlays retain their last matched results
+When frame metadata is missing, most overlays retain their last matched results
 for up to 100 ms from the first missing frame; further misses do not extend this
 window. Fresh results replace them immediately, including valid empty detections.
 Invalid matched packets and video resets clear retained results. Editing an overlay
@@ -313,6 +316,46 @@ mapper scales source-image coordinates into the contained video rectangle; it
 does not apply a new crop/letterbox transform. Producers must supply coordinates
 in that source-image space.
 
+Inference regions are the exception to the hold: they disappear on the first
+unmatched frame, while other features retain the existing 100 ms window. Their
+row status and optional label use the displayed match, never the independently
+arriving discovery frame. Style, visibility and image-loading redraws cannot
+revive a held ROI. A paused matched frame remains valid without a wall-clock
+expiry. Invalid matched packets, stream resets, metadata disconnect and Stop
+clear the region; a later valid match is required to draw it again.
+
+## Inference region
+
+Choose **Add overlay… → Show: Inference region** and select the actual metadata
+source through **From**. The feature is available before data arrives, so its
+color, opacity, solid/dashed line style and optional **Label** can be configured
+while waiting. It is not added automatically for each inference stage. These
+preferences use the existing `opk-overlays:v3` record; visibility only changes
+drawing and never changes the runtime crop or sends an input request.
+
+The outline is the selected producer's effective IREG snapshot for the displayed
+frame, including frames where inference was inactive or skipped. It is not an
+acknowledged configuration value or proof that inference executed. The label is
+**ROI** for an explicitly configured region and **Full frame** only when the
+payload explicitly declares the default. Missing or invalid data does not become
+a full-frame selection.
+
+The decoder validates the region's unique producer and packet-local
+`FrameContext` reference. Duplicate ROI producers or source observation IDs fail
+closed. Drawing requires that validation and the region's explicit source-pixel
+rectangle and frame dimensions. Neither the first frame record nor the browser's
+encoded dimensions substitute for its coordinate basis. The existing mapper
+places it inside the contained video image; the outline and label are clipped
+there, not into display letterboxing. Width and height are independent. Canvas
+backing pixels follow device-pixel ratio while drawing coordinates remain CSS
+pixels. The current video presentation is unmirrored; no arbitrary CSS-transform
+interpretation is added by this feature.
+
+Selection uses the existing full metadata source selector, not a pipeline-input
+control path. An addressable control target does not make ambiguous IREG metadata
+renderable. No ROI configuration, editing draft or frame geometry is persisted
+by this overlay.
+
 ## Plugin contract
 
 Plugins are ordinary checked-in modules under `src/features/`, registered in
@@ -330,8 +373,9 @@ semantic resolution, rendering, and optional default overrides.
 | `validateSettings(settings)` | Return normalized settings, or `null` for invalid saved data. |
 | `discover(catalog)` | Return compatible primary descriptors from the observed-source Map. Match semantic requirements as well as family, and support empty payloads. Also used for unique, one-time binding of waiting overlays. |
 | `requiresExplicitSource` | Optional flag: always offer a source picker when candidates exist and never auto-bind a pending overlay. Used by OCR, whose payload types are shared with other tasks. |
+| `requiresFreshMatch` | Optional flag: the dispatcher requires explicit `displayedFrameMatched: true` and a frame before resolving/drawing. Status uses the displayed index rather than the live discovery index. Used by inference regions; other features retain the shared hold. |
 | `resolve(index, selection, settings)` | Resolve inputs and relationships within the supplied frame, which may be retained during a metadata gap. Return `state`, `message`, `items`, and feature-specific resolved data. |
-| `render(target, resolved, settings)` | Draw resolved data. Target supplies canvas/context, video, mapper, shared layout state, time, and the owning overlay for resource caching. |
+| `render(target, resolved, settings)` | Draw resolved data. Target supplies canvas/context, video, mapper, shared layout state, time, `displayedFrameMatched`, and the owning overlay for resource caching. |
 | `renderAnnotations(target, resolved, settings)` | Optional annotation pass for raster features, drawn at priority `0` after backgrounds. The resolved inputs and opacity are shared with `render`; stable overlay order applies within each priority. |
 | `legend(resolved, settings)` | Optional `{entries: [{id, label, color, present}], message}` for the expanded row. Uses displayed-frame results; controls retain their DOM nodes across frames. |
 | `classControls` | Optional native control descriptors for legend entries that also supply `enabled` and `opacity`. The feature validates per-ID overrides in `settings.classes`; presence and mask data are never saved. |
@@ -341,6 +385,16 @@ keeps unbound selections waiting; plugin resolvers receive selected sources.
 The dispatcher knows only the plugin contract and overlay order. Feature-specific associations belong in the
 resolver; reusable geometry/drawing belongs in `overlay-drawing.js`. A new plugin
 module can be imported into the registry without changing the editor or dispatcher.
+
+`renderOsd` and `resolveOverlay` accept an optional context containing
+`displayedFrameMatched`, defaulting to false. `client-osd.js` owns this state;
+only `video-frame-results` establishes a fresh match. Its exported
+`getDisplayedFrameIndex()` returns a borrowed, read-only index for that current
+match, or `null` immediately on a miss/reset, even while other overlays still
+draw a retained frame. Callers must re-query rather than caching it as a current
+geometry basis. Discovery events never make this getter current.
+A matched index does not make every payload usable: callers still resolve their
+explicit source and require its validated geometry.
 
 Panoptic segmentation requires its own agreed rendering contract; that meaning
 cannot be inferred from generic bitmap bytes.
@@ -616,6 +670,14 @@ disconnect notifications.
 Foundation tests use non-drawing fixture plugins. Tests under `tests/features/`
 exercise individual registered features, so feature commits remain independently
 testable.
+
+Inference-region coverage checks opt-in persistence, explicit source dimensions
+with unrelated frame contexts, contained full-frame/crop outlines, independent
+extents, DPR scaling and invalid/duplicate packet references. Client-OSD tests
+drive its event listeners through first miss, 99/100 ms expiry, independent
+discovery, style redraw, paused video, resets and unsupported frame-callback
+browsers. These Node DOM/canvas doubles verify dispatch and geometry, not actual
+browser rasterization or live WebRTC alignment.
 
 The semantic feature tests cover zero/unknown IDs, palette stability, malformed
 maps, declared image-space geometry, source isolation, and cached colorization. The controlled

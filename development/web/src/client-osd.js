@@ -53,6 +53,7 @@ let frameIndex = indexFrame(null);
 // Drawing uses matched metadata; overlays may briefly retain the last matched frame.
 // The live metadata channel only supplies discovery and inspection.
 let displayedFrameIndex = indexFrame(null);
+let displayedFrameMatched = false;
 const OVERLAY_HOLD_MS = 100;
 let missingFrameSince = null;
 // Store only descriptors, not old frames or bitmap buffers, for the source picker.
@@ -63,6 +64,11 @@ let editing = null;
 let draft = null;
 let returnFocus = addButton;
 let nextControlId = 0;
+
+// Borrowed, read-only current-frame index. A retained frame is not a fresh geometry basis.
+export function getDisplayedFrameIndex() {
+    return displayedFrameMatched ? displayedFrameIndex : null;
+}
 
 function node(tag, className, text) {
     const result = document.createElement(tag);
@@ -338,7 +344,7 @@ function updateLegends() {
         if (!row.legend) continue;
         const feature = featureFor(overlay.featureId);
         const resolved = !displayedFrameIndex.frame ? {message: 'Waiting for matching video metadata.'}
-            : resolveOverlay(displayedFrameIndex, overlay);
+            : resolveOverlay(displayedFrameIndex, overlay, {displayedFrameMatched});
         const legend = feature.legend(resolved, overlay.settings);
         if (!row.legendNodes) {
             row.legendNodes = new Map();
@@ -437,8 +443,9 @@ function updateLegends() {
 
 function updateStatuses() {
     for (const [overlay, row] of cardNodes) {
-        const resolved = resolveOverlay(frameIndex, overlay);
-        const state = overlayStatus(frameIndex, overlay, knownOutputs, resolved);
+        const index = featureFor(overlay.featureId)?.requiresFreshMatch ? displayedFrameIndex : frameIndex;
+        const resolved = resolveOverlay(index, overlay, {displayedFrameMatched});
+        const state = overlayStatus(index, overlay, knownOutputs, resolved);
         if (row.status.textContent !== state) row.status.textContent = state;
         const available = !['waiting', 'unsupported'].includes(resolved.state);
         // This is visualization data, used only by the swatch, not UI surfaces.
@@ -538,7 +545,8 @@ function updateDraft() {
         if (source) editorDetails.append(technicalDetails(source));
     }
     editorDetails.hidden = !source;
-    const resolved = resolveOverlay(frameIndex, draft);
+    const index = featureFor(draft.featureId)?.requiresFreshMatch ? displayedFrameIndex : frameIndex;
+    const resolved = resolveOverlay(index, draft, {displayedFrameMatched});
     const needsChoice = !source && !outputSelect.disabled;
     const hint = needsChoice ? 'Choose a source.' : resolved.state === 'ready' ? '' : resolved.message;
     if (editorHint.textContent !== hint) editorHint.textContent = hint;
@@ -571,7 +579,9 @@ dialog.addEventListener('close', () => {
 });
 form.addEventListener('submit', (event) => {
     event.preventDefault();
-    if (!draft || submitButton.disabled || resolveOverlay(frameIndex, draft).state === 'unsupported') return;
+    if (!draft || submitButton.disabled) return;
+    const index = featureFor(draft.featureId)?.requiresFreshMatch ? displayedFrameIndex : frameIndex;
+    if (resolveOverlay(index, draft, {displayedFrameMatched}).state === 'unsupported') return;
     if (editing) Object.assign(editing, draft);
     else overlays.push(draft);
     persist();
@@ -579,8 +589,8 @@ form.addEventListener('submit', (event) => {
     dialog.close();
 });
 
-function updateMetadata(frame, decodeError) {
-    frameIndex = indexFrame(frame);
+function updateMetadata(frame, decodeError, index = indexFrame(frame)) {
+    frameIndex = index;
     connection.textContent = decodeError
         ? `Metadata unavailable: ${decodeError}`
         : frame ? '' : 'Waiting for pipeline outputs';
@@ -615,22 +625,32 @@ window.addEventListener('metadata-message', (event) => {
 });
 
 window.addEventListener('video-frame-results', (event) => {
+    if (typeof video.requestVideoFrameCallback !== 'function') {
+        clearDisplayedFrame();
+        return;
+    }
+    displayedFrameMatched = Boolean(event.detail);
     if (event.detail) {
-        updateMetadata(event.detail);
-        displayedFrameIndex = frameIndex;
+        displayedFrameIndex = indexFrame(event.detail);
         missingFrameSince = null;
+        updateMetadata(event.detail, undefined, displayedFrameIndex);
     } else if (displayedFrameIndex.frame && missingFrameSince === null) {
         missingFrameSince = performance.now();
     }
     drawDisplayedFrame();
+    updateStatuses();
     updateLegends();
+    if (dialog.open) updateDraft();
 });
 
 function clearDisplayedFrame() {
     displayedFrameIndex = indexFrame(null);
+    displayedFrameMatched = false;
     missingFrameSince = null;
     renderOsd(canvas, video, displayedFrameIndex, overlays);
+    updateStatuses();
     updateLegends();
+    if (dialog.open) updateDraft();
 }
 
 video.addEventListener('emptied', clearDisplayedFrame);
@@ -659,7 +679,7 @@ function drawDisplayedFrame() {
         clearDisplayedFrame();
         return;
     }
-    renderOsd(canvas, video, displayedFrameIndex, overlays);
+    renderOsd(canvas, video, displayedFrameIndex, overlays, {displayedFrameMatched});
 }
 
 function renderFrame() {

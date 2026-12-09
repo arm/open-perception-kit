@@ -94,7 +94,7 @@ function layer() {
     );
 }
 
-test('inference region inspection preserves null/false and validates its unique source without creating an overlay', () => {
+test('inference region decoding supplies only validated unique geometry to the opt-in overlay', () => {
     const source = new FrameContextT();
     source.video = new VideoFrameContextT();
     source.video.object = new ObjectMetaT(7n);
@@ -119,10 +119,27 @@ test('inference region inspection preserves null/false and validates its unique 
         assert.equal(output.status, configured === null ? 'invalid' : 'available');
         assert.equal(output.detections[0].type, 'InferenceRegion');
         assert.equal(result.unsupportedPayloadCount, 0);
+        const overlay = createOverlay('inference-region', outputSource(output));
+        const resolved = resolveOverlay(indexFrame(result), overlay, {displayedFrameMatched: true});
+        assert.equal(resolved.state, configured === null ? 'unsupported' : 'ready');
+        assert.equal(resolved.items.length, configured === null ? 0 : 1);
     }
-    for (const payloads of [[region], [source, source, region], [source, region, region]])
-        assert.ok(inspect(...payloads).layers.filter(item => item.payloadType === 'InferenceRegion')
-            .every(item => item.status === 'invalid'));
+    const unrelated = new FrameContextT();
+    unrelated.video = new VideoFrameContextT(new ObjectMetaT(99n), 100n, 100n);
+    const valid = inspect(unrelated, source, region);
+    const overlay = createOverlay('inference-region', outputSource(valid.layers.at(-1)));
+    assert.equal(resolveOverlay(indexFrame(valid), overlay, {displayedFrameMatched: true}).items[0].data.frameWidth, 65);
+    const sameProducer = new InferenceRegionT();
+    sameProducer.layer = layer();
+    sameProducer.layer.inferElementId = 'different-infer-id';
+    sameProducer.layer.producer = new ProducerInfoT('infer', 'gstreamer/opkinfer', 'inference-region');
+    sameProducer.space = region.space;
+    sameProducer.explicitlyConfigured = true;
+    for (const payloads of [[region], [source, source, region], [source, region, region], [source, region, sameProducer]]) {
+        const invalid = inspect(...payloads);
+        assert.ok(invalid.layers.filter(item => item.payloadType === 'InferenceRegion').every(item => item.status === 'invalid'));
+        assert.equal(resolveOverlay(indexFrame(invalid), overlay, {displayedFrameMatched: true}).items.length, 0);
+    }
     region.space.originX = .5;
     assert.equal(inspect(source, region).layers.at(-1).status, 'invalid');
 });

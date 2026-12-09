@@ -1,0 +1,74 @@
+/*
+ * SPDX-FileCopyrightText: Copyright 2026 Arm Limited and/or its affiliates
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     https://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+import {defineFeature, STYLE_CONTROLS} from '../overlay-feature.js';
+import {drawTextChip} from '../overlay-drawing.js';
+
+export default defineFeature({
+    id: 'inference-region', label: 'Inference region',
+    requiresFreshMatch: true,
+    defaults: {color: '#ffcc00'},
+    controls: [...STYLE_CONTROLS,
+        {key: 'lineStyle', label: 'Line style', type: 'select', value: 'solid',
+            options: [{value: 'solid', label: 'Solid'}, {value: 'dashed', label: 'Dashed'}]},
+        {key: 'label', label: 'Label', type: 'checkbox', value: true}],
+    accepts: source => source.payloadType === 'InferenceRegion',
+    resolve(result) {
+        if (result.items.length !== 1) return {...result, items: [], state: 'ambiguous',
+            message: 'Expected one inference region from the selected source.'};
+        const {type, data} = result.items[0];
+        // spatialValid is the decoder's validation of the unique producer and FrameContext.
+        // Require the explicit pixel basis here too: the mapper must never infer one for ROI.
+        if (type !== 'InferenceRegion' || data.spatialValid !== true
+            || typeof data.explicitlyConfigured !== 'boolean'
+            || ![data.x, data.y, data.width, data.height, data.frameWidth, data.frameHeight].every(Number.isSafeInteger)
+            || data.x < 0 || data.y < 0 || data.width <= 0 || data.height <= 0
+            || data.x + data.width > data.frameWidth || data.y + data.height > data.frameHeight
+            || !data.explicitlyConfigured && (data.x !== 0 || data.y !== 0
+                || data.width !== data.frameWidth || data.height !== data.frameHeight)) {
+            return {...result, items: [], state: 'unsupported', message: 'Inference region geometry is unavailable.'};
+        }
+        return result;
+    },
+    render({ctx, mapper, video}, resolved, settings) {
+        if (!resolved.items.length || !(video.videoWidth > 0 && video.videoHeight > 0)) return;
+        const region = resolved.items[0].data;
+        const box = mapper.rect(region);
+        const display = mapper.display;
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(display.x, display.y, display.width, display.height);
+        ctx.clip();
+        ctx.strokeStyle = settings.color;
+        ctx.lineWidth = 2;
+        ctx.setLineDash(settings.lineStyle === 'dashed' ? [6, 4] : []);
+        ctx.strokeRect(box.x, box.y, box.width, box.height);
+        if (settings.label) {
+            const label = region.explicitlyConfigured ? 'ROI' : 'Full frame';
+            ctx.font = '13px monospace';
+            const width = ctx.measureText(label).width + 8;
+            const height = 17;
+            if (width <= display.width && height <= display.height) {
+                drawTextChip(ctx, label,
+                    Math.max(display.x, Math.min(box.x + 4, display.x + display.width - width)),
+                    Math.max(display.y, Math.min(box.y + 4, display.y + display.height - height)),
+                    13, settings.color);
+            }
+        }
+        ctx.restore();
+    },
+});
