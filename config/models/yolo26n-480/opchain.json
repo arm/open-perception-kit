@@ -1,5 +1,5 @@
 {
-  "version": "3.0.1",
+  "version": "3.0.0",
   "name": "Yolo26n480Int8",
   "displayName": "YOLO26n INT8 (480x480)",
   "task": "Object detection",

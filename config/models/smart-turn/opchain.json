@@ -1,5 +1,5 @@
 {
-  "version": "3.0.1",
+  "version": "3.0.0",
   "name": "SmartTurn",
   "displayName": "SmartTurn PCM",
   "task": "Turn detection",

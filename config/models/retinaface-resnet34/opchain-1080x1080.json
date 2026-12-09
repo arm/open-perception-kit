@@ -1,5 +1,5 @@
 {
-  "version": "3.0.1",
+  "version": "3.0.0",
   "name": "RetinaFaceResNet341080x1080",
   "displayName": "RetinaFace ResNet34 1080x1080 FP32",
   "task": "Face detection",

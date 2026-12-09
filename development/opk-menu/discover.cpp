@@ -47,27 +47,6 @@ std::string lowercase_extension(const fs::path &path) {
     return extension;
 }
 
-bool is_supported_model_file(const fs::path &path) {
-    const auto extension = lowercase_extension(path);
-    return extension == ".onnx" || extension == ".pte" || extension == ".pt" || extension == ".vgf";
-}
-
-bool is_executorch_model_file(const fs::path &path) {
-    const auto extension = lowercase_extension(path);
-    return extension == ".pte" || extension == ".pt";
-}
-
-bool file_exists(const fs::path &path) {
-    std::error_code error;
-    const bool exists = fs::exists(path, error);
-    if (!exists || error)
-        return false;
-
-    error.clear();
-    const bool is_regular_file = fs::is_regular_file(path, error);
-    return is_regular_file && !error;
-}
-
 bool is_supported_media_file(const fs::path &path) {
     const auto extension = lowercase_extension(path);
     return extension == ".jpg" || extension == ".jpeg" || extension == ".png" ||
@@ -224,16 +203,20 @@ std::vector<std::string> discover_opchain_paths(std::string_view pipeline) {
     return paths;
 }
 
-opk::Result<std::vector<std::string>> discover_model_files(const std::string &opchain_path) {
+opk::Result<OpChainDependencies> discover_opchain_dependencies(const std::string &opchain_path) {
     auto opchain =
         opk::op::OpChainDescriptor::fromFile(normalized_absolute_path(fs::path{opchain_path}));
     if (!opchain.has_value())
         return tl::unexpected(std::move(opchain.error()));
 
     std::set<std::string, std::less<>> seen_model_files;
-    std::vector<std::string> model_files;
+    OpChainDependencies dependencies;
 
     for (const auto &op : opchain->ops) {
+        // The chosen library determines which plugin loads, even for vendor models.
+        if (op.id.starts_with("opk-executorch-ops/")) {
+            dependencies.requiresExecuTorch = true;
+        }
         if (!op.attributes.contains("modelDescriptor")) {
             continue;
         }
@@ -243,35 +226,20 @@ opk::Result<std::vector<std::string>> discover_model_files(const std::string &op
             return tl::unexpected(std::move(model.error()));
 
         const auto model_file = normalized_absolute_path(fs::path{model->modelFile});
-        if (!is_supported_model_file(fs::path{model_file}))
-            continue;
-
-        if (seen_model_files.insert(model_file).second)
-            model_files.push_back(model_file);
-    }
-
-    return model_files;
-}
-
-ExecuTorchDependencyStatus check_executorch_dependency(const std::vector<std::string> &model_files,
-                                                       const std::string &plugin_directory) {
-    constexpr std::string_view PluginFileName = "opk-executorch-ops.so";
-    ExecuTorchDependencyStatus status;
-
-    for (const auto &model_file : model_files) {
-        if (is_executorch_model_file(model_file)) {
-            status.required = true;
-            break;
+        // Vendors may declare model files with any extension.
+        if (seen_model_files.insert(model_file).second) {
+            dependencies.modelFiles.push_back(model_file);
         }
     }
 
-    if (!status.required)
-        return status;
+    return dependencies;
+}
 
-    status.pluginPath =
-        normalized_absolute_path(fs::path{plugin_directory} / std::string{PluginFileName});
-    status.pluginFound = file_exists(status.pluginPath);
-    return status;
+ExecuTorchDependencyStatus check_executorch_dependency(const std::string &plugin_directory) {
+    constexpr auto PluginFileName = "opk-executorch-ops.so";
+    const auto path = normalized_absolute_path(fs::path{plugin_directory} / PluginFileName);
+    std::error_code error;
+    return {path, fs::is_regular_file(path, error)};
 }
 
 bool is_remote_reference(std::string_view value) {

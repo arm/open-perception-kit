@@ -1,5 +1,5 @@
 {
-  "version": "3.0.1",
+  "version": "3.0.0",
   "name": "MobileGazeMobilenetV2Int8Executorch",
   "displayName": "MobileGaze MobileNetV2 INT8 (ExecuTorch)",
   "task": "Gaze estimation",

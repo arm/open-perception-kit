@@ -25,6 +25,7 @@ config_validator_schema_manifest = [
   ['urn:arm:opk:schema:model-descriptor:v2', 'config/schemas/v2/model.schema.json'],
   ['urn:arm:opk:schema:opchain-descriptor:v3', 'config/schemas/v3/opchain.schema.json'],
   ['urn:arm:opk:schema:opchain-common:v3', 'config/schemas/v3/opchain/common.schema.json'],
+  ['urn:arm:opk:schema:opchain-id:v3', 'config/schemas/v3/opchain/id.schema.json'],
   ['urn:arm:opk:schema:opchain-op:v3', 'config/schemas/v3/opchain/op.schema.json'],
   ['urn:arm:opk:schema:inference-controller-op:v3', 'config/schemas/v3/opchain/ops/inference-controller.schema.json'],
   ['urn:arm:opk:schema:generic-audio-preprocess-op:v3', 'config/schemas/v3/opchain/ops/generic-audio-preprocess.schema.json'],

@@ -457,13 +457,13 @@ class TestOpkMenuCliDiagnostics(unittest.TestCase):
             model_dir.mkdir(parents=True)
             plugin_dir.mkdir(parents=True)
             ops_dir.mkdir(parents=True)
-            (model_dir / "model.pte").write_bytes(b"model")
+            (model_dir / "compiled-model.bin").write_bytes(b"model")
             (model_dir / "model.json").write_text(
                 json.dumps(
                     {
                         "version": "2.0.0",
                         "name": "executorch",
-                        "modelFile": "model.pte",
+                        "modelFile": "compiled-model.bin",
                         "dynamicOutput": True,
                         "inputTensors": [
                             {
@@ -508,10 +508,10 @@ class TestOpkMenuCliDiagnostics(unittest.TestCase):
 
         plugin = ops_dir / "opk-executorch-ops.so"
         self.assertEqual(result.returncode, 1)
-        self.assertIn(f"Model: OK {model_dir / 'model.pte'}", result.stdout)
+        self.assertIn(f"Model: OK {model_dir / 'compiled-model.bin'}", result.stdout)
         self.assertIn(f"ExecuTorch plugin: MISSING {plugin}", result.stdout)
         self.assertIn(
-            "ExecuTorch model detected, but the ExecuTorch OPK ops plugin was not found.",
+            "ExecuTorch operation detected, but the ExecuTorch OPK ops plugin was not found.",
             result.stdout,
         )
         self.assertIn("Build OPK with ExecuTorch support enabled", result.stdout)

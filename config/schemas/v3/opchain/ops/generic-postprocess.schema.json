@@ -837,7 +837,6 @@
       "attributes"
     ],
     "properties": {
-      "id": {"const": "opk-std-ops/postprocess/GenericPostprocess"},
       "attributes": {
         "oneOf": [
           {

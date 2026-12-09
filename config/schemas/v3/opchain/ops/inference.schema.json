@@ -17,7 +17,6 @@
       "attributes"
     ],
     "properties": {
-      "id": {"pattern": "^[^/]+/inference/Inference$"},
       "attributes": {
         "type": "object",
         "additionalProperties": false,

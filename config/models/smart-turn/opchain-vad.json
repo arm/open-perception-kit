@@ -1,5 +1,5 @@
 {
-  "version": "3.0.1",
+  "version": "3.0.0",
   "name": "SileroVadSmartTurn",
   "displayName": "VAD + SmartTurn",
   "task": "Voice activity and turn detection",

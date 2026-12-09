@@ -14,7 +14,6 @@
   },
   "then": {
     "properties": {
-      "id": {"pattern": "^opk-std-ops/audio-preprocess/GenericAudioPreprocess$"},
       "attributes": {
         "type": "object",
         "additionalProperties": false,

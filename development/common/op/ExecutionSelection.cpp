@@ -93,10 +93,13 @@ Result<void> ExecutionSelection::prepareDevices(const std::vector<Op *> &ops) {
             continue;
         }
         if (!gpu) {
-            if (operation->as<OpInterfaceAudioPreprocessor>() ||
-                operation->as<OpInterfaceCpuPreprocessor>())
-                return tl::unexpected(
-                    unavailableGpu(operation->instanceId, "this Op has only a CPU implementation"));
+            // Vendor image writers must satisfy the same GPU contract as built-ins.
+            if (operation->as<OpInterfaceImageInputPreprocessor>() ||
+                operation->as<OpInterfaceAudioPreprocessor>() ||
+                operation->as<OpInterfaceCpuPreprocessor>()) {
+                return tl::unexpected(unavailableGpu(
+                    operation->instanceId, "preprocessing Op has no GPU device interface"));
+            }
             continue;
         }
         try {

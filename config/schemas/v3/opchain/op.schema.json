@@ -8,10 +8,7 @@
     "id"
   ],
   "properties": {
-    "id": {
-      "type": "string",
-      "pattern": "^[^/]*[^/\\s][^/]*/(controller|inference|image-preprocess|audio-preprocess|input-preprocess|postprocess|intermediate-process)/[^/]*[^/\\s][^/]*$"
-    },
+    "id": {"$ref": "urn:arm:opk:schema:opchain-id:v3"},
     "instanceId": {
       "type": "string",
       "minLength": 1,

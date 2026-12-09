@@ -47,7 +47,6 @@
       "attributes"
     ],
     "properties": {
-      "id": {"pattern": "^opk-python-ops/(postprocess|intermediate-process)/PythonScript$"},
       "attributes": {
         "type": "object",
         "additionalProperties": false,

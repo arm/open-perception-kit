@@ -1,5 +1,5 @@
 {
-  "version": "3.0.1",
+  "version": "3.0.0",
   "name": "UltraFaceMobileGazeMobilenetV2Executorch",
   "displayName": "UltraFace + MobileGaze MobileNetV2 INT8 (ExecuTorch)",
   "task": "Gaze estimation",

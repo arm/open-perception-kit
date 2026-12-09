@@ -1,5 +1,5 @@
 {
-  "version": "3.0.1",
+  "version": "3.0.0",
   "name": "retinaface-1920x1080-gaze-resnet50",
   "displayName": "RetinaFace 1920x1080 + Gaze ResNet50 FP32",
   "task": "Gaze estimation",

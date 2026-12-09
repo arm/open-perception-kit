@@ -20,6 +20,7 @@
 #include <gtest/gtest.h>
 #include <nlohmann/json.hpp>
 
+#include <algorithm>
 #include <array>
 #include <filesystem>
 #include <fstream>
@@ -66,7 +67,7 @@ TEST(ConfigValidator, YoloClassScoresUseCurrentOpChainContract) {
     std::ifstream input(path);
     ASSERT_TRUE(input);
     const auto document = nlohmann::json::parse(input);
-    EXPECT_EQ(document.at("version"), "3.0.1");
+    EXPECT_EQ(document.at("version"), "3.0.0");
     const auto result = opk::config::validateOpChainJson(document.dump(), path.string());
     ASSERT_TRUE(result) << result.error().toText();
     EXPECT_EQ(nlohmann::json(*result).at("version"), document.at("version"));
@@ -438,6 +439,48 @@ TEST(ConfigValidator, OpChainV3RejectsControlsButAllowsUnicodeInOpId) {
         std::string{"custom/intermediate-process/"} + "\xC3\x81" + "Operation";
     const auto unicodeResult = opk::config::validateOpChainJson(document.dump());
     EXPECT_TRUE(unicodeResult) << (unicodeResult ? "" : unicodeResult.error().toText());
+}
+
+TEST(ConfigValidator, MalformedOperationIdsReturnValidationIssues) {
+    nlohmann::json document = {{"version", "3.0.0"},
+                               {"description", "Invalid qualified ID"},
+                               {"name", "test"},
+                               {"ops", {{{"id", "custom/intermediate-process/Operation"}}}}};
+    const std::string prefix = "custom/intermediate-process/Operation";
+    for (const auto &id : {prefix + '\0' + "/extra", prefix + '\0' + "extra", prefix + "/extra"}) {
+        document["ops"][0]["id"] = id;
+        const auto result = opk::config::validateOpChainJson(document.dump());
+        ASSERT_FALSE(result);
+        EXPECT_TRUE(std::ranges::any_of(result.error().issues, [](const auto &issue) {
+            return issue.instanceLocation == "/ops/0/id";
+        }));
+    }
+}
+
+TEST(ConfigValidator, TypedBuiltinRolesMatchJsonConstraints) {
+    opk::op::OpChainDescriptor descriptor;
+    descriptor.ops = {{"opk-std-ops/InferenceController", std::nullopt, {}, {}}};
+    EXPECT_TRUE(
+        hasRule(opk::config::validateOpChainSemantics(descriptor), "opchain.v3.qualified-id"));
+
+    descriptor.ops[0].role = opk::op::StageRole::Controller;
+    EXPECT_TRUE(
+        hasRule(opk::config::validateOpChainSemantics(descriptor), "opchain.v3.builtin-stage"));
+
+    descriptor.ops[0].id = "vendor/InferenceController";
+    descriptor.ops[0].role = opk::op::StageRole::IntermediateProcess;
+    EXPECT_TRUE(opk::config::validateOpChainSemantics(descriptor).ok());
+}
+
+TEST(ConfigValidator, InvalidTypedFactoryKeyReturnsAnIdIssue) {
+    opk::op::OpChainDescriptor descriptor;
+    descriptor.ops.emplace_back();
+    for (const auto &key :
+         {std::string("missing-separator"), std::string("vendor/Op") + '\0' + "/suffix"}) {
+        descriptor.ops[0].id = key;
+        const auto report = opk::config::validateOpChainSemantics(descriptor);
+        EXPECT_TRUE(hasRule(report, "opchain.v3.qualified-id"));
+    }
 }
 
 TEST(ConfigValidator, OpChainV3ValidatesLoopGroups) {

@@ -501,6 +501,32 @@ TEST_F(PaddleOcrPreprocess, RejectsInvalidConfigurationAndBinding) {
 
 } // namespace
 
+class SubstituteImagePreprocessor final : public opk::op::Op,
+                                          public opk::op::OpInterfaceImageInputPreprocessor {
+  public:
+    opk::Result<void> configure(const opk::AttributeMap &) override {
+        return {};
+    }
+    opk::Result<void> bind(const size_t, const std::vector<opk::op::Op *> &) override {
+        return {};
+    }
+    opk::Result<opk::op::OpSignal> process(opk::op::OpChainContext &) override {
+        return opk::op::OpSignal::Continue;
+    }
+    opk::op::InferenceInputBinding getImageInputBinding() const override {
+        static constexpr std::array<size_t, 1> image{0};
+        return {"detector", "pipelineVideoFrame", image};
+    }
+};
+
+TEST(ExecutionSelection, VendorImageWriterRequiresGpuDeviceInterface) {
+    SubstituteImagePreprocessor writer;
+    opk::op::ExecutionSelection cpu(opk::op::ExecutionMode::Cpu);
+    ASSERT_TRUE(cpu.prepareDevices({&writer}));
+    opk::op::ExecutionSelection gpu(opk::op::ExecutionMode::Gpu);
+    EXPECT_FALSE(gpu.prepareDevices({&writer}));
+}
+
 #ifdef OPK_GPU_OPS
 TEST(ImagePreprocessRoles, GpuReplacementExposesSelectedImageBindingWithoutDeviceSetup) {
     opk::op::OpRef operation;

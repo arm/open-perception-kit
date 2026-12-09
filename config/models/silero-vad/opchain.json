@@ -1,5 +1,5 @@
 {
-  "version": "3.0.1",
+  "version": "3.0.0",
   "name": "SileroVad",
   "displayName": "Silero VAD",
   "task": "Voice activity detection",

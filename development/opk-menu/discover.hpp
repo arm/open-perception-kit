@@ -25,20 +25,23 @@
 
 namespace opk::menu {
 
+struct OpChainDependencies {
+    std::vector<std::string> modelFiles;
+    bool requiresExecuTorch{};
+};
+
 struct ExecuTorchDependencyStatus {
-    bool required{};
-    bool pluginFound{};
-    std::string pluginPath{};
+    std::string pluginPath;
+    bool pluginFound;
 };
 
 [[nodiscard]] std::vector<std::string> discover_opchain_paths(std::string_view pipeline);
 
-[[nodiscard]] opk::Result<std::vector<std::string>>
-discover_model_files(const std::string &opchain_path);
+[[nodiscard]] opk::Result<OpChainDependencies>
+discover_opchain_dependencies(const std::string &opchain_path);
 
 [[nodiscard]] ExecuTorchDependencyStatus
-check_executorch_dependency(const std::vector<std::string> &model_files,
-                            const std::string &plugin_directory);
+check_executorch_dependency(const std::string &plugin_directory);
 
 [[nodiscard]] bool is_remote_reference(std::string_view value);
 

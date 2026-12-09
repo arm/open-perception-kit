@@ -1,5 +1,5 @@
 {
-  "version": "3.0.1",
+  "version": "3.0.0",
   "name": "UltraFaceNitecResnet18",
   "displayName": "UltraFace + NITEC ResNet-18 INT8",
   "task": "Camera contact",

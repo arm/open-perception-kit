@@ -1,5 +1,5 @@
 {
-  "version": "3.0.1",
+  "version": "3.0.0",
   "name": "UltraFaceRfb320Int8",
   "displayName": "UltraFace RFB-320 INT8",
   "task": "Face detection",

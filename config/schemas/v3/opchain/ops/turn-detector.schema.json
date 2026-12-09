@@ -19,7 +19,6 @@
       ]
     },
     "properties": {
-      "id": {"pattern": "^opk-std-ops/audio-preprocess/TurnDetector$"},
       "attributes": {
         "type": "object",
         "additionalProperties": false,

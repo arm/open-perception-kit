@@ -39,6 +39,7 @@ enum class DescriptorType { Model, OpChain, Pipeline };
 struct SchemaBundle {
     CompiledSchema model;
     CompiledSchema opchain;
+    CompiledSchema opId;
     CompiledSchema pipeline;
     std::string modelVersion;
     std::string opchainVersion;

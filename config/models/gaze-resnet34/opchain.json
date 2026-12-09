@@ -1,5 +1,5 @@
 {
-  "version": "3.0.1",
+  "version": "3.0.0",
   "name": "GazeResNet34FP32",
   "displayName": "Gaze ResNet34 FP32",
   "task": "Gaze estimation",

@@ -14,7 +14,6 @@
   },
   "then": {
     "properties": {
-      "id": {"pattern": "^opk-std-ops/controller/InferenceController$"},
       "attributes": {
         "type": "object",
         "additionalProperties": false,

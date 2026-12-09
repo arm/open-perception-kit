@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:arm:opk:schema:opchain-id:v3",
+  "title": "Qualified operation ID",
+  "$comment": "Typed and JSON descriptors share the same built-in role constraints.",
+  "type": "string",
+  "pattern": "^[^/]*[^/\\s][^/]*/(controller|inference|image-preprocess|audio-preprocess|input-preprocess|postprocess|intermediate-process)/[^/]*[^/\\s][^/]*$",
+  "allOf": [
+    {"if": {"pattern": "^opk-std-ops/[^/]+/GenericAudioPreprocess$"},
+     "then": {"pattern": "^opk-std-ops/audio-preprocess/GenericAudioPreprocess$"}},
+    {"if": {"pattern": "^opk-std-ops/[^/]+/GenericImagePreprocess$"},
+     "then": {"pattern": "^opk-std-ops/image-preprocess/GenericImagePreprocess$"}},
+    {"if": {"pattern": "^opk-std-ops/[^/]+/GenericPostprocess$"},
+     "then": {"const": "opk-std-ops/postprocess/GenericPostprocess"}},
+    {"if": {"pattern": "^opk-std-ops/[^/]+/InferenceController$"},
+     "then": {"pattern": "^opk-std-ops/controller/InferenceController$"}},
+    {"if": {"pattern": "^([^/]+/inference|opk-(onnx|executorch|mlwl|or)-ops/[^/]+)/Inference$"},
+     "then": {"pattern": "^[^/]+/inference/Inference$"}},
+    {"if": {"pattern": "^opk-std-ops/[^/]+/PaddleOcrPreprocess$"},
+     "then": {"pattern": "^opk-std-ops/image-preprocess/PaddleOcrPreprocess$"}},
+    {"if": {"pattern": "^opk-python-ops/[^/]+/PythonScript$"},
+     "then": {"pattern": "^opk-python-ops/(postprocess|intermediate-process)/PythonScript$"}},
+    {"if": {"pattern": "^opk-std-ops/[^/]+/TurnDetector$"},
+     "then": {"pattern": "^opk-std-ops/audio-preprocess/TurnDetector$"}}
+  ]
+}
