@@ -17,7 +17,6 @@
       "attributes"
     ],
     "properties": {
-      "id": {"pattern": "^opk-std-ops/input-preprocess/BoxPromptPreprocess$"},
       "attributes": {
         "type": "object",
         "additionalProperties": false,
