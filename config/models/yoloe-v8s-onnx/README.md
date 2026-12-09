@@ -6,7 +6,7 @@
 One detector accepts text categories or RGB reference images with normalized boxes.
 This opt-in prototype is omitted from the standard demo package. Redistribution
 review remains open. The YOLO-E source and checkpoint identify AGPL-3.0,
-MobileCLIP source is MIT, and the tokenizer carries the OpenCLIP MIT notice.
+MobileCLIP source is MIT, and the tokenizer includes the OpenCLIP and OpenAI MIT notices in [LICENSE.open_clip](scripts/LICENSE.open_clip).
 
 ## Materialize and verify
 

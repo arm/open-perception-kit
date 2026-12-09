@@ -190,6 +190,13 @@ class ModelArtifactBuildTest(unittest.TestCase):
                     with self.assertRaises(SystemExit):
                         downloader["parse_args"]()
 
+    def test_manual_release_has_locked_tokenizer_requirements(self) -> None:
+        lock = json.loads((REPO_ROOT / "development/ops-python/runtime.json").read_text())
+        requirements = (REPO_ROOT / "requirements/python-ops.txt").read_text().splitlines()
+        for name, package in lock["tokenizer"].items():
+            with self.subTest(package=name):
+                self.assertIn(f"{name}=={package['version']}", requirements)
+
     def test_tokenizer_runtime_lock_resolves_both_architectures_and_rejects_partial_output(self) -> None:
         setup = REPO_ROOT / "scripts/setup-python-ops-runtime.sh"
         for architecture in ("x86_64", "aarch64"):

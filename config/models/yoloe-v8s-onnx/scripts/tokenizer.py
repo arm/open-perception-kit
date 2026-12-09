@@ -1,7 +1,8 @@
 # SPDX-FileCopyrightText: Copyright 2026 Arm Limited and/or its affiliates
 # SPDX-FileCopyrightText: Copyright 2021 Gabriel Ilharco
+# SPDX-FileCopyrightText: Copyright 2021 OpenAI
 # SPDX-License-Identifier: MIT
-# Derived from OpenCLIP 2.30.0 SimpleTokenizer; see LICENSE.open_clip.
+# OpenCLIP 2.30.0 adapted the OpenAI tokenizer; LICENSE.open_clip preserves both notices.
 """Faithful CLIP byte BPE without Torch; reject overflow instead of truncating queries."""
 
 import gzip
