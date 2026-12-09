@@ -159,6 +159,11 @@ TEST(PipelineInput, ClosedEnvelopeTypedErrorsAndNoCoercionOrOverflow) {
 }
 
 TEST(PipelineInput, StrictRawDuplicatesPerObjectAndBoundedParsing) {
+    EXPECT_FALSE(parseControlMessage(R"({"type":"pipeline_input","type":"model_toggle"})"));
+    EXPECT_FALSE(parseControlMessage(std::string(33, '[') + "0" + std::string(33, ']')));
+    EXPECT_FALSE(parseControlMessage(std::string(MaxControlMessageBytes + 1, ' ')));
+    EXPECT_TRUE(parseControlMessage(R"({"type":"model_toggle","name":"model"})" +
+                                    std::string(MaxRequestBytes, ' ')));
     expectError("[]", "invalid-request");
     expectError("{", "invalid-json");
     expectError(request().dump() + "{}", "invalid-json");
