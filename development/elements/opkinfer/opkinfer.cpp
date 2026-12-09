@@ -602,10 +602,22 @@ static gboolean gst_opkinfer_src_event(GstBaseTransform *selfInParentType, GstEv
                 ++self->qosGeneration;
             GST_OBJECT_UNLOCK(self);
             if (adjustment) {
-                const char *const reason =
-                    *adjustment == opk::AdaptiveInference::Adjustment::SustainedPressure
-                        ? "two low FPS windows with sustained inference load"
-                        : "target FPS with enough capacity to restore work";
+                using Adjustment = opk::AdaptiveInference::Adjustment;
+                const char *reason = "";
+                switch (*adjustment) {
+                case Adjustment::SustainedPressure:
+                    reason = "two low FPS windows with sustained inference load";
+                    break;
+                case Adjustment::TrialStarted:
+                    reason = "starting recovery trial after three qualifying windows";
+                    break;
+                case Adjustment::TrialBelowTarget:
+                    reason = "rolling back recovery trial after two windows below target FPS";
+                    break;
+                case Adjustment::TrialInconclusive:
+                    reason = "rolling back recovery trial after six inconclusive windows";
+                    break;
+                }
                 opk::log::info("{}: adaptive inference N {} -> {} at {:.2f} sink-input FPS ({})",
                                GST_ELEMENT_NAME(self),
                                previousN,

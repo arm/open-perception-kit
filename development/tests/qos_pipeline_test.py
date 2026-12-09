@@ -22,6 +22,7 @@ from bisect import bisect_left
 import csv
 import ctypes
 import gc
+from itertools import groupby
 from pathlib import Path
 import queue
 import sys
@@ -841,10 +842,29 @@ class QosPipelineTest(unittest.TestCase):
         self.assert_no_qos_message("QoS event survived inference disable and re-enable")
 
 
+def push_comparison_frames(gst: Any, source: Any, stop: threading.Event) -> None:
+    frame_duration = gst.SECOND // 30
+    pixels = bytes(32 * 32 * 4)
+    deadline = time.monotonic_ns()
+    while not stop.is_set():
+        buffer = gst.Buffer.new_wrapped(pixels)
+        buffer.duration = frame_duration
+        if source.emit("push-buffer", buffer) != gst.FlowReturn.OK:
+            return
+        deadline += frame_duration
+        now = time.monotonic_ns()
+        if deadline <= now:
+            deadline += ((now - deadline) // frame_duration + 1) * frame_duration
+        stop.wait((deadline - now) / gst.SECOND)
+
+
 def measure_adaptive_inference(
-    gst: Any, adaptive: bool
+    gst: Any,
+    adaptive: bool,
+    phases: tuple[tuple[str, int, int, int], ...],
+    *,
+    paced_capture: bool = False,
 ) -> list[tuple[str, float, float, float, int]]:
-    phases = (("overload", 50, 7), ("recovery", 0, 5), ("unreachable", 200, 11))
     with (
         DelayOpController(DELAY_OP_PATH) as delay,
         tempfile.TemporaryDirectory(prefix="opk-adaptive-") as directory,
@@ -852,14 +872,25 @@ def measure_adaptive_inference(
         descriptor = write_test_opchain(
             directory, "compare", {"control-handle": delay.handle}
         )
-        pipeline = gst.parse_launch(
-            "videotestsrc is-live=true pattern=black ! "
+        # Pace capture independently for the rollback scenario. A catch-up
+        # burst would otherwise look like improved throughput after rollback.
+        source_pipeline = (
+            "appsrc name=source is-live=true format=time do-timestamp=true "
+            "max-buffers=1 leaky-type=downstream "
+            "caps=video/x-raw,format=BGRA,width=32,height=32,framerate=30/1 ! "
+            if paced_capture
+            else "videotestsrc is-live=true pattern=black ! "
             "video/x-raw,format=BGRA,width=32,height=32,framerate=30/1 ! "
+        )
+        pipeline = gst.parse_launch(
+            f"{source_pipeline}"
             f'opkinfer name=infer opchain-path="{descriptor}" '
             f"adaptive-enabled={str(adaptive).lower()} target-fps=24 ! "
+            "identity name=downstream_delay ! "
             "opksink name=output qos-enabled=true"
         )
         infer = pipeline.get_by_name("infer")
+        downstream_delay = pipeline.get_by_name("downstream_delay")
         pipeline.get_by_name("output").get_by_name("vconv").set_property("qos", False)
         pad = infer.get_static_pad("src")
         completion_times: list[int] = []
@@ -887,14 +918,26 @@ def measure_adaptive_inference(
 
         buffer_probe = pad.add_probe(gst.PadProbeType.BUFFER, observe_buffer)
         sample_probe = pad.add_probe(gst.PadProbeType.EVENT_UPSTREAM, observe_sample)
+        stop_source = threading.Event()
+        feeder = (
+            threading.Thread(
+                target=push_comparison_frames,
+                args=(gst, pipeline.get_by_name("source"), stop_source),
+            )
+            if paced_capture
+            else None
+        )
         try:
             if pipeline.set_state(gst.State.PLAYING) == gst.StateChangeReturn.FAILURE:
                 raise AssertionError("Could not start the adaptive comparison pipeline")
             if pipeline.get_state(2 * gst.SECOND)[1] != gst.State.PLAYING:
                 raise AssertionError("The adaptive comparison pipeline did not reach PLAYING")
-            for phase, delay_ms, seconds in phases:
-                delay.set_delay(delay_ms)
+            for phase, inference_ms, downstream_ms, seconds in phases:
+                delay.set_delay(inference_ms)
+                downstream_delay.set_property("sleep-time", downstream_ms * 1000)
                 begin = gst.util_get_timestamp()
+                if feeder is not None and feeder.ident is None:
+                    feeder.start()
                 message = pipeline.get_bus().timed_pop_filtered(
                     seconds * gst.SECOND, gst.MessageType.ERROR
                 )
@@ -902,6 +945,9 @@ def measure_adaptive_inference(
                     raise AssertionError(f"Comparison pipeline failed: {message.parse_error()}")
                 boundaries.append((phase, begin, gst.util_get_timestamp()))
         finally:
+            stop_source.set()
+            if feeder is not None and feeder.ident is not None:
+                feeder.join()
             release_pipeline(pipeline, gst)
             pad.remove_probe(buffer_probe)
             pad.remove_probe(sample_probe)
@@ -931,8 +977,42 @@ def compare_adaptive_inference() -> None:
     writer.writerow(
         ("adaptive", "phase", "window_end_s", "sink_input_fps", "inferences_s", "n")
     )
+    trial_phases = (
+        ("trial-establish", 50, 0, 7),
+        ("trial-steady-load", 36, 8, 16),
+        ("trial-lower-cost", 25, 8, 12),
+    )
+    rows = measure_adaptive_inference(gst, True, trial_phases, paced_capture=True)
+    writer.writerows(("on", *row) for row in rows)
+    sys.stdout.flush()
+
+    established = [row for row in rows if row[0] == "trial-establish"]
+    if not established or established[-1][4] != 2 or established[-1][2] < 24:
+        raise AssertionError(f"Could not establish stride 2 at target FPS: {established}")
+
+    steady = [row for row in rows if row[0] == "trial-steady-load"]
+    strides = [stride for stride, _ in groupby(row[4] for row in steady)]
+    if strides != [2, 1, 2]:
+        raise AssertionError(f"Expected exactly one failed 2 -> 1 trial: {steady}")
+    last_trial = max(index for index, row in enumerate(steady) if row[4] == 1)
+    if any(row[4] != 1 or row[2] >= 24 for row in steady[last_trial - 1 : last_trial + 1]):
+        raise AssertionError(f"Expected rollback after two below-target trial windows: {steady}")
+    # The first window reported at stride 2 can overlap the rollback.
+    after_rollback = steady[last_trial + 2 :]
+    if len(after_rollback) < 6 or any(row[2] < 24 for row in after_rollback):
+        raise AssertionError(f"Expected six full busy windows at stride 2: {steady}")
+
+    lower_cost = [row for row in rows if row[0] == "trial-lower-cost"]
+    strides = [stride for stride, _ in groupby(row[4] for row in lower_cost)]
+    tail = lower_cost[-5:]
+    if strides != [2, 1] or len(tail) != 5 or any(
+        row[2] < 24 or row[4] != 1 for row in tail
+    ):
+        raise AssertionError(f"Expected a successful retry after inference got cheaper: {lower_cost}")
+
+    phases = (("overload", 50, 0, 7), ("recovery", 0, 0, 9), ("unreachable", 200, 0, 11))
     for adaptive in (False, True):
-        rows = measure_adaptive_inference(gst, adaptive)
+        rows = measure_adaptive_inference(gst, adaptive, phases)
         writer.writerows(("on" if adaptive else "off", *row) for row in rows)
         sys.stdout.flush()
 
