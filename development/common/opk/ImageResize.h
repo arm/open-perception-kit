@@ -21,6 +21,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <span>
 #include <vector>
 
@@ -38,17 +39,30 @@ struct LinearImageSample {
     float weight;
 };
 
+// A floating upper bound can round past the last pixel on a large axis.
+// Clamp in integer space, guarding the conversion itself at the size_t limit.
+constexpr LinearImageSample linearImageNeighbors(const float coordinate, const size_t inputSize) {
+    const size_t last = inputSize - 1;
+    if (coordinate < 0.0F) {
+        return {0, 0, 0.0F};
+    }
+    if (coordinate >= static_cast<float>(std::numeric_limits<size_t>::max())) {
+        return {last, last, 0.0F};
+    }
+    const auto first = static_cast<size_t>(coordinate);
+    if (first >= last) {
+        return {last, last, 0.0F};
+    }
+    return {first, first + 1, coordinate - static_cast<float>(first)};
+}
+
 // Half-pixel centres with replicated edges, also usable for compile-time sampling tables.
 constexpr LinearImageSample
 linearImageSample(const size_t index, const size_t inputSize, const size_t outputSize) {
-    const float coordinate =
-        std::clamp((static_cast<float>(index) + 0.5F) * static_cast<float>(inputSize) /
-                           static_cast<float>(outputSize) -
-                       0.5F,
-                   0.0F,
-                   static_cast<float>(inputSize - 1));
-    const auto first = static_cast<size_t>(coordinate);
-    return {first, std::min(first + 1, inputSize - 1), coordinate - first};
+    const float coordinate = (static_cast<float>(index) + 0.5F) * static_cast<float>(inputSize) /
+                                 static_cast<float>(outputSize) -
+                             0.5F;
+    return linearImageNeighbors(coordinate, inputSize);
 }
 
 // Source dimensions and samples must already be validated by the caller.

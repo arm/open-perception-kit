@@ -32,6 +32,15 @@ struct BilinearImageTensor {
 
 bool supportsBilinearImageTensor(const ModelInput &input);
 
+/// Write directly to a backend's Float32 storage and return the inner image rectangle.
+Result<PixelRect> writeBilinearImageTensor(const std::span<const uint8_t> pixels,
+                                           const size_t width,
+                                           const size_t height,
+                                           const size_t stride,
+                                           const RawImagePixelFormat format,
+                                           const ModelInput &input,
+                                           const std::span<float> output);
+
 /// Letterbox with uint8 interpolation or stretch normalized Float32 samples to the canvas.
 /// Supports RGB/BGRA input and Float32 RGB/BGR CHW or RGB HWC output; no auto-stride padding.
 Result<BilinearImageTensor> buildBilinearImageTensor(const std::span<const uint8_t> pixels,

@@ -44,6 +44,26 @@ TEST(ImageResize, BilinearFloatUsesHalfPixelCentresAndReplicatedEdges) {
     EXPECT_EQ(*expanded, std::vector<float>(15, -2));
 }
 
+TEST(ImageResize, LargeAxesSaturateAtTheIntegerEndpoint) {
+    constexpr size_t axis = size_t{1} << 25;
+    constexpr auto edge = opk::linearImageSample(axis - 1, axis, axis);
+    EXPECT_EQ(edge.first, axis - 1);
+    EXPECT_EQ(edge.second, axis - 1);
+    EXPECT_EQ(edge.weight, 0.0F);
+    constexpr size_t maximum = std::numeric_limits<size_t>::max();
+    constexpr auto largest = opk::linearImageNeighbors(static_cast<float>(maximum), maximum);
+    EXPECT_EQ(largest.first, maximum - 1);
+    EXPECT_EQ(largest.second, maximum - 1);
+}
+
+TEST(ImageResize, Uint8PreservesFixedPointRoundingOnReplicatedRows) {
+    const std::array<uint8_t, 2> input{0, 1};
+    const auto output = opk::resizeBilinear(input, 2, 1, 2, 1, 3, 2);
+    ASSERT_TRUE(output);
+    const std::vector<uint8_t> expected{0, 0, 1, 0, 0, 1};
+    EXPECT_EQ(*output, expected);
+}
+
 TEST(ImageResize, Uint8SupportsPaddedRowsAndPreservesChannels) {
     for (const size_t channels : {1U, 3U, 4U}) {
         const size_t stride = 2 * channels + 5;
@@ -212,4 +232,34 @@ TEST(BilinearImageTensor, PacksAllLayoutsWithHorizontalVerticalAndEmptyBorders) 
             }
         }
     }
+}
+
+TEST(BilinearImageTensor, ThinCropsRetainOneRowOrColumn) {
+    opk::ModelInput input;
+    input.dataKind = opk::DataKind::ImageRgbChw;
+    input.shape = opk::Shape(1, 3, 3, 3);
+    input.keepAspectRatio = true;
+    const std::vector<uint8_t> rgb(300, 255);
+    for (const size_t width : {1U, 100U}) {
+        const size_t height = 100 / width;
+        const auto image = opk::buildBilinearImageTensor(
+            rgb, width, height, 3 * width, opk::RawImagePixelFormat::Rgb, input);
+        ASSERT_TRUE(image);
+        EXPECT_EQ(image->width, width == 1 ? 1U : 3U);
+        EXPECT_EQ(image->height, height == 1 ? 1U : 3U);
+        EXPECT_EQ(image->left, width == 1 ? 1U : 0U);
+        EXPECT_EQ(image->top, height == 1 ? 1U : 0U);
+        EXPECT_EQ(image->pixels[4], 1.0F);
+    }
+}
+
+TEST(BilinearImageTensor, RejectsMismatchedDestinationBeforeWriting) {
+    opk::ModelInput input;
+    input.dataKind = opk::DataKind::ImageRgbChw;
+    input.shape = opk::Shape(1, 3, 1, 1);
+    constexpr std::array<uint8_t, 3> rgb{255, 0, 0};
+    std::array<float, 2> output{-1, -1};
+    EXPECT_FALSE(
+        opk::writeBilinearImageTensor(rgb, 1, 1, 3, opk::RawImagePixelFormat::Rgb, input, output));
+    EXPECT_EQ(output, (std::array<float, 2>{-1, -1}));
 }

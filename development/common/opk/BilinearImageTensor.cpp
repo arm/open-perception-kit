@@ -20,6 +20,7 @@
 #include <array>
 #include <cmath>
 #include <limits>
+#include <utility>
 
 namespace opk {
 namespace {
@@ -101,19 +102,26 @@ bool supportsBilinearImageTensor(const ModelInput &input) {
            input.valueInputs.empty() && input.matchShapeOutputIndex == InvalidTensorIndex;
 }
 
-Result<BilinearImageTensor> buildBilinearImageTensor(const std::span<const uint8_t> pixels,
-                                                     const size_t width,
-                                                     const size_t height,
-                                                     const size_t stride,
-                                                     const RawImagePixelFormat format,
-                                                     const ModelInput &input) {
-    const bool bgra = format == RawImagePixelFormat::Bgra;
-    const size_t channels = bgra ? BgraChannels : RgbChannels;
-    const bool hwc = input.dataKind == DataKind::ImageRgbHwc;
-    const bool bgr = input.dataKind == DataKind::ImageBgrChw;
+namespace {
+struct SourceImage {
+    std::span<const uint8_t> pixels;
+    size_t width;
+    size_t height;
+    size_t stride;
+    RawImagePixelFormat format;
+
+    size_t channels() const {
+        return format == RawImagePixelFormat::Bgra ? BgraChannels : RgbChannels;
+    }
+};
+
+Result<PixelRect> validatedCanvas(const SourceImage &source, const ModelInput &input) {
+    const auto &[pixels, width, height, stride, format] = source;
     size_t canvasWidth = 0, canvasHeight = 0;
+    const size_t channels = source.channels();
     const size_t limit = std::numeric_limits<size_t>::max();
-    const bool supportedSourceFormat = bgra || format == RawImagePixelFormat::Rgb;
+    const bool supportedSourceFormat =
+        format == RawImagePixelFormat::Bgra || format == RawImagePixelFormat::Rgb;
     const bool validSourceDimensions =
         width > 0 && height > 0 && width <= limit / channels && stride >= width * channels;
     // The dimension checks guarantee a nonzero stride and a representable row size.
@@ -137,134 +145,172 @@ Result<BilinearImageTensor> buildBilinearImageTensor(const std::span<const uint8
                 OPK_ERROR(ErrorFlag::InvalidData, "Invalid bilinear normalization/padding"));
         }
     }
-    BilinearImageTensor result;
-    try {
-        if (!input.keepAspectRatio) {
-            result.width = canvasWidth;
-            result.height = canvasHeight;
-            const size_t plane = canvasWidth * canvasHeight;
-            result.pixels.resize(plane * RgbChannels);
-            std::vector<LinearImageSample> horizontal(canvasWidth);
-            for (size_t x = 0; x < canvasWidth; ++x) {
-                horizontal[x] = linearImageSample(x, width, canvasWidth);
-            }
-            for (size_t y = 0; y < canvasHeight; ++y) {
-                const auto sy = linearImageSample(y, height, canvasHeight);
-                for (size_t x = 0; x < canvasWidth; ++x) {
-                    const auto &sx = horizontal[x];
-                    const size_t position = y * canvasWidth + x;
-                    for (size_t c = 0; c < RgbChannels; ++c) {
-                        const size_t rgbChannel = bgr ? RgbChannels - 1 - c : c;
-                        const size_t channel = bgra ? RgbChannels - 1 - rgbChannel : rgbChannel;
-                        const auto sample = [&](const size_t row, const size_t column) {
-                            return pixels[row * stride + column * channels + channel] / ByteMaximum;
-                        };
-                        const float top = (1.0F - sx.weight) * sample(sy.first, sx.first) +
-                                          sx.weight * sample(sy.first, sx.second);
-                        const float bottom = (1.0F - sx.weight) * sample(sy.second, sx.first) +
-                                             sx.weight * sample(sy.second, sx.second);
-                        const float value = (1.0F - sy.weight) * top + sy.weight * bottom;
-                        const size_t index =
-                            hwc ? position * RgbChannels + c : c * plane + position;
-                        result.pixels[index] = (value - means[c]) / deviations[c];
-                    }
-                }
-            }
-            return result;
-        }
+    return PixelRect{0, 0, canvasWidth, canvasHeight};
+}
 
-        const double scale = std::min(static_cast<double>(canvasWidth) / width,
-                                      static_cast<double>(canvasHeight) / height);
-        result.width = roundEven(width * scale);
-        result.height = roundEven(height * scale);
-        if (result.width == 0 || result.height == 0) {
-            return tl::unexpected(
-                OPK_ERROR(ErrorFlag::InvalidData, "Aspect ratio collapses after resize"));
-        }
-        result.left = (canvasWidth - result.width) / 2;
-        result.top = (canvasHeight - result.height) / 2;
-        const auto resized =
-            resizeBilinear(pixels, width, height, stride, channels, result.width, result.height);
-        if (!resized) {
-            return tl::unexpected(resized.error());
-        }
-        const size_t plane = canvasWidth * canvasHeight;
-        result.pixels.resize(RgbChannels * plane);
-        for (size_t c = 0; c < RgbChannels; ++c) {
-            const size_t rgbChannel = bgr ? RgbChannels - 1 - c : c;
-            const float pad = (padding[rgbChannel] - means[c]) / deviations[c];
-            float *const channelOutput = result.pixels.data() + (hwc ? c : c * plane);
-            if (hwc) {
-                fillBorders<true>(channelOutput,
-                                  canvasWidth,
-                                  canvasHeight,
-                                  result.left,
-                                  result.top,
-                                  result.width,
-                                  result.height,
-                                  pad);
-            } else {
-                fillBorders<false>(channelOutput,
-                                   canvasWidth,
-                                   canvasHeight,
-                                   result.left,
-                                   result.top,
-                                   result.width,
-                                   result.height,
-                                   pad);
-            }
-            const size_t sourceChannel = bgra ? RgbChannels - 1 - rgbChannel : rgbChannel;
-            float *const destination = result.pixels.data() + (hwc ? c : c * plane);
-            const uint8_t *const samples = resized->data();
-            if (bgra) {
-                if (hwc) {
-                    packRows<BgraChannels, true>(destination,
-                                                 samples,
-                                                 result.width,
-                                                 result.height,
-                                                 canvasWidth,
-                                                 result.left,
-                                                 result.top,
-                                                 sourceChannel,
-                                                 means[c],
-                                                 deviations[c]);
-                } else {
-                    packRows<BgraChannels, false>(destination,
-                                                  samples,
-                                                  result.width,
-                                                  result.height,
-                                                  canvasWidth,
-                                                  result.left,
-                                                  result.top,
-                                                  sourceChannel,
-                                                  means[c],
-                                                  deviations[c]);
-                }
-            } else if (hwc) {
-                packRows<RgbChannels, true>(destination,
-                                            samples,
-                                            result.width,
-                                            result.height,
-                                            canvasWidth,
-                                            result.left,
-                                            result.top,
-                                            sourceChannel,
-                                            means[c],
-                                            deviations[c]);
-            } else {
-                packRows<RgbChannels, false>(destination,
-                                             samples,
-                                             result.width,
-                                             result.height,
-                                             canvasWidth,
-                                             result.left,
-                                             result.top,
-                                             sourceChannel,
-                                             means[c],
-                                             deviations[c]);
+void stretchImage(const SourceImage &source,
+                  const ModelInput &input,
+                  const PixelRect &canvas,
+                  const std::span<float> output) {
+    const auto &[pixels, width, height, stride, format] = source;
+    const auto canvasWidth = canvas.width;
+    const auto canvasHeight = canvas.height;
+    const auto channels = source.channels();
+    const bool bgra = format == RawImagePixelFormat::Bgra;
+    const bool hwc = input.dataKind == DataKind::ImageRgbHwc;
+    const bool bgr = input.dataKind == DataKind::ImageBgrChw;
+    const std::array means{input.mean.r, input.mean.g, input.mean.b};
+    const std::array deviations{input.std.r, input.std.g, input.std.b};
+    const size_t plane = canvasWidth * canvasHeight;
+    std::vector<LinearImageSample> horizontal(canvasWidth);
+    for (size_t x = 0; x < canvasWidth; ++x) {
+        horizontal[x] = linearImageSample(x, width, canvasWidth);
+    }
+    for (size_t y = 0; y < canvasHeight; ++y) {
+        const auto sy = linearImageSample(y, height, canvasHeight);
+        for (size_t x = 0; x < canvasWidth; ++x) {
+            const auto &sx = horizontal[x];
+            const size_t position = y * canvasWidth + x;
+            for (size_t c = 0; c < RgbChannels; ++c) {
+                const size_t rgbChannel = bgr ? RgbChannels - 1 - c : c;
+                const size_t channel = bgra ? RgbChannels - 1 - rgbChannel : rgbChannel;
+                const auto sample = [&](const size_t row, const size_t column) {
+                    return pixels[row * stride + column * channels + channel] / ByteMaximum;
+                };
+                const float top = (1.0F - sx.weight) * sample(sy.first, sx.first) +
+                                  sx.weight * sample(sy.first, sx.second);
+                const float bottom = (1.0F - sx.weight) * sample(sy.second, sx.first) +
+                                     sx.weight * sample(sy.second, sx.second);
+                const float value = (1.0F - sy.weight) * top + sy.weight * bottom;
+                const size_t index = hwc ? position * RgbChannels + c : c * plane + position;
+                output[index] = (value - means[c]) / deviations[c];
             }
         }
-        return result;
+    }
+}
+
+template <size_t SourceChannels, bool Hwc>
+void packLetterbox(const std::span<const uint8_t> resized,
+                   const ModelInput &input,
+                   const PixelRect &canvas,
+                   const PixelRect &inner,
+                   const std::span<float> output) {
+    const bool bgr = input.dataKind == DataKind::ImageBgrChw;
+    const std::array means{input.mean.r, input.mean.g, input.mean.b};
+    const std::array deviations{input.std.r, input.std.g, input.std.b};
+    const std::array padding{input.letterboxRed, input.letterboxGreen, input.letterboxBlue};
+    const size_t plane = canvas.width * canvas.height;
+    for (size_t c = 0; c < RgbChannels; ++c) {
+        const size_t rgbChannel = bgr ? RgbChannels - 1 - c : c;
+        const float pad = (padding[rgbChannel] - means[c]) / deviations[c];
+        float *const destination = output.data() + (Hwc ? c : c * plane);
+        fillBorders<Hwc>(destination,
+                         canvas.width,
+                         canvas.height,
+                         inner.x,
+                         inner.y,
+                         inner.width,
+                         inner.height,
+                         pad);
+        const size_t sourceChannel =
+            SourceChannels == BgraChannels ? RgbChannels - 1 - rgbChannel : rgbChannel;
+        packRows<SourceChannels, Hwc>(destination,
+                                      resized.data(),
+                                      inner.width,
+                                      inner.height,
+                                      canvas.width,
+                                      inner.x,
+                                      inner.y,
+                                      sourceChannel,
+                                      means[c],
+                                      deviations[c]);
+    }
+}
+
+Result<PixelRect> renderImage(const SourceImage &source,
+                              const ModelInput &input,
+                              const PixelRect &canvas,
+                              const std::span<float> output) {
+    const auto &[pixels, width, height, stride, format] = source;
+    const auto canvasWidth = canvas.width;
+    const auto canvasHeight = canvas.height;
+    const size_t plane = canvasWidth * canvasHeight;
+    if (output.size() != RgbChannels * plane) {
+        return tl::unexpected(
+            OPK_ERROR(ErrorFlag::InvalidData, "Bilinear output differs from tensor capacity"));
+    }
+    if (!input.keepAspectRatio) {
+        stretchImage(source, input, canvas, output);
+        return canvas;
+    }
+
+    const auto channels = source.channels();
+    const bool bgra = format == RawImagePixelFormat::Bgra;
+    const double scale = std::min(static_cast<double>(canvasWidth) / width,
+                                  static_cast<double>(canvasHeight) / height);
+    // A nonempty thin crop still occupies one pixel on its short axis.
+    PixelRect result{};
+    result.width = std::clamp(roundEven(width * scale), size_t{1}, canvasWidth);
+    result.height = std::clamp(roundEven(height * scale), size_t{1}, canvasHeight);
+    result.x = (canvasWidth - result.width) / 2;
+    result.y = (canvasHeight - result.height) / 2;
+    const auto resized =
+        resizeBilinear(pixels, width, height, stride, channels, result.width, result.height);
+    if (!resized) {
+        return tl::unexpected(resized.error());
+    }
+    if (bgra) {
+        if (input.dataKind == DataKind::ImageRgbHwc) {
+            packLetterbox<BgraChannels, true>(*resized, input, canvas, result, output);
+        } else {
+            packLetterbox<BgraChannels, false>(*resized, input, canvas, result, output);
+        }
+    } else if (input.dataKind == DataKind::ImageRgbHwc) {
+        packLetterbox<RgbChannels, true>(*resized, input, canvas, result, output);
+    } else {
+        packLetterbox<RgbChannels, false>(*resized, input, canvas, result, output);
+    }
+    return result;
+}
+} // namespace
+
+Result<PixelRect> writeBilinearImageTensor(const std::span<const uint8_t> pixels,
+                                           const size_t width,
+                                           const size_t height,
+                                           const size_t stride,
+                                           const RawImagePixelFormat format,
+                                           const ModelInput &input,
+                                           const std::span<float> output) {
+    const SourceImage source{pixels, width, height, stride, format};
+    const auto canvas = validatedCanvas(source, input);
+    if (!canvas) {
+        return tl::unexpected(canvas.error());
+    }
+    try {
+        return renderImage(source, input, *canvas, output);
+    } catch (const std::exception &error) {
+        return tl::unexpected(OPK_ERROR(ErrorFlag::InvalidData, error.what()));
+    }
+}
+
+Result<BilinearImageTensor> buildBilinearImageTensor(const std::span<const uint8_t> pixels,
+                                                     const size_t width,
+                                                     const size_t height,
+                                                     const size_t stride,
+                                                     const RawImagePixelFormat format,
+                                                     const ModelInput &input) {
+    const SourceImage source{pixels, width, height, stride, format};
+    const auto canvas = validatedCanvas(source, input);
+    if (!canvas) {
+        return tl::unexpected(canvas.error());
+    }
+    try {
+        std::vector<float> output(canvas->width * canvas->height * RgbChannels);
+        const auto rect = renderImage(source, input, *canvas, output);
+        if (!rect) {
+            return tl::unexpected(rect.error());
+        }
+        return BilinearImageTensor{std::move(output), rect->x, rect->y, rect->width, rect->height};
     } catch (const std::exception &error) {
         return tl::unexpected(OPK_ERROR(ErrorFlag::InvalidData, error.what()));
     }

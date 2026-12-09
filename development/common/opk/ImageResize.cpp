@@ -54,14 +54,11 @@ constexpr int OutputScale = 1 << OutputFractionBits;
 IntegerSample integerSample(const size_t index, const size_t inputSize, const size_t outputSize) {
     const float coordinate = static_cast<float>(
         (static_cast<double>(index) + 0.5) * (static_cast<double>(inputSize) / outputSize) - 0.5);
-    const float lower = std::floor(coordinate);
-    const float weight = coordinate - lower;
-    const auto first =
-        static_cast<size_t>(std::clamp(lower, 0.0F, static_cast<float>(inputSize - 1)));
-    const auto second =
-        static_cast<size_t>(std::clamp(lower + 1, 0.0F, static_cast<float>(inputSize - 1)));
-    return {first,
-            second,
+    const auto sample = linearImageNeighbors(coordinate, inputSize);
+    // Replicated edge samples retain both weights: the vertical pass rounds each term.
+    const float weight = coordinate - std::floor(coordinate);
+    return {sample.first,
+            sample.second,
             static_cast<int>(std::nearbyint((1.0F - weight) * WeightScale)),
             static_cast<int>(std::nearbyint(weight * WeightScale))};
 }

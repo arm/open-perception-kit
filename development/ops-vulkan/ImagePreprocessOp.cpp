@@ -38,7 +38,8 @@ class ImagePreprocessOp final : public op::Op,
     Result<void> configure(const AttributeMap &attributes) override {
         inferenceInstance.clear();
         for (const auto &[name, value] : attributes.raw()) {
-            if (name != "inputImageSourceName" && name != "inputImageTensorIndex") {
+            if (name != "inputImageSourceName" && name != "inputImageTensorIndex" &&
+                name != "sampling") {
                 return failure("Unknown GPU preprocessing attribute: " + name);
             }
             if (name == "inputImageTensorIndex" && (!value.isInt() || value.asInt() < 0)) {
@@ -47,6 +48,14 @@ class ImagePreprocessOp final : public op::Op,
             if (name != "inputImageTensorIndex" && !value.isString()) {
                 return failure(name + " must be a string");
             }
+        }
+        // Explicit nearest selects the same GPU kernel as the default.
+        const auto sampling = attributes.getStringOrDefault("sampling", "nearest");
+        if (sampling == "bilinear") {
+            return failure("Bilinear sampling requires CPU preprocessing");
+        }
+        if (sampling != "nearest") {
+            return failure("GPU sampling must be nearest");
         }
         sourceName = attributes.getStringOrDefault("inputImageSourceName", "pipelineVideoFrame");
         tensorIndex = attributes.getIntOrDefault("inputImageTensorIndex", InvalidTensorIndex);
@@ -147,23 +156,7 @@ class ImagePreprocessOp final : public op::Op,
         transferReported = true;
     }
 
-    size_t resolveTensorIndex() const {
-        if (tensorIndex == InvalidTensorIndex) {
-            for (size_t candidate{0}; candidate < model.inputs.size(); ++candidate) {
-                size_t width{0}, height{0};
-                if (model.inputs[candidate].tryGetImageTensorSize(width, height)) {
-                    return candidate;
-                }
-            }
-        }
-        return tensorIndex;
-    }
-
-    Result<size_t> validatedTensorBytes() const {
-        if (tensorIndex >= model.inputs.size()) {
-            return tl::unexpected(failure("No image input tensor was found").error());
-        }
-        const auto &input{model.inputs[tensorIndex]};
+    static size_t supportedTensorBytes(const ModelInput &input) {
         size_t width{0}, height{0};
         if (input.valueType != Dtype::Float32 ||
             (input.dataKind != DataKind::ImageRgbChw && input.dataKind != DataKind::ImageRgbHwc) ||
@@ -172,6 +165,28 @@ class ImagePreprocessOp final : public op::Op,
             width == 0 || height == 0 || input.matchShapeOutputIndex != InvalidTensorIndex ||
             width > std::numeric_limits<size_t>::max() / height / rgbChannels / sizeof(float) ||
             input.shape.getFullValueCount() != width * height * rgbChannels) {
+            return 0;
+        }
+        return width * height * rgbChannels * sizeof(float);
+    }
+
+    size_t resolveTensorIndex() const {
+        if (tensorIndex != InvalidTensorIndex) {
+            return tensorIndex;
+        }
+        // Automatic GPU selection must also skip layouts its kernel cannot write.
+        const auto found = std::ranges::find_if(
+            model.inputs, [](const auto &input) { return supportedTensorBytes(input) != 0; });
+        return static_cast<size_t>(found - model.inputs.begin());
+    }
+
+    Result<size_t> validatedTensorBytes() const {
+        if (tensorIndex >= model.inputs.size()) {
+            return tl::unexpected(failure("No writable image input tensor was found").error());
+        }
+        const auto &input = model.inputs[tensorIndex];
+        const size_t bytes = supportedTensorBytes(input);
+        if (bytes == 0) {
             return tl::unexpected(
                 failure("GPU preprocessing needs a fixed, single-image RGB float32 CHW/HWC input")
                     .error());
@@ -183,7 +198,7 @@ class ImagePreprocessOp final : public op::Op,
             !std::isfinite(input.letterboxBlue)) {
             return tl::unexpected(failure("Model preprocessing values must be finite").error());
         }
-        return width * height * rgbChannels * sizeof(float);
+        return bytes;
     }
 
     Result<void> bindInferenceTensor(const std::span<uint8_t> data) {

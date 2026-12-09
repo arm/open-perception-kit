@@ -219,15 +219,13 @@ constexpr KernelMapping kKernelMappings[] = {
      opk::stdop::preproc::ImageOpsYuy2::StretchBlit_Yuy2_Full_Grayf32_Full},
 };
 
-bool matches(const KernelMapping &mapping,
-             const opk::ImageOpDesc &source,
-             const opk::ImageOpDesc &destination) {
-    const auto kind =
-        destination.kind == opk::DataKind::ImageBgrChw && destination.type == opk::Dtype::Float32
-            ? opk::DataKind::ImageRgbChw
-            : destination.kind;
-    return mapping.sourceFormat == source.format && mapping.sourceType == source.type &&
-           mapping.destinationKind == kind && mapping.destinationType == destination.type;
+bool matchesDestination(const KernelMapping &mapping,
+                        const opk::DataKind kind,
+                        const opk::Dtype type) {
+    const auto mappedKind = kind == opk::DataKind::ImageBgrChw && type == opk::Dtype::Float32
+                                ? opk::DataKind::ImageRgbChw
+                                : kind;
+    return mapping.destinationKind == mappedKind && mapping.destinationType == type;
 }
 
 std::string describeConversion(const opk::ImageOpDesc &source,
@@ -241,6 +239,13 @@ std::string describeConversion(const opk::ImageOpDesc &source,
 
 } // namespace
 
+bool GenericImageTensorBuilder::supportsDestination(const opk::DataKind kind,
+                                                    const opk::Dtype type) {
+    return std::ranges::any_of(kKernelMappings, [kind, type](const auto &mapping) {
+        return matchesDestination(mapping, kind, type);
+    });
+}
+
 opk::Result<void>
 opk::stdop::preproc::GenericImageTensorBuilder::build(const TensorBuilder::Setup &setup) {
     auto source = setup.imageSourceDesc;
@@ -251,7 +256,9 @@ opk::stdop::preproc::GenericImageTensorBuilder::build(const TensorBuilder::Setup
         std::swap(source.std.r, source.std.b);
     }
     for (const auto &mapping : kKernelMappings) {
-        if (!matches(mapping, source, setup.imageDestinationDesc)) {
+        if (mapping.sourceFormat != source.format || mapping.sourceType != source.type ||
+            !matchesDestination(
+                mapping, setup.imageDestinationDesc.kind, setup.imageDestinationDesc.type)) {
             continue;
         }
 

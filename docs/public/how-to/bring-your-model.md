@@ -216,6 +216,8 @@ internal `name` without guessing missing details.
 
 This is the main runtime interface you should use by default when onboarding a model. In the normal path, you do not start by changing `opkinfer` or adding a new Op. You start by describing the chain with `opchain.json` and by selecting the parser that turns model outputs into structured runtime results.
 
+Generic image preprocessing defaults to nearest-neighbour sampling. With CPU `"sampling": "bilinear"`, supply packed RGB or BGRA frames and a Float32 RGB/BGR image tensor. For a YUV camera stream, insert `videoconvert ! video/x-raw,format=BGRA` upstream of `opkinfer`. A nonempty letterboxed crop retains at least one pixel along each axis. GPU preprocessing accepts omitted or explicit `"nearest"`.
+
 A minimal model opchain typically looks like this:
 
 ```json

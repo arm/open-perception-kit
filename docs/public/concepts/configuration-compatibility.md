@@ -53,6 +53,10 @@ Migrate each operation according to its selected responsibility:
 | GenericPostprocess, terminal PythonScript | `postprocess` |
 | Intermediate PythonScript, other intermediate work | `intermediate-process` |
 
+OpChain 3.0.0 includes the optional `sampling` attribute on `GenericImagePreprocess`.
+Omitting it selects `nearest`, matching explicit `nearest` on CPU and GPU.
+Use `bilinear` with CPU preprocessing and an RGB or BGRA source.
+
 Set the chain's version to `3.0.0` after assigning all roles. Preserve its attributes,
 instance identities, bindings and loop IDs. Update custom operations to expose the
 corresponding runtime capability; controllers implement `OpInterfaceController`.
