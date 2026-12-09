@@ -515,6 +515,7 @@ image_preprocess_role_env.prepend('LD_LIBRARY_PATH', fs.parent(stdops.full_path(
 image_preprocess_role_args = []
 image_preprocess_role_dependencies = [stdops]
 if gpu_enabled
+  image_preprocess_role_env.prepend('LD_LIBRARY_PATH', fs.parent(gpuops.full_path()))
   image_preprocess_role_args += ['-DOPK_GPU_OPS']
   image_preprocess_role_dependencies += [gpuops]
 endif
