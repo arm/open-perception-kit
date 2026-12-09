@@ -45,7 +45,6 @@ External bases
 Shared base and artifact stages
   debian:trixie-slim
     -> opk-python-lock
-       -> gst-python-source
     -> opk-demo-media
   ghcr.io/astral-sh/uv
     -> opk-python-tools
@@ -119,7 +118,8 @@ Dockerfile because it does not share the core Debian build graph.
 
 Native Meson, Valgrind, and clang-tidy workflows use the shared
 `.github/actions/setup-build` action. Quick-start smoke uses `opk-dev`.
-Host pre-commit hooks build `Dockerfile.pre-commit` directly.
+Host pre-commit hooks build `Dockerfile.pre-commit` directly and use Trixie's system Python
+when the OPK runtime selects a different minor.
 
 Binary release jobs build `opk-deployment-base` locally and export its validated
 architecture archives. Users extract the matching architecture package and set

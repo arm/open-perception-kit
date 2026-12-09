@@ -69,12 +69,12 @@ smoke_cascade() {
 }
 
 apt-get update
-apt-get install -y --no-install-recommends python3-minimal
-python="python$(python3 -c 'import json; print(json.load(open("/source/development/ops-python/runtime.json"))["python"]["version"])')"
-apt-get install -y --no-install-recommends "lib${python}" "${python}-venv"
+python=python3
 if [[ "$1" == debian ]]; then
-    # The demo DEB supplies its launcher, models and thumbnail.
+    # The runtime DEB depends on the selected interpreter and the demo supplies its models.
     apt-get install -y --no-install-recommends "${runtime[0]}" "${demo[0]}" gstreamer1.0-tools
+    python="python$(python3 -c 'import json; print(json.load(open("/source/development/ops-python/runtime.json"))["python"]["version"])')"
+    apt-get install -y --no-install-recommends "${python}-venv"
     dpkg-query -W -f='${db:Status-Status}\n' opk-runtime opk-demo | grep -x -c installed | grep -x 2
     smoke_runtime
     python3 /source/scripts/testing/nightly_image_pipeline.py image \

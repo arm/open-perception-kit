@@ -200,6 +200,12 @@ for library in "${plugins[@]}"; do
     install -m 0755 "${installed_plugin_root}/${library}" "${plugin_root}/${library}"
 done
 
+for library in "${private_libraries[@]}"; do
+    [[ -f "${installed_private_root}/${library}" ]] ||
+        die "Meson install is missing private library: ${library}"
+    install -m 0755 "${installed_private_root}/${library}" "${private_root}/${library}"
+done
+
 executorch_legal_files=(
     LICENSE
     GIT_COMMIT_ID
@@ -247,10 +253,13 @@ if [[ "${ARCHITECTURE}" == arm64 ]]; then
     runtime_architecture=aarch64
 fi
 python_dependency_output="$(
-    python3 -c \
+    PYTHONPATH="${REPO_ROOT}/scripts/release" python3 -c \
         'import json, sys
+from pathlib import Path
+from ReleaseTool import validate_python_operation_runtime
 runtime = json.load(open(sys.argv[1], encoding="utf-8"))
 sdk = json.load(open(sys.argv[2], encoding="utf-8"))
+validate_python_operation_runtime(Path(sys.argv[4]), runtime["python"]["version"])
 numpy = runtime["numpy"]
 numpy_wheel = numpy["wheels"][sys.argv[3]]
 flatbuffers = sdk["flatbuffers"]
@@ -269,7 +278,7 @@ print(" ".join(shlex.quote(wheel["url"] + "#sha256=" + wheel["sha256"]) for whee
 print(";".join(name + "=" + tokenizer[name]["version"] + ":" + wheel["sha256"] for name, wheel in tokenizer_wheels.items()) or "-")' \
         "${REPO_ROOT}/development/ops-python/runtime.json" \
         "${REPO_ROOT}/tools/perception/sdk.json" \
-        "${runtime_architecture}"
+        "${runtime_architecture}" "${private_root}"
 )"
 mapfile -t python_dependency_lock <<< "${python_dependency_output}"
 [[ ${#python_dependency_lock[@]} -eq 10 ]] ||
@@ -397,11 +406,6 @@ installed_web_root="${install_root}${INSTALLED_PREFIX%/}/web/content"
     die "Meson install is missing the opksink WebUI"
 mkdir -p "${web_root}"
 cp -a "${installed_web_root}/." "${web_root}/"
-for library in "${private_libraries[@]}"; do
-    [[ -f "${installed_private_root}/${library}" ]] ||
-        die "Meson install is missing private library: ${library}"
-    install -m 0755 "${installed_private_root}/${library}" "${private_root}/${library}"
-done
 
 install -m 0755 "${ONNX_RUNTIME}" "${private_root}/${onnx_library}"
 ln -s "${onnx_library}" "${private_root}/libonnxruntime.so.1"

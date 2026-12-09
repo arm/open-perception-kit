@@ -65,6 +65,7 @@ jobs:
             --build-arg OPK_RELEASE_VERSION="$OPK_VERSION" \
             --build-arg OPK_RELEASE_SOURCE_COMMIT="$GITHUB_SHA" \
             --tag opk-nightly-deployment . 2>&1 | tee nightly-logs/deployment-image.txt
+          docker buildx build --load --target opk-python-tools --tag opk-nightly-archive-python .
           container_id="$(docker create opk-nightly-deployment)"
           trap 'docker rm -f "$container_id" >/dev/null' EXIT
           docker cp "$container_id:/opt/opk-release-artifacts/." nightly-packages/
@@ -87,16 +88,15 @@ jobs:
             --build-arg HF_DOWNLOAD_CACHEBUST="$HF_DOWNLOAD_CACHEBUST" \
             --output type=local,dest=nightly-packages . \
             2>&1 | tee nightly-logs/debian-packages.txt
-      # Both formats use the same clean Debian base and common runtime checks.
-      # The script installs the DEBs or extracts the tarball according to the matrix.
       - name: ${{ matrix.kind == 'debian' && 'Install and test DEB packages in a clean container' || 'Extract and test release tarball in a clean container' }}
         env:
           PACKAGE_KIND: ${{ matrix.kind }}
+          SMOKE_IMAGE: ${{ matrix.kind == 'archive' && 'opk-nightly-archive-python' || 'debian:trixie-slim' }}
         run: |
           docker run --rm \
             -v "$PWD/nightly-packages:/artifacts:ro" -v "$PWD:/source:ro" \
             -v "$PWD/nightly-models:/models:ro" \
-            debian:trixie-slim bash /source/scripts/testing/nightly-deb-and-archive-smoke.sh "$PACKAGE_KIND" \
+            "$SMOKE_IMAGE" bash /source/scripts/testing/nightly-deb-and-archive-smoke.sh "$PACKAGE_KIND" \
             2>&1 | tee "nightly-logs/${PACKAGE_KIND}-package-smoke.txt"
       # The archive job already built the deployment image; the DEB job does not.
       - name: Run deployment image entrypoint (archive job)

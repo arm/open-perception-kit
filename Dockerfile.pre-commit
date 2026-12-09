@@ -18,7 +18,7 @@
 # APT revisions follow the selected distribution so security updates stay resolvable.
 # hadolint global ignore=DL3008
 
-# Match the development image's Python minor and Debian distribution for the same check environment.
+# Pre-commit hooks use Trixie's system Python independently of the OPK runtime.
 FROM debian:trixie-slim
 
 ENV DEBIAN_FRONTEND=noninteractive \

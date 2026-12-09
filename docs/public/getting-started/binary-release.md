@@ -84,11 +84,11 @@ for the distribution's default minor. From the release's source checkout, run:
 
 ```bash
 python="python$(python3 -c 'import json; print(json.load(open("development/ops-python/runtime.json"))["python"]["version"])')"
-"$python" -m venv --system-site-packages "$PWD/.venv-python-ops"
+export OPK_PYTHON_RUNTIME_VENV="$PWD/.venv-python-ops-$python"
+"$python" -m venv --system-site-packages "$OPK_PYTHON_RUNTIME_VENV"
 ./scripts/setup-python-ops-runtime.sh --python "$python" \
-  --venv "$PWD/.venv-python-ops" \
+  --venv "$OPK_PYTHON_RUNTIME_VENV" \
   --perception-sdk generated/open_perception_kit/python
-export OPK_PYTHON_RUNTIME_VENV="$PWD/.venv-python-ops"
 ```
 
 The setup script reuses this environment and installs the versions recorded in

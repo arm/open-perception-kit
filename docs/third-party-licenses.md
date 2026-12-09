@@ -57,7 +57,7 @@ and check the built artifacts before publication.
 | [glslang](https://github.com/KhronosGroup/glslang) | [vulkan-sdk-1.4.357.0](https://github.com/KhronosGroup/glslang/tree/vulkan-sdk-1.4.357.0) | [BSD, MIT and bundled notices](https://github.com/KhronosGroup/glslang/blob/vulkan-sdk-1.4.357.0/LICENSE.txt) | Vulkan emulation dependency |
 | [glslang](https://github.com/KhronosGroup/glslang) | [Debian trixie, unpinned](https://packages.debian.org/trixie/glslang-tools) | [BSD-3-Clause and per-file terms, including MIT, Apache-2.0 and GPL-3.0 with Bison exception](https://github.com/KhronosGroup/glslang/blob/15.1.0/LICENSE.txt) | `glslang-tools`; build-time shader compiler |
 | [PyGObject](https://gitlab.gnome.org/GNOME/pygobject) | [3.50.0-4+b1](https://packages.debian.org/trixie/python3-gi) | LGPL-2.1-or-later AND MIT (selected files; [Debian copyright](https://metadata.ftp-master.debian.org/changelogs/main/p/pygobject/pygobject_3.50.0-4_copyright)) | Debian (build tools) |
-| [PyGObject](https://gitlab.gnome.org/GNOME/pygobject) | [3.58.1](https://pypi.org/project/PyGObject/3.58.1/) | LGPL-2.1-or-later AND [MIT (selected files)](https://github.com/GNOME/pygobject/blob/3.58.1/gi/pygi-property.c) | PyPI (build requirements) |
+| [PyGObject](https://gitlab.gnome.org/GNOME/pygobject) | [3.54.5](https://pypi.org/project/PyGObject/3.54.5/) | LGPL-2.1-or-later AND [MIT (selected files)](https://github.com/GNOME/pygobject/blob/3.54.5/gi/pygi-property.c) | PyPI (build requirements) |
 | [GoogleTest](https://github.com/google/googletest) | [1.17.0](https://github.com/google/googletest/tree/v1.17.0) | BSD-3-Clause | Debian, Ubuntu |
 | [Google Mock](https://github.com/google/googletest) | [1.17.0](https://github.com/google/googletest/tree/v1.17.0) | BSD-3-Clause | Fedora |
 | [h11](https://github.com/python-hyper/h11) | [0.16.0](https://pypi.org/project/h11/0.16.0/) | MIT | PyPI |
@@ -171,9 +171,9 @@ example runtime libraries and model packages are provisioned separately.
 The published architecture archives and SDK packages do not bundle
 cmake-format, cmakelang, autocommand, pathspec, certifi, tqdm, ultralytics,
 `rusty_link`, PyGObject or pycairo. Native images use the PyPI builds of PyGObject and
-pycairo with the selected CPython. The gst-python license is installed under
-`/opt/python/share/doc/gst-python/COPYING` in runtime images and under the
-devtools venv in development images. The Python SDK permits
+pycairo with the selected CPython. The binding venv includes the gst-python licence in
+`share/doc/gst-python/COPYING` and the PyGObject notices, including Collabora's
+MIT notice, in `share/doc/pygobject/copyright`. The Python SDK permits
 `flatbuffers>=24.3.25,<26.0.0`; 24.3.25 is a lower bound, while 25.12.19 is
 the checked-in runtime pin.
 

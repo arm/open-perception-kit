@@ -32,7 +32,7 @@ ARG UV_BASE=ghcr.io/astral-sh/uv:0.13.5-trixie-slim@sha256:95611d89b7324e0517fe7
 # ==============================================================================
 
 FROM --platform=$BUILDPLATFORM debian:trixie-slim AS opk-python-lock
-RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl jq python3-minimal xz-utils && rm -rf /var/lib/apt/lists/*
+RUN apt-get update && apt-get install -y --no-install-recommends jq python3-minimal && rm -rf /var/lib/apt/lists/*
 COPY development/ops-python/runtime.json /runtime.json
 WORKDIR /selection
 # Use the distro interpreter for its own minor and the upstream patch for other minors.
@@ -45,15 +45,6 @@ RUN set -eu; request="$(jq -r '.python | "\(.version).\(.patch)"' /runtime.json)
     request="/usr/bin/$python_package"; \
   fi; \
   echo "$request" > python
-
-FROM opk-python-lock AS gst-python-source
-COPY requirements/build.json /build.json
-WORKDIR /src
-RUN set -eu; version="$(jq -r '."gst-python"' /build.json)"; \
-  curl -fsSL --retry 3 "https://gstreamer.freedesktop.org/src/gst-python/gst-python-$version.tar.xz" -o gst.tar.xz; \
-  jq -r '."gst-python-sha256" + "  gst.tar.xz"' /build.json > /tmp/gst.sha256; \
-  sha256sum -c /tmp/gst.sha256; \
-  tar -xf gst.tar.xz --strip-components=1; rm gst.tar.xz
 
 FROM --platform=${BUILDPLATFORM} ${UV_BASE} AS opk-python-tools
 
@@ -303,7 +294,7 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
   pre-commit \
   gir1.2-gst-plugins-base-1.0 libcairo2-dev libgirepository-2.0-dev python-gi-dev \
   shellcheck shfmt sudo \
-  wget zip; \
+  wget xz-utils zip; \
   update-ca-certificates; \
   if [ "${OPK_MLWL}" = enabled ]; then \
     apt-get install -y --no-install-recommends mesa-vulkan-drivers vulkan-tools; \
@@ -393,13 +384,9 @@ RUN set -eux; \
   test -p /tmp/opkcomm || mkfifo --mode=640 /tmp/opkcomm; \
   chown "${USERNAME}" /tmp/opkcomm
 
-RUN --mount=from=gst-python-source,source=/src,target=/src \
-  --mount=type=bind,source=requirements,target=/requirements \
-  uv pip install --no-cache --python /opt/opk-venvs/devtools/bin/python -c /requirements/build.txt PyGObject && \
-  meson setup /tmp/gst-build /src --prefix=/opt/opk-venvs/devtools -Dpython=/opt/opk-venvs/devtools/bin/python3 \
-    -Dplugin=disabled -Dtests=disabled && \
-  meson install -C /tmp/gst-build && \
-  install -Dm644 /src/COPYING /opt/opk-venvs/devtools/share/doc/gst-python/COPYING && rm -rf /tmp/gst-build
+COPY requirements/build.json requirements/build.txt requirements/common.txt requirements/meson.txt \
+  scripts/private/install-gst-python.py /tmp/opk-gst/
+RUN /opt/opk-venvs/devtools/bin/python /tmp/opk-gst/install-gst-python.py /tmp/opk-gst && rm -rf /tmp/opk-gst
 
 COPY tools/opk-ci /tmp/opk-tools/opk-ci
 COPY tools/plumber /tmp/opk-tools/plumber
@@ -665,17 +652,13 @@ WORKDIR /work
 FROM ${UV_BASE} AS opk-gst-python
 RUN --mount=from=opk-python-lock,source=/selection,target=/selection \
   apt-get update && xargs -a /selection/dev-debs apt-get install -y --no-install-recommends \
-    ca-certificates build-essential meson pkg-config libcairo2-dev libgirepository-2.0-dev \
+    ca-certificates curl xz-utils build-essential meson pkg-config libcairo2-dev libgirepository-2.0-dev \
     python-gi-dev libgstreamer-plugins-base1.0-dev && rm -rf /var/lib/apt/lists/* && \
-  UV_PYTHON_INSTALL_DIR=/opt/python/managed uv venv --python "$(cat /selection/python)" /opt/python/env
+  UV_PYTHON_INSTALL_DIR=/opt/python/managed uv venv --seed --python "$(cat /selection/python)" /opt/python/env
 ENV PATH=/opt/python/env/bin:${PATH}
-RUN --mount=from=gst-python-source,source=/src,target=/src \
-  --mount=type=bind,source=requirements,target=/requirements \
-  uv pip install --no-cache --python /opt/python/env/bin/python3 -c /requirements/build.txt PyGObject && \
-  meson setup /tmp/gst-build /src --prefix=/opt/python/env -Dpython=/opt/python/env/bin/python3 \
-    -Dplugin=disabled -Dtests=disabled && \
-  meson install -C /tmp/gst-build && \
-  install -Dm644 /src/COPYING /opt/python/share/doc/gst-python/COPYING && rm -rf /tmp/gst-build
+COPY requirements/build.json requirements/build.txt requirements/common.txt requirements/meson.txt \
+  scripts/private/install-gst-python.py /tmp/opk-gst/
+RUN /opt/python/env/bin/python /tmp/opk-gst/install-gst-python.py /tmp/opk-gst && rm -rf /tmp/opk-gst
 
 FROM debian:trixie-slim AS opk-gstreamer-runtime-base
 
