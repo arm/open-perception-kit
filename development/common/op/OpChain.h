@@ -91,6 +91,7 @@ class OpChain {
     /// Copies configured restrictions; contained identifiers have static storage duration.
     std::vector<PromptConsumerCapability>
     promptCapabilities(const std::string_view instanceId, const std::string_view sourceName) const;
+    Result<void> validatePromptEdit(const PromptSnapshot &snapshot) const;
     bool acceptsPrompt(const opk::PromptFormat format,
                        const std::string_view instanceId,
                        const std::string_view sourceName) const;

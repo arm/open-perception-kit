@@ -73,6 +73,8 @@ class PromptSnapshot {
     /// Detached deep copy for serialization; the owned generated envelope stays private.
     open_perception_kit::metadata::RequestEnvelopeT copyRequest() const;
 
+    /// Process-local identity of the destination installation which admitted this snapshot.
+    uint64_t destinationGeneration = 0;
     std::string sessionId;
     std::shared_ptr<const PromptPayload> payload;
 
@@ -100,6 +102,7 @@ class PromptController {
     static constexpr size_t MaxRetainedRevisions = 8;
     static constexpr size_t MaxRetainedBytes = size_t{64} * 1024 * 1024;
 
+    void bindDestination(const uint64_t generation);
     Result<void> submit(PromptSnapshot prompt);
     Result<void>
     cancel(const std::string &session, const uint64_t requestId, const uint64_t revision);
@@ -113,6 +116,8 @@ class PromptController {
     /// Returns whether the incoming payload needs a new ownership record.
     Result<bool> checkRetention(const PromptSnapshot &prompt);
     mutable std::mutex mutex;
+    void retireSession();
+    uint64_t destinationGeneration = 0;
     std::string controller;
     std::set<std::string> endedSessions;
     std::set<uint64_t> usedRequestIds;

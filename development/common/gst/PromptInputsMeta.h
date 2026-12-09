@@ -31,6 +31,8 @@ struct PromptInputsMeta {
     guint width;
     guint height;
 
+    /// Boxed snapshot used for synchronous model-specific admission at the GStreamer boundary.
+    static GType snapshotType();
     static GType apiType();
     static const GstMetaInfo *info();
     static PromptInputsMeta *add(GstBuffer *const buffer,

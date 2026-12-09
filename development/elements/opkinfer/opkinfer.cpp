@@ -22,6 +22,7 @@
 #include <gst/video/video.h>
 
 #include <algorithm>
+#include <atomic>
 #include <fmt/core.h>
 #include <memory>
 #include <nlohmann/json.hpp>
@@ -72,6 +73,7 @@ struct GstOpkInferMembers {
         audioOriginTimestampNs.reset();
     }
 
+    guint64 promptGeneration = 0;
     opk::op::OpChain opChain;
     std::map<std::string, std::vector<opk::OutputReference>> upstreamOutputs;
     std::optional<bool> inputIsLive;
@@ -119,6 +121,7 @@ struct _GstOpkInfer {
 
     // Properties
     gchar *opChainPath;
+    guint64 promptGeneration;
     gboolean active;
     gboolean autoActivateModelDependencies;
     gboolean copyInput;
@@ -164,6 +167,39 @@ static gboolean gst_opkinfer_is_active(GstOpkInfer *self) {
 static std::shared_ptr<GstOpkInferMembers> gst_opkinfer_get_members(GstOpkInfer *const self) {
     g_autoptr(GMutexLocker) objectLock = g_mutex_locker_new(GST_OBJECT_GET_LOCK(self));
     return self->runtimeMembers;
+}
+
+static std::shared_ptr<GstOpkInferMembers> gst_opkinfer_prompt_runtime(GstOpkInfer *const self,
+                                                                       const guint64 generation) {
+    g_autoptr(GMutexLocker) objectLock = g_mutex_locker_new(GST_OBJECT_GET_LOCK(self));
+    if (generation == self->promptGeneration && self->runtimeMembers &&
+        generation == self->runtimeMembers->promptGeneration) {
+        return self->runtimeMembers;
+    }
+    return nullptr;
+}
+
+static gchar *gst_opkinfer_validate_prompt(GstOpkInfer *const self,
+                                           const opk::PromptSnapshot *const snapshot) {
+    try {
+        const auto members =
+            snapshot ? gst_opkinfer_prompt_runtime(self, snapshot->destinationGeneration) : nullptr;
+        if (!members) {
+            return g_strdup("Prompt destination changed or is not ready");
+        }
+        const auto valid = members->opChain.validatePromptEdit(*snapshot);
+        if (!valid) {
+            return g_strdup(valid.error().info.c_str());
+        }
+        if (gst_opkinfer_prompt_runtime(self, snapshot->destinationGeneration) != members) {
+            return g_strdup("Prompt destination changed during validation");
+        }
+        return nullptr;
+    } catch (const std::exception &error) {
+        return g_strdup(error.what());
+    } catch (...) {
+        return g_strdup("Prompt validation failed");
+    }
 }
 
 static std::vector<opk::InputBinding> gst_opkinfer_input_bindings(GstOpkInfer *const self) {
@@ -316,28 +352,39 @@ static gboolean gst_opkinfer_start(GstBaseTransform *selfInParentType) {
         gst::Tools::logPipelineId(GST_ELEMENT(self)), gst_opkinfer_get_effective_inferId(self));
     const opk::log::ScopedStageLog stageLog(members->logStage);
 
-    if (!self->opChainPath || !self->opChainPath[0]) {
+    g_autofree gchar *path = nullptr;
+    {
+        g_autoptr(GMutexLocker) objectLock = g_mutex_locker_new(GST_OBJECT_GET_LOCK(self));
+        path = g_strdup(self->opChainPath);
+        members->promptGeneration = self->promptGeneration;
+    }
+    if (!path || !path[0]) {
         opk::log::error("opchain-path is mandatory but not set\n");
         GST_ELEMENT_ERROR(
             self, RESOURCE, SETTINGS, ("opchain-path is mandatory but not set"), (nullptr));
         return FALSE;
     }
 
-    if (auto setupResult = members->setupOpChainFromJson(self->opChainPath); !setupResult) {
-        opk::log::error("Error while setting up op-chain [{}]: {}\n",
-                        self->opChainPath,
-                        setupResult.error().toString());
+    if (auto setupResult = members->setupOpChainFromJson(path); !setupResult) {
+        opk::log::error(
+            "Error while setting up op-chain [{}]: {}\n", path, setupResult.error().toString());
 
         GST_ELEMENT_ERROR(self,
                           RESOURCE,
                           FAILED,
                           ("Failed to setup op-chain: %s", setupResult.error().info.c_str()),
-                          ("%s", self->opChainPath));
+                          ("%s", path));
 
         return FALSE;
     }
 
     GST_OBJECT_LOCK(self);
+    if (members->promptGeneration != self->promptGeneration) {
+        GST_OBJECT_UNLOCK(self);
+        GST_ELEMENT_ERROR(
+            self, RESOURCE, SETTINGS, ("opchain-path changed during setup"), (nullptr));
+        return FALSE;
+    }
     if (const auto valid = members->opChain.validateInputBindings(self->inputBindings); !valid) {
         GST_OBJECT_UNLOCK(self);
         opk::log::error("Invalid input connections: {}\n", valid.error().info);
@@ -918,43 +965,63 @@ static GstFlowReturn gst_opkinfer_process_audio_buffer(GstOpkInfer *self, GstBuf
     return GST_FLOW_OK;
 }
 
+static GstFlowReturn
+gst_opkinfer_consume_prompt(GstOpkInfer *const self,
+                            GstBuffer *const buffer,
+                            std::shared_ptr<const opk::PromptSnapshot> &prompt) {
+    const auto *const meta = opk::PromptInputsMeta::get(buffer);
+    if (!meta) {
+        return GST_FLOW_OK;
+    }
+    const auto snapshot = meta->snapshot;
+    const bool destinationMatches = meta->targetElement == GST_OBJECT_NAME(self);
+    const bool geometryMatches =
+        meta->width == static_cast<guint>(GST_VIDEO_INFO_WIDTH(&self->videoInfo)) &&
+        meta->height == static_cast<guint>(GST_VIDEO_INFO_HEIGHT(&self->videoInfo));
+    if (!gst_buffer_remove_meta(buffer, const_cast<GstMeta *>(&meta->meta))) {
+        GST_ELEMENT_ERROR(self, RESOURCE, FAILED, ("Unable to consume prompt metadata"), (nullptr));
+        return GST_FLOW_ERROR;
+    }
+    if (!snapshot || !snapshot->destination() || !destinationMatches) {
+        GST_ELEMENT_ERROR(self, STREAM, FAILED, ("Invalid prompt destination"), (nullptr));
+        return GST_FLOW_ERROR;
+    }
+    const auto members = gst_opkinfer_prompt_runtime(self, snapshot->destinationGeneration);
+    // A queued edit from a retired configuration cannot condition this frame.
+    if (!members) {
+        return GST_FLOW_OK;
+    }
+    if (!geometryMatches) {
+        GST_ELEMENT_ERROR(
+            self, STREAM, FAILED, ("Prompt media geometry changed after binding"), (nullptr));
+        return GST_FLOW_ERROR;
+    }
+    const auto *const destination = snapshot->destination();
+    const auto valid = opk::validatePromptSnapshot(*snapshot);
+    if (!valid ||
+        (snapshot->payload && !members->opChain.acceptsPrompt(snapshot->payload->format(),
+                                                              destination->inference_instance,
+                                                              destination->source_name))) {
+        const std::string reason =
+            valid ? "Prompt targets an unsupported payload format or inference/source binding"
+                  : valid.error().info;
+        gst_opkinfer_prompt_failure(self, *snapshot, reason);
+        GST_ELEMENT_ERROR(self, STREAM, FAILED, ("%s", reason.c_str()), (nullptr));
+        return GST_FLOW_ERROR;
+    }
+    if (snapshot->payload) {
+        prompt = snapshot;
+    }
+    return GST_FLOW_OK;
+}
+
 /// Apply video QoS policy, map the frame, and run inference when scheduled.
 static GstFlowReturn gst_opkinfer_process_video_buffer(GstOpkInfer *self, GstBuffer *buffer) {
     std::shared_ptr<const opk::PromptSnapshot> prompt;
-    if (const auto *const meta = opk::PromptInputsMeta::get(buffer)) {
-        prompt = meta->snapshot;
-        if (!prompt || !prompt->destination() || meta->targetElement != GST_OBJECT_NAME(self) ||
-            meta->width != static_cast<guint>(GST_VIDEO_INFO_WIDTH(&self->videoInfo)) ||
-            meta->height != static_cast<guint>(GST_VIDEO_INFO_HEIGHT(&self->videoInfo))) {
-            GST_ELEMENT_ERROR(
-                self, STREAM, FAILED, ("Prompt media geometry changed after binding"), (nullptr));
-            return GST_FLOW_ERROR;
-        }
-        const auto *const destination = prompt->destination();
-        const auto valid = opk::validatePromptSnapshot(*prompt);
-        if (!valid || !self->runtimeMembers ||
-            (prompt->payload &&
-             !self->runtimeMembers->opChain.acceptsPrompt(prompt->payload->format(),
-                                                          destination->inference_instance,
-                                                          destination->source_name))) {
-            const std::string reason =
-                valid ? "Prompt targets an unsupported payload format or inference/source binding"
-                      : valid.error().info;
-            gst_opkinfer_prompt_failure(self, *prompt, reason);
-            GST_ELEMENT_ERROR(self, STREAM, FAILED, ("%s", reason.c_str()), (nullptr));
-            return GST_FLOW_ERROR;
-        }
-        // Input metadata must not keep old revisions alive in downstream result queues.
-        if (!gst_buffer_remove_meta(buffer, const_cast<GstMeta *>(&meta->meta))) {
-            GST_ELEMENT_ERROR(
-                self, RESOURCE, FAILED, ("Unable to consume prompt metadata"), (nullptr));
-            return GST_FLOW_ERROR;
-        }
-        if (!prompt->payload) {
-            prompt.reset();
-        }
+    const auto consumed = gst_opkinfer_consume_prompt(self, buffer, prompt);
+    if (consumed != GST_FLOW_OK) {
+        return consumed;
     }
-
     if (!gst_opkinfer_is_active(self))
         return GST_FLOW_OK;
 
@@ -1087,6 +1154,7 @@ enum class PropertyId : guint {
     AudioHopSamples,
     AutoActivateModelDependencies,
     InputBindings,
+    PromptGeneration,
 };
 
 } // namespace
@@ -1127,12 +1195,17 @@ static void gst_opkinfer_set_property(GObject *selfInParentType,
         g_atomic_int_set(&self->copyInput, g_value_get_boolean(value));
         gst_base_transform_reconfigure_src(GST_BASE_TRANSFORM(self));
         break;
-    case PropertyId::OpChainPath:
+    case PropertyId::OpChainPath: {
+        // Setting the same path explicitly reinstalls the descriptor. A normal restart preserves
+        // it.
+        static std::atomic<guint64> nextGeneration{1};
         GST_OBJECT_LOCK(self);
+        self->promptGeneration = nextGeneration.fetch_add(1, std::memory_order_relaxed);
         g_free(self->opChainPath);
         self->opChainPath = g_value_dup_string(value);
         GST_OBJECT_UNLOCK(self);
         break;
+    }
     case PropertyId::AutoActivateModelDependencies:
         g_atomic_int_set(&self->autoActivateModelDependencies, g_value_get_boolean(value));
         break;
@@ -1195,6 +1268,11 @@ static void gst_opkinfer_get_property(GObject *selfInParentType,
     case PropertyId::CopyInput:
         g_value_set_boolean(value, g_atomic_int_get(&self->copyInput));
         break;
+    case PropertyId::PromptGeneration:
+        GST_OBJECT_LOCK(self);
+        g_value_set_uint64(value, self->promptGeneration);
+        GST_OBJECT_UNLOCK(self);
+        break;
     case PropertyId::OpChainPath:
         GST_OBJECT_LOCK(self);
         g_value_set_string(value, self->opChainPath);
@@ -1250,6 +1328,28 @@ static void gst_opkinfer_class_init(GstOpkInferClass *inferClass) {
     objectClass->set_property = gst_opkinfer_set_property;
     objectClass->get_property = gst_opkinfer_get_property;
     objectClass->finalize = gst_opkinfer_finalize;
+
+    g_signal_new_class_handler("validate-prompt-edit",
+                               G_TYPE_FROM_CLASS(inferClass),
+                               static_cast<GSignalFlags>(G_SIGNAL_RUN_LAST | G_SIGNAL_ACTION),
+                               G_CALLBACK(gst_opkinfer_validate_prompt),
+                               nullptr,
+                               nullptr,
+                               g_cclosure_marshal_generic,
+                               G_TYPE_STRING,
+                               1,
+                               opk::PromptInputsMeta::snapshotType() | G_SIGNAL_TYPE_STATIC_SCOPE);
+
+    g_object_class_install_property(
+        objectClass,
+        static_cast<guint>(PropertyId::PromptGeneration),
+        g_param_spec_uint64("prompt-generation",
+                            "Prompt generation",
+                            "Identity of the current OpChain installation",
+                            0,
+                            G_MAXUINT64,
+                            0,
+                            static_cast<GParamFlags>(G_PARAM_READABLE | G_PARAM_STATIC_STRINGS)));
 
     g_object_class_install_property(
         objectClass,

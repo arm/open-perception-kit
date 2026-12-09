@@ -61,6 +61,16 @@ gboolean transform(GstBuffer *const destination,
 
 } // namespace
 
+GType PromptInputsMeta::snapshotType() {
+    static const GType type = g_boxed_type_register_static(
+        "OpkPromptSnapshot",
+        [](gpointer snapshot) -> gpointer {
+            return new PromptSnapshot(*static_cast<const PromptSnapshot *>(snapshot));
+        },
+        [](gpointer snapshot) { delete static_cast<PromptSnapshot *>(snapshot); });
+    return type;
+}
+
 GType PromptInputsMeta::apiType() {
     static std::array<const gchar *, 2> tags{GST_META_TAG_VIDEO_STR, nullptr};
     static const GType type = gst_meta_api_type_register("OpkPromptInputsMetaAPI_v1", tags.data());

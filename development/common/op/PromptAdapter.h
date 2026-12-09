@@ -50,7 +50,7 @@ struct PreparedPromptProvider {
 namespace op {
 
 /// Model/export-specific semantics. No transport, cache or inference-consumption policy.
-struct PromptPreparationAdapter : OpInterfacePromptConsumer {
+struct PromptPreparationAdapter : PromptFormatSupport {
     virtual Result<void> configure(const AttributeMap &attributes) = 0;
     virtual Result<void>
     bind(const Op &owner, const size_t index, const std::vector<Op *> &ops) = 0;
@@ -61,12 +61,13 @@ struct PromptPreparationAdapter : OpInterfacePromptConsumer {
     prepare(const std::shared_ptr<const PromptSnapshot> &snapshot) = 0;
 };
 
-class PromptPrepareOp : public Op, public OpInterfacePromptConsumer, public PreparedPromptProvider {
+class PromptPrepareOp : public Op, public PromptFormatSupport, public PreparedPromptProvider {
   public:
     explicit PromptPrepareOp(std::unique_ptr<PromptPreparationAdapter> adapter);
     Result<void> configure(const AttributeMap &attributes) final;
     Result<void> bind(const size_t index, const std::vector<Op *> &ops) final;
     Result<OpSignal> process(OpChainContext &context) override;
+    Result<void> validatePromptEdit(const PromptSnapshot &snapshot) const final;
     bool acceptsPrompt(const PromptFormat format,
                        const std::string_view inference,
                        const std::string_view source) const final;
@@ -85,7 +86,7 @@ class PromptPrepareOp : public Op, public OpInterfacePromptConsumer, public Prep
   private:
     bool routesToPeer(const PromptSnapshot &snapshot) const;
     bool skipIncompatibleFormats = false;
-    std::vector<const OpInterfacePromptConsumer *> peers;
+    std::vector<const PromptFormatSupport *> peers;
     std::unique_ptr<PromptPreparationAdapter> adapter;
     std::shared_ptr<const PreparedPrompt> cached;
     std::vector<std::weak_ptr<const PreparedPrompt>> retained;

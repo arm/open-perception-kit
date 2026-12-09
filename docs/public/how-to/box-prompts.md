@@ -40,6 +40,20 @@ copies preserve the snapshot; region copies and geometry transforms do not.
 A destination/geometry mismatch fails explicitly. Use one ingress per selected
 branch; do not tee prompted buffers into unrelated inference destinations.
 
+For independent MobileSAM and YOLO-E prompts on the same video frame, place
+an ingress immediately before each inference element. For example, use the
+following pairs in pipeline order (set each element's `opchain-path` to its
+model's chain):
+
+```text
+opkprompt destination-element=sam inference-instance=mobileSam → opkinfer name=sam
+  → opkprompt destination-element=detector inference-instance=yoloe formats=TPRM,VPRM → opkinfer name=detector
+```
+
+The first `opkinfer` consumes its snapshot before the second ingress attaches
+another. Within one OpChain a frame can address only one prompt destination.
+The combined YOLO-E chain uses that single destination for either text or visual input.
+
 Implement a box input adapter for the target model and register its input-preprocess Op.
 
 ## Public GStreamer protocol version 1
@@ -86,8 +100,9 @@ limit. No ingress preparation queue or automatic retry is implemented.
 Ingress posts a `GST_MESSAGE_ELEMENT` structure `opk-prompt-ack-v1`:
 `boundary="opkprompt"`, `command`, `session-id`, `request-id`/`revision` (uint64),
 `accepted` (boolean) and `reason` (string). Packets rejected before decoding (including disabled formats) report zero IDs.
-Malformed packets may also have zero IDs. Event success and acknowledgement only
-establish ingress acceptance. There is no first-use/applied notification.
+Malformed packets may also have zero IDs. Submission requires a linked destination
+with a bound OpChain (PAUSED or PLAYING). Acceptance includes the destination's
+model-specific input checks. There is no first-use/applied notification.
 `opkinfer` reports prompt-related invocation failures separately through
 `opk-prompt-failure-v1` (`boundary`, session/request/revision, `reason`) and normal
 GStreamer error messages.
@@ -106,8 +121,9 @@ Only one session controls the destination. Cancellation retains that ownership;
 end-session releases it, clears future attachment state and rejects later commands
 from the ended session. Old buffers continue owning their data until released.
 Source interruption/flush retains the continuing prompt while the controller is
-alive; geometry and chain compatibility are checked on resume. Runtime recreation
-requires destination revalidation; snapshots never retain backend tensor pointers.
+alive. Geometry and chain compatibility are checked on resume. Explicitly setting
+`opchain-path`, even to its current value, installs a new destination. Previously
+paired buffers then run without their old prompt and editing requires a new session.
 
 ## Cairn integration status
 

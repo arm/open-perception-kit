@@ -201,12 +201,23 @@ Result<bool> PromptController::checkRetention(const PromptSnapshot &prompt) {
     return newOwner;
 }
 
+void PromptController::bindDestination(const uint64_t generation) {
+    const std::scoped_lock lock(mutex);
+    if (generation != destinationGeneration && !controller.empty()) {
+        retireSession();
+    }
+    destinationGeneration = generation;
+}
+
 Result<void> PromptController::submit(PromptSnapshot prompt) {
     auto validation = validatePromptSnapshot(prompt);
     if (!validation) {
         return validation;
     }
     const std::scoped_lock lock(mutex);
+    if (prompt.destinationGeneration != destinationGeneration) {
+        return invalid("Prompt destination changed");
+    }
     if (const auto session = validateSession(prompt.sessionId); !session) {
         return session;
     }
@@ -247,11 +258,15 @@ Result<void> PromptController::endSession(const std::string &session) {
     if (!validName(session) || session != controller) {
         return invalid("Session end must identify the destination's controlling session");
     }
+    retireSession();
+    return {};
+}
+
+void PromptController::retireSession() {
     endedSessions.insert(controller);
     active.reset();
     controller.clear();
     usedRequestIds.clear();
-    return {};
 }
 
 std::shared_ptr<const PromptSnapshot> PromptController::snapshot() const {

@@ -93,6 +93,33 @@ OpChain::promptCapabilities(const std::string_view instanceId,
     return result;
 }
 
+opk::Result<void> OpChain::validatePromptEdit(const opk::PromptSnapshot &snapshot) const {
+    if (!snapshot.payload) {
+        return {};
+    }
+    const auto *const destination = snapshot.destination();
+    if (destination) {
+        bool bound = false;
+        for (const auto *const operation : opPtrs) {
+            const auto *const consumer = operation->as<OpInterfacePromptConsumer>();
+            if (consumer && consumer->acceptsPrompt(snapshot.payload->format(),
+                                                    destination->inference_instance,
+                                                    destination->source_name)) {
+                bound = true;
+                auto valid = consumer->validatePromptEdit(snapshot);
+                if (!valid) {
+                    return valid;
+                }
+            }
+        }
+        if (bound) {
+            return {};
+        }
+    }
+    return tl::unexpected(
+        OPK_ERROR(opk::ErrorFlag::InvalidData, "No bound input accepts this prompt"));
+}
+
 bool OpChain::acceptsPrompt(const opk::PromptFormat format,
                             const std::string_view instanceId,
                             const std::string_view sourceName) const {

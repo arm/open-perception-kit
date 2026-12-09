@@ -47,22 +47,6 @@ using Message = std::unique_ptr<GstMessage, decltype(&gst_message_unref)>;
 constexpr uint64_t RequestId = (uint64_t{1} << 63) + 7;
 constexpr GstClockTime Timeout = 5 * GST_SECOND;
 
-std::shared_ptr<const opk::PromptSnapshot> snapshot(const uint64_t revision = 1,
-                                                    const double left = 0.0) {
-    RequestEnvelopeT request;
-    request.request_id = RequestId;
-    request.revision = revision;
-    request.destination = std::make_unique<RequestDestinationT>();
-    request.destination->inference_instance = "sam";
-    request.destination->source_name = "pipelineVideoFrame";
-    PromptBoxT box;
-    box.left = left;
-    box.right = 1.0;
-    box.bottom = 1.0;
-    const auto payload = std::make_shared<const opk::BoxPromptPayload>(box);
-    return std::make_shared<const opk::PromptSnapshot>("first", std::move(request), payload);
-}
-
 class PromptInference : public ::testing::Test {
   protected:
     GstElement *pipeline = nullptr;
@@ -83,6 +67,24 @@ class PromptInference : public ::testing::Test {
     gulong gateProbeId = 0;
     std::mutex capturedMutex;
     std::vector<std::shared_ptr<const opk::PromptSnapshot>> captured;
+
+    std::shared_ptr<const opk::PromptSnapshot> snapshot(const uint64_t revision = 1,
+                                                        const double left = 0.0) {
+        RequestEnvelopeT request;
+        request.request_id = RequestId;
+        request.revision = revision;
+        request.destination = std::make_unique<RequestDestinationT>();
+        request.destination->inference_instance = "sam";
+        request.destination->source_name = "pipelineVideoFrame";
+        PromptBoxT box;
+        box.left = left;
+        box.right = 1.0;
+        box.bottom = 1.0;
+        const auto payload = std::make_shared<const opk::BoxPromptPayload>(box);
+        auto value = std::make_shared<opk::PromptSnapshot>("first", std::move(request), payload);
+        g_object_get(infer, "prompt-generation", &value->destinationGeneration, nullptr);
+        return value;
+    }
 
     void SetUp() override {
         gst_init(nullptr, nullptr);
@@ -355,7 +357,8 @@ class PromptInference : public ::testing::Test {
 
     static GstBusSyncReply reenterSubmit(GstBus *, GstMessage *const message, gpointer userData) {
         auto &self = *static_cast<PromptInference *>(userData);
-        if (GST_MESSAGE_TYPE(message) == GST_MESSAGE_ERROR &&
+        if (GST_MESSAGE_TYPE(message) == GST_MESSAGE_ELEMENT &&
+            gst_structure_has_name(gst_message_get_structure(message), "opk-prompt-ack-v1") &&
             GST_MESSAGE_SRC(message) == GST_OBJECT(self.ingress) &&
             !self.reentryAttempted.exchange(true)) {
             self.reentryAccepted.store(self.submit("first", 2, 0.25));
@@ -574,20 +577,13 @@ TEST_F(PromptInference, IdentityAndQueuePreservePromptToNamedInference) {
 
 TEST_F(PromptInference, UnsupportedRouteRejectsBeforeInferenceAndBusHandlerCanReenterSubmit) {
     ASSERT_TRUE(start(true, true, false, true, "videoscale ! "));
-    ASSERT_TRUE(submit("first", 1));
     gst_bus_set_sync_handler(bus, reenterSubmit, this, nullptr);
-    ASSERT_TRUE(push());
-    const Message message(gst_bus_timed_pop_filtered(bus, Timeout, GST_MESSAGE_ERROR),
-                          gst_message_unref);
-    ASSERT_TRUE(message);
-    EXPECT_EQ(GST_MESSAGE_SRC(message.get()), GST_OBJECT(ingress));
-    EXPECT_EQ(calls[0].load(), 0U);
+    EXPECT_FALSE(submit("first", 1));
     EXPECT_TRUE(reentryAttempted.load());
-    EXPECT_TRUE(reentryAccepted.load());
-    g_autoptr(GError) error = nullptr;
-    gst_message_parse_error(message.get(), &error, nullptr);
-    ASSERT_NE(error, nullptr);
-    EXPECT_NE(std::string(error->message).find("identity/queue"), std::string::npos);
+    EXPECT_FALSE(reentryAccepted.load());
+    ASSERT_TRUE(push());
+    ASSERT_TRUE(pull());
+    EXPECT_EQ(promptedCalls[0].load(), 0U);
 }
 
 TEST_F(PromptInference, PairedSnapshotsSurviveReplacementCancelAndSessionHandover) {
@@ -703,6 +699,51 @@ TEST_F(PromptInference, SourceRestartRetainsContinuingPromptAndRebindsFreshMedia
     EXPECT_EQ(calls[0].load(), 2U);
     EXPECT_EQ(promptedCalls[0].load(), 2U);
     EXPECT_EQ(opk::PromptInputsMeta::get(gst_sample_get_buffer(resumed.get())), nullptr);
+}
+
+TEST_F(PromptInference, SamePathReinstallationDropsPriorPromptBeforeFirstFrame) {
+    ASSERT_TRUE(start(true, true));
+    ASSERT_TRUE(submit("first", 1));
+    ASSERT_TRUE(push());
+    ASSERT_TRUE(pull());
+    ASSERT_EQ(promptedCalls[0].load(), 1U);
+    ASSERT_NE(gst_element_set_state(pipeline, GST_STATE_READY), GST_STATE_CHANGE_FAILURE);
+    ASSERT_EQ(gst_element_get_state(pipeline, nullptr, nullptr, Timeout), GST_STATE_CHANGE_SUCCESS);
+    EXPECT_FALSE(submit("first", 2)); // The READY element has no bound runtime.
+    g_autofree gchar *path = nullptr;
+    g_object_get(infer, "opchain-path", &path, nullptr);
+    g_object_set(infer, "opchain-path", path, nullptr);
+    ASSERT_NE(gst_element_set_state(pipeline, GST_STATE_PAUSED), GST_STATE_CHANGE_FAILURE);
+    ASSERT_NE(gst_element_set_state(pipeline, GST_STATE_PLAYING), GST_STATE_CHANGE_FAILURE);
+    ASSERT_TRUE(push());
+    const auto sample = pull();
+    ASSERT_TRUE(sample);
+    const auto results = opk::FrameResultsMeta::read(gst_sample_get_buffer(sample.get()));
+    ASSERT_TRUE(results);
+    EXPECT_FALSE(results->get<PromptAssociationT>());
+    EXPECT_EQ(promptedCalls[0].load(), 1U);
+    EXPECT_FALSE(submit("first", 2));
+    ASSERT_TRUE(submit("second", 1));
+    ASSERT_TRUE(push(GST_SECOND));
+    ASSERT_TRUE(pull());
+    EXPECT_EQ(promptedCalls[0].load(), 2U);
+}
+
+TEST_F(PromptInference, QueuedSnapshotFromReplacedDestinationCannotConditionNewRuntime) {
+    ASSERT_TRUE(start());
+    const auto stale = snapshot();
+    ASSERT_NE(gst_element_set_state(pipeline, GST_STATE_READY), GST_STATE_CHANGE_FAILURE);
+    ASSERT_EQ(gst_element_get_state(pipeline, nullptr, nullptr, Timeout), GST_STATE_CHANGE_SUCCESS);
+    g_autofree gchar *path = nullptr;
+    g_object_get(infer, "opchain-path", &path, nullptr);
+    g_object_set(infer, "opchain-path", path, nullptr);
+    ASSERT_NE(gst_element_set_state(pipeline, GST_STATE_PLAYING), GST_STATE_CHANGE_FAILURE);
+    ASSERT_TRUE(push(0, stale));
+    const auto result = pull();
+    ASSERT_TRUE(result);
+    EXPECT_EQ(calls[0].load(), 1U);
+    EXPECT_EQ(promptedCalls[0].load(), 0U);
+    EXPECT_EQ(opk::PromptInputsMeta::get(gst_sample_get_buffer(result.get())), nullptr);
 }
 
 TEST_F(PromptInference, MalformedReplacementRetainsPromptAndBusReportsBoundaryRejection) {

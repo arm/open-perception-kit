@@ -119,9 +119,13 @@ struct PromptConsumerCapability {
     bool operator==(const PromptConsumerCapability &) const = default;
 };
 
-/// Bound capability checked before a buffer's typed prompt enters the chain.
-struct OpInterfacePromptConsumer {
-    virtual ~OpInterfacePromptConsumer() = default;
+/// Format support published by an input writer or one of its preparation providers.
+struct PromptFormatSupport {
+    virtual ~PromptFormatSupport() = default;
+    /// Model-specific admission checks must be read-only with respect to streaming inference.
+    virtual Result<void> validatePromptEdit(const PromptSnapshot &) const {
+        return {};
+    }
     /// Borrowed list valid until reconfiguration/destruction; empty means not advertised.
     virtual std::span<const PromptConsumerCapability> promptCapabilities() const {
         return {};
@@ -130,6 +134,9 @@ struct OpInterfacePromptConsumer {
                                const std::string_view inferenceInstance,
                                const std::string_view sourceName) const = 0;
 };
+
+/// Only a destination consuming the prompt can advertise a complete input route.
+struct OpInterfacePromptConsumer : PromptFormatSupport {};
 
 /** @brief Identifies a preprocessing Op that has only a CPU implementation. */
 struct OpInterfaceCpuPreprocessor {

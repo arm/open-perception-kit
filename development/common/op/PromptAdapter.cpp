@@ -29,8 +29,7 @@ PreparedPrompt::PreparedPrompt(std::shared_ptr<const PromptSnapshot> snapshot_,
 
 namespace op {
 namespace {
-Result<void> validateInput(const OpInterfacePromptConsumer &consumer,
-                           const PromptSnapshot &snapshot) {
+Result<void> validateInput(const PromptFormatSupport &consumer, const PromptSnapshot &snapshot) {
     auto valid = validatePromptSnapshot(snapshot);
     if (!valid) {
         return valid;
@@ -97,6 +96,10 @@ Result<void> PromptPrepareOp::bind(const size_t index, const std::vector<Op *> &
         }
     }
     return bound;
+}
+
+Result<void> PromptPrepareOp::validatePromptEdit(const PromptSnapshot &snapshot) const {
+    return adapter->validatePromptEdit(snapshot);
 }
 
 bool PromptPrepareOp::acceptsPrompt(const PromptFormat format,

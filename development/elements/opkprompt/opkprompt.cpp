@@ -157,6 +157,130 @@ void acknowledge(GstOpkPrompt *const self,
                              gst_message_new_element(GST_OBJECT(self), acknowledgement));
 }
 
+// opkprompt pins a revision to each frame before it enters a queue. Only opkinfer can
+// validate that revision against the model, so ingress needs a geometry-preserving route to it.
+// TODO: Revisit pairing at opkinfer if queued frames should pick up edits made after ingress.
+GstElement *routeDestination(GstOpkPrompt *const self, const std::string &target) {
+    // Until geometry transforms are qualified, only known whole-buffer forwarding is supported.
+    GstPad *pad = gst_element_get_static_pad(GST_ELEMENT(self), "src");
+    constexpr size_t MaxForwarders = 16;
+    for (size_t hop = 0; pad && hop <= MaxForwarders; ++hop) {
+        GstPad *const peer = gst_pad_get_peer(pad);
+        gst_object_unref(pad);
+        if (!peer) {
+            return nullptr;
+        }
+        GstElement *const next = gst_pad_get_parent_element(peer);
+        gst_object_unref(peer);
+        if (!next) {
+            return nullptr;
+        }
+        gchar *const name = gst_object_get_name(GST_OBJECT(next));
+        const bool reached = name && target == name;
+        g_free(name);
+        GstElementFactory *const factory = gst_element_get_factory(next);
+        const char *const kind =
+            factory ? gst_plugin_feature_get_name(GST_PLUGIN_FEATURE(factory)) : "";
+        if (reached) {
+            const bool inference = g_str_equal(kind, "opkinfer");
+            if (inference) {
+                return next;
+            }
+            gst_object_unref(next);
+            return nullptr;
+        }
+        const bool forwarder = g_str_equal(kind, "identity") || g_str_equal(kind, "queue");
+        pad = forwarder ? gst_element_get_static_pad(next, "src") : nullptr;
+        gst_object_unref(next);
+        if (!forwarder) {
+            return nullptr;
+        }
+    }
+    if (pad) {
+        gst_object_unref(pad);
+    }
+    return nullptr;
+}
+
+opk::Result<opk::PromptSnapshot> decodeSubmission(const PromptMembers &members,
+                                                  const GstStructure *const structure,
+                                                  const char *const session,
+                                                  uint64_t &requestId,
+                                                  uint64_t &revision) {
+    const GValue *const value = gst_structure_get_value(structure, "payload");
+    if (!value || !G_VALUE_HOLDS(value, G_TYPE_BYTES)) {
+        return tl::unexpected(
+            OPK_ERROR(opk::ErrorFlag::InvalidData, "Submit requires GBytes payload"));
+    }
+    GBytes *const bytes = static_cast<GBytes *>(g_value_get_boxed(value));
+    if (!bytes) {
+        return tl::unexpected(OPK_ERROR(opk::ErrorFlag::InvalidData, "Null prompt payload"));
+    }
+    gsize size = 0;
+    const auto *const data = static_cast<const uint8_t *>(g_bytes_get_data(bytes, &size));
+    const auto *const registration = opk::findPromptCodec(std::span<const uint8_t>{data, size});
+    if (!validFormats(members) || !registration ||
+        !includesFormat(members, registration->format.id)) {
+        return tl::unexpected(OPK_ERROR(opk::ErrorFlag::InvalidData,
+                                        "Prompt format is not enabled for this ingress"));
+    }
+    return registration->codec->decode(
+        {data, size}, session, members.inferenceInstance, members.sourceName, requestId, revision);
+}
+
+guint64 destinationGeneration(GstElement *const target) {
+    guint64 generation = 0;
+    g_object_get(target, "prompt-generation", &generation, nullptr);
+    return generation;
+}
+
+opk::Result<void> submit(GstOpkPrompt *const self,
+                         const GstStructure *const structure,
+                         const char *const session,
+                         uint64_t &requestId,
+                         uint64_t &revision) {
+    auto &members = *self->members;
+    std::unique_lock lock(members.mutex);
+    auto snapshot = decodeSubmission(members, structure, session, requestId, revision);
+    if (!snapshot) {
+        return tl::unexpected(snapshot.error());
+    }
+    const std::string targetName = members.destinationElement;
+    lock.unlock();
+
+    g_autoptr(GstElement) target = routeDestination(self, targetName);
+    if (!target) {
+        return tl::unexpected(
+            OPK_ERROR(opk::ErrorFlag::InvalidData, "No linked prompt destination"));
+    }
+    snapshot->destinationGeneration = destinationGeneration(target);
+    guint64 expected = 0;
+    if (gst_structure_has_field(structure, "destination-generation") &&
+        (!gst_structure_get_uint64(structure, "destination-generation", &expected) ||
+         expected != snapshot->destinationGeneration)) {
+        return tl::unexpected(OPK_ERROR(opk::ErrorFlag::InvalidData, "Prompt destination changed"));
+    }
+
+    g_autofree gchar *reason = nullptr;
+    g_signal_emit_by_name(target, "validate-prompt-edit", &*snapshot, &reason);
+    if (reason) {
+        return tl::unexpected(OPK_ERROR(opk::ErrorFlag::InvalidData, reason));
+    }
+
+    lock.lock();
+    g_autoptr(GstElement) currentTarget = routeDestination(self, members.destinationElement);
+    const auto *const destination = snapshot->destination();
+    if (currentTarget != target || !destination ||
+        destination->inference_instance != members.inferenceInstance ||
+        destination->source_name != members.sourceName ||
+        snapshot->destinationGeneration != destinationGeneration(target) ||
+        (snapshot->payload && !includesFormat(members, snapshot->payload->format().id))) {
+        return tl::unexpected(OPK_ERROR(opk::ErrorFlag::InvalidData, "Prompt destination changed"));
+    }
+    members.controller.bindDestination(snapshot->destinationGeneration);
+    return members.controller.submit(std::move(*snapshot));
+}
+
 opk::Result<void> handleCommand(GstOpkPrompt *const self,
                                 const GstStructure *const structure,
                                 const char *const command,
@@ -168,43 +292,12 @@ opk::Result<void> handleCommand(GstOpkPrompt *const self,
         return tl::unexpected(
             OPK_ERROR(opk::ErrorFlag::InvalidData, "Missing or oversized command/session"));
     }
-    auto &members = *self->members;
-    const std::scoped_lock lock(members.mutex);
-    if (members.inferenceInstance.empty() || members.destinationElement.empty() ||
-        members.sourceName.empty()) {
-        return tl::unexpected(
-            OPK_ERROR(opk::ErrorFlag::InvalidData, "Prompt destination is not configured"));
-    }
     const std::string_view operation(command);
     if (operation == "submit") {
-        const GValue *const value = gst_structure_get_value(structure, "payload");
-        if (!value || !G_VALUE_HOLDS(value, G_TYPE_BYTES)) {
-            return tl::unexpected(
-                OPK_ERROR(opk::ErrorFlag::InvalidData, "Submit requires GBytes payload"));
-        }
-        GBytes *const bytes = static_cast<GBytes *>(g_value_get_boxed(value));
-        if (!bytes) {
-            return tl::unexpected(OPK_ERROR(opk::ErrorFlag::InvalidData, "Null prompt payload"));
-        }
-        gsize size = 0;
-        const auto *const data = static_cast<const uint8_t *>(g_bytes_get_data(bytes, &size));
-        const auto *const registration = opk::findPromptCodec(std::span<const uint8_t>{data, size});
-        if (!validFormats(members) || !registration ||
-            !includesFormat(members, registration->format.id)) {
-            return tl::unexpected(OPK_ERROR(opk::ErrorFlag::InvalidData,
-                                            "Prompt format is not enabled for this ingress"));
-        }
-        auto snapshot = registration->codec->decode({data, size},
-                                                    session,
-                                                    members.inferenceInstance,
-                                                    members.sourceName,
-                                                    requestId,
-                                                    revision);
-        if (!snapshot) {
-            return tl::unexpected(snapshot.error());
-        }
-        return members.controller.submit(std::move(*snapshot));
+        return submit(self, structure, session, requestId, revision);
     }
+    auto &members = *self->members;
+    const std::scoped_lock lock(members.mutex);
     if (operation == "cancel") {
         guint64 id = 0;
         guint64 rev = 0;
@@ -257,6 +350,10 @@ gboolean start(GstBaseTransform *const transform) {
         };
         valid = validName(members.inferenceInstance) && validName(members.sourceName) &&
                 validName(members.destinationElement) && validFormats(members);
+        g_autoptr(GstElement) target = routeDestination(self, members.destinationElement);
+        if (target) {
+            members.controller.bindDestination(destinationGeneration(target));
+        }
         const auto active = members.controller.snapshot();
         if (valid && active) {
             const auto *const registration = opk::findPromptCodec(active->payload->format().id);
@@ -290,45 +387,6 @@ gboolean setCaps(GstBaseTransform *const transform, GstCaps *const input, GstCap
     return TRUE;
 }
 
-bool supportedRoute(GstOpkPrompt *const self, const std::string &target) {
-    // Until geometry transforms are qualified, only known whole-buffer forwarding is supported.
-    GstPad *pad = gst_element_get_static_pad(GST_ELEMENT(self), "src");
-    constexpr size_t MaxForwarders = 16;
-    for (size_t hop = 0; pad && hop <= MaxForwarders; ++hop) {
-        GstPad *const peer = gst_pad_get_peer(pad);
-        gst_object_unref(pad);
-        if (!peer) {
-            return false;
-        }
-        GstElement *const next = gst_pad_get_parent_element(peer);
-        gst_object_unref(peer);
-        if (!next) {
-            return false;
-        }
-        gchar *const name = gst_object_get_name(GST_OBJECT(next));
-        const bool reached = name && target == name;
-        g_free(name);
-        GstElementFactory *const factory = gst_element_get_factory(next);
-        const char *const kind =
-            factory ? gst_plugin_feature_get_name(GST_PLUGIN_FEATURE(factory)) : "";
-        if (reached) {
-            const bool inference = g_str_equal(kind, "opkinfer");
-            gst_object_unref(next);
-            return inference;
-        }
-        const bool forwarder = g_str_equal(kind, "identity") || g_str_equal(kind, "queue");
-        pad = forwarder ? gst_element_get_static_pad(next, "src") : nullptr;
-        gst_object_unref(next);
-        if (!forwarder) {
-            return false;
-        }
-    }
-    if (pad) {
-        gst_object_unref(pad);
-    }
-    return false;
-}
-
 GstFlowReturn attach(GstBaseTransform *const transform, GstBuffer *const buffer) {
     auto *const self = GST_OPKPROMPT(transform);
     auto &members = *self->members;
@@ -350,9 +408,11 @@ GstFlowReturn attach(GstBaseTransform *const transform, GstBuffer *const buffer)
         }
     }
     if (failure.empty() && snapshot) {
-        if (!supportedRoute(self, target)) {
+        g_autoptr(GstElement) destination = routeDestination(self, target);
+        if (!destination) {
             failure = "Prompt route requires named destination with only identity/queue in between";
-        } else if (!opk::PromptInputsMeta::add(buffer, snapshot, target, width, height)) {
+        } else if (snapshot->destinationGeneration == destinationGeneration(destination) &&
+                   !opk::PromptInputsMeta::add(buffer, snapshot, target, width, height)) {
             failure = "Unable to attach immutable prompt metadata";
         }
     }
