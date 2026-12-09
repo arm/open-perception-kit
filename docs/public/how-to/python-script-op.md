@@ -242,6 +242,33 @@ effect of the failed pipeline, such as a frozen or disconnected stream.
 
 ## State and deployment
 
+`context.inputs_invalidated` is a read-only boolean snapshot for this invocation.
+It is true when this Op's inputs or image basis have been invalidated since its
+last successful call, even if producer IDs and local image geometry are unchanged.
+Repeated invalidations coalesce. Inactive/QoS/device skips and uninvoked Ops in
+empty or interrupted loops retain the notification. A successful callback returning
+`None` acknowledges it; exceptions, invalid return values and wrapper failures do
+not. In crop loops only the first successful call receives the pending notification.
+
+The script owns its state: OPK neither reloads modules nor clears their globals.
+Clear dependent caches before reusing or publishing cached observations, for example:
+
+```python
+observations = []
+
+
+@python_script
+def process(env: Envelope, tensors: tuple[Tensor, ...], context: Context) -> None:
+    if context.inputs_invalidated:
+        observations.clear()
+    # Consume this invocation's inputs before publishing accumulated results.
+```
+
+Invalidation follows [declared dependencies and image stages](../../arch/explicit-input-connections.md#image-state-invalidation),
+not script names. Unrelated pre-controller callbacks keep their state on a local
+ROI change; source-basis changes invalidate them too. This notification is separate
+from the ONNX backend's acknowledgement of a successful recurrent-feedback reset.
+
 ### Advanced custom Linux environments
 
 Normal quick-start users do not run `scripts/setup-python-ops-runtime.sh`. OPK

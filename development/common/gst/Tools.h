@@ -28,6 +28,9 @@ namespace gst {
 
 struct Tools {
 
+    // Snapshot pad flags under this pad's object lock; no lock remains held on return.
+    static bool padIsFlushing(GstPad *const pad);
+
     // Returns the containing pipeline with a reference owned by the caller.
     static GstElement *topPipeline(GstElement *const element);
 

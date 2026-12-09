@@ -112,7 +112,8 @@ struct GstOpkInferRegionControl {
     uint32_t width = 0;
     uint32_t height = 0;
     bool audio = false;
-    bool geometryChanged = false;
+    bool roiGeometryChanged = false;
+    bool sourceBasisChanged = false;
     std::vector<std::string> changedConsumers;
 };
 
@@ -401,7 +402,8 @@ static gboolean gst_opkinfer_start(GstBaseTransform *selfInParentType) {
     const auto roiError = self->region.startupError;
     self->region.width = self->region.height = 0;
     self->region.audio = false;
-    self->region.geometryChanged = false;
+    self->region.roiGeometryChanged = false;
+    self->region.sourceBasisChanged = false;
     self->region.changedConsumers.clear();
     GST_OBJECT_UNLOCK(self);
     if (!roiError.empty()) {
@@ -600,7 +602,7 @@ gst_opkinfer_set_caps(GstBaseTransform *selfInParentType, GstCaps *inCaps, GstCa
     if (resolved) {
         // Compare the accepted interpretation, not just its dimensions: PAR,
         // colorimetry, chroma site and timing can also change model inputs/basis.
-        region.geometryChanged |=
+        region.sourceBasisChanged |=
             region.audio || !region.width || !gst_video_info_is_equal(&self->videoInfo, &videoInfo);
         self->videoInfo = videoInfo;
         region.width = width;
@@ -760,7 +762,7 @@ static gboolean gst_opkinfer_sink_event(GstBaseTransform *selfInParentType, GstE
     switch (eventType) {
     case GST_EVENT_STREAM_START:
         GST_OBJECT_LOCK(infer);
-        infer->region.geometryChanged = true;
+        infer->region.sourceBasisChanged = true;
         GST_OBJECT_UNLOCK(infer);
         if (const auto members = gst_opkinfer_get_members(GST_OPKINFER(selfInParentType))) {
             members->resetAudio();
@@ -780,7 +782,7 @@ static gboolean gst_opkinfer_sink_event(GstBaseTransform *selfInParentType, GstE
                 members->resetAudio();
             if (eventType == GST_EVENT_FLUSH_STOP) {
                 GST_OBJECT_LOCK(infer);
-                infer->region.geometryChanged = true;
+                infer->region.sourceBasisChanged = true;
                 GST_OBJECT_UNLOCK(infer);
             }
         }
@@ -1237,7 +1239,8 @@ static GstFlowReturn gst_opkinfer_process_video_buffer(GstOpkInfer *self, GstBuf
     const auto configured = self->region.accepted.explicitlyConfigured;
     const auto active = self->active;
     const auto bindings = self->inputBindings;
-    const auto geometryChanged = std::exchange(self->region.geometryChanged, false);
+    const auto roiGeometryChanged = std::exchange(self->region.roiGeometryChanged, false);
+    const auto sourceBasisChanged = std::exchange(self->region.sourceBasisChanged, false);
     auto changedConsumers = std::move(self->region.changedConsumers);
     self->region.changedConsumers.clear();
     GST_OBJECT_UNLOCK(self);
@@ -1253,18 +1256,22 @@ static GstFlowReturn gst_opkinfer_process_video_buffer(GstOpkInfer *self, GstBuf
         *resolved, configured, static_cast<bool>(active), bindings};
     auto &members = *self->runtimeMembers;
     members.appliedInputBindings = snapshot.bindings;
-    if (geometryChanged || !changedConsumers.empty())
+    const auto scope = sourceBasisChanged   ? opk::op::ImageInvalidationScope::SourceBasis
+                       : roiGeometryChanged ? opk::op::ImageInvalidationScope::LocalRoi
+                                            : opk::op::ImageInvalidationScope::DependenciesOnly;
+    if (sourceBasisChanged || roiGeometryChanged || !changedConsumers.empty())
         members.pendingInvalidation =
             members.opChain.invalidateImageState(std::move(members.pendingInvalidation),
                                                  gst_opkinfer_get_effective_inferId(self),
                                                  snapshot.bindings,
-                                                 geometryChanged,
+                                                 scope,
                                                  changedConsumers);
     if (!members.pendingInvalidation.empty()) {
         if (!gst_pad_push_event(
                 GST_BASE_TRANSFORM_SRC_PAD(self),
                 opk::result_invalidation_event::create(members.pendingInvalidation))) {
-            if (GST_PAD_IS_FLUSHING(GST_BASE_TRANSFORM_SRC_PAD(self)))
+            if (gst::Tools::padIsFlushing(GST_BASE_TRANSFORM_SRC_PAD(self)) ||
+                gst::Tools::padIsFlushing(GST_BASE_TRANSFORM_SINK_PAD(self)))
                 return GST_FLOW_FLUSHING;
             GST_ELEMENT_ERROR(
                 self, STREAM, FAILED, ("Failed to deliver result invalidation"), (nullptr));
@@ -1441,7 +1448,7 @@ static void gst_opkinfer_set_property(GObject *selfInParentType,
         if (error.empty()) {
             control.accepted = *requested;
             control.startupError.clear();
-            control.geometryChanged |= changed;
+            control.roiGeometryChanged |= changed;
         } else if (!self->runtimeMembers) {
             control.startupError = error;
         }

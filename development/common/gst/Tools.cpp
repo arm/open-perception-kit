@@ -23,6 +23,13 @@
 
 using namespace gst;
 
+bool Tools::padIsFlushing(GstPad *const pad) {
+    GST_OBJECT_LOCK(pad);
+    const bool flushing = GST_PAD_IS_FLUSHING(pad);
+    GST_OBJECT_UNLOCK(pad);
+    return flushing;
+}
+
 GstElement *Tools::topPipeline(GstElement *const element) {
     if (!element) {
         return nullptr;

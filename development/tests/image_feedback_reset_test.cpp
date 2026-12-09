@@ -16,8 +16,143 @@
  */
 #include "mediaio/PixelBufferVideoFrame.h"
 #include "op/OpChain.h"
+#include <array>
 #include <filesystem>
 #include <gtest/gtest.h>
+
+TEST(ImageStateInvalidation, SuccessfulControlSignalsAcknowledgeOnlyTheInvokedOp) {
+    for (const auto *const signal : {"break-loop", "abort-chain"}) {
+        opk::op::OpRef first, skipped;
+        ASSERT_TRUE(first.bind(OPK_DELAY_PATH, "Delay"));
+        ASSERT_TRUE(skipped.bind(OPK_DELAY_PATH, "Delay"));
+        auto *const firstOp = first.get();
+        auto *const skippedOp = skipped.get();
+        firstOp->loopId = skippedOp->loopId = 1;
+        opk::AttributeMap stop, pending, acknowledged;
+        ASSERT_TRUE(firstOp->configure(stop.set(signal, true).set("expect-invalidated", true)));
+        ASSERT_TRUE(skippedOp->configure(pending.set("expect-invalidated", true)));
+        opk::op::OpChain chain;
+        chain.add(first);
+        chain.add(skipped);
+        ASSERT_TRUE(chain.bind());
+        opk::op::OpChainContext context;
+        chain.invalidateImageState({}, "infer", {}, opk::op::ImageInvalidationScope::SourceBasis);
+        ASSERT_TRUE(chain.execute(context));
+        // Resume as an unlooped chain: the skipped Op still has its notification.
+        firstOp->loopId = skippedOp->loopId = 0;
+        acknowledged.set("expect-invalidated", false);
+        ASSERT_TRUE(firstOp->configure(acknowledged));
+        ASSERT_TRUE(chain.execute(context));
+        ASSERT_TRUE(skippedOp->configure(acknowledged));
+        ASSERT_TRUE(chain.execute(context));
+    }
+}
+
+#ifdef OPK_PYTHONOPS_PATH
+TEST(ImageStateInvalidation, SkippedAndFailedCallbacksPreserveNotificationAndIndependentState) {
+    using opk::op::ImageInvalidationScope;
+    using namespace open_perception_kit::metadata;
+    opk::op::OpChain chain;
+    opk::op::OpRef before, controller, gate, affected, sibling;
+    ASSERT_TRUE(before.bind(OPK_PYTHONOPS_PATH, "PythonScript"));
+    ASSERT_TRUE(controller.bind(OPK_STDOPS_PATH, "InferenceController"));
+    ASSERT_TRUE(gate.bind(OPK_DELAY_PATH, "Delay"));
+    ASSERT_TRUE(affected.bind(OPK_PYTHONOPS_PATH, "PythonScript"));
+    ASSERT_TRUE(sibling.bind(OPK_PYTHONOPS_PATH, "PythonScript"));
+    controller->libName = "opk-std-ops";
+    controller->opName = "InferenceController";
+    before->instanceId = "before";
+    controller->instanceId = "controller";
+    gate->instanceId = "gate";
+    affected->instanceId = "affected";
+    sibling->instanceId = "sibling";
+    controller->loopId = gate->loopId = affected->loopId = sibling->loopId = 1;
+    const auto boxes = opk::outputCapability<BoxDetectionsT>().payloadType;
+    opk::AttributeMap attrs;
+    attrs.set("script",
+              (std::filesystem::path(OPK_REPOSITORY_ROOT) /
+               "development/tests/python_script_op/invalidated_state.py")
+                  .string());
+    ASSERT_TRUE(before->configure(attrs));
+    ASSERT_TRUE(sibling->configure(attrs));
+    auto input = std::make_shared<opk::AttributeMap>();
+    input->set("inputId", "input").set("payloadType", boxes).set("producerId", "upstream/boxes");
+    attrs.setArray("requiredInputs", opk::AttributeValue::Array{opk::AttributeValue(input)});
+    ASSERT_TRUE(affected->configure(attrs));
+    opk::AttributeMap source, consume;
+    ASSERT_TRUE(controller->configure(source.set("sourceProducer", "detector")));
+    ASSERT_TRUE(gate->configure(consume.set("consume-crop", true)));
+    chain.add(before);
+    chain.add(controller, opk::op::StageRole::Controller);
+    chain.add(gate);
+    chain.add(affected);
+    chain.add(sibling);
+    ASSERT_TRUE(chain.bind());
+    // Rows are expected notification, callback failure mode, retained observation count.
+    std::array<float, 30> beforeCalls{0, 0, 1, 0, 0, 2, 0, 0, 3, 0, 0, 4, 0, 0, 5,
+                                      0, 0, 6, 0, 0, 7, 0, 0, 8, 1, 0, 1, 0, 0, 2};
+    std::array<float, 30> affectedCalls{0, 0, 1, 0, 0, 2, 1, 1, 0, 1, 2, 0, 1, 0, 1,
+                                        1, 0, 1, 0, 0, 2, 1, 0, 1, 1, 1, 0, 1, 0, 1};
+    std::array<float, 21> siblingCalls{0, 0, 1, 0, 0, 2, 0, 0, 3, 0, 0,
+                                       4, 0, 0, 5, 1, 0, 1, 1, 0, 1};
+    opk::op::OpChainContext context;
+    open_perception_kit::FrameResults results;
+    context.frameResults = &results;
+    context.inferenceInfo.inferElementId = "infer";
+    context.inferenceInfo.image = {
+        .width = 16, .height = 16, .frameId = 1, .frameWidth = 16, .frameHeight = 16};
+    context.videoFrames["pipelineVideoFrame"] = opk::mediaio::PixelBufferVideoFrame::take(
+        std::vector<uint8_t>(size_t{16} * 16 * 3), 16, 16);
+    context.inferenceOutputTensorCount = 3;
+    context.inferenceOutputTensors[0] = opk::TensorView(
+        beforeCalls.data(), sizeof(beforeCalls), opk::Shape(10, 3), opk::Dtype::Float32, 1, 0);
+    context.inferenceOutputTensors[1] = opk::TensorView(
+        affectedCalls.data(), sizeof(affectedCalls), opk::Shape(10, 3), opk::Dtype::Float32, 1, 0);
+    context.inferenceOutputTensors[2] = opk::TensorView(
+        siblingCalls.data(), sizeof(siblingCalls), opk::Shape(7, 3), opk::Dtype::Float32, 1, 0);
+    const auto addBox = [&] {
+        BoxDetectionsT payload;
+        const auto producer = open_perception_kit::makeProducerInfo("detector", "test", "");
+        payload.layer = open_perception_kit::makeLayerInfo({.producer = producer.get()});
+        auto box = std::make_unique<BoxDetectionT>();
+        box->object = open_perception_kit::makeObjectMeta();
+        box->box =
+            open_perception_kit::makeImageBoundingBox(context.inferenceInfo.image, 0, 0, 16, 16);
+        payload.detections.push_back(std::move(box));
+        results.add(std::move(payload));
+    };
+    const auto execute = [&] {
+        const auto result = chain.execute(context);
+        EXPECT_TRUE(result) << (result ? "" : result.error().info);
+    };
+    addBox();
+    execute();
+    execute();
+    chain.invalidateImageState({{boxes, "upstream/boxes"}}, "infer", {});
+    results = {};
+    execute(); // Empty crop loop: affected and sibling are not invoked.
+    chain.invalidateImageState({{boxes, "upstream/boxes"}}, "infer", {});
+    addBox();
+    EXPECT_FALSE(chain.execute(context)); // Exception must not acknowledge.
+    EXPECT_FALSE(chain.execute(context)); // Nor a non-None return.
+    execute();
+    addBox();
+    chain.invalidateImageState({{boxes, "upstream/boxes"}}, "infer", {});
+    execute(); // Two crops: no repeated notification after the first success.
+    results = {};
+    addBox();
+    chain.invalidateImageState({}, "infer", {}, ImageInvalidationScope::LocalRoi);
+    execute(); // Pre-controller state survives; both image-stage callbacks reset.
+    chain.invalidateImageState({}, "infer", {}, ImageInvalidationScope::SourceBasis);
+    context.frameResults = nullptr;
+    const auto wrapperFailure = chain.execute(context);
+    ASSERT_FALSE(wrapperFailure);
+    EXPECT_NE(wrapperFailure.error().info.find("requires FrameResults"), std::string::npos);
+    context.frameResults = &results;
+    EXPECT_FALSE(chain.execute(context)); // Earlier successful callback still acknowledges.
+    execute();
+}
+#endif
 
 TEST(ImageFeedbackReset, EmptyCropLoopsRetainPendingResetUntilActualOnnxExecution) {
     // Use the available recurrent ONNX fixture to exercise the real feedback
@@ -92,7 +227,11 @@ TEST(ImageFeedbackReset, EmptyCropLoopsRetainPendingResetUntilActualOnnxExecutio
     ASSERT_NE(cold, fromOnes);
     for (const bool rebind : {false, true}) {
         const auto affected =
-            rebind ? chain.invalidateImageState({}, "infer", {}, false, {"result-only"})
+            rebind ? chain.invalidateImageState({},
+                                                "infer",
+                                                {},
+                                                opk::op::ImageInvalidationScope::DependenciesOnly,
+                                                {"result-only"})
                    : chain.invalidateImageState({{boxes, "upstream/boxes"}}, "infer", {});
         ASSERT_FALSE(affected.empty());
         EXPECT_EQ(affected.back(), (opk::OutputReference{boxes, "infer/result-only"}));
@@ -102,7 +241,7 @@ TEST(ImageFeedbackReset, EmptyCropLoopsRetainPendingResetUntilActualOnnxExecutio
     }
     results = {};
     std::fill_n(state, 256, 1.0f);
-    chain.invalidateImageState({}, "infer", {}, true);
+    chain.invalidateImageState({}, "infer", {}, opk::op::ImageInvalidationScope::LocalRoi);
     ASSERT_TRUE(chain.execute(context));
     ASSERT_TRUE(chain.execute(context));
     EXPECT_TRUE(std::all_of(state, state + 256, [](const float value) { return value == 1.0f; }));

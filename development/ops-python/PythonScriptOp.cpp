@@ -392,7 +392,8 @@ opk::Result<opk::op::OpSignal> PythonScriptOp::process(opk::op::OpChainContext &
         }
         PyObjectPtr scriptContext(pythonProducerInfo ? wrapContext(pythonProducerInfo.get(),
                                                                    inputProducers.get(),
-                                                                   context.inferenceInfo.image)
+                                                                   context.inferenceInfo.image,
+                                                                   context.inputsInvalidated)
                                                      : nullptr);
         if (!scriptContext) {
             return tl::unexpected(

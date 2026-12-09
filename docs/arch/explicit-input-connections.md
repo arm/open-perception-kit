@@ -84,6 +84,19 @@ consumers, not earlier inference feedback or independent postprocessors sharing
 the same model tensors. Connection changes take effect at the next buffer boundary,
 even when inference is inactive or skipped.
 
+A local ROI change seeds only image stages beginning at `InferenceController`,
+not independent Ops before the first controller. Source-basis changes (negotiated
+video interpretation, `STREAM_START`, or `FLUSH_STOP`) seed all Ops, including
+pre-controller publishers. Source-basis scope takes precedence when both causes
+are pending at a buffer boundary. Incoming invalidation events seed only their
+typed dependencies; controller dependencies propagate forward through their stage.
+
+Each affected Op also receives an invocation notification, including consumers
+with no declared outputs. The scheduler retains it until that Op's next successful
+`process` call, independently of later failures or skipped work. Python exposes
+this as read-only `context.inputs_invalidated`; scripts clear their own dependent
+state before reuse. Backend feedback reset acknowledgement remains separate.
+
 A tracker resets its entire history/session when an affected `BoxDetections`
 address matches `input-producers`, or an `ObjectEmbeddings` address matches
 `embedding-producer-id`. The latter applies even with `use-embeddings=false`,

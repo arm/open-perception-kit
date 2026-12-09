@@ -27,6 +27,7 @@ class Context:
     producer_info: Final[ProducerInfoT]
     input_producers: Final[Mapping[str, str]]
     image: Final[Mapping[str, int] | None]
+    inputs_invalidated: Final[bool]
 
 
 class Tensor:

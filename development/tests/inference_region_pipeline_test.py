@@ -23,7 +23,7 @@ import unittest
 
 from pipeline_test_utils import load_gstreamer_plugins, release_pipeline, write_test_opchain
 from qos_pipeline_test import DelayOpController
-from open_perception_kit.packet import decode
+from open_perception_kit.packet import decode, external_key
 from open_perception_kit.fb.open_perception_kit.metadata.InferenceRegion import InferenceRegionT
 from open_perception_kit.fb.open_perception_kit.metadata.FrameContext import FrameContextT
 from open_perception_kit.fb.open_perception_kit.metadata.ObjectTracks import ObjectTracksT
@@ -52,11 +52,23 @@ class InferenceRegionPipelineTest(unittest.TestCase):
         self.addCleanup(self.directory.cleanup)
         self.descriptor = write_test_opchain(self.directory.name, "roi", {
             "control-handle": self.delay.handle, "provided-payload-type": BOXES, "emit-box": True})
+        model = Path(self.directory.name) / "model.json"
+        model.write_text(json.dumps({"version": "2.0.0", "name": "test-image",
+                                     "modelFile": "unused", "dynamicOutput": True,
+                                     "inputTensors": [{"shape": [1, 8, 8, 3], "dataKind": "ImageRgbHwc"}]}))
+        descriptor = json.loads(self.descriptor.read_text())
+        descriptor["ops"] = [
+            {"id": "opk-std-ops/controller/InferenceController", "attributes": {}},
+            {"id": "opk-std-ops/image-preprocess/GenericImagePreprocess", "attributes": {}},
+            {"id": "opk-test-qos-delay/inference/Inference", "attributes": {"modelDescriptor": str(model)}},
+            *descriptor["ops"],
+            {"id": "opk-std-ops/postprocess/GenericPostprocess", "attributes": {"parser": "DummyParser"}}]
+        self.descriptor.write_text(json.dumps(descriptor))
         self.other_descriptor = write_test_opchain(self.directory.name, "other", {
             "provided-payload-type": BOXES, "emit-box": True})
         self.index = 0
 
-    def pipeline(self, independent=False, active=True, extra="", embedding=False, tracked="infer", caps=None, roi=None):
+    def pipeline(self, independent=False, active=True, extra="", embedding=False, tracked="infer", caps=None, roi=None, tracked_op="opk-test-qos-delay-Delay-0"):
         prefix = f'opkinfer name=other opchain-path="{self.other_descriptor}" ! ' if independent else ""
         caps = caps or 'video/x-raw,format=BGRA,width=65,height=47,pixel-aspect-ratio=4/3,framerate=30/1'
         pipeline = self.Gst.parse_launch(
@@ -64,7 +76,7 @@ class InferenceRegionPipelineTest(unittest.TestCase):
             f'caps={caps} ! '
             f'{prefix}opkinfer name=infer active={str(active).lower()} opchain-path="{self.descriptor}" ! '
             f'{extra}opktracker name=tracker min-hits-to-confirm=1 use-kalman=false '
-            f'input-producers=["{"other" if embedding else tracked}/opk-test-qos-delay-Delay-0"] '
+            f'input-producers=["{"other" if embedding else tracked}/{tracked_op}"] '
             f'embedding-producer-id="{"infer/opk-test-qos-delay-Delay-0" if embedding else ""}" ! '
             'opktracker name=unrelated min-hits-to-confirm=1 use-kalman=false '
             'input-producers=["other/opk-test-qos-delay-Delay-0"] ! '
@@ -185,6 +197,86 @@ class InferenceRegionPipelineTest(unittest.TestCase):
                 self.assertEqual(self.tracks(self.push(pipeline))[0].identity.sessionId, session)
         self.assertEqual((self.region(initial).space.extentWidth, self.region(initial).space.extentHeight), (65, 47))
 
+    def test_precontroller_publisher_survives_local_roi_but_not_source_basis(self):
+        descriptor = json.loads(self.descriptor.read_text())
+        descriptor["ops"].insert(0, {"id": "opk-test-qos-delay/intermediate-process/Delay", "instanceId": "independent",
+                                     "attributes": {"provided-payload-type": BOXES, "emit-box": True}})
+        # Preserve the image publisher's address despite the additional same-class Op.
+        descriptor["ops"][-2]["instanceId"] = "opk-test-qos-delay-Delay-0"
+        self.descriptor.write_text(json.dumps(descriptor))
+        pipeline = self.pipeline(tracked_op="independent")
+        infer = pipeline.get_by_name("infer")
+        session = self.tracks(self.push(pipeline))[0].identity.sessionId
+        invalidations = []
+
+        def observe(_pad, probe):
+            event = probe.get_event()
+            if event.type == self.Gst.EventType.CUSTOM_DOWNSTREAM and event.get_structure().get_name() == "opk-results-invalidated":
+                invalidations.append(event.get_structure().to_string())
+            return self.Gst.PadProbeReturn.OK
+
+        infer.get_static_pad("src").add_probe(self.Gst.PadProbeType.EVENT_DOWNSTREAM, observe)
+        infer.set_property("roi", ROI)
+        self.assertEqual(self.tracks(self.push(pipeline))[0].identity.sessionId, session)
+        self.assertEqual(len(invalidations), 1)
+        self.assertNotIn("infer/independent", invalidations[-1])
+        self.assertIn("infer/opk-test-qos-delay-Delay-0", invalidations[-1])
+        # Both causes are pending: source-basis scope must dominate the local ROI.
+        infer.set_property("roi", "null")
+        pipeline.get_by_name("source").set_property("caps", self.Gst.Caps.from_string(
+            "video/x-raw,format=BGRA,width=65,height=47,pixel-aspect-ratio=1/1,framerate=30/1"))
+        self.assertNotEqual(self.tracks(self.push(pipeline))[0].identity.sessionId, session)
+        self.assertEqual(len(invalidations), 2)
+        self.assertIn("infer/independent", invalidations[-1])
+
+    def test_python_cache_invalidation_survives_inactive_and_qos_without_geometry_change(self):
+        if not (Path(sys.argv[1]).resolve().parent / "opk-python-ops.so").exists():
+            self.skipTest("Python Ops are unavailable")
+        upstream = json.loads(self.descriptor.read_text())
+        upstream["ops"][-2]["attributes"].pop("control-handle")
+        self.other_descriptor.write_text(json.dumps(upstream))
+        script = Path(self.directory.name) / "cache.py"
+        script.write_text('''from open_perception_kit.guest import external_key
+import json
+observations = []
+def process(env, tensors, context):
+    if context.inputs_invalidated:
+        observations.clear()
+    observations.append(1)
+    assert context.image["width"] == context.image["frame_width"] == 65
+    assert context.image["height"] == context.image["frame_height"] == 47
+    assert context.input_producers["input"] == "other/opk-test-qos-delay-Delay-0"
+    env.add(external_key("com.arm.test.invalidation.v1"),
+            json.dumps([len(observations), context.inputs_invalidated]).encode())
+''')
+        descriptor = json.loads(self.descriptor.read_text())
+        descriptor["ops"][-1] = {"id": "opk-python-ops/postprocess/PythonScript", "instanceId": "cache",
+                                 "attributes": {"script": str(script), "requiredInputs": [{"inputId": "input",
+                                                                                           "payloadType": BOXES, "producerId": "other/opk-test-qos-delay-Delay-0"}]}}
+        self.descriptor.write_text(json.dumps(descriptor))
+        pipeline = self.pipeline(independent=True)
+        infer = pipeline.get_by_name("infer")
+        other = pipeline.get_by_name("other")
+
+        def observations():
+            return [json.loads(bytes(value)) for value in self.push(pipeline).for_each(
+                external_key("com.arm.test.invalidation.v1"))]
+
+        self.assertEqual(observations(), [[1, True]])
+        self.assertEqual(observations(), [[2, False]])
+        infer.set_property("active", False)
+        other.set_property("roi", ROI)
+        self.assertEqual(observations(), [])
+        infer.set_property("active", True)
+        infer.set_property("qos-enabled", True)
+        self.assertTrue(infer.get_static_pad("src").send_event(self.Gst.Event.new_qos(
+            self.Gst.QOSType.UNDERFLOW, 1.0, 3600 * self.Gst.SECOND, 0)))
+        other.set_property("roi", "null")
+        self.assertEqual(observations(), [])
+        infer.set_property("qos-enabled", False)
+        self.assertEqual(observations(), [[1, True]])
+        self.assertEqual(observations(), [[2, False]])
+
     def test_units_switch_preserves_equivalent_geometry_and_pixel_readback_across_ready(self):
         pipeline = self.pipeline(independent=True, roi=ROI)
         infer = pipeline.get_by_name("infer")
@@ -300,7 +392,7 @@ class InferenceRegionPipelineTest(unittest.TestCase):
 
     def test_embedding_address_resets_history_even_with_embedding_matching_disabled(self):
         descriptor = json.loads(self.descriptor.read_text())
-        descriptor["ops"][0]["attributes"].update(
+        descriptor["ops"][-2]["attributes"].update(
             {"provided-payload-type": "open_perception_kit.metadata.ObjectEmbeddings", "emit-box": False})
         self.descriptor.write_text(json.dumps(descriptor))
         pipeline = self.pipeline(independent=True, embedding=True)

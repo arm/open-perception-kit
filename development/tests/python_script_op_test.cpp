@@ -147,7 +147,7 @@ TEST(TensorBridge, ImageGeometryIsAnOwnedReadOnlySnapshot) {
                                             .frameHeight = 67,
                                             .cropX = 20,
                                             .cropY = 11};
-    opk::python::PyObjectPtr context(opk::python::wrapContext(Py_None, inputs.get(), image));
+    opk::python::PyObjectPtr context(opk::python::wrapContext(Py_None, inputs.get(), image, true));
     ASSERT_TRUE(context) << opk::python::formatPythonError();
     opk::python::PyObjectPtr geometry(PyObject_GetAttrString(context.get(), "image"));
     ASSERT_TRUE(geometry);
@@ -164,7 +164,16 @@ TEST(TensorBridge, ImageGeometryIsAnOwnedReadOnlySnapshot) {
     EXPECT_EQ(PyMapping_SetItemString(geometry.get(), "width", Py_None), -1);
     EXPECT_TRUE(PyErr_ExceptionMatches(PyExc_TypeError));
     PyErr_Clear();
-    context = opk::python::PyObjectPtr(opk::python::wrapContext(Py_None, inputs.get(), {}));
+    opk::python::PyObjectPtr invalidated(
+        PyObject_GetAttrString(context.get(), "inputs_invalidated"));
+    EXPECT_EQ(invalidated.get(), Py_True);
+    EXPECT_EQ(PyObject_SetAttrString(context.get(), "inputs_invalidated", Py_False), -1);
+    EXPECT_TRUE(PyErr_ExceptionMatches(PyExc_AttributeError));
+    PyErr_Clear();
+    context = opk::python::PyObjectPtr(opk::python::wrapContext(Py_None, inputs.get(), {}, false));
+    invalidated =
+        opk::python::PyObjectPtr(PyObject_GetAttrString(context.get(), "inputs_invalidated"));
+    EXPECT_EQ(invalidated.get(), Py_False);
     opk::python::PyObjectPtr absent(PyObject_GetAttrString(context.get(), "image"));
     EXPECT_EQ(absent.get(), Py_None);
 }
@@ -259,7 +268,7 @@ TEST(TensorBridge, RequiresProducerInfoForContext) {
     opk::python::PyObjectPtr runtimeModule(PyImport_ImportModule("opk_python_ops"));
     ASSERT_TRUE(runtimeModule) << opk::python::formatPythonError();
 
-    opk::python::PyObjectPtr context(opk::python::wrapContext(nullptr, nullptr, {}));
+    opk::python::PyObjectPtr context(opk::python::wrapContext(nullptr, nullptr, {}, false));
 
     EXPECT_FALSE(context);
     EXPECT_NE(opk::python::formatPythonError().find(
