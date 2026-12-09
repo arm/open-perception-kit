@@ -28,9 +28,7 @@ target_link_libraries(mobilesam-prompts PRIVATE open_perception_kit::sdk PkgConf
 
 include(CTest)
 if(BUILD_TESTING)
-    add_test(NAME jsonl-log-targets
-        COMMAND python3 "${CMAKE_CURRENT_SOURCE_DIR}/test-log-targets.py"
-                "$<TARGET_FILE:mobilesam-prompts>"
-                "${CMAKE_CURRENT_SOURCE_DIR}/../../../config/models/mobile-sam-int8-executorch/opchain.json")
+    add_test(NAME jsonl-log-targets COMMAND python3 "${CMAKE_CURRENT_SOURCE_DIR}/test-log-targets.py" "$<TARGET_FILE:mobilesam-prompts>"
+                                            "${CMAKE_CURRENT_SOURCE_DIR}/../../../config/models/mobile-sam-int8-executorch/opchain.json")
     set_tests_properties(jsonl-log-targets PROPERTIES SKIP_RETURN_CODE 77)
 endif()

@@ -822,11 +822,8 @@ TEST(ConfigValidator, BoxSpecificCrossOperationChecksAreDeferredToBinding) {
     auto descriptor = builtInStage();
     descriptor.ops[1].attributes.set("inferenceInstance", "sam");
     descriptor.ops[2].instanceId = "sam";
-    opk::op::OpChainDescriptor::Op box{"opk-std-ops/MobileSamBoxInput",
-                                       std::nullopt,
-                                       {},
-                                       {},
-                                       opk::op::StageRole::InputPreprocess};
+    opk::op::OpChainDescriptor::Op box{
+        "opk-std-ops/MobileSamBoxInput", std::nullopt, {}, {}, opk::op::StageRole::InputPreprocess};
     box.attributes.set("inferenceInstance", "sam");
     box.attributes.set("inputBoxTensorIndex", int64_t{1});
     descriptor.ops.insert(descriptor.ops.begin() + 2, box);
