@@ -21,6 +21,7 @@ from __future__ import annotations
 import ctypes
 import gc
 from pathlib import Path
+import queue
 import sys
 import tempfile
 import threading
@@ -221,6 +222,7 @@ class QosPipelineTest(unittest.TestCase):
         "test_qos_is_disabled_by_default",
         "test_enabling_opksink_uses_only_drain_native_qos",
         "test_opksink_feedback_reaches_opkinfer",
+        "test_sink_publishes_completed_input_windows",
     }
 
     @classmethod
@@ -402,6 +404,75 @@ class QosPipelineTest(unittest.TestCase):
         self.assertFalse(self.elements["drain_fakesink"].get_property("sync"))
         self.assertFalse(self.elements["drain_fakesink"].get_property("qos"))
         self.assertTrue(self.elements["vconv"].get_property("qos"))
+
+    def test_sink_publishes_completed_input_windows(self) -> None:
+        output = self.elements["output"]
+        output.set_property("qos-enabled", True)
+        self.elements["vconv"].set_property("qos", False)
+        samples: queue.Queue[tuple[int, int, int]] = queue.Queue()
+        sink_buffer_ready = threading.Event()
+
+        def observe_sample(_pad: Any, info: Any) -> Any:
+            event = info.get_event()
+            if event is not None and event.has_name("opk-video-input-fps"):
+                sample = event.get_structure()
+                samples.put(
+                    (
+                        sample.get_value("buffer-count"),
+                        sample.get_value("window-start"),
+                        sample.get_value("window-end"),
+                    )
+                )
+            return self.Gst.PadProbeReturn.OK
+
+        def observe_buffer(_pad: Any, _info: Any) -> Any:
+            sink_buffer_ready.set()
+            return self.Gst.PadProbeReturn.OK
+
+        infer_pad = self.elements["infer"].get_static_pad("src")
+        sample_probe = infer_pad.add_probe(
+            self.Gst.PadProbeType.EVENT_UPSTREAM, observe_sample
+        )
+        self.addCleanup(infer_pad.remove_probe, sample_probe)
+        sink_pad = output.get_static_pad("sink")
+        buffer_probe = sink_pad.add_probe(self.Gst.PadProbeType.BUFFER, observe_buffer)
+        self.addCleanup(sink_pad.remove_probe, buffer_probe)
+        self.start_pipeline()
+        pts = 0
+
+        def push_buffer() -> None:
+            nonlocal pts
+            sink_buffer_ready.clear()
+            self.flow_monitor.push_buffer(pts)
+            pts += self.frame_duration
+            self.assertTrue(sink_buffer_ready.wait(1))
+
+        push_buffer()
+        push_buffer()
+        # A completed window is reported only when a later buffer arrives.
+        with self.assertRaises(queue.Empty):
+            samples.get(timeout=1.05)
+        push_buffer()
+        count, start, end = samples.get(timeout=1)
+        self.assertEqual(count, 2)
+        self.assertEqual(end - start, self.Gst.SECOND)
+
+        time.sleep(1.05)
+        push_buffer()
+        count, next_start, next_end = samples.get(timeout=1)
+        self.assertEqual(count, 1)
+        self.assertEqual(next_start, end)
+        self.assertEqual(next_end - next_start, self.Gst.SECOND)
+
+        time.sleep(2.05)
+        push_buffer()
+        self.assertTrue(samples.empty())
+        time.sleep(1.05)
+        push_buffer()
+        count, start_after_gap, end_after_gap = samples.get(timeout=1)
+        self.assertEqual(count, 1)
+        self.assertGreater(start_after_gap, next_end)
+        self.assertEqual(end_after_gap - start_after_gap, self.Gst.SECOND)
 
     def test_enabling_opksink_uses_only_drain_native_qos(self) -> None:
         self.elements["output"].set_property("qos-enabled", True)

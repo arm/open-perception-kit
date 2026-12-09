@@ -34,6 +34,7 @@ g++ -fPIC -shared -o libgstopksink.so opksink.cpp \
 #include "Log.h"
 #include "gst/ResultRequirementEvent.h"
 #include "gst/Tools.h"
+#include "gst/VideoInputFpsEvent.h"
 #include "http_server.h"
 #include "model_manager.h"
 #include "opksink.h"
@@ -57,6 +58,7 @@ g++ -fPIC -shared -o libgstopksink.so opksink.cpp \
 #include <exception>
 #include <filesystem>
 #include <memory>
+#include <optional>
 #include <string>
 
 #ifndef PACKAGE
@@ -414,6 +416,19 @@ static gboolean gst_opk_sink_send_event(GstElement *const element, GstEvent *con
     return GST_ELEMENT_CLASS(gst_opk_sink_parent_class)->send_event(element, event);
 }
 
+static void reset_video_input_window(GstOpkPrivate &state) {
+    state.videoWindowStart = GST_CLOCK_TIME_NONE;
+    state.lastVideoInput = GST_CLOCK_TIME_NONE;
+    state.videoWindowBuffers = 0;
+}
+
+static void set_video_input_playing(GstOpkSink *self, const bool playing) {
+    GST_OBJECT_LOCK(self);
+    self->private_data->videoInputPlaying = playing;
+    reset_video_input_window(*self->private_data);
+    GST_OBJECT_UNLOCK(self);
+}
+
 static GstStateChangeReturn gst_opk_sink_change_state(GstElement *element,
                                                       GstStateChange transition) {
     auto *self = GST_OPK_SINK(element);
@@ -432,6 +447,10 @@ static GstStateChangeReturn gst_opk_sink_change_state(GstElement *element,
     if (transition == GST_STATE_CHANGE_READY_TO_NULL) {
         gst_opk_sink_stop_servers(self);
     }
+    if (transition == GST_STATE_CHANGE_PLAYING_TO_PAUSED)
+        set_video_input_playing(self, false);
+    if (transition == GST_STATE_CHANGE_PAUSED_TO_PLAYING)
+        set_video_input_playing(self, true);
 
     const auto result =
         GST_ELEMENT_CLASS(gst_opk_sink_parent_class)->change_state(element, transition);
@@ -439,6 +458,8 @@ static GstStateChangeReturn gst_opk_sink_change_state(GstElement *element,
     if (transition == GST_STATE_CHANGE_NULL_TO_READY && result == GST_STATE_CHANGE_FAILURE) {
         gst_opk_sink_stop_servers(self);
     }
+    if (transition == GST_STATE_CHANGE_PAUSED_TO_PLAYING && result == GST_STATE_CHANGE_FAILURE)
+        set_video_input_playing(self, false);
 
     if (result != GST_STATE_CHANGE_FAILURE && self->private_data &&
         self->private_data->pipeline_state_reporter) {
@@ -492,6 +513,8 @@ static void gst_opk_sink_set_property(GObject *object,
         break;
     case PropertyId::QosEnabled: {
         const gboolean enabled = g_value_get_boolean(value);
+        if (self->qos_enabled != enabled)
+            reset_video_input_window(*self->private_data);
         self->qos_enabled = enabled;
         g_autoptr(GstElement) drain =
             self->drain_fakesink ? GST_ELEMENT(gst_object_ref(self->drain_fakesink)) : nullptr;
@@ -679,12 +702,61 @@ std::optional<ModelData> readModelRegistration(const GstStructure *const structu
 } // namespace
 
 /* ===== Event handling ===== */
+static GstPadProbeReturn measure_video_input_fps(GstPad *pad, GstPadProbeInfo *info, gpointer) {
+    g_autoptr(GstElement) element = gst_pad_get_parent_element(pad);
+    if (!element)
+        return GST_PAD_PROBE_OK;
+    auto *const self = GST_OPK_SINK(element);
+    auto &state = *self->private_data;
+    constexpr auto duration = opk::video_input_fps::windowDuration;
+    std::optional<opk::video_input_fps::Sample> sample;
+
+    GST_OBJECT_LOCK(self);
+    if (self->qos_enabled && state.videoInputPlaying) {
+        const auto now = gst_util_get_timestamp();
+        if (!GST_CLOCK_TIME_IS_VALID(state.lastVideoInput) ||
+            now - state.lastVideoInput >= 2 * GST_SECOND) {
+            state.videoWindowStart = now;
+            state.videoWindowBuffers = 0;
+        } else if (const auto end = state.videoWindowStart + duration; now >= end) {
+            sample = {state.videoWindowBuffers, state.videoWindowStart, end};
+            // Do not synthesize empty windows when there were no observations.
+            state.videoWindowStart = now - end < duration ? end : now;
+            state.videoWindowBuffers = 0;
+        }
+        state.lastVideoInput = now;
+        state.videoWindowBuffers +=
+            (GST_PAD_PROBE_INFO_TYPE(info) & GST_PAD_PROBE_TYPE_BUFFER_LIST)
+                ? gst_buffer_list_length(gst_pad_probe_info_get_buffer_list(info))
+                : 1;
+    }
+    GST_OBJECT_UNLOCK(self);
+
+    if (sample)
+        gst_pad_push_event(pad, opk::video_input_fps::makeEvent(*sample));
+    return GST_PAD_PROBE_OK;
+}
+
 static gboolean gst_opk_sink_sink_event(GstPad *pad, GstObject *parent, GstEvent *event) {
     auto *self = reinterpret_cast<GstOpkSink *>(parent);
 
     if (!self->private_data || !self->private_data->initialized) {
         gst_event_unref(event);
         return FALSE;
+    }
+
+    switch (GST_EVENT_TYPE(event)) {
+    case GST_EVENT_STREAM_START:
+    case GST_EVENT_CAPS:
+    case GST_EVENT_SEGMENT:
+    case GST_EVENT_FLUSH_START:
+    case GST_EVENT_FLUSH_STOP:
+        GST_OBJECT_LOCK(self);
+        reset_video_input_window(*self->private_data);
+        GST_OBJECT_UNLOCK(self);
+        break;
+    default:
+        break;
     }
 
     if (GST_EVENT_TYPE(event) == GST_EVENT_CUSTOM_DOWNSTREAM_OOB) {
@@ -917,6 +989,12 @@ static bool init_video(GstOpkSink *self) {
     }
 
     gst_pad_set_event_function(video_ghost_pad, gst_opk_sink_sink_event);
+    gst_pad_add_probe(
+        video_ghost_pad,
+        static_cast<GstPadProbeType>(GST_PAD_PROBE_TYPE_BUFFER | GST_PAD_PROBE_TYPE_BUFFER_LIST),
+        measure_video_input_fps,
+        nullptr,
+        nullptr);
     if (should_fail_opksink_operation("add_video_ghost_pad") ||
         !gst_element_add_pad(GST_ELEMENT(self), video_ghost_pad)) {
         GST_ERROR_OBJECT(self, "Failed to add video ghost pad to OpkSink");
@@ -1222,13 +1300,12 @@ static void gst_opk_sink_class_init(GstOpkSinkClass *sinkClass) {
     g_object_class_install_property(
         objectClass,
         static_cast<guint>(PropertyId::QosEnabled),
-        g_param_spec_boolean(
-            "qos-enabled",
-            "QoS enabled",
-            "Enable experimental QoS feedback from the video drain; changeable while playing"
-            "; Changeable while playing",
-            false,
-            static_cast<GParamFlags>(kRW | GST_PARAM_MUTABLE_PLAYING)));
+        g_param_spec_boolean("qos-enabled",
+                             "QoS enabled",
+                             "Enable video drain lateness feedback and raw input FPS sampling. "
+                             "Changeable while playing",
+                             false,
+                             static_cast<GParamFlags>(kRW | GST_PARAM_MUTABLE_PLAYING)));
 
     /* pads */
     gst_element_class_add_static_pad_template(elementClass, &v_sink_template);

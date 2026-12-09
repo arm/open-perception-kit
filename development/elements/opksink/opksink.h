@@ -74,6 +74,10 @@ struct GstOpkPrivate {
     std::unique_ptr<PipelineStateReporter> pipeline_state_reporter;
     std::atomic_bool filterTargetsChanged{true};
     bool initialized = false;
+    bool videoInputPlaying = false;
+    GstClockTime videoWindowStart = GST_CLOCK_TIME_NONE;
+    GstClockTime lastVideoInput = GST_CLOCK_TIME_NONE;
+    guint64 videoWindowBuffers = 0;
     guint resolved_metadata_port = 8002;
     std::string resolved_metadata_endpoint = "/ws";
 };
