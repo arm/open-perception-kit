@@ -103,7 +103,7 @@ and check the built artifacts before publication.
 | [Optimized-Runtimes OR interface](https://github.com/arm/Optimized-Runtimes/tree/2f9423fe207b2a4bcbd1d610370ea42482d69744/interfaces/or) | [2f9423fe207b2a4bcbd1d610370ea42482d69744](https://github.com/arm/Optimized-Runtimes/tree/2f9423fe207b2a4bcbd1d610370ea42482d69744) (ABI 10) | [Apache-2.0](https://github.com/arm/Optimized-Runtimes/blob/2f9423fe207b2a4bcbd1d610370ea42482d69744/LICENSE) | Git submodule; provider headers and conformance tests |
 | [packaging](https://github.com/pypa/packaging) | [26.3](https://pypi.org/project/packaging/26.3/) | BSD-2-Clause AND Apache-2.0 | PyPI |
 | [Pillow](https://github.com/python-pillow/Pillow) | [13.0.0](https://pypi.org/project/pillow/13.0.0/) | CMU License | PyPI |
-| [pip](https://github.com/pypa/pip) | [25.1.1](https://pypi.org/project/pip/25.1.1/) | MIT | PyPI |
+| [pip](https://github.com/pypa/pip) | [26.2.2](https://pypi.org/project/pip/26.2.2/) | MIT | PyPI |
 | [platformdirs](https://github.com/tox-dev/platformdirs) | [4.11.9](https://pypi.org/project/platformdirs/4.11.9/) | MIT | PyPI |
 | [Playwright / playwright-core](https://github.com/microsoft/playwright) | [1.61.0](https://github.com/microsoft/playwright/tree/v1.61.0) | Apache-2.0 | npm |
 | [@playwright/test](https://github.com/microsoft/playwright) | [1.61.0](https://www.npmjs.com/package/@playwright/test/v/1.61.0) | Apache-2.0 | npm |
