@@ -335,7 +335,7 @@ visualGridRegion(const open_perception_kit::metadata::PromptReferenceImage &refe
 
 Result<void> YoloePreparationAdapter::validatePromptEdit(const PromptSnapshot &snapshot) const {
     if (mode != "text") {
-        const auto valid = validateVisualPrompt(snapshot, inferenceInstance, sourceName);
+        auto valid = validateVisualPrompt(snapshot, inferenceInstance, sourceName);
         if (!valid || !snapshot.payload) {
             return valid;
         }
@@ -349,7 +349,7 @@ Result<void> YoloePreparationAdapter::validatePromptEdit(const PromptSnapshot &s
         }
         return {};
     }
-    const auto valid = validateTextPrompt(snapshot, inferenceInstance, sourceName);
+    auto valid = validateTextPrompt(snapshot, inferenceInstance, sourceName);
     if (!valid || !snapshot.payload) {
         return valid;
     }
@@ -491,7 +491,7 @@ Result<void> YoloePreparationAdapter::begin(const std::shared_ptr<const PromptSn
             return written;
         }
     } else {
-        const auto valid = validateVisualPrompt(*snapshot, inferenceInstance, sourceName);
+        auto valid = validateVisualPrompt(*snapshot, inferenceInstance, sourceName);
         if (!valid) {
             return valid;
         }

@@ -223,8 +223,8 @@ TEST(QueryMask, TinyClippedBoxWithAsymmetricLetterboxMatchesFullReconstruction) 
     ASSERT_TRUE(parser.configure(attributes));
     ASSERT_TRUE(parser.bind(2, {&provider, inference.operator->(), &parser}));
 
-    constexpr int anchors = 8400;
-    constexpr int prototypeSide = 160;
+    constexpr size_t anchors = 8400;
+    constexpr size_t prototypeSide = 160;
     constexpr size_t canvas = 640;
     // Box [-1,161,7,167) crosses the left edge and covers exactly two prototype cells.
     std::vector<float> prediction(37 * anchors);
