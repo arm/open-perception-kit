@@ -170,6 +170,17 @@ multiple related payloads, and one payload can support multiple features.
 Classification candidate order is explicit in the list; coordinate fields no
 longer encode rank. Label-set identity is retained separately from display text.
 Contact/presence use their explicit SDK payload roots.
+Person-presence decisions are centered within their observed coverage, outlined
+when smaller than the display. Verdicts associated with an inference element
+require a valid `InferenceRegion` for its receiving frame and effective
+`inferElementId`, with an Op producer in that infer ID's namespace. The region's
+producer is the concrete `gstreamer/opkinfer` element, not a model label. Missing,
+malformed or ambiguous associations are omitted, never promoted to a whole-frame
+absence claim. Cascade boxes are projected into that receiving frame, clamped,
+truncated (origin and extent separately), and intersected with its ROI, just as
+the controller does. Upstream and receiving frame IDs need not match. Ordinary
+box/track verdicts without an `inferElementId` use their unique subject geometry.
+Tiny regions retain the outline if the label cannot fit.
 
 Gaze subjects use `subject_id`, independently of derivation parents and persistent
 track IDs. Duplicate subjects are ambiguous even if one has invalid geometry.

@@ -183,9 +183,9 @@ export function classificationPanelHeight(candidateCount, heading) {
   return candidateCount * lineHeight + (heading ? lineHeight : 0) + 2 * padding;
 }
 
-export function drawPersonClassification(ctx, personClassification, display, now, color) {
+export function drawPersonClassification(ctx, personClassification, display, now, color, fullDisplay) {
   const isPerson = presenceOutcome(personClassification);
-  if (now % 1000 >= 800 || isPerson === null) {
+  if (!display || display.width <= 0 || display.height <= 0 || now % 1000 >= 800 || isPerson === null) {
     return;
   }
 
@@ -193,11 +193,24 @@ export function drawPersonClassification(ctx, personClassification, display, now
   const fontSize = Math.max(28, Math.min(64, display.width / 12));
 
   ctx.save();
+  ctx.beginPath();
+  ctx.rect(display.x, display.y, display.width, display.height);
+  ctx.clip();
+  if (display.x !== fullDisplay.x || display.y !== fullDisplay.y
+      || display.width !== fullDisplay.width || display.height !== fullDisplay.height) {
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 2;
+    ctx.strokeRect(display.x, display.y, display.width, display.height);
+  }
   ctx.font = `700 ${fontSize}px monospace`;
   const metrics = ctx.measureText(label);
-  const x = display.x + (display.width - metrics.width) / 2;
-  const y = display.y + display.height / 2;
-  drawTextChip(ctx, label, x, y, fontSize, color);
+  const fittedSize = Math.min(fontSize, fontSize * (display.width - 8) / metrics.width, display.height - 4);
+  if (fittedSize >= 1) {
+    ctx.font = `${fittedSize}px monospace`;
+    const x = display.x + (display.width - ctx.measureText(label).width - 8) / 2;
+    const y = display.y + (display.height - fittedSize - 4) / 2;
+    drawTextChip(ctx, label, x, y, fittedSize, color);
+  }
   ctx.restore();
 }
 

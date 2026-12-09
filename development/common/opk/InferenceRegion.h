@@ -20,6 +20,7 @@
 #include "opk/Result.h"
 #include "opk/Types.h"
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <limits>
 #include <nlohmann/json.hpp>
@@ -145,6 +146,25 @@ inline PixelRect intersectPixelRects(const PixelRect &a, const PixelRect &b) {
     const auto right = std::min(a.x + a.width, b.x + b.width);
     const auto bottom = std::min(a.y + a.height, b.y + b.height);
     return {left, top, right > left ? right - left : 0, bottom > top ? bottom - top : 0};
+}
+
+// Controller crop semantics: clamp to the receiving frame, truncate origin and
+// extent separately, then intersect its ROI. Renderers must use this same basis.
+inline PixelRect inferenceCrop(const std::array<double, 4> &projected,
+                               const uint32_t frameWidth,
+                               const uint32_t frameHeight,
+                               const PixelRect &region) {
+    const auto left = std::clamp(projected[0], 0.0, static_cast<double>(frameWidth));
+    const auto top = std::clamp(projected[1], 0.0, static_cast<double>(frameHeight));
+    const auto right =
+        std::clamp(projected[0] + projected[2], left, static_cast<double>(frameWidth));
+    const auto bottom =
+        std::clamp(projected[1] + projected[3], top, static_cast<double>(frameHeight));
+    return intersectPixelRects({static_cast<size_t>(left),
+                                static_cast<size_t>(top),
+                                static_cast<size_t>(right - left),
+                                static_cast<size_t>(bottom - top)},
+                               region);
 }
 
 } // namespace opk

@@ -55,7 +55,16 @@ Supported paths include:
   displays other typed boxes; an explicit JSON list selects rectangle sources,
   and `[]` hides rectangles. Both properties can change while playing.
 - `Classifications`: top-k text with an explicit categorical/recognized-text kind
-- `PersonPresences`: centered person / non-person status from the explicit decision
+- `PersonPresences`: person / non-person status centered inside the unique box/track
+  subject or the frame subject's observed `InferenceRegion`. Inference coverage matches
+  the effective `inferElementId` and namespaced Op producer, not a model label;
+  missing, malformed or ambiguous associations are omitted. Cascade box subjects
+  use the controller's projection into the receiving frame, clamp/truncation and
+  ROI intersection; the upstream box may have another frame ID and resolution.
+  Ordinary box/track verdicts without an `inferElementId` use direct subject geometry.
+  Smaller regions get
+  an outline; text is fitted inside it (outline only if too small), so a negative
+  decision does not claim absence outside the analyzed region.
 - `GazeMeasurements`: finite degree-angle pairs projected from the center of an explicitly referenced, unique box or track observation; missing/ambiguous subjects and unavailable angles are omitted
 - `CameraContacts`: contact status dot from the explicit outcome and unique box/track subject
 - `SegmentationMasks`: explicit `RegionOpacity` masks use the existing tint;

@@ -397,7 +397,7 @@ export function decodeFrameResultsMessage(message) {
                     && data.width === data.frameWidth && data.height === data.frameHeight));
             if (!data.spatialValid) output.status = 'invalid';
         }
-        if (item.type !== 'Classification' || item.data.subjectUuid == null) continue;
+        if (!['Classification', 'PersonClassification'].includes(item.type) || item.data.subjectUuid == null) continue;
         const candidates = subjects.get(item.data.subjectUuid) || [];
         const subject = candidates.length === 1 ? candidates[0] : null;
         const valid = subject?.type === 'AudioWindow' ? validAudioWindow(subject.data)

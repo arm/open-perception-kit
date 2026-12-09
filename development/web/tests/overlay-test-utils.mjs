@@ -45,8 +45,10 @@ export function render(frame, overlays, width = 640, height = 480, videoWidth = 
     const calls = [];
     const stack = [];
     const ctx = {
-        calls, globalAlpha: 1,
-        setTransform() {}, clearRect() {}, beginPath() {}, closePath() {}, moveTo() {}, lineTo() {}, fill() {}, fillRect() {}, rect() {}, clip() {},
+        calls, clips: [], globalAlpha: 1,
+        setTransform() {}, clearRect() {}, beginPath() {}, closePath() {}, moveTo() {}, lineTo() {}, fill() {}, fillRect() {},
+        rect(...bounds) { this.clipBounds = bounds; },
+        clip() { this.clips.push(this.clipBounds); },
         save() { stack.push({globalAlpha: this.globalAlpha, strokeStyle: this.strokeStyle, fillStyle: this.fillStyle}); },
         restore() { Object.assign(this, stack.pop()); },
         setLineDash(value) { calls.push({dash: value}); },

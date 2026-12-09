@@ -29,9 +29,10 @@ def process(env, tensors, context):
     if failure == 1:
         raise RuntimeError("deliberate callback failure")
     if failure == 2:
-        return 7
+        return 7  # Intentional invalid return: failure must retain the pending notification.
     if context.inputs_invalidated:
         observations.clear()
     observations.append(42)
     assert len(observations) == expected_count, (len(observations), expected_count)
     # Deliberately no outputs: consumers still need invalidation notifications.
+    return None

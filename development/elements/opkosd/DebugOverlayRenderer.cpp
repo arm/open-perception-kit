@@ -24,6 +24,7 @@
 
 #include "opk/ClassificationScores.h"
 #include "opk/Color.h"
+#include "opk/InferenceRegion.h"
 #include "opk/Tools.h"
 #include "opk/Tracking.h"
 #include "raster/BitmapFont.h"
@@ -736,23 +737,120 @@ void drawCameraContactMarkers(opk::raster::SurfacePainter &painter,
         });
 }
 
+bool personPresenceBox(const DebugOverlaySurface &surface,
+                       const open_perception_kit::FrameResults &frameResults,
+                       const open_perception_kit::metadata::LayerInfoT *const layer,
+                       const uint64_t subjectId,
+                       PixelBox &box) {
+    const auto subject = open_perception_kit::findClassificationSubject(frameResults, subjectId);
+    if (!subject)
+        return false;
+    const auto frame =
+        std::get_if<const open_perception_kit::metadata::VideoFrameContextT *>(&*subject);
+    const auto *const subjectBox = open_perception_kit::findSubjectBox(frameResults, subjectId);
+    if (!frame && !subjectBox)
+        return false;
+    if (subjectBox && (!layer || layer->infer_element_id.empty()))
+        return makePixelBox(surface, *subjectBox, box);
+    // Op producer IDs are namespaced by the effective infer ID; the region's
+    // producer is the actual GStreamer element name (which may differ from it).
+    if (!layer || layer->infer_element_id.empty() || !layer->producer ||
+        !layer->producer->instance_id.starts_with(layer->infer_element_id + "/"))
+        return false;
+    const open_perception_kit::metadata::InferenceRegionT *region = nullptr;
+    size_t matches = 0;
+    frameResults.for_each<open_perception_kit::metadata::InferenceRegionT>(
+        [&](const auto &candidate) {
+            if (candidate.layer && candidate.layer->infer_element_id == layer->infer_element_id) {
+                ++matches;
+                region = &candidate;
+            }
+        });
+    if (matches != 1 || !region->layer->producer || region->layer->producer->instance_id.empty() ||
+        region->layer->producer->component != "gstreamer/opkinfer" ||
+        !region->explicitly_configured ||
+        !open_perception_kit::validImageSpace(region->space.get()))
+        return false;
+    size_t producerMatches = 0;
+    frameResults.for_each<open_perception_kit::metadata::InferenceRegionT>(
+        [&](const auto &candidate) {
+            if (candidate.layer && candidate.layer->producer &&
+                candidate.layer->producer->instance_id == region->layer->producer->instance_id)
+                ++producerMatches;
+        });
+    const auto &space = *region->space;
+    const auto regionSubject =
+        open_perception_kit::findClassificationSubject(frameResults, space.frame_id);
+    const auto regionFrame =
+        regionSubject ? std::get_if<const open_perception_kit::metadata::VideoFrameContextT *>(
+                            &*regionSubject)
+                      : nullptr;
+    const std::array geometry{
+        space.origin_x, space.origin_y, space.extent_width, space.extent_height};
+    if (producerMatches != 1 || !regionFrame || (frame && space.frame_id != subjectId) ||
+        space.width != (*regionFrame)->original_width ||
+        space.height != (*regionFrame)->original_height ||
+        !std::ranges::all_of(geometry,
+                             [](const auto value) { return std::floor(value) == value; }) ||
+        (!*region->explicitly_configured &&
+         (space.origin_x != 0 || space.origin_y != 0 || space.extent_width != space.width ||
+          space.extent_height != space.height)))
+        return false;
+    auto coverage = open_perception_kit::makeBoundingBox(0, 0, 1, 1);
+    coverage->space = std::make_unique<open_perception_kit::metadata::ImageSpaceT>(space);
+    coverage->units = open_perception_kit::metadata::CoordinateUnits::Normalized;
+    if (subjectBox) {
+        // A cascade's upstream box can have another frame ID and resolution.
+        // Reproduce the controller crop in this classifier's receiving frame.
+        const auto projected =
+            open_perception_kit::projectBoundingBox(*subjectBox, space.width, space.height);
+        if (!projected)
+            return false;
+        const auto crop = opk::inferenceCrop(*projected,
+                                             space.width,
+                                             space.height,
+                                             {static_cast<size_t>(space.origin_x),
+                                              static_cast<size_t>(space.origin_y),
+                                              static_cast<size_t>(space.extent_width),
+                                              static_cast<size_t>(space.extent_height)});
+        if (crop.isEmpty())
+            return false;
+        coverage->space->origin_x = crop.x;
+        coverage->space->origin_y = crop.y;
+        coverage->space->extent_width = crop.width;
+        coverage->space->extent_height = crop.height;
+    }
+    return makePixelBox(surface, *coverage, box);
+}
+
 void drawPersonPresence(opk::raster::SurfacePainter &painter,
                         const DebugOverlaySurface &surface,
+                        const open_perception_kit::FrameResults &frameResults,
+                        const open_perception_kit::metadata::LayerInfoT *const layer,
                         const open_perception_kit::metadata::PersonPresenceT &presence) {
     if (surface.width == 0U || surface.height == 0U || opk::Time::utcMs() % 1000U >= 800U) {
         return;
     }
 
-    if (!presence.result || !opk::classification::validPresenceResult(*presence.result))
+    PixelBox box;
+    if (!presence.result || !opk::classification::validPresenceResult(*presence.result) ||
+        !presence.subject_id ||
+        !personPresenceBox(surface, frameResults, layer, *presence.subject_id, box))
         return;
     const bool isPerson = presence.result->person_present;
     const std::string_view label = isPerson ? "PERSON" : "NON-PERSON";
     const opk::Color color = isPerson ? PersonPresenceColor : NoPersonPresenceColor;
-    const int scale = personTextScaleForHeight(surface.height);
-    const auto centerX = static_cast<int>(
-        std::min<std::uint32_t>(surface.width / 2U, std::numeric_limits<int>::max()));
-    const auto centerY = static_cast<int>(
-        std::min<std::uint32_t>(surface.height / 2U, std::numeric_limits<int>::max()));
+    if (box.x != 0 || box.y != 0 || box.width != surfaceDimensionToInt(surface.width) ||
+        box.height != surfaceDimensionToInt(surface.height))
+        painter.drawRect(box.x, box.y, box.width, box.height, color, ObjectBoxThickness);
+    const auto metrics = opk::raster::SurfacePainter::measureText(label);
+    const int scale = std::min({personTextScaleForHeight(box.height),
+                                static_cast<int>(box.width / metrics.width),
+                                static_cast<int>(box.height / metrics.height)});
+    if (scale < 1)
+        return; // The coverage outline remains visible even when the label cannot fit.
+    const int centerX = box.x + box.width / 2;
+    const int centerY = box.y + box.height / 2;
 
     painter.drawText(
         centerX, centerY, label, color, opk::Colors::black, scale, opk::raster::TextAnchor::Center);
@@ -762,10 +860,11 @@ void drawPersonClassifications(opk::raster::SurfacePainter &painter,
                                const DebugOverlaySurface &surface,
                                const open_perception_kit::FrameResults &frameResults) {
     frameResults.for_each<open_perception_kit::metadata::PersonPresencesT>(
-        [&painter, &surface](const auto &payload) {
+        [&painter, &surface, &frameResults](const auto &payload) {
             for (const auto &presence : payload.presences) {
                 if (presence) {
-                    drawPersonPresence(painter, surface, *presence);
+                    drawPersonPresence(
+                        painter, surface, frameResults, payload.layer.get(), *presence);
                 }
             }
         });

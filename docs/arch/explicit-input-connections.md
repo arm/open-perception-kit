@@ -91,11 +91,13 @@ pre-controller publishers. Source-basis scope takes precedence when both causes
 are pending at a buffer boundary. Incoming invalidation events seed only their
 typed dependencies; controller dependencies propagate forward through their stage.
 
-Each affected Op also receives an invocation notification, including consumers
+In the video path, each affected Op also receives an invocation notification, including consumers
 with no declared outputs. The scheduler retains it until that Op's next successful
 `process` call, independently of later failures or skipped work. Python exposes
 this as read-only `context.inputs_invalidated`; scripts clear their own dependent
 state before reuse. Backend feedback reset acknowledgement remains separate.
+Audio callbacks snapshot bindings without this input-change notification guarantee;
+stateful scripts must compare copied `context.input_producers` mappings between calls.
 
 A tracker resets its entire history/session when an affected `BoxDetections`
 address matches `input-producers`, or an `ObjectEmbeddings` address matches

@@ -479,13 +479,11 @@ def _normalize_frame_contexts(frame_results: FrameResults, snapshot: FrameResult
 
 def _normalize_inference_regions(frame_results: FrameResults, snapshot: FrameResultsSnapshot) -> None:
     frames = {}
-    source_counts = {}
     producer_regions = {}
     for key, payload in snapshot.payloads.items():
         for item in payload.items:
             if item["item_type"] == "VideoFrame":
                 frames.setdefault(item["data"]["id"], []).append((key, item["data"]))
-                source_counts[key] = source_counts.get(key, 0) + 1
     for payload in frame_results.for_each(InferenceRegionT):
         space = payload.space
         data = _image_space_data(space)
@@ -497,7 +495,7 @@ def _normalize_inference_regions(frame_results: FrameResults, snapshot: FrameRes
                  and producer["component"] == "gstreamer/opkinfer" and len(candidates) == 1)
         if valid:
             source, frame = candidates[0]
-            valid = (source_counts[source] == 1 and frame["originalWidth"] == space.width
+            valid = (frame["originalWidth"] == space.width
                      and frame["originalHeight"] == space.height
                      and all(float(value).is_integer() for value in
                              (space.originX, space.originY, space.extentWidth, space.extentHeight)))

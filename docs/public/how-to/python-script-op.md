@@ -243,7 +243,7 @@ effect of the failed pipeline, such as a frozen or disconnected stream.
 ## State and deployment
 
 `context.inputs_invalidated` is a read-only boolean snapshot for this invocation.
-It is true when this Op's inputs or image basis have been invalidated since its
+In video processing, it is true when this Op's inputs or image basis have been invalidated since its
 last successful call, even if producer IDs and local image geometry are unchanged.
 Repeated invalidations coalesce. Inactive/QoS/device skips and uninvoked Ops in
 empty or interrupted loops retain the notification. A successful callback returning
@@ -268,6 +268,11 @@ Invalidation follows [declared dependencies and image stages](../../arch/explici
 not script names. Unrelated pre-controller callbacks keep their state on a local
 ROI change; source-basis changes invalidate them too. This notification is separate
 from the ONNX backend's acknowledgement of a successful recurrent-feedback reset.
+
+Audio callbacks snapshot input bindings but do not receive this video input-change
+notification guarantee. Stateful audio scripts must compare
+`dict(context.input_producers)` with their previous copied mapping and clear
+dependent state when it changes. Retain the copy, not the call-scoped mapping.
 
 ### Advanced custom Linux environments
 

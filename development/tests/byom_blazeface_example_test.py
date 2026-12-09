@@ -195,6 +195,37 @@ class ByomBlazeFaceExampleTest(unittest.TestCase):
             with self.subTest(image=image), self.assertRaisesRegex(RuntimeError, "image geometry"):
                 postprocess._source_faces([], image)
 
+    def test_padding_candidates_do_not_exhaust_face_limit(self):
+        for side in ("top", "bottom", "left", "right"):
+            for partial in (False, True):
+                with self.subTest(side=side, partial=partial):
+                    vertical = side in ("top", "bottom")
+                    context = image_context(**(
+                        {"width": 480, "height": 120, "crop_x": 80, "crop_y": 60,
+                         "letterbox_top": 48, "letterbox_bottom": 48} if vertical else
+                        {"width": 120, "height": 480, "crop_x": 80,
+                         "letterbox_left": 48, "letterbox_right": 48}))
+                    boxes = numpy.zeros(postprocess.BOX_SHAPE, dtype=numpy.float32)
+                    scores = numpy.full(postprocess.SCORE_SHAPE, -100.0, dtype=numpy.float32)
+                    for index in range(11):
+                        if index < 10:
+                            along, across, size = .04 + index * .09, .1 if side in ("top", "left") else .9, .03
+                        else:
+                            along, across, size = .5, .375 if partial else .5, .1
+                        cx, cy = (along, across) if vertical else (across, along)
+                        boxes[0, index, :4] = ((cx - postprocess.ANCHORS[index, 0]) * 128,
+                                               (cy - postprocess.ANCHORS[index, 1]) * 128,
+                                               size * 128, size * 128)
+                        scores[0, index, 0] = 10 if index < 10 else 5
+                    envelope = FakeEnvelope()
+                    postprocess.process(envelope, (FakeTensor("regressors", boxes),
+                                        FakeTensor("classificators", scores)), context)
+                    faces = json.loads(envelope.payloads[0][1])["faces"]
+                    self.assertEqual(len(faces), 1)
+                    self.assertAlmostEqual(faces[0]["confidence"], 1 / (1 + numpy.exp(-5)))
+                    self.assertAlmostEqual(faces[0]["height" if vertical else "width"],
+                                           (0.2 if partial else 0.4) * 120 / (480 if vertical else 640))
+
     def test_runner_orchestrates_the_complete_example_in_order(self):
         paths = runtime_support.ExamplePaths(
             example_dir=EXAMPLE_DIRECTORY,
