@@ -128,6 +128,35 @@ test('panel keeps a newer text draft visible when an earlier submission succeeds
     assert.equal(fields.apply.disabled, true);
 });
 
+test('inactive coordinates do not validate text and capture follows pause state', () => {
+    const route = target('yolo', [textFormat, visualFormat]);
+    const session = new PromptSession(() => true);
+    session.capabilities({version: 1, session_id: 's', targets: [route]});
+    const controls = ['format', 'categories', 'left', 'top', 'right', 'bottom', 'capture', 'draw', 'apply', 'clear'];
+    const fields = Object.fromEntries(controls.map(name => [name, {setAttribute() {}}]));
+    const sections = Object.fromEntries(['text', 'coordinates', 'draw', 'reference', 'status'].map(name => [name, {}]));
+    const panel = Object.assign(Object.create(PromptPanel.prototype), {target: route, fields, sections,
+        drafts: {TPRM: 'bus', VPRM: {reference: {number: 1}}}, panels: {session, liveAvailable: () => true, paint() {}, video: {readyState: 4}}});
+
+    fields.left.value = 1.2;
+    fields.format.value = 'TPRM';
+    panel.render();
+    assert.equal(fields.left.disabled, true);
+    assert.equal(fields.apply.disabled, false);
+    fields.format.value = 'VPRM';
+    try {
+        globalThis.OPK_FEED_PAUSED = true;
+        panel.render();
+        assert.equal(fields.left.disabled, false);
+        assert.equal(fields.capture.disabled, true);
+        globalThis.OPK_FEED_PAUSED = false;
+        panel.render();
+        assert.equal(fields.capture.disabled, false);
+    } finally {
+        delete globalThis.OPK_FEED_PAUSED;
+    }
+});
+
 test('only the drawing card receives a drag, using the current displayed image rectangle', () => {
     const boxes = [];
     let width = 200;

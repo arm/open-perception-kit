@@ -14346,11 +14346,11 @@ var PromptPanel = class {
     fields.categories.disabled = Boolean(blocked);
     sections.coordinates.hidden = text2;
     for (const key of edges) {
-      fields[key].disabled = Boolean(blocked) || visual && !reference;
+      fields[key].disabled = text2 || Boolean(blocked) || visual && !reference;
     }
     sections.draw.hidden = text2;
     fields.capture.hidden = !visual;
-    fields.capture.disabled = Boolean(blocked) || this.panels.video.readyState < 2;
+    fields.capture.disabled = Boolean(blocked || globalThis.OPK_FEED_PAUSED) || this.panels.video.readyState < 2;
     fields.draw.disabled = Boolean(blocked) || (visual ? !reference : !this.panels.liveAvailable());
     fields.draw.setAttribute("aria-pressed", String(this.panels.drawing === this));
     sections.reference.hidden = !visual || !reference;
@@ -14559,6 +14559,7 @@ var PromptPanels = class {
     for (const type of ["resize", "loadeddata", "emptied"]) {
       this.video.addEventListener(type, () => this.refresh());
     }
+    window.addEventListener("feed-pause-change", () => this.refresh());
     window.addEventListener("video-layout-change", () => this.refresh());
     window.addEventListener("video-frame-results", ({ detail }) => this.observe(detail));
     document.addEventListener("keydown", (event) => {

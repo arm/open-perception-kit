@@ -192,11 +192,13 @@ export class PromptPanel {
         fields.categories.disabled = Boolean(blocked);
         sections.coordinates.hidden = text;
         for (const key of edges) {
-            fields[key].disabled = Boolean(blocked) || (visual && !reference);
+            // Inactive coordinates must be excluded from native form validation.
+            fields[key].disabled = text || Boolean(blocked) || (visual && !reference);
         }
         sections.draw.hidden = text;
         fields.capture.hidden = !visual;
-        fields.capture.disabled = Boolean(blocked) || this.panels.video.readyState < 2;
+        // The pause overlay shows a frozen frame while the video can still advance.
+        fields.capture.disabled = Boolean(blocked || globalThis.OPK_FEED_PAUSED) || this.panels.video.readyState < 2;
         fields.draw.disabled = Boolean(blocked) || (visual ? !reference : !this.panels.liveAvailable());
         fields.draw.setAttribute('aria-pressed', String(this.panels.drawing === this));
         sections.reference.hidden = !visual || !reference;

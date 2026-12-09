@@ -177,7 +177,9 @@ class PromptControlTest : public ::testing::Test {
                 {"revision", "2"}};
     }
 
-    void failure(GstElement *const source, const std::string &owner) const {
+    void failure(GstElement *const source,
+                 const std::string &owner,
+                 const char *const reason = "synthetic failure") const {
         GstStructure *const structure = gst_structure_new("opk-prompt-failure-v1",
                                                           "boundary",
                                                           G_TYPE_STRING,
@@ -193,7 +195,7 @@ class PromptControlTest : public ::testing::Test {
                                                           static_cast<guint64>(1),
                                                           "reason",
                                                           G_TYPE_STRING,
-                                                          "synthetic failure",
+                                                          reason,
                                                           nullptr);
         gst_element_post_message(source, gst_message_new_element(GST_OBJECT(source), structure));
     }
@@ -360,6 +362,40 @@ TEST_F(PromptControlTest, FirstInferenceFailureCanArriveDuringSubmitAcknowledgem
     ASSERT_EQ(notifications.size(), 1U);
     EXPECT_EQ(notifications.front().at("request_id"), reply.at("request_id"));
     EXPECT_EQ(notifications.front().at("target"), reply.at("target"));
+}
+
+TEST_F(PromptControlTest, IncompleteInventoryAndConfirmedTargetRemovalAreDistinct) {
+    ASSERT_TRUE(control->command(session, submit()).at("accepted").get<bool>());
+    ASSERT_TRUE(gst_bin_remove(GST_BIN(pipeline), sink));
+    EXPECT_FALSE(control->inventory().has_value());
+    ASSERT_TRUE(gst_bin_add(GST_BIN(pipeline), sink));
+    ASSERT_TRUE(gst_element_link(infer, sink));
+    const auto restored = control->inventory();
+    ASSERT_TRUE(restored.has_value());
+    EXPECT_TRUE(control->staleSessions(*restored).empty());
+    ASSERT_TRUE(gst_bin_remove(GST_BIN(pipeline), ingress));
+    const auto removed = control->inventory();
+    ASSERT_TRUE(removed.has_value());
+    EXPECT_EQ(control->staleSessions(*removed), std::vector<std::string>{session});
+}
+
+TEST_F(PromptControlTest, LongFailureReasonsRetainIdentityAndCompleteUtf8Characters) {
+    ASSERT_TRUE(control->command(session, submit()).at("accepted").get<bool>());
+    const std::string limit(1024, 'x');
+    const std::string crossesBoundary = std::string(1023, 'x') + "€";
+    for (const auto &reason : {limit, limit + "x", crossesBoundary}) {
+        failure(infer, session, reason.c_str());
+    }
+    ASSERT_EQ(posted.size(), 3U);
+    for (const auto &callback : posted) {
+        callback();
+    }
+    ASSERT_EQ(notifications.size(), 3U);
+    EXPECT_EQ(notifications[0].at("reason"), limit);
+    EXPECT_EQ(notifications[1].at("reason"), limit);
+    EXPECT_EQ(notifications[2].at("reason"), std::string(1023, 'x'));
+    EXPECT_EQ(notifications[2].at("revision"), "1");
+    EXPECT_EQ(notifications[2].at("request_id"), std::to_string(RequestId));
 }
 
 TEST_F(PromptControlTest, FailureNotificationsRequireOwnedSourceSessionAndBoundQueuedWork) {

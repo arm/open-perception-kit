@@ -19,6 +19,7 @@
 
 #include <map>
 #include <memory>
+#include <optional>
 #include <string>
 #include <string_view>
 
@@ -41,4 +42,4 @@ struct PromptTarget {
 
 bool validPromptName(std::string_view value);
 
-std::map<std::string, PromptTarget> discoverPromptTargets(GstElement *const sink);
+std::optional<std::map<std::string, PromptTarget>> discoverPromptTargets(GstElement *const sink);

@@ -45,7 +45,7 @@ class PromptControl : public std::enable_shared_from_this<PromptControl> {
     void start();
     void stop();
     nlohmann::json open();
-    nlohmann::json inventory() const;
+    std::optional<nlohmann::json> inventory() const;
     std::vector<std::string> staleSessions(const nlohmann::json &inventory);
     static nlohmann::json error(const nlohmann::json &message, const std::string &reason);
     void close(const std::string &session);

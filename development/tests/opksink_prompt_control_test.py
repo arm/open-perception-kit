@@ -24,6 +24,7 @@ from pathlib import Path
 import subprocess
 import struct
 import sys
+from threading import Thread
 from time import monotonic, sleep
 
 import gi
@@ -287,6 +288,45 @@ def acquire_after_disconnect(client):
         pump()
 
 
+def report_order():
+    fixture = Fixture()
+    try:
+        fixture.start()
+        sink_pad = fixture.pipeline.get_by_name("sink").get_static_pad("sink")
+        infer = fixture.pipeline.get_by_name("mobileSam")
+        scans = 0
+
+        def register(name):
+            registration = Gst.Structure.new_empty("opk-model-register")
+            registration.set_value("element-name", "ordering-probe")
+            registration.set_value("model-name", name)
+            sink_pad.send_event(Gst.Event.new_custom(Gst.EventType.CUSTOM_DOWNSTREAM_OOB, registration))
+
+        def while_opening(_infer, _instance, _source):
+            nonlocal scans
+            scans += 1
+            # The socket sends its initial report, then reads capabilities to open the session.
+            # At the second read the I/O thread is active and the report lock is free.
+            if scans == 2:
+                worker = Thread(target=register, args=("older",), daemon=True)
+                worker.start()
+                worker.join(timeout=3)
+                if not worker.is_alive():
+                    register("newer")
+
+        infer.connect("prompt-capabilities", while_opening)
+        client = fixture.connect()
+
+        def delivered():
+            return [model["name"] for message in client.messages
+                    for model in message.get("models", []) if model["element_name"] == "ordering-probe"]
+
+        wait_for(lambda: {"older", "newer"}.issubset(delivered()), "both model reports")
+        assert delivered()[:2] == ["older", "newer"], delivered()
+    finally:
+        fixture.finish()
+
+
 def basic_control():
     fixture = Fixture()
     try:
@@ -504,6 +544,8 @@ def main():
             visual_control()
         elif sys.argv[2] == "text":
             text_control()
+        elif sys.argv[2] == "report-order":
+            report_order()
         elif sys.argv[2] == "replace":
             replace_bound_chain()
         elif sys.argv[2] == "backlog":
@@ -513,7 +555,7 @@ def main():
         faulthandler.cancel_dump_traceback_later()
         return
     # Isolate shutdown regressions so a deadlock/abort gives a bounded failure.
-    for scenario in ("basic", "text", "visual", "submit", "end-session", "backlog", "replace"):
+    for scenario in ("basic", "text", "visual", "submit", "end-session", "backlog", "replace", "report-order"):
         result = subprocess.run(
             [sys.executable, __file__, "--scenario", scenario, *sys.argv[1:]],
             capture_output=True,

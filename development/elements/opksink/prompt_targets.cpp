@@ -55,10 +55,11 @@ std::string property(GstElement *const element, const char *const name) {
     return result;
 }
 
-std::vector<Element> elements(GstElement *const pipeline) {
+std::optional<std::vector<Element>> elements(GstElement *const pipeline) {
     std::vector<Element> result;
     GstIterator *const iterator = gst_bin_iterate_recurse(GST_BIN(pipeline));
     GValue value = G_VALUE_INIT;
+    bool complete = false;
     bool done = false;
     size_t retries = 0;
     while (!done) {
@@ -80,12 +81,17 @@ std::vector<Element> elements(GstElement *const pipeline) {
             done = true;
             break;
         case GST_ITERATOR_DONE:
+            complete = true;
             done = true;
             break;
         }
     }
     g_value_unset(&value);
     gst_iterator_free(iterator);
+    // Only a complete scan can establish that a previously bound target is gone.
+    if (!complete) {
+        return std::nullopt;
+    }
     return result;
 }
 
@@ -284,19 +290,22 @@ bool validPromptName(const std::string_view value) {
            value.find('\0') == value.npos && g_utf8_validate(value.data(), value.size(), nullptr);
 }
 
-std::map<std::string, PromptTarget> discoverPromptTargets(GstElement *const sink) {
+std::optional<std::map<std::string, PromptTarget>> discoverPromptTargets(GstElement *const sink) {
     std::map<std::string, PromptTarget> result;
     g_autoptr(GstElement) pipeline = gst::Tools::topPipeline(sink);
     if (!pipeline) {
-        return result;
+        return std::nullopt;
     }
     const auto all = elements(pipeline);
+    if (!all) {
+        return std::nullopt;
+    }
     std::map<std::string, std::vector<Element>> byName;
-    for (const auto &element : all) {
+    for (const auto &element : *all) {
         byName[elementName(element.get())].push_back(element);
     }
     std::map<std::string, size_t> destinationCounts;
-    for (const auto &element : all) {
+    for (const auto &element : *all) {
         if (factoryName(element.get()) != "opkprompt") {
             continue;
         }

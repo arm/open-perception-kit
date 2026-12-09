@@ -490,7 +490,7 @@ void getProperty(GObject *const object,
         std::string destination;
         {
             const std::scoped_lock lock(members.mutex);
-            destination = members.destinationElement;
+            destination = members.binding.destinationElement;
         }
         g_autoptr(GstElement) target = routeDestination(self, destination);
         g_value_set_boolean(value, target != nullptr);

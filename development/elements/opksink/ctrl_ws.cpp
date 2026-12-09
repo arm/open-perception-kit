@@ -615,11 +615,12 @@ CtrlSockerError CtrlWebSocket::stop() {
 namespace {
 
 // Serialize sends and WebSocket++ queue-size reads on the socket thread.
-void dispatch_control_message(const std::shared_ptr<ws_server> &server,
-                              std::vector<BrowserSessionId> recipients,
-                              std::string payload) {
+void post_control_message(const std::shared_ptr<ws_server> &server,
+                          std::vector<BrowserSessionId> recipients,
+                          std::string payload) {
     const std::weak_ptr<ws_server> weakServer = server;
-    server->get_io_service().dispatch(
+    // A timer report must queue behind any report already posted by the worker.
+    server->get_io_service().post(
         [weakServer, recipients = std::move(recipients), payload = std::move(payload)] {
             const auto current = weakServer.lock();
             if (!current) {
@@ -642,7 +643,7 @@ void CtrlWebSocket::send_to_all(const std::string &text) {
     if (ws) {
         std::vector<BrowserSessionId> recipients(browserSessionIds.begin(),
                                                  browserSessionIds.end());
-        dispatch_control_message(ws, std::move(recipients), text);
+        post_control_message(ws, std::move(recipients), text);
     }
 }
 
@@ -650,7 +651,7 @@ void CtrlWebSocket::send_to(const BrowserSessionId &browserSessionId, const json
     std::scoped_lock lock(browserSessionsMutex);
     if (ws && browserSessionIds.contains(browserSessionId)) {
         auto payload = message.dump();
-        dispatch_control_message(ws, {browserSessionId}, std::move(payload));
+        post_control_message(ws, {browserSessionId}, std::move(payload));
     }
 }
 
@@ -824,9 +825,11 @@ void CtrlWebSocket::report() {
     const auto &manager = self_->private_data->modelManager;
     const auto snapshot = manager->getModelGroups();
     rep["models"] = serializeModels(snapshot);
-    rep["prompt_targets"] = prompts->inventory();
-    auto stale = prompts->staleSessions(rep["prompt_targets"]);
-    renew_prompt_sessions(server, promptState, std::move(stale));
+    if (auto targets = prompts->inventory()) {
+        auto stale = prompts->staleSessions(*targets);
+        rep["prompt_targets"] = std::move(*targets);
+        renew_prompt_sessions(server, promptState, std::move(stale));
+    }
     rep["model_editor"] = serializeModelConfiguration(snapshot, manager->getAvailableModels());
     {
         std::scoped_lock lock(browserSessionsMutex);

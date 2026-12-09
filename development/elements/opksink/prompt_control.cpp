@@ -39,6 +39,21 @@ using Element = std::shared_ptr<GstElement>;
 constexpr size_t MaxNameBytes = PromptControl::MaxNameBytes;
 constexpr size_t MaxReasonBytes = 1024;
 
+// Bound the diagnostic without losing the failure identity at the browser.
+std::string boundedFailureReason(const char *const reason) {
+    const size_t size = strnlen(reason, MaxReasonBytes + 1);
+    const auto limit = static_cast<gssize>(std::min(size, MaxReasonBytes));
+    const char *end = nullptr;
+    if (g_utf8_validate(reason, limit, &end)) {
+        return std::string(reason, end);
+    }
+    if (size > MaxReasonBytes &&
+        g_utf8_get_char_validated(end, limit - (end - reason)) == static_cast<gunichar>(-2)) {
+        return std::string(reason, end);
+    }
+    return "Invalid UTF-8 failure reason";
+}
+
 bool validName(const char *const value) {
     return value && *value && strnlen(value, MaxNameBytes + 1) <= MaxNameBytes &&
            g_utf8_validate(value, -1, nullptr);
@@ -297,13 +312,17 @@ nlohmann::json PromptControl::open() {
     return {{"type", "prompt_capabilities"},
             {"version", 1},
             {"session_id", session->id},
-            {"targets", inventory()}};
+            {"targets", inventory().value_or(json::array())}};
 }
 
-nlohmann::json PromptControl::inventory() const {
+std::optional<nlohmann::json> PromptControl::inventory() const {
     g_autoptr(GstElement) sink = GST_ELEMENT(g_weak_ref_get(&sink_));
+    const auto targets = discoverPromptTargets(sink);
+    if (!targets) {
+        return std::nullopt;
+    }
     json discovered = json::array();
-    for (const auto &[name, target] : discoverPromptTargets(sink)) {
+    for (const auto &[name, target] : *targets) {
         discovered.push_back({{"target", name},
                               {"destination_element", target.destinationName},
                               {"inference_instance", target.inferenceInstance},
@@ -488,8 +507,11 @@ nlohmann::json PromptControl::dispatch(const std::shared_ptr<Session> &session,
                                        const std::span<const uint8_t> binaryPayload) {
     g_autoptr(GstElement) sink = GST_ELEMENT(g_weak_ref_get(&sink_));
     const auto available = discoverPromptTargets(sink);
-    const auto found = available.find(targetName);
-    if (found == available.end() || (operation == "submit" && !found->second.destination)) {
+    if (!available) {
+        return error(message, "Prompt targets are changing; retry the command");
+    }
+    const auto found = available->find(targetName);
+    if (found == available->end() || (operation == "submit" && !found->second.destination)) {
         return error(message, "Unknown or invalid prompt target");
     }
     const PromptTarget &target = found->second;
@@ -575,9 +597,7 @@ void PromptControl::observe(GstMessage *const message) {
     const char *const boundary = gst_structure_get_string(structure, "boundary");
     guint64 requestId = 0;
     guint64 revision = 0;
-    if (!sessionId || !validName(sessionId) || !reason || !boundary ||
-        strnlen(reason, MaxReasonBytes + 1) > MaxReasonBytes ||
-        !g_utf8_validate(reason, -1, nullptr) || !validName(boundary) ||
+    if (!sessionId || !validName(sessionId) || !reason || !boundary || !validName(boundary) ||
         std::string_view(boundary) != "opkinfer" ||
         !gst_structure_get_uint64(structure, "request-id", &requestId) ||
         !gst_structure_get_uint64(structure, "revision", &revision)) {
@@ -619,7 +639,7 @@ void PromptControl::observe(GstMessage *const message) {
                             {"target", targetName},
                             {"request_id", std::to_string(requestId)},
                             {"revision", std::to_string(revision)},
-                            {"reason", reason},
+                            {"reason", boundedFailureReason(reason)},
                             {"boundary", boundary}};
     const auto weak = weak_from_this();
     post_([weak, session, notification, overflow] {

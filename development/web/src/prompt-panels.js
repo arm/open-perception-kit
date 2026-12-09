@@ -53,6 +53,7 @@ export class PromptPanels {
         for (const type of ['resize', 'loadeddata', 'emptied']) {
             this.video.addEventListener(type, () => this.refresh());
         }
+        window.addEventListener('feed-pause-change', () => this.refresh());
         window.addEventListener('video-layout-change', () => this.refresh());
         window.addEventListener('video-frame-results', ({detail}) => this.observe(detail));
         document.addEventListener('keydown', event => {
