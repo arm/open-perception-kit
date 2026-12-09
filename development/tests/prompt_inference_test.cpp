@@ -604,10 +604,10 @@ TEST_F(PromptInference, DmaBufVideoNegotiatesThroughPromptIngress) {
         FAIL() << "Could not size test buffer";
     }
     g_autoptr(GstAllocator) allocator = gst_dmabuf_allocator_new();
-    g_autoptr(GstBuffer) buffer = gst_buffer_new();
+    GstBuffer *const buffer = gst_buffer_new();
     gst_buffer_append_memory(buffer, gst_dmabuf_allocator_alloc(allocator, fd, 16));
     GST_BUFFER_PTS(buffer) = 0;
-    ASSERT_EQ(gst_app_src_push_buffer(GST_APP_SRC(source), g_steal_pointer(&buffer)), GST_FLOW_OK);
+    ASSERT_EQ(gst_app_src_push_buffer(GST_APP_SRC(source), buffer), GST_FLOW_OK);
     ASSERT_TRUE(pull());
     ASSERT_TRUE(bound(0));
     EXPECT_EQ(bound(0)->revision(), 1U);
