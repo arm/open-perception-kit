@@ -37,6 +37,7 @@
 #include "webrtc_ws.h"
 
 class ModelManager;
+class VideoInputFpsSampler;
 
 struct _GstOpkSinkClass {
     GstBinClass parent_class;
@@ -64,6 +65,8 @@ class PipelineStateReporter {
 };
 
 struct GstOpkPrivate {
+    ~GstOpkPrivate();
+
     std::unique_ptr<OpkSinkHttpServer> http_server;
 
     std::unique_ptr<WebRtcWebSocket> webrtc_websocket;
@@ -73,11 +76,8 @@ struct GstOpkPrivate {
     std::unique_ptr<ModelManager> modelManager;
     std::unique_ptr<PipelineStateReporter> pipeline_state_reporter;
     std::atomic_bool filterTargetsChanged{true};
+    std::unique_ptr<VideoInputFpsSampler> videoInputSampler;
     bool initialized = false;
-    bool videoInputPlaying = false;
-    GstClockTime videoWindowStart = GST_CLOCK_TIME_NONE;
-    GstClockTime lastVideoInput = GST_CLOCK_TIME_NONE;
-    guint64 videoWindowBuffers = 0;
     guint resolved_metadata_port = 8002;
     std::string resolved_metadata_endpoint = "/ws";
 };

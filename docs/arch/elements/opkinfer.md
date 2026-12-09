@@ -401,7 +401,7 @@ writes to those states. Read-only entries cannot be set.
 | `qos-accepted-events-debug` | Count of QoS events committed by the element. | `0` | Unsigned 64-bit counter, 0–18446744073709551615; e.g. observed `12`. | Read-only |
 | `adaptive-enabled` | Enable adaptive video inference cadence. | `false` | `true`, `false` | Live |
 | `target-fps` | Desired video throughput at the raw `opksink` input. | `24` | Finite positive FPS | NULL/READY |
-| `max-inference-n` | Maximum automatic stride. | `4` | Positive integer | NULL/READY |
+| `max-inference-n` | Maximum automatic stride. | `8` | Positive integer | NULL/READY |
 | `manual-inference-n` | Override the stride while adaptive mode is enabled. Zero restarts automatic cadence. | `0` | Nonnegative integer | Live |
 | `current-inference-n` | Current adaptive or manual stride. Reads as 1 when adaptation is disabled. | `1` | Positive integer | Read-only |
 | `copy-input` | Copy video into CPU memory instead of retaining the input DMA-BUF. | `false` | `true`, `false` | NULL/READY |

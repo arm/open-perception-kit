@@ -53,17 +53,149 @@ g++ -fPIC -shared -o libgstopksink.so opksink.cpp \
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
+#include <array>
+#include <chrono>
+#include <condition_variable>
 #include <cstdlib>
 #include <dlfcn.h>
 #include <exception>
 #include <filesystem>
 #include <memory>
+#include <mutex>
 #include <optional>
 #include <string>
+#include <thread>
 
 #ifndef PACKAGE
 #define PACKAGE "opksink"
 #endif
+
+class VideoInputFpsSampler {
+  public:
+    explicit VideoInputFpsSampler(GstPad *const pad)
+        : pad_(GST_PAD(gst_object_ref(pad)), gst_object_unref), worker_([this] { run(); }) {}
+
+    ~VideoInputFpsSampler() {
+        stop();
+    }
+
+    void stop() {
+        {
+            std::lock_guard lock(mutex_);
+            stopping_ = true;
+            restartWindowLocked();
+        }
+        if (worker_.joinable())
+            worker_.join();
+        pad_.reset();
+    }
+
+    void setPlaying(const bool playing) {
+        std::lock_guard lock(mutex_);
+        playing_ = playing;
+        restartWindowLocked();
+    }
+
+    void setQosEnabled(const bool enabled) {
+        std::lock_guard lock(mutex_);
+        qosEnabled_ = enabled;
+        restartWindowLocked();
+    }
+
+    void setFlushing(const bool flushing) {
+        std::lock_guard lock(mutex_);
+        flushing_ = flushing;
+        restartWindowLocked();
+    }
+
+    void reset() {
+        std::lock_guard lock(mutex_);
+        restartWindowLocked();
+    }
+
+    void countBuffers(const guint64 buffers) {
+        std::lock_guard lock(mutex_);
+        if (GST_CLOCK_TIME_IS_VALID(start_)) {
+            advanceLocked(gst_util_get_timestamp());
+            counts_[currentWindow_ % counts_.size()] += buffers;
+        }
+    }
+
+  private:
+    static constexpr auto duration = opk::video_input_fps::windowDuration;
+
+    std::unique_ptr<GstPad, decltype(&gst_object_unref)> pad_;
+    std::mutex mutex_;
+    std::condition_variable wake_;
+    bool playing_ = false;
+    bool qosEnabled_ = false;
+    bool flushing_ = false;
+    bool stopping_ = false;
+    GstClockTime start_ = GST_CLOCK_TIME_NONE;
+    // Retain the current window and the two preceding completed windows.
+    std::array<guint64, 3> counts_{};
+    guint64 currentWindow_ = 0;
+    guint64 nextToPublish_ = 0;
+    std::thread worker_;
+
+    void restartWindowLocked() {
+        start_ = playing_ && qosEnabled_ && !flushing_ && !stopping_ ? gst_util_get_timestamp()
+                                                                     : GST_CLOCK_TIME_NONE;
+        counts_ = {};
+        currentWindow_ = 0;
+        nextToPublish_ = 0;
+        wake_.notify_one();
+    }
+
+    void advanceLocked(const GstClockTime now) {
+        const guint64 window = (now - start_) / duration;
+        if (window == currentWindow_)
+            return;
+
+        const auto oldest = window - std::min<guint64>(window, counts_.size() - 1);
+        for (auto index = std::max(currentWindow_ + 1, oldest); index <= window; ++index)
+            counts_[index % counts_.size()] = 0;
+        currentWindow_ = window;
+        nextToPublish_ = std::max(nextToPublish_, oldest);
+    }
+
+    void run() {
+        std::unique_lock lock(mutex_);
+        while (!stopping_) {
+            if (!GST_CLOCK_TIME_IS_VALID(start_)) {
+                wake_.wait(lock);
+                continue;
+            }
+
+            const auto steadyNow = std::chrono::steady_clock::now();
+            const auto now = gst_util_get_timestamp();
+            advanceLocked(now);
+            if (nextToPublish_ == currentWindow_) {
+                const auto boundary = start_ + (currentWindow_ + 1) * duration;
+                // Convert the remaining time to a steady-clock deadline. The
+                // window boundaries stay on GStreamer's monotonic timeline.
+                wake_.wait_until(lock, steadyNow + std::chrono::nanoseconds(boundary - now));
+                continue;
+            }
+
+            const auto index = nextToPublish_++;
+            const auto start = start_ + index * duration;
+            const auto end = start + duration;
+            if (now - end >= opk::video_input_fps::maxSampleAge)
+                continue;
+
+            // Admit one event at a time. Resets discard every window still
+            // pending, and upstream callbacks can run without our lock held.
+            auto *const event =
+                opk::video_input_fps::makeEvent({counts_[index % counts_.size()], start, end});
+            lock.unlock();
+            gst_pad_push_event(pad_.get(), event);
+            lock.lock();
+        }
+    }
+};
+
+GstOpkPrivate::~GstOpkPrivate() = default;
 
 /* =============================== OpkSink ============================== */
 
@@ -416,19 +548,6 @@ static gboolean gst_opk_sink_send_event(GstElement *const element, GstEvent *con
     return GST_ELEMENT_CLASS(gst_opk_sink_parent_class)->send_event(element, event);
 }
 
-static void reset_video_input_window(GstOpkPrivate &state) {
-    state.videoWindowStart = GST_CLOCK_TIME_NONE;
-    state.lastVideoInput = GST_CLOCK_TIME_NONE;
-    state.videoWindowBuffers = 0;
-}
-
-static void set_video_input_playing(GstOpkSink *self, const bool playing) {
-    GST_OBJECT_LOCK(self);
-    self->private_data->videoInputPlaying = playing;
-    reset_video_input_window(*self->private_data);
-    GST_OBJECT_UNLOCK(self);
-}
-
 static GstStateChangeReturn gst_opk_sink_change_state(GstElement *element,
                                                       GstStateChange transition) {
     auto *self = GST_OPK_SINK(element);
@@ -447,10 +566,9 @@ static GstStateChangeReturn gst_opk_sink_change_state(GstElement *element,
     if (transition == GST_STATE_CHANGE_READY_TO_NULL) {
         gst_opk_sink_stop_servers(self);
     }
+    auto &sampler = *self->private_data->videoInputSampler;
     if (transition == GST_STATE_CHANGE_PLAYING_TO_PAUSED)
-        set_video_input_playing(self, false);
-    if (transition == GST_STATE_CHANGE_PAUSED_TO_PLAYING)
-        set_video_input_playing(self, true);
+        sampler.setPlaying(false);
 
     const auto result =
         GST_ELEMENT_CLASS(gst_opk_sink_parent_class)->change_state(element, transition);
@@ -458,8 +576,11 @@ static GstStateChangeReturn gst_opk_sink_change_state(GstElement *element,
     if (transition == GST_STATE_CHANGE_NULL_TO_READY && result == GST_STATE_CHANGE_FAILURE) {
         gst_opk_sink_stop_servers(self);
     }
-    if (transition == GST_STATE_CHANGE_PAUSED_TO_PLAYING && result == GST_STATE_CHANGE_FAILURE)
-        set_video_input_playing(self, false);
+    if ((transition == GST_STATE_CHANGE_PAUSED_TO_PLAYING && result != GST_STATE_CHANGE_FAILURE) ||
+        (transition == GST_STATE_CHANGE_PLAYING_TO_PAUSED && result == GST_STATE_CHANGE_FAILURE))
+        sampler.setPlaying(true);
+    if (transition == GST_STATE_CHANGE_PAUSED_TO_READY && result != GST_STATE_CHANGE_FAILURE)
+        sampler.setFlushing(false);
 
     if (result != GST_STATE_CHANGE_FAILURE && self->private_data &&
         self->private_data->pipeline_state_reporter) {
@@ -513,8 +634,8 @@ static void gst_opk_sink_set_property(GObject *object,
         break;
     case PropertyId::QosEnabled: {
         const gboolean enabled = g_value_get_boolean(value);
-        if (self->qos_enabled != enabled)
-            reset_video_input_window(*self->private_data);
+        if (self->qos_enabled != enabled && self->private_data->videoInputSampler)
+            self->private_data->videoInputSampler->setQosEnabled(enabled);
         self->qos_enabled = enabled;
         g_autoptr(GstElement) drain =
             self->drain_fakesink ? GST_ELEMENT(gst_object_ref(self->drain_fakesink)) : nullptr;
@@ -702,38 +823,18 @@ std::optional<ModelData> readModelRegistration(const GstStructure *const structu
 } // namespace
 
 /* ===== Event handling ===== */
-static GstPadProbeReturn measure_video_input_fps(GstPad *pad, GstPadProbeInfo *info, gpointer) {
+static GstPadProbeReturn count_video_input_buffers(GstPad *pad, GstPadProbeInfo *info, gpointer) {
     g_autoptr(GstElement) element = gst_pad_get_parent_element(pad);
     if (!element)
         return GST_PAD_PROBE_OK;
     auto *const self = GST_OPK_SINK(element);
-    auto &state = *self->private_data;
-    constexpr auto duration = opk::video_input_fps::windowDuration;
-    std::optional<opk::video_input_fps::Sample> sample;
-
-    GST_OBJECT_LOCK(self);
-    if (self->qos_enabled && state.videoInputPlaying) {
-        const auto now = gst_util_get_timestamp();
-        if (!GST_CLOCK_TIME_IS_VALID(state.lastVideoInput) ||
-            now - state.lastVideoInput >= 2 * GST_SECOND) {
-            state.videoWindowStart = now;
-            state.videoWindowBuffers = 0;
-        } else if (const auto end = state.videoWindowStart + duration; now >= end) {
-            sample = {state.videoWindowBuffers, state.videoWindowStart, end};
-            // Do not synthesize empty windows when there were no observations.
-            state.videoWindowStart = now - end < duration ? end : now;
-            state.videoWindowBuffers = 0;
-        }
-        state.lastVideoInput = now;
-        state.videoWindowBuffers +=
+    if (const auto &sampler = self->private_data->videoInputSampler) {
+        const guint64 buffers =
             (GST_PAD_PROBE_INFO_TYPE(info) & GST_PAD_PROBE_TYPE_BUFFER_LIST)
                 ? gst_buffer_list_length(gst_pad_probe_info_get_buffer_list(info))
                 : 1;
+        sampler->countBuffers(buffers);
     }
-    GST_OBJECT_UNLOCK(self);
-
-    if (sample)
-        gst_pad_push_event(pad, opk::video_input_fps::makeEvent(*sample));
     return GST_PAD_PROBE_OK;
 }
 
@@ -749,11 +850,12 @@ static gboolean gst_opk_sink_sink_event(GstPad *pad, GstObject *parent, GstEvent
     case GST_EVENT_STREAM_START:
     case GST_EVENT_CAPS:
     case GST_EVENT_SEGMENT:
+        self->private_data->videoInputSampler->reset();
+        break;
     case GST_EVENT_FLUSH_START:
     case GST_EVENT_FLUSH_STOP:
-        GST_OBJECT_LOCK(self);
-        reset_video_input_window(*self->private_data);
-        GST_OBJECT_UNLOCK(self);
+        self->private_data->videoInputSampler->setFlushing(GST_EVENT_TYPE(event) ==
+                                                           GST_EVENT_FLUSH_START);
         break;
     default:
         break;
@@ -805,6 +907,8 @@ static void gst_opk_sink_dispose(GObject *object) {
     auto *self = reinterpret_cast<GstOpkSink *>(object);
 
     if (self->private_data) {
+        if (self->private_data->videoInputSampler)
+            self->private_data->videoInputSampler->stop();
         gst_opk_sink_stop_servers(self);
         self->private_data->pipeline_state_reporter.reset();
     }
@@ -992,13 +1096,21 @@ static bool init_video(GstOpkSink *self) {
     gst_pad_add_probe(
         video_ghost_pad,
         static_cast<GstPadProbeType>(GST_PAD_PROBE_TYPE_BUFFER | GST_PAD_PROBE_TYPE_BUFFER_LIST),
-        measure_video_input_fps,
+        count_video_input_buffers,
         nullptr,
         nullptr);
     if (should_fail_opksink_operation("add_video_ghost_pad") ||
         !gst_element_add_pad(GST_ELEMENT(self), video_ghost_pad)) {
         GST_ERROR_OBJECT(self, "Failed to add video ghost pad to OpkSink");
         gst_object_unref(video_ghost_pad);
+        return false;
+    }
+
+    try {
+        self->private_data->videoInputSampler =
+            std::make_unique<VideoInputFpsSampler>(video_ghost_pad);
+    } catch (const std::exception &error) {
+        GST_ERROR_OBJECT(self, "Failed to start the video input FPS sampler: %s", error.what());
         return false;
     }
 

@@ -59,10 +59,17 @@ to provide feedback without a WebRTC client. Set `qos-enabled=true` on the activ
 `opkinfer` to enable its experimental inference-skipping policy.
 
 The same sink setting enables throughput sampling for [adaptive inference](opkinfer.md#adaptive-video-inference).
-`opksink` counts raw video buffers before conversion, queueing, or encoding. The
-first buffer at or after the end of each one-second window sends the count and
-monotonic window timestamps upstream and belongs to the next window. A gap of two
-seconds or more starts a fresh window.
+While the sink is PLAYING with QoS enabled, a dedicated thread publishes completed
+one-second windows on the monotonic clock. `opksink` counts raw video buffers and
+buffer-list entries before conversion, queueing, or encoding. A buffer observed at
+a window boundary belongs to the new window. The thread sends counts and window
+timestamps upstream, including zero counts before the first buffer and during
+inference stalls. Samples that reach two seconds of age after the window ends are
+discarded.
+
+Stream start, caps, and segment changes discard pending counts and start a fresh
+window. Publication is suspended during a flush, while paused, and while QoS is
+disabled. Resuming starts a fresh one-second window.
 
 The audio path always has a silence source available. If the `audiosink` request
 pad is used, an input selector switches from silence to real audio. A drain branch

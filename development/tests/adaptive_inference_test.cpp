@@ -85,7 +85,7 @@ TEST_F(AdaptiveInferenceTest, DefaultsAndManualStride) {
     opk::AdaptiveInference settings;
     EXPECT_FALSE(settings.enabled);
     EXPECT_EQ(settings.targetFps, 24.0);
-    EXPECT_EQ(settings.maxN, 4u);
+    EXPECT_EQ(settings.maxN, 8u);
     EXPECT_EQ(settings.manualN, 0u);
     EXPECT_EQ(policy.currentN(), 1u);
     EXPECT_FALSE(policy.skipFrame());
