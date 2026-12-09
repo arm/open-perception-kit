@@ -279,7 +279,6 @@ Result<void> QueryResults::append(const Candidate &candidate,
                                   const std::vector<float> &prototypes) {
     using namespace open_perception_kit::metadata;
     const auto &image = context.inferenceInfo.image;
-    const size_t maskBytes = image.width * image.height;
     const float scale =
         std::min(static_cast<float>(Side) / image.width, static_cast<float>(Side) / image.height);
     const float left = std::clamp(
@@ -292,10 +291,6 @@ Result<void> QueryResults::append(const Candidate &candidate,
         (candidate.bottom - image.letterboxTop) / scale, 0.0F, static_cast<float>(image.height));
     if (left >= right || top >= bottom) {
         return {};
-    }
-    if (masks.masks.size() >= MaxMaskBytes / maskBytes) {
-        return tl::unexpected(
-            OPK_ERROR(ErrorFlag::InvalidData, "Query masks exceed bounded output storage"));
     }
     const auto bitmap = reconstructMask(
         candidate, prepared.groupIds.size(), context.inferenceOutputTensors[0], prototypes, image);
@@ -371,7 +366,13 @@ Result<op::OpSignal> YoloeInstancePostprocessOp::process(op::OpChainContext &con
     results.association.session_id = context.inferencePrompt->sessionId;
     results.association.parent_id = context.inferenceInfo.parentId;
     try {
+        const auto &image = context.inferenceInfo.image;
+        const size_t maxMasks = MaxMaskBytes / (image.width * image.height);
         for (const auto &candidate : retained) {
+            // Keep complete results in score order when the frame's mask budget fills.
+            if (results.masks.masks.size() == maxMasks) {
+                break;
+            }
             if (const auto added = results.append(candidate, context, *prepared, *prototypes);
                 !added) {
                 return tl::unexpected(added.error());

@@ -31,6 +31,7 @@
 #include <limits>
 #include <nlohmann/json.hpp>
 #include <set>
+#include <span>
 #include <utility>
 
 namespace {
@@ -376,6 +377,33 @@ TEST_F(QueryModel, CombinedSwitchesEncodersAndPreservesDetectorResults) {
     EXPECT_NE(ambiguous.error().info.find("Ambiguous preparation format"), std::string::npos);
 }
 
+void checkFullMaskBudget(opk::op::Op &parser,
+                         opk::op::OpChainContext context,
+                         const std::span<float> predictions,
+                         const size_t anchors) {
+    // Move all nine boxes onto the image. Eight complete 4K masks fit in 64 MiB.
+    for (size_t anchor = 0; anchor < 9; ++anchor) {
+        predictions[anchors + anchor] = 320;
+        predictions[4 * anchors + anchor] = 1.0F - static_cast<float>(anchor) / 100.0F;
+    }
+    open_perception_kit::FrameResults crowded;
+    context.frameResults = &crowded;
+    ASSERT_TRUE(parser.process(context));
+    const auto keptBoxes = crowded.get<BoxDetectionsT>();
+    const auto keptMasks = crowded.get<InstanceSegmentationMasksT>();
+    const auto keptGroups = crowded.get<PromptAssociationT>();
+    ASSERT_TRUE(keptBoxes && keptMasks && keptGroups);
+    ASSERT_EQ((*keptBoxes)->detections.size(), 8);
+    ASSERT_EQ((*keptMasks)->masks.size(), 8);
+    ASSERT_EQ((*keptGroups)->matches.size(), 16);
+    for (size_t i = 0; i < 8; ++i) {
+        EXPECT_EQ((*keptBoxes)->detections[i]->confidence, predictions[4 * anchors + i]);
+        EXPECT_EQ((*keptGroups)->matches[2 * i]->object_id,
+                  (*keptBoxes)->detections[i]->object->id);
+        EXPECT_EQ((*keptGroups)->matches[2 * i + 1]->object_id, (*keptMasks)->masks[i]->object->id);
+    }
+}
+
 void QueryModel::runQueries(const bool visual) {
     if (visual) {
         std::ifstream input(assets / "expected-visual.json");
@@ -514,6 +542,8 @@ void QueryModel::runQueries(const bool visual) {
         const auto masks = clipped.get<InstanceSegmentationMasksT>();
         ASSERT_TRUE(masks);
         EXPECT_TRUE((*masks)->masks.empty());
+
+        ASSERT_NO_FATAL_FAILURE(checkFullMaskBudget(*parser, context, malformed, anchors));
         context.inferenceInfo.image = originalImage;
     }
     {
