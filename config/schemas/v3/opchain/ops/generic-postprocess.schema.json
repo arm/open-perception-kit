@@ -1,93 +1,10 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "urn:arm:opk:schema:generic-postprocess-op:v2",
-  "title": "GenericPostprocess Op v2",
+  "$id": "urn:arm:opk:schema:generic-postprocess-op:v3",
+  "title": "GenericPostprocess Op v3",
   "$defs": {
-    "pitchEstimation": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": [
-        "parser",
-        "outputTensorIndex",
-        "binCount",
-        "weightedRadius",
-        "activation",
-        "decoder",
-        "centsOffset",
-        "centsPerBin",
-        "referenceFrequencyHz",
-        "minFrequencyHz",
-        "maxFrequencyHz",
-        "periodicityThreshold",
-        "minimumRms"
-      ],
-      "properties": {
-        "parser": {
-          "const": "PitchEstimationParser"
-        },
-        "outputTensorIndex": {
-          "type": "integer",
-          "minimum": 0,
-          "maximum": 15
-        },
-        "binCount": {
-          "type": "integer",
-          "minimum": 1,
-          "maximum": 1048576
-        },
-        "weightedRadius": {
-          "type": "integer",
-          "minimum": 0,
-          "maximum": 1048576
-        },
-        "activation": {
-          "enum": [
-            "none",
-            "sigmoid"
-          ]
-        },
-        "decoder": {
-          "enum": [
-            "argmax",
-            "weightedArgmax"
-          ]
-        },
-        "centsOffset": {
-          "type": "number"
-        },
-        "centsPerBin": {
-          "type": "number",
-          "exclusiveMinimum": 0
-        },
-        "referenceFrequencyHz": {
-          "type": "number",
-          "exclusiveMinimum": 0
-        },
-        "minFrequencyHz": {
-          "type": "number",
-          "exclusiveMinimum": 0
-        },
-        "maxFrequencyHz": {
-          "type": "number",
-          "exclusiveMinimum": 0
-        },
-        "periodicityThreshold": {
-          "type": "number",
-          "minimum": 0,
-          "maximum": 1
-        },
-        "minimumRms": {
-          "type": "number",
-          "minimum": 0
-        },
-        "log": {
-          "type": "boolean",
-          "default": false
-        }
-      }
-    },
     "cameraContact": {
-      "title": "CameraContactParser attributes v2",
+      "title": "CameraContactParser attributes v3",
       "type": "object",
       "additionalProperties": false,
       "required": [
@@ -160,7 +77,7 @@
       ]
     },
     "dummy": {
-      "title": "DummyParser attributes v2",
+      "title": "DummyParser attributes v3",
       "type": "object",
       "additionalProperties": false,
       "required": [
@@ -177,7 +94,7 @@
       }
     },
     "gazeDetection": {
-      "title": "GazeDetectionParser attributes v2",
+      "title": "GazeDetectionParser attributes v3",
       "type": "object",
       "additionalProperties": false,
       "required": [
@@ -188,25 +105,25 @@
           "const": "GazeDetectionParser"
         },
         "angleBinWidthDeg": {
-          "$ref": "urn:arm:opk:schema:opchain-common:v2#/$defs/positiveFiniteFloat"
+          "$ref": "urn:arm:opk:schema:opchain-common:v3#/$defs/positiveFiniteFloat"
         }
       }
     },
     "objectEmbedding": {
-      "title": "ObjectEmbeddingParser attributes v2",
+      "title": "ObjectEmbeddingParser attributes v3",
       "type": "object",
       "additionalProperties": false,
       "required": ["parser"],
       "properties": {
         "parser": {"const": "ObjectEmbeddingParser"},
         "embeddingSpaceId": {
-          "$ref": "urn:arm:opk:schema:opchain-common:v2#/$defs/trimNonEmptyString",
+          "$ref": "urn:arm:opk:schema:opchain-common:v3#/$defs/trimNonEmptyString",
           "description": "Versioned semantic embedding-space identity. Omission leaves vectors unidentified and unavailable for matching."
         }
       }
     },
     "noConfig": {
-      "title": "No-config GenericPostprocess parser attributes v2",
+      "title": "No-config GenericPostprocess parser attributes v3",
       "type": "object",
       "additionalProperties": false,
       "required": [
@@ -223,7 +140,7 @@
       }
     },
     "imagenetClassification": {
-      "title": "ImageNetClassificationParser attributes v2",
+      "title": "ImageNetClassificationParser attributes v3",
       "type": "object",
       "additionalProperties": false,
       "required": [
@@ -234,17 +151,17 @@
           "const": "ImageNetClassificationParser"
         },
         "topK": {
-          "$ref": "urn:arm:opk:schema:opchain-common:v2#/$defs/positiveCount",
+          "$ref": "urn:arm:opk:schema:opchain-common:v3#/$defs/positiveCount",
           "default": 5
         },
         "confidenceThreshold": {
-          "$ref": "urn:arm:opk:schema:opchain-common:v2#/$defs/probability",
+          "$ref": "urn:arm:opk:schema:opchain-common:v3#/$defs/probability",
           "default": 0.01
         }
       }
     },
     "yolo26InstanceSegmentation": {
-      "title": "Yolo26InstanceSegmentationParser attributes v2",
+      "title": "Yolo26InstanceSegmentationParser attributes v3",
       "type": "object",
       "additionalProperties": false,
       "required": [
@@ -255,13 +172,13 @@
           "const": "Yolo26InstanceSegmentationParser"
         },
         "confidenceThreshold": {
-          "$ref": "urn:arm:opk:schema:opchain-common:v2#/$defs/probability",
+          "$ref": "urn:arm:opk:schema:opchain-common:v3#/$defs/probability",
           "default": 0.25
         }
       }
     },
     "modnetSegmentation": {
-      "title": "ModNetSegmentationParser attributes v2",
+      "title": "ModNetSegmentationParser attributes v3",
       "type": "object",
       "additionalProperties": false,
       "required": [
@@ -272,17 +189,17 @@
           "const": "ModNetSegmentationParser"
         },
         "thresholdLow": {
-          "$ref": "urn:arm:opk:schema:opchain-common:v2#/$defs/probability",
+          "$ref": "urn:arm:opk:schema:opchain-common:v3#/$defs/probability",
           "default": 0.2
         },
         "thresholdHigh": {
-          "$ref": "urn:arm:opk:schema:opchain-common:v2#/$defs/probability",
+          "$ref": "urn:arm:opk:schema:opchain-common:v3#/$defs/probability",
           "default": 0.8
         }
       }
     },
     "paddleOcrDbDetection": {
-      "title": "PaddleOcrDbDetectionParser attributes v2",
+      "title": "PaddleOcrDbDetectionParser attributes v3",
       "type": "object",
       "additionalProperties": false,
       "required": [
@@ -299,27 +216,27 @@
           "const": "PaddleOcrDbDetectionParser"
         },
         "binaryThreshold": {
-          "$ref": "urn:arm:opk:schema:opchain-common:v2#/$defs/probability"
+          "$ref": "urn:arm:opk:schema:opchain-common:v3#/$defs/probability"
         },
         "confidenceThreshold": {
-          "$ref": "urn:arm:opk:schema:opchain-common:v2#/$defs/probability"
+          "$ref": "urn:arm:opk:schema:opchain-common:v3#/$defs/probability"
         },
         "unclipRatio": {
-          "$ref": "urn:arm:opk:schema:opchain-common:v2#/$defs/positiveFiniteFloat"
+          "$ref": "urn:arm:opk:schema:opchain-common:v3#/$defs/positiveFiniteFloat"
         },
         "maxCandidates": {
-          "$ref": "urn:arm:opk:schema:opchain-common:v2#/$defs/positiveCount"
+          "$ref": "urn:arm:opk:schema:opchain-common:v3#/$defs/positiveCount"
         },
         "minBoxSize": {
-          "$ref": "urn:arm:opk:schema:opchain-common:v2#/$defs/positiveFiniteFloat"
+          "$ref": "urn:arm:opk:schema:opchain-common:v3#/$defs/positiveFiniteFloat"
         },
         "minExpandedBoxSize": {
-          "$ref": "urn:arm:opk:schema:opchain-common:v2#/$defs/positiveFiniteFloat"
+          "$ref": "urn:arm:opk:schema:opchain-common:v3#/$defs/positiveFiniteFloat"
         }
       }
     },
     "paddleOcrRecognition": {
-      "title": "PaddleOcrRecognitionParser attributes v2",
+      "title": "PaddleOcrRecognitionParser attributes v3",
       "type": "object",
       "additionalProperties": false,
       "required": [
@@ -331,12 +248,12 @@
           "const": "PaddleOcrRecognitionParser"
         },
         "dictionaryFile": {
-          "$ref": "urn:arm:opk:schema:opchain-common:v2#/$defs/localPath"
+          "$ref": "urn:arm:opk:schema:opchain-common:v3#/$defs/localPath"
         }
       }
     },
     "paddleOcrDetection": {
-      "title": "PaddleOcrDetectionParser attributes v2",
+      "title": "PaddleOcrDetectionParser attributes v3",
       "type": "object",
       "additionalProperties": false,
       "required": [
@@ -347,21 +264,21 @@
           "const": "PaddleOcrDetectionParser"
         },
         "thresholdLow": {
-          "$ref": "urn:arm:opk:schema:opchain-common:v2#/$defs/probability",
+          "$ref": "urn:arm:opk:schema:opchain-common:v3#/$defs/probability",
           "default": 0.6
         },
         "thresholdHigh": {
-          "$ref": "urn:arm:opk:schema:opchain-common:v2#/$defs/probability",
+          "$ref": "urn:arm:opk:schema:opchain-common:v3#/$defs/probability",
           "default": 0.8
         },
         "gamma": {
-          "$ref": "urn:arm:opk:schema:opchain-common:v2#/$defs/positiveFiniteFloat",
+          "$ref": "urn:arm:opk:schema:opchain-common:v3#/$defs/positiveFiniteFloat",
           "default": 0.5
         }
       }
     },
     "scrfd": {
-      "title": "ScrfdParser attributes v2",
+      "title": "ScrfdParser attributes v3",
       "type": "object",
       "additionalProperties": false,
       "required": [
@@ -372,11 +289,11 @@
           "const": "ScrfdParser"
         },
         "confidenceThreshold": {
-          "$ref": "urn:arm:opk:schema:opchain-common:v2#/$defs/probability",
+          "$ref": "urn:arm:opk:schema:opchain-common:v3#/$defs/probability",
           "default": 0.5
         },
         "iouThreshold": {
-          "$ref": "urn:arm:opk:schema:opchain-common:v2#/$defs/probability",
+          "$ref": "urn:arm:opk:schema:opchain-common:v3#/$defs/probability",
           "default": 0.4
         },
         "normalizeOutputCoordinates": {
@@ -384,13 +301,13 @@
           "default": false
         },
         "maxDetections": {
-          "$ref": "urn:arm:opk:schema:opchain-common:v2#/$defs/positiveCount",
+          "$ref": "urn:arm:opk:schema:opchain-common:v3#/$defs/positiveCount",
           "default": 100
         }
       }
     },
     "ultraface": {
-      "title": "UltrafaceParser attributes v2",
+      "title": "UltrafaceParser attributes v3",
       "type": "object",
       "additionalProperties": false,
       "required": [
@@ -401,11 +318,11 @@
           "const": "UltrafaceParser"
         },
         "confidenceThreshold": {
-          "$ref": "urn:arm:opk:schema:opchain-common:v2#/$defs/probability",
+          "$ref": "urn:arm:opk:schema:opchain-common:v3#/$defs/probability",
           "default": 0.5
         },
         "iouThreshold": {
-          "$ref": "urn:arm:opk:schema:opchain-common:v2#/$defs/probability",
+          "$ref": "urn:arm:opk:schema:opchain-common:v3#/$defs/probability",
           "default": 0.3
         },
         "normalizeOutputCoordinates": {
@@ -420,7 +337,7 @@
       }
     },
     "yolo": {
-      "title": "YoloParser attributes v2",
+      "title": "YoloParser attributes v3",
       "type": "object",
       "additionalProperties": false,
       "required": [
@@ -439,16 +356,16 @@
           "default": "centerClassScores"
         },
         "maxDetections": {
-          "$ref": "urn:arm:opk:schema:opchain-common:v2#/$defs/positiveCount",
+          "$ref": "urn:arm:opk:schema:opchain-common:v3#/$defs/positiveCount",
           "description": "Top class/anchor pairs retained by cornerClassScores before optional NMS.",
           "default": 300
         },
         "confidenceThreshold": {
-          "$ref": "urn:arm:opk:schema:opchain-common:v2#/$defs/probability",
+          "$ref": "urn:arm:opk:schema:opchain-common:v3#/$defs/probability",
           "default": 0.25
         },
         "iouThreshold": {
-          "$ref": "urn:arm:opk:schema:opchain-common:v2#/$defs/probability",
+          "$ref": "urn:arm:opk:schema:opchain-common:v3#/$defs/probability",
           "default": 0.45
         },
         "coordinatesAreNormalized": {
@@ -504,7 +421,7 @@
       ]
     },
     "yoloX": {
-      "title": "YoloXParser attributes v2",
+      "title": "YoloXParser attributes v3",
       "type": "object",
       "additionalProperties": false,
       "required": [
@@ -515,19 +432,19 @@
           "const": "YoloXParser"
         },
         "classCount": {
-          "$ref": "urn:arm:opk:schema:opchain-common:v2#/$defs/positiveCount",
+          "$ref": "urn:arm:opk:schema:opchain-common:v3#/$defs/positiveCount",
           "default": 80
         },
         "confidenceThreshold": {
-          "$ref": "urn:arm:opk:schema:opchain-common:v2#/$defs/probability",
+          "$ref": "urn:arm:opk:schema:opchain-common:v3#/$defs/probability",
           "default": 0.25
         },
         "iouThreshold": {
-          "$ref": "urn:arm:opk:schema:opchain-common:v2#/$defs/probability",
+          "$ref": "urn:arm:opk:schema:opchain-common:v3#/$defs/probability",
           "default": 0.45
         },
         "maxDetections": {
-          "$ref": "urn:arm:opk:schema:opchain-common:v2#/$defs/positiveCount",
+          "$ref": "urn:arm:opk:schema:opchain-common:v3#/$defs/positiveCount",
           "default": 100
         },
         "applyNms": {
@@ -673,13 +590,13 @@
           "const": "SmartTurnParser"
         },
         "threshold": {
-          "$ref": "urn:arm:opk:schema:opchain-common:v2#/$defs/probability",
+          "$ref": "urn:arm:opk:schema:opchain-common:v3#/$defs/probability",
           "default": 0.5
         }
       }
     },
     "retinaface": {
-      "title": "RetinaFaceParser attributes v2",
+      "title": "RetinaFaceParser attributes v3",
       "type": "object",
       "additionalProperties": false,
       "required": [
@@ -690,11 +607,11 @@
           "const": "RetinaFaceParser"
         },
         "confidenceThreshold": {
-          "$ref": "urn:arm:opk:schema:opchain-common:v2#/$defs/probability",
+          "$ref": "urn:arm:opk:schema:opchain-common:v3#/$defs/probability",
           "default": 0.6
         },
         "iouThreshold": {
-          "$ref": "urn:arm:opk:schema:opchain-common:v2#/$defs/probability",
+          "$ref": "urn:arm:opk:schema:opchain-common:v3#/$defs/probability",
           "default": 0.4
         }
       }
@@ -752,6 +669,89 @@
             "type": "string",
             "minLength": 1
           }
+        }
+      }
+    },
+    "pitchEstimation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "parser",
+        "outputTensorIndex",
+        "binCount",
+        "weightedRadius",
+        "activation",
+        "decoder",
+        "centsOffset",
+        "centsPerBin",
+        "referenceFrequencyHz",
+        "minFrequencyHz",
+        "maxFrequencyHz",
+        "periodicityThreshold",
+        "minimumRms"
+      ],
+      "properties": {
+        "parser": {
+          "const": "PitchEstimationParser"
+        },
+        "outputTensorIndex": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 15
+        },
+        "binCount": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1048576
+        },
+        "weightedRadius": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1048576
+        },
+        "activation": {
+          "enum": [
+            "none",
+            "sigmoid"
+          ]
+        },
+        "decoder": {
+          "enum": [
+            "argmax",
+            "weightedArgmax"
+          ]
+        },
+        "centsOffset": {
+          "type": "number"
+        },
+        "centsPerBin": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "referenceFrequencyHz": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "minFrequencyHz": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "maxFrequencyHz": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "periodicityThreshold": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "minimumRms": {
+          "type": "number",
+          "minimum": 0
+        },
+        "log": {
+          "type": "boolean",
+          "default": false
         }
       }
     },
@@ -825,7 +825,7 @@
   "if": {
     "properties": {
       "id": {
-        "const": "opk-std-ops/GenericPostprocess"
+        "pattern": "^opk-std-ops/[^/]+/GenericPostprocess$"
       }
     },
     "required": [

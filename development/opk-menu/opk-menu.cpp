@@ -242,7 +242,7 @@ static void print_missing_file_message(const FileCheckSummary &summary, bool int
     }
     if (summary.missingExecuTorchPlugin) {
         opk::log::instantInfo(
-            "ExecuTorch model detected, but the ExecuTorch OPK ops plugin was not found.\n");
+            "ExecuTorch operation detected, but the ExecuTorch OPK ops plugin was not found.\n");
         opk::log::instantInfo("Build OPK with ExecuTorch support enabled before running this "
                               "pipeline. Check the documentation for details.\n");
     }
@@ -256,22 +256,22 @@ static void print_missing_file_message(const FileCheckSummary &summary, bool int
 static FileCheckSummary print_discovered_files(std::string_view expanded_pipeline) {
     FileCheckSummary summary;
     std::set<std::string, std::less<>> printed_model_files;
-    std::vector<std::string> discovered_model_files;
+    bool requiresExecuTorch = false;
     for (const auto &opchain_path : opk::menu::discover_opchain_paths(expanded_pipeline)) {
-        auto model_files = opk::menu::discover_model_files(opchain_path);
-        if (!model_files.has_value()) {
+        const auto dependencies = opk::menu::discover_opchain_dependencies(opchain_path);
+        if (!dependencies) {
             opk::log::instantError(
-                "Model discovery failed for {}: {}\n", opchain_path, model_files.error().info);
+                "Model discovery failed for {}: {}\n", opchain_path, dependencies.error().info);
             ++summary.missingModelFiles;
             continue;
         }
 
-        for (const auto &model_file : *model_files) {
+        requiresExecuTorch = requiresExecuTorch || dependencies->requiresExecuTorch;
+        for (const auto &model_file : dependencies->modelFiles) {
             if (!printed_model_files.insert(model_file).second)
                 continue;
 
             summary.discoveredFiles = true;
-            discovered_model_files.push_back(model_file);
             const bool exists = file_exists(model_file);
             if (!exists)
                 ++summary.missingModelFiles;
@@ -279,14 +279,11 @@ static FileCheckSummary print_discovered_files(std::string_view expanded_pipelin
         }
     }
 
-    if (const auto executorch_status =
-            opk::menu::check_executorch_dependency(discovered_model_files, ops_path());
-        executorch_status.required) {
+    if (requiresExecuTorch) {
+        const auto plugin = opk::menu::check_executorch_dependency(ops_path());
         summary.discoveredFiles = true;
-        if (!executorch_status.pluginFound)
-            summary.missingExecuTorchPlugin = true;
-        print_file_status(
-            "ExecuTorch plugin", executorch_status.pluginPath, executorch_status.pluginFound);
+        summary.missingExecuTorchPlugin = !plugin.pluginFound;
+        print_file_status("ExecuTorch plugin", plugin.pluginPath, plugin.pluginFound);
     }
 
     for (const auto &media_file : opk::menu::discover_media_files(expanded_pipeline)) {

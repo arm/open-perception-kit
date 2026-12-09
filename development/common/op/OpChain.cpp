@@ -207,7 +207,7 @@ opk::Result<void> OpChain::setupFromDescriptor(const opk::op::OpChainDescriptor 
         if (opk::utf8::count(op.id, '/') != 1) {
             return tl::unexpected(
                 OPK_ERROR(opk::ErrorFlag::InvalidData,
-                          fmt::format("Op id must be library/op, but found: [{}]", op.id)));
+                          fmt::format("Invalid library/operation factory key: [{}]", op.id)));
         }
 
         const std::string libName = opk::utf8::split(op.id, "/")[0];
@@ -231,6 +231,11 @@ opk::Result<void> OpChain::setupFromDescriptor(const opk::op::OpChainDescriptor 
                 ExecutionSelection::operationError(*opRef, configureResult.error()));
         }
 
+        if (!opRef->supportsStageRole(op.role)) {
+            return tl::unexpected(OPK_ERROR(
+                ErrorFlag::InvalidOpChain, "Unsupported stage role in Op ID: " + op.qualifiedId()));
+        }
+
         add(opRef);
     }
 
@@ -239,8 +244,13 @@ opk::Result<void> OpChain::setupFromDescriptor(const opk::op::OpChainDescriptor 
         return tl::unexpected(std::move(chainBindResult.error()));
     }
 
-    if (const auto result = executionSelection->prepareDevices(opPtrs); !result)
-        return result;
+    for (size_t index = 0; index < opPtrs.size(); ++index) {
+        const auto result =
+            executionSelection->prepareDevice(*opPtrs[index], descriptor.ops[index].role);
+        if (!result) {
+            return result;
+        }
+    }
 
     opk::log::info("{}", opk::log::tools::enframe(this->toString(), "OpChain"));
     opk::log::notice("OpChain is valid\n");

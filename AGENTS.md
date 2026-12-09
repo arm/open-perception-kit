@@ -155,7 +155,7 @@ Useful checked-in examples:
 ### Add Python postprocessing
 
 Use the repository skill `$author-opk-python-postprocessor` for trusted Python
-postprocessors executed through `opk-python-ops/PythonScript`.
+postprocessors executed through `opk-python-ops/postprocess/PythonScript`.
 
 Start in:
 

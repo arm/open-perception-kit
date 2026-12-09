@@ -44,8 +44,8 @@ ONNX_VERSION_PREFIX, ONNX_VERSION_PATCH = ONNX_VERSION.rsplit(".", 1)
 OTHER_ONNX_VERSION = f"{ONNX_VERSION_PREFIX}.{int(ONNX_VERSION_PATCH) + 1}"
 MODEL_DESCRIPTOR = "model.json"
 ONNX_MODEL_FILE = "model.onnx"
-ONNX_INFERENCE_OP = "opk-onnx-ops/Inference"
-EXECUTORCH_INFERENCE_OP = "opk-executorch-ops/Inference"
+ONNX_INFERENCE_OP = "opk-onnx-ops/inference/Inference"
+EXECUTORCH_INFERENCE_OP = "opk-executorch-ops/inference/Inference"
 OPCHAINS_DIR = Path("config/opchains")
 PLUGIN_DIR = Path("lib/gstreamer-1.0")
 SOURCE_COMMIT = "a" * 40
@@ -113,7 +113,7 @@ def add_model(repo_root: Path, model_id: str, filename: str, op_id: str) -> None
 def add_release_models(repo_root: Path) -> None:
     for model_id, (backend, suffix) in release_tool.RELEASE_MODELS.items():
         add_model(repo_root, model_id, f"model{suffix}", backend)
-    for relative in ("v1/model.schema.json", "v1/pipeline.schema.json", "v2/model.schema.json", "v2/opchain.schema.json"):
+    for relative in ("v1/model.schema.json", "v1/pipeline.schema.json", "v2/model.schema.json", "v3/opchain.schema.json"):
         schema = repo_root / "config/schemas" / relative
         schema.parent.mkdir(parents=True, exist_ok=True)
         schema.write_text("{}\n", encoding="utf-8")
@@ -1096,7 +1096,7 @@ class ReleaseToolTests(unittest.TestCase):
             repo_root = root / "source"
             (repo_root / OPCHAINS_DIR).mkdir(parents=True)
             add_release_models(repo_root)
-            nested_schema = repo_root / "config/schemas/v2/opchain/common.schema.json"
+            nested_schema = repo_root / "config/schemas/v3/opchain/common.schema.json"
             nested_schema.parent.mkdir(parents=True)
             nested_schema.write_bytes(b'{"title": "common"}\n')
             legacy_schema = repo_root / "metadata/api/perception.schema.json"
@@ -1108,7 +1108,7 @@ class ReleaseToolTests(unittest.TestCase):
                 SimpleNamespace(repo_root=str(repo_root), stage_root=str(package_root))
             )
             packaged_schema = (
-                package_root / "share/opk/schemas/json/v2/opchain/common.schema.json"
+                package_root / "share/opk/schemas/json/v3/opchain/common.schema.json"
             )
             self.assertEqual(packaged_schema.read_bytes(), nested_schema.read_bytes())
             self.assertTrue(
@@ -1135,7 +1135,7 @@ class ReleaseToolTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             schemas = root / "share/opk/schemas/json"
-            required = ("v1/pipeline.schema.json", "v2/model.schema.json", "v2/opchain.schema.json")
+            required = ("v1/pipeline.schema.json", "v2/model.schema.json", "v3/opchain.schema.json")
             for relative in required:
                 path = schemas / relative
                 path.parent.mkdir(parents=True, exist_ok=True)
@@ -1158,8 +1158,8 @@ class ReleaseToolTests(unittest.TestCase):
             shutil.copytree(REPO_ROOT / "config/schemas", schemas)
             release_tool.validate_release_payload(root, None)
 
-            (schemas / "v2/opchain/common.schema.json").unlink()
-            with self.assertRaisesRegex(RuntimeError, "urn:arm:opk:schema:opchain-common:v2"):
+            (schemas / "v3/opchain/common.schema.json").unlink()
+            with self.assertRaisesRegex(RuntimeError, "urn:arm:opk:schema:opchain-common:v3"):
                 release_tool.validate_release_payload(root, None)
 
     def test_rejects_unsafe_descriptor_schema_trees(self) -> None:
@@ -1189,7 +1189,7 @@ class ReleaseToolTests(unittest.TestCase):
             schemas = package_root / "share/opk/schemas/json"
             shutil.copytree(REPO_ROOT / "config/schemas", schemas)
             release_tool.validate_release_payload(package_root, None)
-            for relative in ("v2/opchain/common.schema.json", "v2/opchain/ops/generic-postprocess.schema.json"):
+            for relative in ("v3/opchain/common.schema.json", "v3/opchain/ops/generic-postprocess.schema.json"):
                 with self.subTest(missing=relative):
                     missing = schemas / relative
                     contents = missing.read_bytes()
@@ -1203,8 +1203,8 @@ class ReleaseToolTests(unittest.TestCase):
             root = Path(temporary)
             add_release_models(root)
             schemas = root / "config/schemas"
-            entry = schemas / "v2/opchain.schema.json"
-            common = schemas / "v2/common.schema.json"
+            entry = schemas / "v3/opchain.schema.json"
+            common = schemas / "v3/common.schema.json"
             release_tool.write_json(common, {
                 "$id": "urn:test:common",
                 "$defs": {"value": {"$anchor": "value", "type": "string"}},

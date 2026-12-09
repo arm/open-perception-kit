@@ -1,6 +1,6 @@
 ---
 name: author-opk-python-postprocessor
-description: Author and integrate trusted, model-local Python postprocessors using `opk-python-ops/PythonScript`. Use when adding or modifying an OPK PythonScript Op, Python guest postprocessor, tensor-processing script, stateful Python inference callback, model opchain integration, demonstrational pipeline, or related tests and documentation. Do not use for embedded Python runtime or bridge implementation changes, external SDK consumers, or new Open Perception Kit payload schemas.
+description: Author and integrate trusted, model-local Python postprocessors using `opk-python-ops/postprocess/PythonScript`. Use when adding or modifying an OPK PythonScript Op, Python guest postprocessor, tensor-processing script, stateful Python inference callback, model opchain integration, demonstrational pipeline, or related tests and documentation. Do not use for embedded Python runtime or bridge implementation changes, external SDK consumers, or new Open Perception Kit payload schemas.
 ---
 <!--
 SPDX-FileCopyrightText: Copyright 2026 Arm Limited and/or its affiliates
@@ -74,7 +74,7 @@ checked-in example.
   changes to script references or annotations. Start new files at `"1.0.0"`.
   A major mismatch fails; a minor mismatch warns and continues; patch is ignored
   at runtime. See `docs/public/concepts/configuration-compatibility.md`.
-- Add `opk-python-ops/PythonScript` after the inference operation whose tensors
+- Add `opk-python-ops/postprocess/PythonScript` after the inference operation whose tensors
   the script consumes.
 - Set a stable, descriptive `instanceId` when the script emits payloads.
 - Keep `script` and `pythonPaths` relative to the opchain when possible.

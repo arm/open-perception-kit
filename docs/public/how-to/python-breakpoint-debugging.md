@@ -24,7 +24,7 @@ limitations under the License.
 # Debug Python Scripts with Breakpoints
 
 Attach `debugpy` to the GStreamer process running an
-`opk-python-ops/PythonScript` callback. Then set a breakpoint in the editor and
+`opk-python-ops/postprocess/PythonScript` callback. Then set a breakpoint in the editor and
 inspect the inference outputs. The callback stays unchanged.
 
 Start with the OPK video pipeline you created and attach after it starts

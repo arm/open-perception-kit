@@ -397,12 +397,12 @@ class TestOpkMenuCliDiagnostics(unittest.TestCase):
             (model_dir / "opchain.json").write_text(
                 json.dumps(
                     {
-                        "version": "2.0.0",
+                        "version": "3.0.0",
                         "name": "missing",
                         "description": "Missing files.",
                         "ops": [
                             {
-                                "id": "opk-future-ops/Inference",
+                                "id": "opk-future-ops/inference/Inference",
                                 "attributes": {"modelDescriptor": "model.json"},
                             }
                         ],
@@ -447,6 +447,11 @@ class TestOpkMenuCliDiagnostics(unittest.TestCase):
         self.assertEqual(result.stderr, "")
 
     def test_missing_executorch_plugin_stops_before_pipeline_setup(self) -> None:
+        for library in ("opk-executorch-ops", "opk-executorch-ops.so"):
+            with self.subTest(library=library):
+                self.check_missing_executorch_plugin(library)
+
+    def check_missing_executorch_plugin(self, library: str) -> None:
         with tempfile.TemporaryDirectory() as tmpdir:
             project_root = Path(tmpdir)
             pipeline_dir = project_root / "config" / "pipelines"
@@ -457,13 +462,13 @@ class TestOpkMenuCliDiagnostics(unittest.TestCase):
             model_dir.mkdir(parents=True)
             plugin_dir.mkdir(parents=True)
             ops_dir.mkdir(parents=True)
-            (model_dir / "model.pte").write_bytes(b"model")
+            (model_dir / "compiled-model.bin").write_bytes(b"model")
             (model_dir / "model.json").write_text(
                 json.dumps(
                     {
                         "version": "2.0.0",
                         "name": "executorch",
-                        "modelFile": "model.pte",
+                        "modelFile": "compiled-model.bin",
                         "dynamicOutput": True,
                         "inputTensors": [
                             {
@@ -479,12 +484,12 @@ class TestOpkMenuCliDiagnostics(unittest.TestCase):
             (model_dir / "opchain.json").write_text(
                 json.dumps(
                     {
-                        "version": "2.0.0",
+                        "version": "3.0.0",
                         "name": "executorch",
                         "description": "ExecuTorch plugin check.",
                         "ops": [
                             {
-                                "id": "opk-executorch-ops/Inference",
+                                "id": f"{library}/inference/Inference",
                                 "attributes": {"modelDescriptor": "model.json"},
                             }
                         ],
@@ -508,10 +513,10 @@ class TestOpkMenuCliDiagnostics(unittest.TestCase):
 
         plugin = ops_dir / "opk-executorch-ops.so"
         self.assertEqual(result.returncode, 1)
-        self.assertIn(f"Model: OK {model_dir / 'model.pte'}", result.stdout)
+        self.assertIn(f"Model: OK {model_dir / 'compiled-model.bin'}", result.stdout)
         self.assertIn(f"ExecuTorch plugin: MISSING {plugin}", result.stdout)
         self.assertIn(
-            "ExecuTorch model detected, but the ExecuTorch OPK ops plugin was not found.",
+            "ExecuTorch operation detected, but the ExecuTorch OPK ops plugin was not found.",
             result.stdout,
         )
         self.assertIn("Build OPK with ExecuTorch support enabled", result.stdout)

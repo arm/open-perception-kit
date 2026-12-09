@@ -67,6 +67,14 @@ TEST(ConfigValidator, RepositoryReportsMissingSchemaAndDescriptorDirectory) {
     EXPECT_TRUE(hasRule(report, "repository.discovery"));
 }
 
+TEST(ConfigValidator, RepositoryReportsMissingQualifiedIdSchema) {
+    const TemporaryRepository repository;
+    const auto idSchema = repository.root() / "config/schemas/v3/opchain/id.schema.json";
+    ASSERT_TRUE(std::filesystem::remove(idSchema));
+    const auto report = opk::config::detail::validateRepository(repository.root());
+    EXPECT_TRUE(hasRule(report, "schema.read"));
+}
+
 TEST(ConfigValidator, RepositoryRejectsUnknownDescriptorFilename) {
     TemporaryRepository repository;
     std::ofstream(repository.root() / "config/models/first/descriptor.json") << "{}";

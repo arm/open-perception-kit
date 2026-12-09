@@ -288,11 +288,29 @@ DocumentResult validateDocument(std::string_view json,
             return Descriptor{std::move(descriptor)};
         }
 
+        // Jsoncons matches C strings; reject hidden suffixes before splitting the ID.
+        for (const auto &[index, operation] : projection.at("ops").items()) {
+            const auto &id = operation.at("id").get_ref<const std::string &>();
+            if (id.find('\0') != std::string::npos) {
+                report.issues.push_back(makeIssue("opchain.v3.op-id-control",
+                                                  ValidationPhase::Descriptor,
+                                                  source,
+                                                  std::format("/ops/{}/id", index),
+                                                  "operation ID must not contain NUL bytes"));
+            }
+        }
+        if (!report.ok()) {
+            return tl::unexpected{std::move(report)};
+        }
         auto descriptor = projection.get<opk::op::OpChainDescriptor>();
-        report = validateOpChainV2(descriptor, source);
+        report = validateOpChainV3(descriptor, source);
         if (!report.ok())
             return tl::unexpected{std::move(report)};
         return Descriptor{std::move(descriptor)};
+    } catch (const std::invalid_argument &error) {
+        report.issues.push_back(
+            makeIssue("projection.typed", ValidationPhase::Descriptor, source, "", error.what()));
+        return tl::unexpected{std::move(report)};
     } catch (const nlohmann::json::exception &error) {
         report.issues.push_back(
             makeIssue("projection.typed", ValidationPhase::Descriptor, source, "", error.what()));

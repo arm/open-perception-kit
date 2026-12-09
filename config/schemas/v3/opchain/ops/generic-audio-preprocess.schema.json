@@ -1,11 +1,11 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "urn:arm:opk:schema:generic-audio-preprocess-op:v2",
-  "title": "GenericAudioPreprocess Op v2",
+  "$id": "urn:arm:opk:schema:generic-audio-preprocess-op:v3",
+  "title": "GenericAudioPreprocess Op v3",
   "if": {
     "properties": {
       "id": {
-        "const": "opk-std-ops/GenericAudioPreprocess"
+        "pattern": "^opk-std-ops/[^/]+/GenericAudioPreprocess$"
       }
     },
     "required": [
@@ -19,7 +19,7 @@
         "additionalProperties": false,
         "properties": {
           "inputAudioSourceName": {
-            "$ref": "urn:arm:opk:schema:opchain-common:v2#/$defs/trimNonEmptyString",
+            "$ref": "urn:arm:opk:schema:opchain-common:v3#/$defs/trimNonEmptyString",
             "default": "pipelineAudioData"
           },
           "inputAudioTensorIndex": {

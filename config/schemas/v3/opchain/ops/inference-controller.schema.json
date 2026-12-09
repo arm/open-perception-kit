@@ -1,11 +1,11 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "urn:arm:opk:schema:inference-controller-op:v2",
-  "title": "InferenceController Op v2",
+  "$id": "urn:arm:opk:schema:inference-controller-op:v3",
+  "title": "InferenceController Op v3",
   "if": {
     "properties": {
       "id": {
-        "const": "opk-std-ops/InferenceController"
+        "pattern": "^opk-std-ops/[^/]+/InferenceController$"
       }
     },
     "required": [

@@ -17,12 +17,17 @@
 
 #include <gtest/gtest.h>
 
+#include <filesystem>
+#include <fstream>
 #include <map>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
 #include "model_manager.h"
+#include "op/OpChainDescriptor.h"
+#include "opk/ModelDescriptor.h"
 
 TEST(ModelManager, ReportsOptionalDisplayMetadata) {
     gst_init(nullptr, nullptr);
@@ -151,4 +156,81 @@ TEST(ModelManager, KeepsRuntimeMetadataForDuplicateInternalNames) {
               secondData.m_interface.m_providedOutputs);
     EXPECT_EQ(retainedModel.getInterface().m_upstreamInputProviders,
               secondData.m_interface.m_upstreamInputProviders);
+}
+
+TEST(ModelManager, DiscoversInstalledModelsByInferenceRole) {
+    gst_init(nullptr, nullptr);
+    const char *const previousRoot = g_getenv("OPK_PROJECT_ROOT");
+    const auto savedRoot = previousRoot ? std::optional<std::string>(previousRoot) : std::nullopt;
+    g_autofree gchar *temporaryRoot = g_dir_make_tmp("opk-model-discovery-XXXXXX", nullptr);
+    ASSERT_NE(temporaryRoot, nullptr);
+    const auto modelDirectory =
+        std::filesystem::path(temporaryRoot) / "config" / "models" / "custom";
+    std::filesystem::create_directories(modelDirectory);
+    std::ofstream(modelDirectory / "model.json") << R"({
+        "version": "2.0.0", "name": "custom", "modelFile": "model.bin",
+        "dynamicOutput": true,
+        "inputTensors": [{"shape": [1], "dataKind": "RawTensorData", "valueType": "Float32"}]
+    })";
+    std::ofstream(modelDirectory / "model.bin") << "installed";
+    std::ofstream(modelDirectory / "model-encoder.json") << R"({
+        "version": "2.0.0", "name": "encoder", "modelFile": "encoder.bin",
+        "dynamicOutput": true,
+        "inputTensors": [{"shape": [1], "dataKind": "RawTensorData", "valueType": "Float32"}]
+    })";
+    std::ofstream(modelDirectory / "encoder.bin") << "installed";
+    const auto embeddedDirectory = modelDirectory.parent_path() / "embedded";
+    std::filesystem::create_directories(embeddedDirectory);
+    std::ofstream(embeddedDirectory / "opchain.json") << R"({
+        "version": "3.0.0", "name": "embedded", "description": "Unverifiable vendor artifact",
+        "ops": [{"id": "vendor/inference/Embedded"}]
+    })";
+    const auto chainPath = modelDirectory / "opchain.json";
+    std::ofstream(chainPath) << R"({
+        "version": "3.0.0", "name": "custom", "description": "Role-based discovery",
+        "ops": [{"id": "vendor/intermediate-process/Prepare", "attributes": {"modelDescriptor": "model-encoder.json"}},
+                {"id": "custom-runtime/inference/Execute",
+                 "attributes": {"modelDescriptor": "model.json"}}]
+    })";
+    g_setenv("OPK_PROJECT_ROOT", temporaryRoot, true);
+    g_autoptr(GstElement) sink = gst_element_factory_make("fakesink", nullptr);
+    ModelManager manager(sink);
+    manager.refreshAvailableModels();
+    const auto installedModels = manager.getAvailableModels();
+    const auto installedDescriptor = opk::op::OpChainDescriptor::fromFile(chainPath.string());
+    const auto modelDescriptor =
+        opk::ModelDescriptor::fromFile((modelDirectory / "model.json").string());
+
+    std::filesystem::remove(modelDirectory / "encoder.bin");
+    manager.refreshAvailableModels();
+    const auto missingEncoderModels = manager.getAvailableModels();
+    std::ofstream(modelDirectory / "encoder.bin") << "installed";
+    std::filesystem::remove(modelDirectory / "model.bin");
+    manager.refreshAvailableModels();
+    const auto missingModels = manager.getAvailableModels();
+
+    std::ofstream(modelDirectory / "model.bin") << "installed";
+    std::ofstream(chainPath) << R"({
+        "version": "3.0.0", "name": "custom", "description": "No inference stage",
+        "ops": [{"id": "custom-runtime/intermediate-process/Execute",
+                 "attributes": {"modelDescriptor": "model.json"}}]
+    })";
+    manager.refreshAvailableModels();
+    const auto nonInferenceModels = manager.getAvailableModels();
+    const auto nonInferenceDescriptor = opk::op::OpChainDescriptor::fromFile(chainPath.string());
+    if (savedRoot) {
+        g_setenv("OPK_PROJECT_ROOT", savedRoot->c_str(), true);
+    } else {
+        g_unsetenv("OPK_PROJECT_ROOT");
+    }
+    std::filesystem::remove_all(temporaryRoot);
+
+    ASSERT_TRUE(installedDescriptor.has_value()) << installedDescriptor.error().info;
+    ASSERT_TRUE(modelDescriptor.has_value()) << modelDescriptor.error().info;
+    ASSERT_EQ(installedModels.size(), 1);
+    EXPECT_TRUE(installedModels.contains(chainPath.string()));
+    EXPECT_TRUE(missingModels.empty());
+    EXPECT_TRUE(missingEncoderModels.empty());
+    EXPECT_TRUE(nonInferenceModels.empty());
+    EXPECT_TRUE(nonInferenceDescriptor.has_value());
 }

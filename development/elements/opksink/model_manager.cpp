@@ -53,10 +53,14 @@ OpChainMetadata extractModelMetadata(const opk::op::OpChainDescriptor &descripto
 bool hasInstalledModels(const opk::op::OpChainDescriptor &descriptor) {
     bool hasInference = false;
     for (const auto &operation : descriptor.ops) {
-        if (!opk::op::isInferenceOpId(operation.id)) {
+        const bool isInference = operation.role == opk::op::StageRole::Inference;
+        if (!operation.attributes.contains("modelDescriptor")) {
+            if (isInference) {
+                return false;
+            }
             continue;
         }
-        hasInference = true;
+        hasInference = hasInference || isInference;
         const auto model =
             opk::ModelDescriptor::fromFile(operation.attributes.getString("modelDescriptor"));
         std::error_code error;

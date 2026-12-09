@@ -44,7 +44,7 @@ std::string normalized_absolute_path(const std::filesystem::path &path) {
 
 } // namespace
 
-TEST(OpkMenuDiscover, FindsUniqueSupportedModelFilesFromOpChain) {
+TEST(OpkMenuDiscover, ChecksAllDeclaredModelsWithoutInferringPluginsFromSuffixes) {
     const auto root = std::filesystem::path("opk_menu_discover_test");
     const auto opchain_directory = root / "opchains";
     const auto models_directory = root / "models";
@@ -55,37 +55,41 @@ TEST(OpkMenuDiscover, FindsUniqueSupportedModelFilesFromOpChain) {
     write_model_descriptor(models_directory / "pte" / "model.json", "model.pte");
     write_model_descriptor(models_directory / "vgf" / "model.json", "model.vgf");
     write_model_descriptor(models_directory / "vgf-uppercase" / "model.json", "model.VGF");
-    write_model_descriptor(models_directory / "ignored" / "model.json", "labels.txt");
+    write_model_descriptor(models_directory / "vendor" / "model.json", "encoder.bin");
 
     const auto opchain_path = opchain_directory / "opchain.json";
     std::ofstream(opchain_path) << nlohmann::json{
-        {"version", "2.0.0"},
+        {"version", "3.0.0"},
         {"name", "discover"},
         {"description", "Discover model files."},
         {"ops",
-         {{{"id", "opk-future-ops/Inference"},
+         {{{"id", "opk-future-ops/inference/Inference"},
            {"attributes", {{"modelDescriptor", "../models/onnx/model.json"}}}},
-          {{"id", "opk-future-ops/Inference"},
+          {{"id", "vendor/intermediate-process/Prepare"},
            {"attributes", {{"modelDescriptor", "../models/pte/model.json"}}}},
-          {{"id", "opk-mlwl-ops/Inference"},
+          {{"id", "vendor/inference/Embedded"}},
+          {{"id", "opk-mlwl-ops/inference/Inference"},
            {"attributes", {{"modelDescriptor", "../models/vgf/model.json"}}}},
-          {{"id", "opk-mlwl-ops/Inference"},
+          {{"id", "opk-mlwl-ops/inference/Inference"},
            {"attributes", {{"modelDescriptor", "../models/vgf-uppercase/model.json"}}}},
-          {{"id", "opk-future-ops/Inference"},
-           {"attributes", {{"modelDescriptor", "../models/ignored/model.json"}}}},
-          {{"id", "opk-future-ops/Inference"},
+          {{"id", "opk-future-ops/inference/Inference"},
+           {"attributes", {{"modelDescriptor", "../models/vendor/model.json"}}}},
+          {{"id", "opk-future-ops/inference/Inference"},
            {"attributes", {{"modelDescriptor", "../models/onnx/model.json"}}}}}},
     };
 
-    const auto model_files = opk::menu::discover_model_files(opchain_path.string());
+    const auto dependencies = opk::menu::discover_opchain_dependencies(opchain_path.string());
 
-    ASSERT_TRUE(model_files.has_value()) << model_files.error().toString();
-    ASSERT_EQ(model_files->size(), 4U);
-    EXPECT_EQ((*model_files)[0], normalized_absolute_path(models_directory / "onnx/model.onnx"));
-    EXPECT_EQ((*model_files)[1], normalized_absolute_path(models_directory / "pte/model.pte"));
-    EXPECT_EQ((*model_files)[2], normalized_absolute_path(models_directory / "vgf/model.vgf"));
-    EXPECT_EQ((*model_files)[3],
+    ASSERT_TRUE(dependencies.has_value()) << dependencies.error().toString();
+    EXPECT_FALSE(dependencies->requiresExecuTorch);
+    const auto &model_files = dependencies->modelFiles;
+    ASSERT_EQ(model_files.size(), 5U);
+    EXPECT_EQ(model_files[0], normalized_absolute_path(models_directory / "onnx/model.onnx"));
+    EXPECT_EQ(model_files[1], normalized_absolute_path(models_directory / "pte/model.pte"));
+    EXPECT_EQ(model_files[2], normalized_absolute_path(models_directory / "vgf/model.vgf"));
+    EXPECT_EQ(model_files[3],
               normalized_absolute_path(models_directory / "vgf-uppercase/model.VGF"));
+    EXPECT_EQ(model_files[4], normalized_absolute_path(models_directory / "vendor/encoder.bin"));
 
     std::filesystem::remove_all(root);
 }
@@ -113,33 +117,16 @@ TEST(OpkMenuDiscover, FindsOpChainsAndMediaFilesFromPipelineString) {
     EXPECT_EQ(media_files[3], "/work/data/images/frame.png");
 }
 
-TEST(OpkMenuDiscover, ChecksExecuTorchPluginWhenPteModelIsReferenced) {
+TEST(OpkMenuDiscover, RequiresExecuTorchPluginForItsDeclaredOperation) {
     const auto root = std::filesystem::path("opk_menu_discover_executorch_test");
-    const auto plugin_directory = root / "plugins";
-    std::filesystem::remove_all(root);
-    std::filesystem::create_directories(plugin_directory);
-
-    const std::vector<std::string> onnx_models{"/work/model.onnx"};
-    const auto not_required =
-        opk::menu::check_executorch_dependency(onnx_models, plugin_directory.string());
-    EXPECT_FALSE(not_required.required);
-    EXPECT_FALSE(not_required.pluginFound);
-    EXPECT_TRUE(not_required.pluginPath.empty());
-
-    const std::vector<std::string> executorch_models{"/work/model.pte"};
-    const auto missing =
-        opk::menu::check_executorch_dependency(executorch_models, plugin_directory.string());
-    ASSERT_TRUE(missing.required);
-    EXPECT_FALSE(missing.pluginFound);
-    EXPECT_EQ(missing.pluginPath,
-              normalized_absolute_path(plugin_directory / "opk-executorch-ops.so"));
-
-    std::ofstream(plugin_directory / "opk-executorch-ops.so") << "plugin";
-    const auto present =
-        opk::menu::check_executorch_dependency(executorch_models, plugin_directory.string());
-    ASSERT_TRUE(present.required);
-    EXPECT_TRUE(present.pluginFound);
-    EXPECT_EQ(present.pluginPath, missing.pluginPath);
-
+    std::filesystem::create_directories(root);
+    write_model_descriptor(root / "model.json", "custom.bin");
+    const auto path = root / "opchain.json";
+    std::ofstream(path) << R"({"version":"3.0.0","name":"test","description":"ExecuTorch",
+        "ops":[{"id":"opk-executorch-ops/inference/Inference",
+        "attributes":{"modelDescriptor":"model.json"}}]})";
+    const auto dependencies = opk::menu::discover_opchain_dependencies(path.string());
+    ASSERT_TRUE(dependencies) << dependencies.error().toString();
+    EXPECT_TRUE(dependencies->requiresExecuTorch);
     std::filesystem::remove_all(root);
 }

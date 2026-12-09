@@ -40,7 +40,7 @@ class ExecutionSelection {
     /** Add CPU-selection guidance to GPU failures; preserve errors from other Ops. */
     static Error operationError(const Op &operation, const Error &error);
     /** Start GPU setup after all Ops have been bound. */
-    Result<void> prepareDevices(const std::vector<Op *> &ops);
+    Result<void> prepareDevice(Op &operation, const StageRole role);
     /** Wait for device setup, or return false while it is pending when waitForDeviceSetup is false.
      */
     Result<bool> prepareFrame(const bool waitForDeviceSetup);

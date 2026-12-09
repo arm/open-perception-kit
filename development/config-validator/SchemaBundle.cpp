@@ -43,7 +43,8 @@ std::string relativeSource(const std::filesystem::path &path, const std::filesys
 namespace {
 
 constexpr std::string_view ModelSchemaId = "urn:arm:opk:schema:model-descriptor:v2";
-constexpr std::string_view OpChainSchemaId = "urn:arm:opk:schema:opchain-descriptor:v2";
+constexpr std::string_view OpIdSchemaId = "urn:arm:opk:schema:opchain-id:v3";
+constexpr std::string_view OpChainSchemaId = "urn:arm:opk:schema:opchain-descriptor:v3";
 constexpr std::string_view PipelineSchemaId = "urn:arm:opk:schema:pipeline-descriptor:v1";
 constexpr std::string_view SupportedVersionKey = "x-opk-supported-version";
 const std::regex VersionPattern(R"((0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*))");
@@ -119,6 +120,7 @@ SchemaBundleResult compileSchemaBundle(const std::vector<SchemaDocument> &docume
                                                    resolver),
             jsoncons::jsonschema::make_json_schema(parsedSchemas.at(std::string(OpChainSchemaId)),
                                                    resolver),
+            jsoncons::jsonschema::make_json_schema(parsedSchemas.at(std::string(OpIdSchemaId))),
             jsoncons::jsonschema::make_json_schema(parsedSchemas.at(std::string(PipelineSchemaId)),
                                                    resolver),
             parsedSchemas.at(std::string(ModelSchemaId)).at(SupportedVersionKey).as<std::string>(),

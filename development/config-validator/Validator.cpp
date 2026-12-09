@@ -17,6 +17,8 @@
 
 #include "ValidatorInternal.h"
 
+#include <format>
+#include <stdexcept>
 #include <utility>
 #include <variant>
 
@@ -34,6 +36,18 @@ validateTypedJson(std::string_view json, std::string_view source, detail::Descri
     if (!result.has_value())
         return tl::unexpected{std::move(result.error())};
     return std::get<T>(std::move(*result));
+}
+
+bool hasValidQualifiedId(const op::OpChainDescriptor::Op &op,
+                         const detail::CompiledSchema &schema) {
+    try {
+        const auto id = op.qualifiedId();
+        // A NUL terminates the regex input in jsoncons before the actual end of the ID.
+        return id.find('\0') == std::string::npos && schema.is_valid(detail::Json(id));
+    } catch (const std::invalid_argument &) {
+        // A malformed factory key or invalid role has no qualified spelling.
+        return false;
+    }
 }
 
 } // namespace
@@ -77,7 +91,25 @@ tl::expected<std::string, ValidationReport> supportedOpChainVersion() {
 
 ValidationReport validateOpChainSemantics(const opk::op::OpChainDescriptor &descriptor,
                                           std::string_view source) {
-    return detail::validateOpChainV2(descriptor, source);
+    const auto &schemas = detail::embeddedSchemas();
+    if (!schemas) {
+        return schemas.error();
+    }
+
+    auto report = detail::validateOpChainV3(descriptor, source);
+    for (std::size_t index = 0; index < descriptor.ops.size(); ++index) {
+        if (hasValidQualifiedId(descriptor.ops[index], schemas->opId)) {
+            continue;
+        }
+        report.issues.push_back(
+            detail::makeIssue("opchain.v3.qualified-id",
+                              ValidationPhase::Descriptor,
+                              source,
+                              std::format("/ops/{}/id", index),
+                              "factory key and role must form a supported qualified ID"));
+    }
+    report.sort();
+    return report;
 }
 
 } // namespace opk::config

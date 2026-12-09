@@ -18,6 +18,7 @@
 #include "op/ExecutionSelection.h"
 
 #include "op/GpuPreprocess.h"
+#include "op/OpChainDescriptor.h"
 
 #include <chrono>
 #include <future>
@@ -80,32 +81,31 @@ Error ExecutionSelection::operationError(const Op &operation, const Error &error
                : error;
 }
 
-Result<void> ExecutionSelection::prepareDevices(const std::vector<Op *> &ops) {
-    for (auto *const operation : ops) {
-        auto *const gpu{operation->as<OpInterfaceGpuPreprocess>()};
-        if (preprocessingMode == ExecutionMode::Cpu) {
-            if (gpu)
-                return tl::unexpected(
-                    OPK_ERROR(ErrorFlag::InvalidOpChain,
-                              operation->instanceId +
-                                  ": this GPU Op cannot honor execution.preprocessing=cpu; "
-                                  "use opk-std-ops/GenericImagePreprocess"));
-            continue;
+Result<void> ExecutionSelection::prepareDevice(Op &operation, const StageRole role) {
+    auto *const gpu = operation.as<OpInterfaceGpuPreprocess>();
+    if (preprocessingMode == ExecutionMode::Cpu) {
+        if (gpu) {
+            return tl::unexpected(OPK_ERROR(
+                ErrorFlag::InvalidOpChain,
+                operation.instanceId + ": this GPU Op cannot honor execution.preprocessing=cpu; "
+                                       "use opk-std-ops/image-preprocess/GenericImagePreprocess"));
         }
-        if (!gpu) {
-            if (operation->as<OpInterfaceAudioPreprocessor>() ||
-                operation->as<OpInterfaceCpuPreprocessor>())
-                return tl::unexpected(
-                    unavailableGpu(operation->instanceId, "this Op has only a CPU implementation"));
-            continue;
+        return {};
+    }
+    if (!gpu) {
+        // A vendor Op can also expose an image writer in a different role.
+        if (role == StageRole::ImagePreprocess || role == StageRole::AudioPreprocess ||
+            (role == StageRole::InputPreprocess && operation.as<OpInterfaceCpuPreprocessor>())) {
+            return tl::unexpected(unavailableGpu(operation.instanceId,
+                                                 "preprocessing Op has no GPU device interface"));
         }
-        try {
-            gpuOperations.push_back({*operation, std::async(std::launch::async, [gpu] {
-                                         return gpu->prepareDevice();
-                                     })});
-        } catch (const std::exception &error) {
-            return tl::unexpected(unavailableGpu(operation->instanceId, error.what()));
-        }
+        return {};
+    }
+    try {
+        gpuOperations.push_back(
+            {operation, std::async(std::launch::async, [gpu] { return gpu->prepareDevice(); })});
+    } catch (const std::exception &error) {
+        return tl::unexpected(unavailableGpu(operation.instanceId, error.what()));
     }
     return {};
 }
