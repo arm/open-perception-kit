@@ -46,7 +46,7 @@ Unqualified standard and Python class names below belong to `opk::stdop` and
 | --- | --- | --- | --- |
 | `controller` | `OpInterfaceController` | `opk-std-ops`: `InferenceController` → `InferenceControllerOp` | Selects work for a controller-led image stage. Also implements `OpInterfaceResultConsumer` for explicitly bound upstream results. |
 | `image-preprocess` | `OpInterfaceImageInputPreprocessor` | `opk-std-ops`: `GenericImagePreprocess` → `GenericImagePreprocessOp`, `PaddleOcrPreprocess` → `PaddleOcrPreprocessOp`. With GPU preprocessing selected, `opk-gpu-ops` exports `GenericImagePreprocess` as `opk::vulkan::ImagePreprocessOp`. | Writes the primary image tensor and publishes the geometry used to build it. CPU and Vulkan implementations share the role. |
-| `input-preprocess` | `OpInterfaceInferenceInputPreprocessor` | `opk-std-ops`: `BoxPromptPreprocess` → `BoxPromptPreprocessOp`. `opk-python-ops`: `YoloePromptPack` → `YoloePromptPackOp`. Both derive from `PromptInputOp`. | Writes additional declared tensors for the same inference instance and image source. Both prompt writers run for each prompted inference. |
+| `input-preprocess` | `OpInterfaceInferenceInputPreprocessor` | `opk-std-ops`: `MobileSamBoxInput` → `MobileSamBoxInputOp`. `opk-python-ops`: `YoloePromptPack` → `YoloePromptPackOp`. Both derive from `PromptInputOp`. | Writes additional declared tensors for the same inference instance and image source. Both prompt writers run for each prompted inference. |
 | `audio-preprocess` | `OpInterfaceAudioPreprocessor` | `opk-std-ops`: `GenericAudioPreprocess` → `GenericAudioPreprocessOp`, `TurnDetector` → `TurnDetectorOp`. | Declares the PCM sample window required by the immediately following inference and prepares model input from audio. |
 | `inference` | `OpInterfaceInference` | The `Inference` export maps to `opk::onnx::InferenceOp` in `opk-onnx-ops`, `opk::extrch::InferenceOp` in `opk-executorch-ops`, `opk::mlwl::InferenceOp` in `opk-mlwl-ops` and `opk::or_runtime::InferenceOp` in `opk-or-ops`. | Owns backend execution and exposes the model and tensor storage. ONNX also implements shared-input and dynamic-input resizing capabilities. |
 | `intermediate-process` | Base `Op` contract | `opk-python-ops`: `YoloePromptPrepare` → `YoloePromptPrepareOp` (via `PromptPrepareOp`), `YoloePromptCollect` → `YoloePromptCollectOp`, or `PythonScript` → `PythonScriptOp`. | Performs work outside the required image, inference and terminal output positions. YOLO-E prepares reusable conditioning before the controller. A script can inspect inference outputs before postprocessing. |
@@ -103,7 +103,7 @@ classDiagram
     OpInterfacePromptConsumer <|.. PromptPrepareOp
     PreparedPromptProvider <|.. PromptPrepareOp
     OpInterfacePostprocessor <|.. PythonScriptOp
-    PromptInputOp <|-- BoxPromptPreprocessOp
+    PromptInputOp <|-- MobileSamBoxInputOp
     PromptInputOp <|-- YoloePromptPackOp
     PromptPrepareOp <|-- YoloePromptPrepareOp
     OpInterfaceDescriptorFiles <|.. YoloePromptPrepareOp

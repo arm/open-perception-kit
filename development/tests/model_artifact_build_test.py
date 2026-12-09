@@ -168,6 +168,13 @@ class ModelArtifactBuildTest(unittest.TestCase):
                 (destination / "selected/asset.bin").read_bytes(), source.read_bytes()
             )
             self.assertFalse((destination / "other").exists())
+            manifest.write_text(json.dumps({
+                "shared.txt": {**entry, "models": ["selected", "other"]},
+                "unrelated.txt": {**entry, "models": ["third"], "url": "file:///unavailable"},
+            }))
+            downloader["_download_files"](manifest, destination, "selected")
+            self.assertEqual((destination / "shared.txt").read_bytes(), source.read_bytes())
+            self.assertFalse((destination / "unrelated.txt").exists())
             manifest.write_text(json.dumps({"selected/../../escape.bin": entry}))
             with self.assertRaisesRegex(ValueError, "outside"):
                 downloader["_download_files"](manifest, destination, "selected")
@@ -809,14 +816,17 @@ for arg in sys.argv:
 
     def test_download_cli_contract(self) -> None:
         notices = json.loads((REPO_ROOT / "config/model-notices.json").read_text())
-        notice_urls = {source["url"] for source in notices.values()}
+        notice_models = {}
+        for notice in notices.values():
+            self.assertTrue(notice["models"])
+            for model in notice["models"]:
+                self.assertTrue((REPO_ROOT / MODELS_DIR / model).is_dir(), model)
+            notice_models.setdefault(notice["url"], set()).update(notice["models"])
         for descriptor in (REPO_ROOT / MODELS_DIR).rglob("model*.json"):
             source = json.loads(descriptor.read_text()).get("hfDownload")
             if source:
-                self.assertIn(
-                    f"https://huggingface.co/{source['repo_id']}/raw/{source['revision']}/README.md",
-                    notice_urls,
-                )
+                url = f"https://huggingface.co/{source['repo_id']}/raw/{source['revision']}/README.md"
+                self.assertIn(descriptor.relative_to(REPO_ROOT / MODELS_DIR).parts[0], notice_models[url])
 
         with tempfile.TemporaryDirectory() as temporary_directory:
             root = Path(temporary_directory)

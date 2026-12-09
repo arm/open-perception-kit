@@ -22,6 +22,14 @@ from pathlib import Path
 from artifacts import ROOT, author_source
 
 
+def letterbox_geometry(shape):
+    # LetterBox rounds the resized extent before dividing the spare pixels.
+    height, width = shape[:2]
+    gain = min(640 / width, 640 / height)
+    w, h = round(width * gain), round(height * gain)
+    return gain, w, h, (640 - w) // 2, (640 - h) // 2
+
+
 def main():
     if not __debug__:
         raise SystemExit("Qualification requires Python assertions. Disable -O and PYTHONOPTIMIZE.")
@@ -46,6 +54,14 @@ def main():
         from ultralytics.data.augment import LetterBox
         from ultralytics.utils import ops
         import open_clip.tokenizer as oracle
+
+        # At this size, inferring padding from the unrounded height shifts boxes three pixels.
+        gain, _, _, left, top = letterbox_geometry((1082, 1920))
+        assert (left, top) == (0, 139)
+        box = torch.tensor([[30.0, 169.0, 90.0, 199.0]])
+        restored = ops.scale_boxes((640, 640), box, (1082, 1920),
+                                   ratio_pad=((gain, gain), (left, top)))
+        torch.testing.assert_close(restored, torch.tensor([[90.0, 90.0, 270.0, 180.0]]))
 
         out.mkdir(parents=True, exist_ok=True)
         module_path = model_dir / "scripts/tokenizer.py"
@@ -146,10 +162,9 @@ def main():
                     else []
                 )
                 scaled = detections[:, :6].clone()
-                ops.scale_boxes((640, 640), scaled[:, :4], bgr.shape[:2])
-                ratio = min(640 / bgr.shape[1], 640 / bgr.shape[0])
-                w, h = round(bgr.shape[1] * ratio), round(bgr.shape[0] * ratio)
-                left, top = (640 - w) // 2, (640 - h) // 2
+                gain, w, h, left, top = letterbox_geometry(bgr.shape)
+                ops.scale_boxes((640, 640), scaled[:, :4], bgr.shape[:2],
+                                ratio_pad=((gain, gain), (left, top)))
                 for n, mask in enumerate(masks):
                     cv2.resize(
                         mask[top: top + h, left: left + w],
@@ -163,7 +178,7 @@ def main():
                         "mask_prefix": f"mask-{i}-",
                     }
                 )
-        for i, (w, h) in enumerate([(7, 11), (319, 241), (810, 1080), (1281, 719)]):
+        for i, (w, h) in enumerate([(7, 11), (319, 241), (810, 1080), (1281, 719), (1920, 1082)]):
             rgb = np.random.default_rng(i).integers(0, 256, (h, w, 3), dtype=np.uint8)
             bgra = cv2.cvtColor(rgb, cv2.COLOR_RGB2BGRA)
             expected = (
@@ -273,10 +288,9 @@ def main():
                     else []
                 )
                 scaled = detections[:, :6].clone()
-                ops.scale_boxes((640, 640), scaled[:, :4], target.shape[:2])
-                ratio = min(640 / target.shape[1], 640 / target.shape[0])
-                w, h = round(target.shape[1] * ratio), round(target.shape[0] * ratio)
-                left, top = (640 - w) // 2, (640 - h) // 2
+                gain, w, h, left, top = letterbox_geometry(target.shape)
+                ops.scale_boxes((640, 640), scaled[:, :4], target.shape[:2],
+                                ratio_pad=((gain, gain), (left, top)))
                 for n, mask in enumerate(masks):
                     cv2.resize(
                         mask[top: top + h, left: left + w],

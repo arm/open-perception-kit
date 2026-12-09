@@ -21,6 +21,7 @@
 #include "opk/QueryPromptInputs.h"
 
 #include <glib.h>
+#include <gst/allocators/gstdmabuf.h>
 #include <gst/app/gstappsink.h>
 #include <gst/app/gstappsrc.h>
 #include <gtest/gtest.h>

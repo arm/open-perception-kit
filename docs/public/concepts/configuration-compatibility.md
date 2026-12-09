@@ -49,7 +49,7 @@ Migrate each operation according to its selected responsibility:
 | Inference backends | `inference` |
 | GenericImagePreprocess, PaddleOcrPreprocess | `image-preprocess` |
 | GenericAudioPreprocess, TurnDetector | `audio-preprocess` |
-| BoxPromptPreprocess, YoloePromptPack | `input-preprocess` |
+| MobileSamBoxInput, YoloePromptPack | `input-preprocess` |
 | GenericPostprocess, YoloeInstancePostprocess, terminal PythonScript | `postprocess` |
 | YoloePromptPrepare, YoloePromptCollect, intermediate PythonScript, other intermediate work | `intermediate-process` |
 

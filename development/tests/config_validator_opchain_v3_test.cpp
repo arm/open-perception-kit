@@ -297,6 +297,20 @@ TEST(ConfigValidator, OpChainValidatesPythonScriptAttributes) {
     EXPECT_FALSE(opk::config::validateOpChainJson(document.dump()));
 }
 
+TEST(ConfigValidator, YoloeAttributesRejectTyposAndPreserveVendorExtensions) {
+    const auto path = std::filesystem::path{OPK_REPOSITORY_ROOT} /
+                      "config/models/yoloe-v8s-onnx/opchain-combined.json";
+    std::ifstream input(path);
+    ASSERT_TRUE(input);
+    auto chain = nlohmann::json::parse(input);
+    ASSERT_TRUE(opk::config::validateOpChainJson(chain.dump()));
+    auto &post = chain["ops"].back();
+    post["attributes"]["confidenceTreshold"] = 0.99;
+    EXPECT_FALSE(opk::config::validateOpChainJson(chain.dump()));
+    post["id"] = "vendor/postprocess/YoloeInstancePostprocess";
+    EXPECT_TRUE(opk::config::validateOpChainJson(chain.dump()));
+}
+
 TEST(ConfigValidator, PythonOutputDeclarationsRequireTypedCapabilities) {
     auto document = nlohmann::json::parse(R"({
         "version":"3.0.0", "name":"declared-output", "description":"Typed Python inputs",

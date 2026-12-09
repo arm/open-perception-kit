@@ -65,8 +65,8 @@ class YoloePreparationAdapter final : public op::PromptPreparationAdapter {
     }
     Result<std::shared_ptr<const PreparedPrompt>>
     prepare(const std::shared_ptr<const PromptSnapshot> &snapshot) override;
-    size_t preparationCount() const {
-        return preparations;
+    size_t encoderBatchCount() const {
+        return encoderBatches;
     }
 
     Result<void> begin(const std::shared_ptr<const PromptSnapshot> &snapshot);
@@ -91,7 +91,7 @@ class YoloePreparationAdapter final : public op::PromptPreparationAdapter {
     size_t nextReference = 0;
     mutable std::mutex tokenizerMutex;
     PyObjectPtr tokenizer;
-    size_t preparations = 0;
+    size_t encoderBatches = 0;
 };
 
 constexpr size_t TokenCount = 77;
@@ -130,7 +130,7 @@ YoloePreparationAdapter::~YoloePreparationAdapter() {
 }
 
 Result<void> YoloePreparationAdapter::configure(const AttributeMap &attributes) {
-    preparations = 0;
+    encoderBatches = 0;
     if (tokenizer) {
         const GILGuard gil;
         tokenizer = PyObjectPtr{};
@@ -297,11 +297,59 @@ Result<std::vector<int64_t>> YoloePreparationAdapter::encodeDescriptions(
     return tokens;
 }
 
+constexpr size_t GridSide = 80;
+constexpr size_t EncoderSide = 640;
+
+size_t firstGridCell(const float coordinate) {
+    return static_cast<size_t>(
+        std::clamp(std::ceil(coordinate * GridSide), 0.0F, static_cast<float>(GridSide)));
+}
+
+// Admission and rasterization share the encoder's Float32 xyxy/xywh conversion.
+std::pair<size_t, size_t> gridInterval(
+    const double from, const double to, const size_t length, const size_t pad, const float gain) {
+    const float first = (static_cast<float>(from * length) * gain + pad) / EncoderSide;
+    const float last = (static_cast<float>(to * length) * gain + pad) / EncoderSide;
+    const float center = (first + last) / 2;
+    const float half = (last - first) / 2;
+    return {firstGridCell(center - half), firstGridCell(center + half)};
+}
+
+Result<PixelRect>
+visualGridRegion(const open_perception_kit::metadata::PromptReferenceImage &reference,
+                 const open_perception_kit::metadata::VisualPromptBox &box) {
+    const auto rect =
+        bilinearLetterboxRect(reference.width(), reference.height(), EncoderSide, EncoderSide);
+    const float gain =
+        std::min(double{EncoderSide} / reference.width(), double{EncoderSide} / reference.height());
+    const auto [left, right] =
+        gridInterval(box.left(), box.right(), reference.width(), rect.x, gain);
+    const auto [top, bottom] =
+        gridInterval(box.top(), box.bottom(), reference.height(), rect.y, gain);
+    if (left >= right || top >= bottom) {
+        return tl::unexpected(OPK_ERROR(
+            ErrorFlag::InvalidData, "Visual prompt region is empty at the encoder's 80x80 grid"));
+    }
+    return PixelRect{left, top, right - left, bottom - top};
+}
+
 Result<void> YoloePreparationAdapter::validatePromptEdit(const PromptSnapshot &snapshot) const {
     if (mode != "text") {
-        return validateVisualPrompt(snapshot, inferenceInstance, sourceName);
+        const auto valid = validateVisualPrompt(snapshot, inferenceInstance, sourceName);
+        if (!valid || !snapshot.payload) {
+            return valid;
+        }
+        const auto &payload = static_cast<const VisualPromptPayload &>(*snapshot.payload).value();
+        for (const auto *const group : *payload.groups()) {
+            const auto &reference = *payload.references()->Get(group->reference_index());
+            const auto region = visualGridRegion(reference, *group->box());
+            if (!region) {
+                return tl::unexpected(region.error());
+            }
+        }
+        return {};
     }
-    auto valid = validateTextPrompt(snapshot, inferenceInstance, sourceName);
+    const auto valid = validateTextPrompt(snapshot, inferenceInstance, sourceName);
     if (!valid || !snapshot.payload) {
         return valid;
     }
@@ -351,42 +399,18 @@ YoloePreparationAdapter::prepareText(const std::shared_ptr<const PromptSnapshot>
 Result<std::vector<float>>
 rasterizeRegions(const open_perception_kit::metadata::VisualPromptPayload &payload,
                  const size_t referenceIndex,
-                 const std::span<const size_t> indices,
-                 const BilinearImageTensor &image) {
+                 const std::span<const size_t> indices) {
     const auto &reference = *payload.references()->Get(referenceIndex);
-    std::vector<float> regions(indices.size() * 80 * 80);
-    const float gain = std::min(640.0 / reference.width(), 640.0 / reference.height());
+    std::vector<float> regions(indices.size() * GridSide * GridSide);
     for (size_t local = 0; local < indices.size(); ++local) {
         const auto &box = *payload.groups()->Get(indices[local])->box();
-        // Match author float32 xyxy -> normalized xywh -> xyxy rasterization.
-        const float left =
-            (static_cast<float>(box.left() * reference.width()) * gain + image.left) / 640;
-        const float top =
-            (static_cast<float>(box.top() * reference.height()) * gain + image.top) / 640;
-        const float right =
-            (static_cast<float>(box.right() * reference.width()) * gain + image.left) / 640;
-        const float bottom =
-            (static_cast<float>(box.bottom() * reference.height()) * gain + image.top) / 640;
-        const float centerX = (left + right) / 2;
-        const float centerY = (top + bottom) / 2;
-        const float halfWidth = (right - left) / 2;
-        const float halfHeight = (bottom - top) / 2;
-        const float x1 = (centerX - halfWidth) * 80;
-        const float y1 = (centerY - halfHeight) * 80;
-        const float x2 = (centerX + halfWidth) * 80;
-        const float y2 = (centerY + halfHeight) * 80;
-        size_t selected = 0;
-        for (size_t y = 0; y < 80; ++y) {
-            for (size_t x = 0; x < 80; ++x) {
-                const bool inside = x >= x1 && x < x2 && y >= y1 && y < y2;
-                regions[local * 6400 + y * 80 + x] = inside ? 1.0F : 0.0F;
-                selected += inside;
-            }
+        const auto region = visualGridRegion(reference, box);
+        if (!region) {
+            return tl::unexpected(region.error());
         }
-        if (selected == 0) {
-            return tl::unexpected(
-                OPK_ERROR(ErrorFlag::InvalidData,
-                          "Visual prompt region is empty at the encoder's 80x80 grid"));
+        for (size_t y = region->y; y < region->y + region->height; ++y) {
+            auto *const row = regions.data() + (local * GridSide + y) * GridSide;
+            std::fill_n(row + region->x, region->width, 1.0F);
         }
     }
     return regions;
@@ -445,7 +469,7 @@ YoloePreparationAdapter::prepareVisual(const std::shared_ptr<const PromptSnapsho
         if (!image) {
             return tl::unexpected(image.error());
         }
-        const auto regions = rasterizeRegions(payload, referenceIndex, indices, *image);
+        const auto regions = rasterizeRegions(payload, referenceIndex, indices);
         if (!regions) {
             return tl::unexpected(regions.error());
         }
@@ -467,12 +491,12 @@ Result<void> YoloePreparationAdapter::begin(const std::shared_ptr<const PromptSn
             return written;
         }
     } else {
-        auto valid = validateVisualPrompt(*snapshot, inferenceInstance, sourceName);
+        const auto valid = validateVisualPrompt(*snapshot, inferenceInstance, sourceName);
         if (!valid) {
             return valid;
         }
         const auto &payload = static_cast<const VisualPromptPayload &>(*snapshot->payload).value();
-        for (const auto *group : *payload.groups()) {
+        for (const auto *const group : *payload.groups()) {
             groups.push_back(group->group_id()->str());
         }
         const auto written = prepareVisual(snapshot);
@@ -489,7 +513,7 @@ Result<bool> YoloePreparationAdapter::collect(op::OpChainContext &context) {
         context.inferenceOutputTensorCount != 1) {
         return tl::unexpected(OPK_ERROR(ErrorFlag::TensorError, "Missing prompt encoder batch"));
     }
-    ++preparations;
+
     const auto &output = context.inferenceOutputTensors[0];
     if (!output.isValid() || output.getValueType() != Dtype::Float32 ||
         output.getShape() != Shape(1, static_cast<int>(indices.size()), FeatureWidth)) {
@@ -508,6 +532,8 @@ Result<bool> YoloePreparationAdapter::collect(op::OpChainContext &context) {
             return tl::unexpected(OPK_ERROR(ErrorFlag::TensorError, "Non-finite conditioning"));
         }
     }
+    // Count successful encoder batches, including each reference in a visual edit.
+    ++encoderBatches;
     context.inferenceOutputTensors = {};
     context.inferenceOutputTensorCount = 0;
     if (mode == "visual") {
@@ -648,6 +674,14 @@ Result<void> YoloePromptPackOp::bind(const size_t index, const std::vector<op::O
             "Query packing requires matching preparation/image/dynamic inference bindings"));
     }
     const auto &imageInput = inference->getModel().inputs[0];
+    // The allocated group count changes between invocations; the graph contract does
+    // not.
+    const auto &declared = resizable->getDeclaredModel();
+    if (declared.inputs.size() != 2 || declared.inputs[1].shape != Shape(1, -1, FeatureWidth) ||
+        declared.inputs[1].valueType != Dtype::Float32) {
+        return tl::unexpected(OPK_ERROR(ErrorFlag::InvalidOpChain,
+                                        "Detector requires Float32 conditioning[1,Q,512]"));
+    }
     const auto &input = inference->getModel().inputs[1];
     if (!(imageInput.shape == Shape(1, 3, 640, 640)) || imageInput.valueType != Dtype::Float32 ||
         imageInput.dataKind != DataKind::ImageRgbChw || !imageInput.keepAspectRatio ||
@@ -656,8 +690,8 @@ Result<void> YoloePromptPackOp::bind(const size_t index, const std::vector<op::O
         imageInput.letterboxGreen != DefaultLetterboxColor ||
         imageInput.letterboxBlue != DefaultLetterboxColor || !imageInput.valueInputs.empty() ||
         imageInput.matchShapeOutputIndex != InvalidTensorIndex ||
-        input.valueType != Dtype::Float32 || !(input.shape == Shape(1, 1, FeatureWidth)) ||
-        !input.valueInputs.empty() || input.matchShapeOutputIndex != InvalidTensorIndex) {
+        input.valueType != Dtype::Float32 || !input.valueInputs.empty() ||
+        input.matchShapeOutputIndex != InvalidTensorIndex) {
         return tl::unexpected(
             OPK_ERROR(ErrorFlag::InvalidOpChain,
                       "Query packing requires the qualified RGB640 / conditioning512 contract"));
@@ -780,15 +814,16 @@ Result<op::OpSignal> YoloePromptCollectOp::process(op::OpChainContext &context) 
     return preparer->collect(context);
 }
 
-size_t YoloePromptPrepareOp::preparationCount() const {
-    return static_cast<const YoloePreparationAdapter &>(preparationAdapter()).preparationCount();
+size_t YoloePromptPrepareOp::encoderBatchCount() const {
+    return static_cast<const YoloePreparationAdapter &>(preparationAdapter()).encoderBatchCount();
 }
 
 std::shared_ptr<const PreparedPrompt>
 YoloePromptPackOp::preparedFor(const std::shared_ptr<const PromptSnapshot> &snapshot,
                                const PreparationContract contract) const {
-    return packed && packed->snapshot == snapshot && packed->contract == contract ? packed
-                                                                                  : nullptr;
+    // The packer borrows the preparer's state only for this invocation.
+    const auto value = packed.lock();
+    return value && value->snapshot == snapshot && value->contract == contract ? value : nullptr;
 }
 
 } // namespace opk::python

@@ -25,9 +25,12 @@ python -m venv .cache/yoloe-export
 .cache/yoloe-export/bin/pip install -r tools/yoloe/requirements.txt
 .cache/yoloe-export/bin/python tools/yoloe/export.py
 .cache/yoloe-export/bin/python tools/yoloe/qualify_native.py --output .cache/yoloe-native
-OPK_QUERY_TEST_ASSETS="$PWD/.cache/yoloe-native" meson test -C development/build-active query_model_tests prompt_inference_tests --print-errorlogs
+OPK_QUERY_TEST_ASSETS="$PWD/.cache/yoloe-native" meson test -C development/build-active bilinear_model_tests onnx_dynamic_input_tests query_model_tests prompt_inference_tests --print-errorlogs
 python tools/yoloe/package.py --output .cache/yoloe-model
 ```
+
+The x86-64 nightly development build generates the reference fixtures and verifies
+that the release test run executes the fixture-dependent cases, including the dynamic ONNX encoder tests.
 
 The [asset manifest](../../model-assets.json) records the source revisions and SHA-256 digests.
 

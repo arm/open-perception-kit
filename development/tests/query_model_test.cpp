@@ -15,12 +15,15 @@
  * limitations under the License.
  */
 
+#include "YoloeInstancePostprocessOp.h"
 #include "YoloePreparedPrompt.h"
 #include "YoloePromptPrepareOp.h"
 #include "mediaio/PixelBufferVideoFrame.h"
 #include "op/OpChain.h"
 #include "opk/BilinearImageTensor.h"
+#include "opk/ImageResize.h"
 #include "opk/QueryPromptInputs.h"
+#include <algorithm>
 #include <climits>
 #include <cmath>
 #include <cstring>
@@ -202,6 +205,87 @@ std::shared_ptr<const opk::PromptSnapshot> visualPrompt(const fs::path &assets,
     return std::make_shared<const opk::PromptSnapshot>(std::move(*decoded));
 }
 
+// Compare every source pixel to the uncropped, full-canvas interpolation path.
+TEST(QueryMask, TinyClippedBoxWithAsymmetricLetterboxMatchesFullReconstruction) {
+    const auto prompt = textPrompt({"probe"}, 1);
+    ASSERT_TRUE(prompt);
+    const auto prepared = std::make_shared<opk::python::YoloePreparedPrompt>(
+        prompt, std::vector<std::string>{"group-probe"}, std::vector<float>{});
+    SubstituteQueryProvider provider(prepared);
+    provider.instanceId = "pack";
+    opk::op::OpRef inference;
+    ASSERT_TRUE(inference.bind(OPK_QUERY_ONNX_OPS, "Inference"));
+    inference->instanceId = "detector";
+    opk::python::YoloeInstancePostprocessOp parser;
+    opk::AttributeMap attributes;
+    attributes.set("preparationInstance", provider.instanceId);
+    attributes.set("inferenceInstance", inference->instanceId);
+    ASSERT_TRUE(parser.configure(attributes));
+    ASSERT_TRUE(parser.bind(2, {&provider, inference.operator->(), &parser}));
+
+    constexpr int anchors = 8400;
+    constexpr int prototypeSide = 160;
+    constexpr size_t canvas = 640;
+    // Box [-1,161,7,167) crosses the left edge and covers exactly two prototype cells.
+    std::vector<float> prediction(37 * anchors);
+    prediction[0] = 3;
+    prediction[anchors] = 164;
+    prediction[2 * anchors] = 8;
+    prediction[3 * anchors] = 6;
+    prediction[4 * anchors] = prediction[5 * anchors] = 1;
+    std::vector<float> prototypes(32 * prototypeSide * prototypeSide, 1.0F);
+    prototypes[41 * prototypeSide + 1] = -0.5F;
+    opk::op::OpChainContext context;
+    open_perception_kit::FrameResults results;
+    context.frameResults = &results;
+    context.inferencePrompt = prompt;
+    context.inferenceInfo.parentId = 1;
+    context.inferenceInfo.image = {.width = 321,
+                                   .height = 160,
+                                   .modelWidth = canvas,
+                                   .modelHeight = canvas,
+                                   .letterboxTop = 160,
+                                   .letterboxBottom = 161,
+                                   .frameId = 1,
+                                   .frameWidth = 321,
+                                   .frameHeight = 160};
+    context.inferenceOutputTensorCount = 2;
+    context.inferenceOutputTensors[0] = opk::TensorView(prediction.data(),
+                                                        prediction.size() * sizeof(float),
+                                                        opk::Shape(1, 37, anchors),
+                                                        opk::Dtype::Float32,
+                                                        1,
+                                                        0);
+    context.inferenceOutputTensors[1] =
+        opk::TensorView(prototypes.data(),
+                        prototypes.size() * sizeof(float),
+                        opk::Shape(1, 32, prototypeSide, prototypeSide),
+                        opk::Dtype::Float32,
+                        1,
+                        0);
+    ASSERT_TRUE(parser.process(context));
+    const auto masks = results.get<InstanceSegmentationMasksT>();
+    ASSERT_TRUE(masks);
+    ASSERT_EQ((*masks)->masks.size(), 1U);
+
+    std::vector<float> plane(prototypeSide * prototypeSide);
+    plane[41 * prototypeSide] = 1;
+    plane[41 * prototypeSide + 1] = -0.5F;
+    const auto full = opk::resizeBilinear(plane, prototypeSide, prototypeSide, canvas, canvas);
+    ASSERT_TRUE(full);
+    const auto &image = context.inferenceInfo.image;
+    std::vector<uint8_t> expected(image.width * image.height);
+    for (size_t y = 0; y < image.height; ++y) {
+        const size_t row = image.letterboxTop +
+                           y * (canvas - image.letterboxTop - image.letterboxBottom) / image.height;
+        for (size_t x = 0; x < image.width; ++x) {
+            expected[y * image.width + x] = (*full)[row * canvas + x * canvas / image.width] > 0;
+        }
+    }
+    ASSERT_NE(std::ranges::find(expected, uint8_t{1}), expected.end());
+    EXPECT_EQ((*masks)->masks.front()->bitmap->pixels, expected);
+}
+
 TEST_F(QueryModel, ActualTextEncoderDetectorParserAndRevisionCache) {
     runQueries(false);
 }
@@ -313,8 +397,15 @@ TEST_F(QueryModel, CombinedSwitchesEncodersAndPreservesDetectorResults) {
     ASSERT_TRUE(text && visual);
     nlohmann::json visualOracle;
     std::ifstream(assets / "expected-visual.json") >> visualOracle;
+    // Normalized corners can be valid even when no 80-grid sample is covered.
+    auto tinyQueries = visualOracle.at("cases").at(0).at("queries");
+    tinyQueries[0][2] = {0.501, 0.501, 0.502, 0.502};
+    const auto tiny = visualPrompt(assets, visualOracle.at("references"), tinyQueries, 42);
+    ASSERT_TRUE(tiny);
+    EXPECT_FALSE(chain.validatePromptEdit(*tiny));
     opk::op::OpChainContext context;
     context.inferenceInfo.inferElementId = "native";
+    std::shared_ptr<const opk::PromptSnapshot> lastVisual;
     size_t textRuns = 0;
     size_t visualRuns = 0;
     for (uint64_t revision = 1; revision <= 3; ++revision) {
@@ -331,6 +422,7 @@ TEST_F(QueryModel, CombinedSwitchesEncodersAndPreservesDetectorResults) {
         if (useVisual) {
             context.prompt =
                 visualPrompt(assets, expected.at("references"), fixture.at("queries"), revision);
+            lastVisual = context.prompt;
             visualRuns += fixture.at("encodings").get<size_t>();
         } else {
             context.prompt =
@@ -343,20 +435,23 @@ TEST_F(QueryModel, CombinedSwitchesEncodersAndPreservesDetectorResults) {
             context.frameResults = &results;
             const auto executed = chain.execute(context);
             ASSERT_TRUE(executed) << executed.error().info;
-            EXPECT_EQ(text->preparationCount(), textRuns);
-            EXPECT_EQ(visual->preparationCount(), visualRuns);
+            EXPECT_EQ(text->encoderBatchCount(), textRuns);
+            EXPECT_EQ(visual->encoderBatchCount(), visualRuns);
             ASSERT_NO_FATAL_FAILURE(
                 checkQueryResults(results, assets, fixture, width, height, revision));
         }
     }
+    const std::weak_ptr<const opk::PromptSnapshot> lastRevision = context.prompt;
     context.prompt.reset();
     open_perception_kit::FrameResults cancelled;
     context.frameResults = &cancelled;
     ASSERT_TRUE(chain.execute(context));
     EXPECT_FALSE(context.inferencePrompt);
+    EXPECT_TRUE(lastRevision.expired());
     EXPECT_FALSE(cancelled.get<PromptAssociationT>());
-    EXPECT_EQ(text->preparationCount(), textRuns);
-    EXPECT_EQ(visual->preparationCount(), visualRuns);
+    EXPECT_FALSE(visual->preparedFor(lastVisual, opk::python::YoloePreparationContract));
+    EXPECT_EQ(text->encoderBatchCount(), textRuns);
+    EXPECT_EQ(visual->encoderBatchCount(), visualRuns);
 
     // Even a repeated provider name would select the same format twice.
     auto descriptor =
@@ -365,6 +460,9 @@ TEST_F(QueryModel, CombinedSwitchesEncodersAndPreservesDetectorResults) {
     auto &attributes = descriptor->ops.at(8).attributes;
     attributes.setArray("preparationInstances", {"prepareText"});
     ASSERT_TRUE(ops.at(8)->configure(attributes));
+    auto *const resizable = ops.at(9)->as<opk::op::OpInterfaceResizableInput>();
+    ASSERT_NE(resizable, nullptr);
+    ASSERT_TRUE(resizable->resizeInputTensor(1, opk::Shape(1, 2, 512), opk::Dtype::Float32, 4096));
     ASSERT_TRUE(chain.bind());
     EXPECT_TRUE(chain.acceptsPrompt(opk::TextPromptFormat, "yoloe", "pipelineVideoFrame"));
     EXPECT_FALSE(chain.acceptsPrompt(opk::VisualPromptFormat, "yoloe", "pipelineVideoFrame"));
@@ -457,7 +555,7 @@ void QueryModel::runQueries(const bool visual) {
             if (repeat == 0) {
                 encodings += visual ? fixture["encodings"].get<size_t>() : 1;
             }
-            EXPECT_EQ(encoder->preparationCount(), encodings);
+            EXPECT_EQ(encoder->encoderBatchCount(), encodings);
             ASSERT_EQ(context.inferencePrompt, prompt);
             if (visual) {
                 const auto prepared =
@@ -482,7 +580,7 @@ void QueryModel::runQueries(const bool visual) {
     context.frameResults = &lateResults;
     context.prompt = first;
     ASSERT_TRUE(chain.execute(context));
-    EXPECT_EQ(encoder->preparationCount(), ++encodings);
+    EXPECT_EQ(encoder->encoderBatchCount(), ++encodings);
     const auto late = lateResults.get<PromptAssociationT>();
     ASSERT_TRUE(late);
     EXPECT_EQ((*late)->request->revision, 1);
@@ -622,7 +720,7 @@ void QueryModel::runQueries(const bool visual) {
         EXPECT_FALSE(chain.execute(context));
         EXPECT_FALSE(context.inferencePrompt);
         EXPECT_FALSE(rejectedResults.get<PromptAssociationT>());
-        EXPECT_EQ(encoder->preparationCount(), encodings);
+        EXPECT_EQ(encoder->encoderBatchCount(), encodings);
     } else {
         const auto retainedPrepared =
             encoder->preparedFor(first, opk::python::YoloePreparationContract);
@@ -640,7 +738,7 @@ void QueryModel::runQueries(const bool visual) {
         EXPECT_FALSE(rejectedResults.get<PromptAssociationT>());
         EXPECT_FALSE(encoder->preparedFor(context.prompt, opk::python::YoloePreparationContract));
         EXPECT_FALSE(encoder->preparedFor(first, opk::python::YoloePreparationContract));
-        EXPECT_EQ(encoder->preparationCount(), ++encodings);
+        EXPECT_EQ(encoder->encoderBatchCount(), ++encodings);
         EXPECT_EQ(retainedPrepared->snapshot, first);
         EXPECT_EQ(
             std::dynamic_pointer_cast<const opk::python::YoloePreparedPrompt>(retainedPrepared)
@@ -648,7 +746,7 @@ void QueryModel::runQueries(const bool visual) {
             "group-person");
         context.prompt = textPrompt({"person"}, 11);
         EXPECT_FALSE(chain.execute(context));
-        EXPECT_EQ(encoder->preparationCount(), encodings);
+        EXPECT_EQ(encoder->encoderBatchCount(), encodings);
         EXPECT_FALSE(rejectedResults.get<PromptAssociationT>());
     }
     open_perception_kit::FrameResults emptyResults;

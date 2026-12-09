@@ -1,5 +1,5 @@
 {
-  "version": "3.0.2",
+  "version": "3.1.0",
   "name": "YoloeV8sVisual",
   "description": "Continuing visual category prompts with owned revision mapping; materialize the qualified local graphs before use.",
   "displayName": "YOLO-E v8s visual prompts (local prototype)",

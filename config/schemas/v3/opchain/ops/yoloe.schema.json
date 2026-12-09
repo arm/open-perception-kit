@@ -1,0 +1,72 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:arm:opk:schema:yoloe-ops:v3",
+  "title": "YOLO-E prompt operations",
+  "$comment": "Reject misspelled model attributes before the runtime substitutes defaults.",
+  "$defs": {
+    "name": {"$ref": "urn:arm:opk:schema:opchain-common:v3#/$defs/trimNonEmptyString"},
+    "path": {"$ref": "urn:arm:opk:schema:opchain-common:v3#/$defs/localPath"},
+    "probability": {"$ref": "urn:arm:opk:schema:opchain-common:v3#/$defs/probability"}
+  },
+  "allOf": [
+    {
+      "if": {"properties": {"id": {"pattern": "^opk-python-ops(\\.so)?/[^/]+/YoloePromptPrepare$"}}},
+      "then": {
+        "required": ["attributes"],
+        "properties": {"attributes": {
+          "additionalProperties": false,
+          "required": ["inferenceInstance"],
+          "properties": {
+            "mode": {"enum": ["text", "visual"], "default": "text"},
+            "inferenceInstance": {"$ref": "#/$defs/name"},
+            "inputImageSourceName": {"$ref": "#/$defs/name"},
+            "skipIncompatibleFormats": {"type": "boolean"},
+            "tokenizerScript": {"$ref": "#/$defs/path"},
+            "tokenizerVocabulary": {"$ref": "#/$defs/path"}
+          },
+          "if": {"properties": {"mode": {"const": "visual"}}, "required": ["mode"]},
+          "then": {"properties": {"tokenizerScript": false, "tokenizerVocabulary": false}},
+          "else": {"required": ["tokenizerScript", "tokenizerVocabulary"]}
+        }}
+      }
+    },
+    {
+      "if": {"properties": {"id": {"pattern": "^opk-python-ops(\\.so)?/[^/]+/YoloePromptCollect$"}}},
+      "then": {"properties": {"attributes": {"maxProperties": 0}}}
+    },
+    {
+      "if": {"properties": {"id": {"pattern": "^opk-python-ops(\\.so)?/[^/]+/YoloePromptPack$"}}},
+      "then": {
+        "required": ["attributes"],
+        "properties": {"attributes": {
+          "additionalProperties": false,
+          "required": ["inferenceInstance"],
+          "properties": {
+            "inferenceInstance": {"$ref": "#/$defs/name"},
+            "inputImageSourceName": {"$ref": "#/$defs/name"},
+            "preparationInstance": {"$ref": "#/$defs/name"},
+            "preparationInstances": {"type": "array", "items": {"$ref": "#/$defs/name"}, "minItems": 1, "uniqueItems": true}
+          },
+          "oneOf": [{"required": ["preparationInstance"]}, {"required": ["preparationInstances"]}]
+        }}
+      }
+    },
+    {
+      "if": {"properties": {"id": {"pattern": "^opk-python-ops(\\.so)?/[^/]+/YoloeInstancePostprocess$"}}},
+      "then": {
+        "required": ["attributes"],
+        "properties": {"attributes": {
+          "additionalProperties": false,
+          "required": ["inferenceInstance", "preparationInstance"],
+          "properties": {
+            "inferenceInstance": {"$ref": "#/$defs/name"},
+            "preparationInstance": {"$ref": "#/$defs/name"},
+            "confidenceThreshold": {"$ref": "#/$defs/probability", "default": 0.25},
+            "iouThreshold": {"$ref": "#/$defs/probability", "default": 0.7},
+            "maxDetections": {"type": "integer", "minimum": 1, "maximum": 100, "default": 100}
+          }
+        }}
+      }
+    }
+  ]
+}

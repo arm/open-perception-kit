@@ -66,11 +66,12 @@ def main():
             "opchain.json",
             "opchain-visual.json",
             "opchain-combined.json",
-            "README.md",
             vocabulary,
             "export-report.record",
         ]:
             shutil.copy2(source / filename, destination / filename)
+        # The packaged guide uses only files delivered with the model.
+        shutil.copy2(Path(__file__).with_name("package-readme.md"), destination / "README.md")
         for name in graphs:
             for extension in [".onnx", ".receipt"]:
                 shutil.copy2(

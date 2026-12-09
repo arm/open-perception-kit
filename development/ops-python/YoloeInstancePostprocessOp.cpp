@@ -23,6 +23,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <ranges>
 
 namespace opk::python {
 namespace {
@@ -207,6 +208,42 @@ Result<std::vector<float>> readPrototypes(const TensorView &prototype) {
     return prototypes;
 }
 
+// Sample only output pixels whose bilinear footprint reaches an active prototype.
+struct MaskAxis {
+    size_t first;
+    size_t end;
+    size_t size;
+    size_t padding;
+    size_t active;
+
+    LinearImageSample sample(const size_t pixel) const {
+        const size_t canvas = padding + nearestImageSample(pixel, active, size);
+        return linearImageSample(canvas, PrototypeSide, Side);
+    }
+
+    auto outputPixels() const {
+        const auto pixels = std::views::iota(size_t{0}, size);
+        const auto begin = std::ranges::partition_point(
+            pixels, [this](const size_t pixel) { return sample(pixel).second < first; });
+        const auto stop = std::ranges::partition_point(
+            pixels, [this](const size_t pixel) { return sample(pixel).first < end; });
+        return std::ranges::subrange(begin, stop);
+    }
+};
+
+MaskAxis maskAxis(const float start,
+                  const float finish,
+                  const size_t size,
+                  const size_t padding,
+                  const size_t trailing) {
+    const auto prototypeEdge = [](const float at) {
+        constexpr float stride = static_cast<float>(Side) / PrototypeSide;
+        return static_cast<size_t>(
+            std::clamp(std::ceil(at / stride), 0.0F, static_cast<float>(PrototypeSide)));
+    };
+    return {prototypeEdge(start), prototypeEdge(finish), size, padding, Side - padding - trailing};
+}
+
 Result<Bitmap> reconstructMask(const Candidate &candidate,
                                const size_t groups,
                                const TensorView &prediction,
@@ -221,43 +258,34 @@ Result<Bitmap> reconstructMask(const Candidate &candidate,
                 OPK_ERROR(ErrorFlag::InvalidData, "Query mask coefficients must be finite"));
         }
     }
+    const auto xs = maskAxis(
+        candidate.left, candidate.right, image.width, image.letterboxLeft, image.letterboxRight);
+    const auto ys = maskAxis(
+        candidate.top, candidate.bottom, image.height, image.letterboxTop, image.letterboxBottom);
+    Bitmap bitmap(Bitmap::Type::Uint8, image.width, image.height);
+    if (xs.first == xs.end || ys.first == ys.end) {
+        return bitmap;
+    }
     std::vector<float> logits(PrototypeSide * PrototypeSide);
-    for (size_t y = 0; y < PrototypeSide; ++y) {
-        auto *const row = logits.data() + y * PrototypeSide;
-        for (size_t x = 0; x < PrototypeSide; ++x) {
+    for (size_t y = ys.first; y < ys.end; ++y) {
+        for (size_t x = xs.first; x < xs.end; ++x) {
             float value = 0;
-            if (x >= candidate.left / 4 && x < candidate.right / 4 && y >= candidate.top / 4 &&
-                y < candidate.bottom / 4) {
-                for (size_t channel = 0; channel < Coefficients; ++channel) {
-                    value +=
-                        coefficients[channel] *
-                        prototypes[channel * PrototypeSide * PrototypeSide + y * PrototypeSide + x];
-                }
+            for (size_t channel = 0; channel < Coefficients; ++channel) {
+                value += coefficients[channel] *
+                         prototypes[(channel * PrototypeSide + y) * PrototypeSide + x];
             }
             if (!std::isfinite(value)) {
                 return tl::unexpected(
                     OPK_ERROR(ErrorFlag::InvalidData, "Reconstructed query mask is non-finite"));
             }
-            row[x] = value;
+            logits[y * PrototypeSide + x] = value;
         }
     }
-    const auto upsampled = resizeBilinear(logits, PrototypeSide, PrototypeSide, Side, Side);
-    if (!upsampled) {
-        return tl::unexpected(upsampled.error());
-    }
-    // Remove the detector letterbox and restore the binary mask in source-frame coordinates.
-    const size_t activeWidth = Side - image.letterboxLeft - image.letterboxRight;
-    const size_t activeHeight = Side - image.letterboxTop - image.letterboxBottom;
-    Bitmap bitmap(Bitmap::Type::Uint8, image.width, image.height);
-    for (size_t y = 0; y < image.height; ++y) {
-        const size_t sourceY =
-            image.letterboxTop + nearestImageSample(y, activeHeight, image.height);
-        for (size_t x = 0; x < image.width; ++x) {
-            const size_t sourceX =
-                image.letterboxLeft + nearestImageSample(x, activeWidth, image.width);
-            // Nearest sampling commutes with thresholding, avoiding a second full-size
-            // mask.
-            bitmap.set8(x, y, (*upsampled)[sourceY * Side + sourceX] > 0.0F ? 1 : 0);
+    const auto columns = xs.outputPixels();
+    for (const size_t y : ys.outputPixels()) {
+        const auto sy = ys.sample(y);
+        for (const size_t x : columns) {
+            bitmap.set8(x, y, interpolateImage(logits, PrototypeSide, xs.sample(x), sy) > 0.0F);
         }
     }
     return bitmap;

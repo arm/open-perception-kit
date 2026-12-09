@@ -24,7 +24,7 @@ class YoloePromptPrepareOp final : public op::PromptPrepareOp,
   public:
     YoloePromptPrepareOp();
     std::span<const std::string_view> descriptorFileAttributes() const override;
-    size_t preparationCount() const;
+    size_t encoderBatchCount() const;
     Result<op::OpSignal> process(op::OpChainContext &context) override;
     Result<op::OpSignal> collect(op::OpChainContext &context);
 };
@@ -57,7 +57,7 @@ class YoloePromptPackOp final : public op::PromptInputOp, public PreparedPromptP
 
   private:
     Result<void> writeInputs(op::OpChainContext &context) override;
-    std::shared_ptr<const PreparedPrompt> packed;
+    std::weak_ptr<const PreparedPrompt> packed;
     struct Route {
         PromptFormat format;
         const PreparedPromptProvider *provider;

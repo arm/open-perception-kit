@@ -141,6 +141,8 @@ classDiagram
     class PromptInputOp:::op
     class PromptPrepareOp:::op
     class PromptPreparationAdapter:::prompt
+    class PromptCacheOwner:::prompt
+    <<interface>> PromptCacheOwner
     class PreparedPromptProvider:::prompt
     <<interface>> PreparedPromptProvider
     class PreparedPrompt:::prompt
@@ -152,6 +154,7 @@ classDiagram
     PromptFormatSupport <|.. PromptPrepareOp
     PromptFormatSupport <|-- PromptPreparationAdapter
     PromptPrepareOp *-- PromptPreparationAdapter
+    PromptCacheOwner <|.. PromptPrepareOp
     PreparedPromptProvider <|.. PromptPrepareOp
     PreparedPromptProvider --> PreparedPrompt : returns
     PreparedPrompt <-- PromptPrepareOp : caches one revision
@@ -163,6 +166,7 @@ classDiagram
 | Shared type | Responsibility |
 | --- | --- |
 | `Op` | Base class for a stage in an OpChain. The runtime configures the stage, binds it to other Ops, then calls `process` during chain execution. |
+| `PromptCacheOwner` | Releases retained preparation state on an unprompted frame, including when execution skips the owning Op. |
 | `PreparedPromptProvider` | Read-only lookup interface. A consumer calls `preparedFor` with the exact snapshot and preparation contract. It receives the matching prepared value or a null pointer. |
 | `PromptFormatSupport` | Describes the supported formats and limits for a bound instance and source. Model-specific validation at admission uses the same tokenizer as inference to check YOLO-E text edits. |
 | `OpInterfacePromptConsumer` | Identifies an Op that consumes a prompt for the target inference. OpChain discovery and admission consult these consumers, so a preparation stage contributes only when the consumer binds it. |
@@ -201,7 +205,7 @@ classDiagram
     class YoloeInstancePostprocessOp:::op
     class PreparedPromptProvider:::prompt
     <<interface>> PreparedPromptProvider
-    class BoxPromptPreprocessOp:::op
+    class MobileSamBoxInputOp:::op
     class MobileSamMaskParser:::prompt
     class TensorParser:::runtime
     PromptPrepareOp <|-- YoloePromptPrepareOp
@@ -213,7 +217,7 @@ classDiagram
     PreparedPromptProvider <.. YoloePromptPackOp : looks up conditioning
     PreparedPromptProvider <|.. YoloePromptPackOp
     PreparedPromptProvider <.. YoloeInstancePostprocessOp : reads group mapping
-    PromptInputOp <|-- BoxPromptPreprocessOp
+    PromptInputOp <|-- MobileSamBoxInputOp
     TensorParser <|-- MobileSamMaskParser
     classDef prompt fill:#E8DCFA,stroke:#455466,color:#182432
     classDef op fill:#D6EED8,stroke:#455466,color:#182432
@@ -230,7 +234,7 @@ classDiagram
 
 | MobileSAM type | Responsibility across frames |
 | --- | --- |
-| `BoxPromptPreprocessOp` | The Op validates current full-frame stretch geometry and scales normalized corners into the MobileSAM tensor each invocation. It has no prepared-data cache. |
+| `MobileSamBoxInputOp` | The Op validates current full-frame stretch geometry and scales normalized X and Y corners by the bound image tensor’s width and height before writing the MobileSAM box tensor. It has no prepared-data cache. |
 | `MobileSamMaskParser` | Used by the existing generic postprocess Op. Selects the highest-scoring candidate mask, restores it to frame geometry and emits the prompted association. |
 
 Both model paths use the same image sampler. Generic image preprocessing writes
@@ -298,7 +302,7 @@ flowchart TD
         enc["Inference (promptEncoder)"]:::op
         collect["YoloePromptCollect"]:::op
         img["InferenceController +<br/>GenericImagePreprocess"]:::op
-        pack["BoxPromptPreprocess<br/>or YoloePromptPack"]:::op
+        pack["MobileSamBoxInput<br/>or YoloePromptPack"]:::op
         backend["ExecuTorch or ONNX<br/>inference"]:::op
         post["GenericPostprocess (MobileSAM)<br/>or YoloeInstancePostprocess"]:::op
     end
@@ -396,7 +400,7 @@ flowchart TD
         cache["Cached conditioning<br/>and ordered group IDs"]:::prompt
         image["InferenceController +<br/>GenericImagePreprocess"]:::op
         pack["YoloePromptPack"]:::op
-        box["BoxPromptPreprocess"]:::op
+        box["MobileSamBoxInput"]:::op
         output["Inference + postprocess Ops"]:::op
     end
     comm["opkcomm"]:::gst

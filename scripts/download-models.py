@@ -171,7 +171,8 @@ def _download_files(manifest: Path, root: Path, model: str | None = None) -> Non
     for filename, source in json.loads(manifest.read_text()).items():
         if model is None and source.get("explicitSelectionOnly", False):
             continue
-        if model is not None and filename.partition("/")[0] != model:
+        # Shared notices declare their consumers independently of their filenames.
+        if model is not None and model not in source.get("models", [filename.partition("/")[0]]):
             continue
         destination = (root / filename).resolve()
         if not destination.is_relative_to(root):
@@ -298,7 +299,7 @@ def main(models_dir: Path, model: str | None = None) -> None:
         if download := _prepare_download(descriptor, validator):
             downloads.append(download)
 
-    _download_files(models_dir.parent / "model-notices.json", models_dir / "licenses")
+    _download_files(models_dir.parent / "model-notices.json", models_dir / "licenses", model)
     _download_files(models_dir.parent / "model-assets.json", models_dir, model)
     credential_cache = _cache_dir(token)
     for model_file, destination, source in downloads:
