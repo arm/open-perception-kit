@@ -131,6 +131,7 @@ config/models/**/*.vgf
 config/models/**/*.vgf.part
 config/models/licenses/
 config/models/pp-ocrv6-tiny-rec/characters.txt*
+config/models/nemotron-3-diarization/diar_config.json
 
 docs/html
 docs/prepared-public

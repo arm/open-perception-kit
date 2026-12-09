@@ -37,5 +37,17 @@
         "sha256": "8e1267a120c1932b7273c0d0e0c5529edbb9a35512b437b1c8982baa59047051"
       }
     }
+  },
+  "nemotron-3-diarization/diar_frontend.onnx": {
+      "url": "https://huggingface.co/DimQ1/nemotron-3-diarization-onnx/resolve/abdef3b34628e38018558aeb701478c9a67458f8/int8/diar_frontend.onnx",
+      "sha256": "d989c70605b36e3a1ccbf9c49d50f4c6e7ef9cb70a9a4688531f47e29619751b"
+  },
+  "nemotron-3-diarization/diar_step.int8.onnx": {
+      "url": "https://huggingface.co/DimQ1/nemotron-3-diarization-onnx/resolve/abdef3b34628e38018558aeb701478c9a67458f8/int8/diar_step.int8.onnx",
+      "sha256": "a67c6ee1d8afa85ac4fb237442e40644abae91b96786d3015e95bac1f0a79f0a"
+  },
+  "nemotron-3-diarization/diar_config.json": {
+      "url": "https://huggingface.co/DimQ1/nemotron-3-diarization-onnx/resolve/abdef3b34628e38018558aeb701478c9a67458f8/int8/diar_config.json",
+      "sha256": "c9ca962306f145b4ddd7f74399cbbae6c37f4435364a6489a97b4ba1056791e3"
   }
 }
