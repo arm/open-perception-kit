@@ -203,6 +203,45 @@ observation; skipped buffers do not need their pixels mapped for publication.
 Its `ImageSpace` always describes actual source pixels; property units add no wire field.
 Metadata attachment/publication failure stops the flow.
 
+### Native input action
+
+`input-request` is a GObject ACTION with one borrowed `GstStructure` argument
+and a caller-owned `GstStructure` result (free it with `gst_structure_free`).
+It does not publish results or dispatch arbitrary property/signal names.
+
+The request structure is named `opk-input-request`. Its only fields are:
+
+| Field | GType | Contract |
+| --- | --- | --- |
+| `operation` | string | Required `get` or `set`. |
+| `port` | string | Required `roi`. |
+| `value-json` | string | Required on SET, forbidden on GET. The existing ROI JSON contract above, including the 4096-byte limit; use the string `null` to reset. |
+| `expected-source-width`, `expected-source-height` | guint | Both positive, SET only. Required for pixel ROI; optional for normalized ROI. |
+
+GET works in NULL/READY without caps and never changes configuration. Non-null
+SET requires known negotiated video dimensions, rejects audio, and atomically
+compares any supplied source guard with the current dimensions. A well-typed
+guard is ignored for a `null` reset, which is available without caps. The guard
+detects dimension mismatch, not stream epochs or replacement at the same size.
+
+The result is named `opk-input-result`. Successful results contain string
+`status` (`snapshot` for GET, `accepted` for SET), canonical string `value-json`,
+boolean `source-known`, guint `source-width`/`source-height` (both zero when
+unknown), and string `producer-id`/`infer-id`. These are captured under the same
+object lock as the commit. `producer-id` is the actual local element name used
+by IREG, not a pipeline target path; `infer-id` is the effective inference ID.
+No runtime Op is invoked, and no state-transition lock is acquired.
+
+Rejected results contain `status=rejected`, string `error-code`, and a diagnostic
+`message`, without a success snapshot. Codes are `invalid-request`,
+`unsupported-port`, `invalid-operation`, `missing-value`, `invalid-source`,
+`invalid-value`, `unsupported-media`, `source-unavailable`, `source-mismatch`,
+and `internal-error`. Rejection emits no bus error and leaves the accepted ROI,
+pending geometry reset and startup error untouched. A successful SET shares the
+property's validation/commit logic, including clearing a startup error.
+`accepted` does not mean applied or executed: only a subsequent frame's IREG
+describes that frame's effective region.
+
 ## PCM Audio Scheduling
 
 `audio-hop-samples` controls the distance between consecutive inference windows in
