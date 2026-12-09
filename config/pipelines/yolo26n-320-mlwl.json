@@ -1,5 +1,5 @@
 {
-  "version": "1.0.1",
+  "version": "1.0.3",
   "description": "YOLO26n-320 FP32 MLWL object detection on bundled video.",
   "sourceInfo": "bundled video file",
   "loop": true,
@@ -8,11 +8,11 @@
     "decodebin !",
     "videoconvert !",
     "video/x-raw,format=BGRA !",
-    "opkinfer name=opkinfer0 opchain-path=\"${OPK_PROJECT_ROOT:-/work}/config/models/yolo26n-320-mlwl/opchain.json\" active=true !",
+    "opkinfer name=opkinfer0 opchain-path=\"${OPK_PROJECT_ROOT:-/work}/config/models/yolo26n-320-mlwl/opchain.json\" active=true adaptive-enabled=false manual-inference-n=0 target-fps=20 max-inference-n=2 !",
     "opktracker input-producers=\"[\\\"opkinfer0/opk-std-ops-GenericPostprocess-0\\\"]\" !",
     "opkperformance show-all-metrics=true update-interval=1 !",
     "opkcomm method=websocket endpoint=/ws !",
-    "opksink name=sink"
+    "opksink name=sink qos-enabled=false"
   ],
   "alternative-source-image": [
     "filesrc location=\"${OPK_PROJECT_ROOT:-/work}/data/images/GettyImages-1140581459-thumbnail.jpg\" !",
@@ -40,7 +40,7 @@
     "filesink location=\"${OPK_PROJECT_ROOT:-/work}/data/output/yolo26n-320.mp4\""
   ],
   "alternative-sink-opksink-with-audio": [
-    "opksink name=sink",
+    "opksink name=sink qos-enabled=false",
     "alsasrc device=hw:2,0 do-timestamp=true !",
     "audioconvert ! audioresample !",
     "audio/x-raw,rate=48000,channels=2 !",

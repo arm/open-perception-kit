@@ -1,5 +1,5 @@
 {
-  "version": "1.0.7",
+  "version": "1.0.9",
   "description": "Selectable ONNX models on bundled video with the decoded pixel format preserved.",
   "sourceInfo": "bundled video file",
   "loop": true,
@@ -7,8 +7,8 @@
     "filesrc location=\"${OPK_PROJECT_ROOT:-/work}/data/videos/GettyImages-1140581459.mov\" !",
     "decodebin !",
     "opkinfer name=opkinfer0 opchain-path=\"${OPK_PROJECT_ROOT:-/work}/config/models/ultraface-rfb-320/opchain.json\" active=false !",
-    "opkinfer name=opkinfer1 opchain-path=\"${OPK_PROJECT_ROOT:-/work}/config/models/yolo26n-320/opchain.json\" active=true !",
-    "opkinfer name=opkinfer2 opchain-path=\"${OPK_PROJECT_ROOT:-/work}/config/models/yolo26n-480/opchain.json\" active=false !",
+    "opkinfer name=opkinfer1 opchain-path=\"${OPK_PROJECT_ROOT:-/work}/config/models/yolo26n-320/opchain.json\" active=true adaptive-enabled=false manual-inference-n=0 target-fps=20 max-inference-n=2 !",
+    "opkinfer name=opkinfer2 opchain-path=\"${OPK_PROJECT_ROOT:-/work}/config/models/yolo26n-480/opchain.json\" active=false adaptive-enabled=false manual-inference-n=0 target-fps=20 max-inference-n=2 !",
     "opkinfer name=opkinfer3 opchain-path=\"${OPK_PROJECT_ROOT:-/work}/config/models/yolo26n-640/opchain.json\" active=false !",
     "opkinfer name=opkinfer4 opchain-path=\"${OPK_PROJECT_ROOT:-/work}/config/models/yolo26s-320/opchain.json\" active=false !",
     "opkinfer name=opkinfer5 opchain-path=\"${OPK_PROJECT_ROOT:-/work}/config/models/yolo26s-480/opchain.json\" active=false !",
@@ -20,7 +20,7 @@
     "opkcomm method=websocket endpoint=/ws !",
     "videorate drop-only=true ! videoscale !",
     "video/x-raw,width=960,height=540,framerate=24/1 !",
-    "opksink name=sink"
+    "opksink name=sink qos-enabled=false"
   ],
   "alternative-source-image": [
     "filesrc location=\"${OPK_PROJECT_ROOT:-/work}/data/images/GettyImages-1140581459-thumbnail.jpg\" !",
@@ -48,7 +48,7 @@
     "filesink location=\"${OPK_PROJECT_ROOT:-/work}/data/output/full-dev.mp4\""
   ],
   "alternative-sink-opksink-with-audio": [
-    "opksink name=sink",
+    "opksink name=sink qos-enabled=false",
     "alsasrc device=hw:2,0 do-timestamp=true !",
     "audioconvert ! audioresample !",
     "audio/x-raw,rate=48000,channels=2 !",

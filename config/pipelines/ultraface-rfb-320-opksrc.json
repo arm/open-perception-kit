@@ -1,15 +1,15 @@
 {
-  "version": "1.0.0",
+  "version": "1.0.2",
   "description": "UltraFace RFB-320 INT8 face detection on a browser webcam with optional microphone passthrough.",
   "sourceInfo": "browser webcam and optional microphone over WebRTC",
   "loop": false,
   "pipeline": [
     "opksrc name=source ws-port=8003",
     "source.video ! queue !",
-    "opkinfer opchain-path=\"${OPK_PROJECT_ROOT:-/work}/config/models/ultraface-rfb-320/opchain.json\" active=true !",
+    "opkinfer opchain-path=\"${OPK_PROJECT_ROOT:-/work}/config/models/ultraface-rfb-320/opchain.json\" active=true adaptive-enabled=false manual-inference-n=0 target-fps=20 max-inference-n=2 !",
     "opkperformance show-all-metrics=true update-interval=1 !",
     "opkcomm method=websocket endpoint=/ws !",
-    "opksink name=sink",
+    "opksink name=sink qos-enabled=false",
     "source.src ! queue ! sink.audiosink"
   ]
 }

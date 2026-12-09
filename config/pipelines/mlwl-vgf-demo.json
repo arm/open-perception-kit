@@ -1,5 +1,5 @@
 {
-  "version": "1.0.1",
+  "version": "1.0.3",
   "description": "MLWL VGF demo: YOLO26n object detection and UltraFace face detection.",
   "sourceInfo": "bundled video file",
   "loop": true,
@@ -9,10 +9,10 @@
     "videoconvert !",
     "video/x-raw,format=BGRA !",
     "opkinfer name=opkinfer0 opchain-path=\"${OPK_PROJECT_ROOT:-/work}/config/models/ultraface-rfb-320-mlwl/opchain.json\" active=true !",
-    "opkinfer name=opkinfer1 opchain-path=\"${OPK_PROJECT_ROOT:-/work}/config/models/yolo26n-320-mlwl/opchain.json\" active=true !",
+    "opkinfer name=opkinfer1 opchain-path=\"${OPK_PROJECT_ROOT:-/work}/config/models/yolo26n-320-mlwl/opchain.json\" active=true adaptive-enabled=false manual-inference-n=0 target-fps=20 max-inference-n=2 !",
     "opktracker input-producers=\"[\\\"opkinfer1/opk-std-ops-GenericPostprocess-0\\\"]\" !",
     "opkperformance show-all-metrics=true update-interval=1 !",
     "opkcomm method=websocket endpoint=/ws !",
-    "opksink name=sink"
+    "opksink name=sink qos-enabled=false"
   ]
 }

@@ -1,11 +1,11 @@
 {
-  "version": "1.0.0",
+  "version": "1.0.2",
   "description": "CREPE tiny monophonic pitch detection on a browser microphone, with WebRTC playback and WebSocket pitch results.",
   "sourceInfo": "opksrc video and browser microphone over WebRTC",
   "loop": false,
   "pipeline": [
     "opksrc name=source ws-port=8003",
-    "source.video ! queue ! opksink name=sink",
+    "source.video ! queue ! opksink name=sink qos-enabled=false",
     "source.src ! queue !",
     "opkinfer name=pitch active=true audio-hop-samples=160",
     "opchain-path=\"${OPK_PROJECT_ROOT:-/work}/config/models/crepe-tiny/opchain.json\" !",
