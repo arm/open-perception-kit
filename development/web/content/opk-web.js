@@ -14011,6 +14011,70 @@ var ocr_default = {
   }
 };
 
+// development/web/src/features/inference-region.js
+var inference_region_default = defineFeature({
+  id: "inference-region",
+  label: "Inference region",
+  requiresFreshMatch: true,
+  defaults: { color: "#ffcc00" },
+  controls: [
+    ...STYLE_CONTROLS,
+    {
+      key: "lineStyle",
+      label: "Line style",
+      type: "select",
+      value: "solid",
+      options: [{ value: "solid", label: "Solid" }, { value: "dashed", label: "Dashed" }]
+    },
+    { key: "label", label: "Label", type: "checkbox", value: true }
+  ],
+  accepts: (source) => source.payloadType === "InferenceRegion",
+  resolve(result) {
+    if (result.items.length !== 1) return {
+      ...result,
+      items: [],
+      state: "ambiguous",
+      message: "Expected one inference region from the selected source."
+    };
+    const { type, data } = result.items[0];
+    if (type !== "InferenceRegion" || data.spatialValid !== true || typeof data.explicitlyConfigured !== "boolean" || ![data.x, data.y, data.width, data.height, data.frameWidth, data.frameHeight].every(Number.isSafeInteger) || data.x < 0 || data.y < 0 || data.width <= 0 || data.height <= 0 || data.x + data.width > data.frameWidth || data.y + data.height > data.frameHeight || !data.explicitlyConfigured && (data.x !== 0 || data.y !== 0 || data.width !== data.frameWidth || data.height !== data.frameHeight)) {
+      return { ...result, items: [], state: "unsupported", message: "Inference region geometry is unavailable." };
+    }
+    return result;
+  },
+  render({ ctx, mapper, video: video5 }, resolved, settings) {
+    if (!resolved.items.length || !(video5.videoWidth > 0 && video5.videoHeight > 0)) return;
+    const region = resolved.items[0].data;
+    const box = mapper.rect(region);
+    const display = mapper.display;
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(display.x, display.y, display.width, display.height);
+    ctx.clip();
+    ctx.strokeStyle = settings.color;
+    ctx.lineWidth = 2;
+    ctx.setLineDash(settings.lineStyle === "dashed" ? [6, 4] : []);
+    ctx.strokeRect(box.x, box.y, box.width, box.height);
+    if (settings.label) {
+      const label = region.explicitlyConfigured ? "ROI" : "Full frame";
+      ctx.font = "13px monospace";
+      const width = ctx.measureText(label).width + 8;
+      const height = 17;
+      if (width <= display.width && height <= display.height) {
+        drawTextChip(
+          ctx,
+          label,
+          Math.max(display.x, Math.min(box.x + 4, display.x + display.width - width)),
+          Math.max(display.y, Math.min(box.y + 4, display.y + display.height - height)),
+          13,
+          settings.color
+        );
+      }
+    }
+    ctx.restore();
+  }
+});
+
 // development/web/src/overlay-features.js
 var OVERLAY_FEATURES = [
   bounding_boxes_default,
@@ -14024,7 +14088,8 @@ var OVERLAY_FEATURES = [
   background_replacement_default,
   semantic_segmentation_default,
   instance_segmentation_default,
-  ocr_default
+  ocr_default,
+  inference_region_default
 ];
 function featureFor(id) {
   return OVERLAY_FEATURES.find((feature2) => feature2.id === id);
@@ -14033,20 +14098,24 @@ function defaultSettings(id, source) {
   const defaults = featureFor(id)?.defaults || { color: "#ffffff", opacity: 1 };
   return typeof defaults === "function" ? defaults(source || {}) : { ...defaults };
 }
-function resolveOverlay(index, overlay2) {
+function resolveOverlay(index, overlay2, { displayedFrameMatched: displayedFrameMatched2 = false } = {}) {
   const feature2 = featureFor(overlay2.featureId);
   if (!feature2) return { state: "unsupported", message: "Unknown rendering feature." };
+  if (feature2.requiresFreshMatch && (displayedFrameMatched2 !== true || !index.frame)) {
+    return { state: "waiting", message: "Waiting for matching video metadata", items: [] };
+  }
   if (overlay2.selection.primary === null && feature2.render) return { state: "waiting", message: "Waiting for source" };
   const settings = { ...defaultSettings(feature2.id, overlay2.selection.primary), ...overlay2.settings };
   return { ...feature2.resolve(index, overlay2.selection, settings), feature: feature2, settings };
 }
 function overlayStatus(index, overlay2, catalog, resolved = resolveOverlay(index, overlay2)) {
   const feature2 = featureFor(overlay2.featureId);
+  if (feature2?.requiresFreshMatch && !overlay2.enabled) return "Hidden";
   if (overlay2.selection.primary === null && catalog && feature2?.discover(catalog).length > (feature2?.requiresExplicitSource ? 0 : 1)) {
     return "Choose a source";
   }
   if (resolved.state === "unsupported") return `Unsupported \xB7 ${resolved.message}`;
-  if (resolved.state === "waiting") return "Waiting for source";
+  if (resolved.state === "waiting") return feature2?.requiresFreshMatch ? resolved.message : "Waiting for source";
   if (!overlay2.enabled) return "Hidden";
   if (resolved.state === "partial") return `Partial \xB7 ${resolved.message}`;
   if (resolved.state === "ambiguous") return `Ambiguous \xB7 ${resolved.message}`;
@@ -14054,7 +14123,7 @@ function overlayStatus(index, overlay2, catalog, resolved = resolveOverlay(index
 }
 
 // development/web/src/osd-renderer.js
-function renderOsd(canvas2, video5, index, overlays2 = [], { now = Date.now() } = {}) {
+function renderOsd(canvas2, video5, index, overlays2 = [], { now = Date.now(), displayedFrameMatched: displayedFrameMatched2 = false } = {}) {
   const dpr = window.devicePixelRatio || 1;
   const pixelWidth = Math.max(1, Math.round(canvas2.clientWidth * dpr));
   const pixelHeight = Math.max(1, Math.round(canvas2.clientHeight * dpr));
@@ -14075,11 +14144,11 @@ function renderOsd(canvas2, video5, index, overlays2 = [], { now = Date.now() } 
     videoHeight: video5.videoHeight,
     perception: index.frame
   });
-  const target2 = { ctx, canvas: canvas2, video: video5, mapper, layout: { left: 0, right: 0, performanceY: 10 }, now };
+  const target2 = { ctx, canvas: canvas2, video: video5, mapper, layout: { left: 0, right: 0, performanceY: 10 }, now, displayedFrameMatched: displayedFrameMatched2 };
   const passes = [];
   for (const overlay2 of overlays2) {
     if (!overlay2.enabled) continue;
-    const resolved = resolveOverlay(index, overlay2);
+    const resolved = resolveOverlay(index, overlay2, { displayedFrameMatched: displayedFrameMatched2 });
     if (["waiting", "unsupported"].includes(resolved.state) || resolved.settings.opacity <= 0) continue;
     passes.push({ overlay: overlay2, resolved, method: "render", order: resolved.feature.renderOrder ?? 0 });
     if (resolved.feature.renderAnnotations) passes.push({ overlay: overlay2, resolved, method: "renderAnnotations", order: 0 });
@@ -14217,6 +14286,7 @@ var overlays = restored.overlays;
 notice.textContent = restored.notice;
 var frameIndex = indexFrame(null);
 var displayedFrameIndex = indexFrame(null);
+var displayedFrameMatched = false;
 var OVERLAY_HOLD_MS = 100;
 var missingFrameSince = null;
 var knownOutputs = /* @__PURE__ */ new Map();
@@ -14498,7 +14568,7 @@ function updateLegends() {
   for (const [overlay2, row] of cardNodes) {
     if (!row.legend) continue;
     const feature2 = featureFor(overlay2.featureId);
-    const resolved = !displayedFrameIndex.frame ? { message: "Waiting for matching video metadata." } : resolveOverlay(displayedFrameIndex, overlay2);
+    const resolved = !displayedFrameIndex.frame ? { message: "Waiting for matching video metadata." } : resolveOverlay(displayedFrameIndex, overlay2, { displayedFrameMatched });
     const legend = feature2.legend(resolved, overlay2.settings);
     if (!row.legendNodes) {
       row.legendNodes = /* @__PURE__ */ new Map();
@@ -14606,8 +14676,9 @@ function updateLegends() {
 }
 function updateStatuses() {
   for (const [overlay2, row] of cardNodes) {
-    const resolved = resolveOverlay(frameIndex, overlay2);
-    const state = overlayStatus(frameIndex, overlay2, knownOutputs, resolved);
+    const index = featureFor(overlay2.featureId)?.requiresFreshMatch ? displayedFrameIndex : frameIndex;
+    const resolved = resolveOverlay(index, overlay2, { displayedFrameMatched });
+    const state = overlayStatus(index, overlay2, knownOutputs, resolved);
     if (row.status.textContent !== state) row.status.textContent = state;
     const available2 = !["waiting", "unsupported"].includes(resolved.state);
     const color = /^#[0-9a-f]{6}$/i.test(overlay2.settings.color) ? overlay2.settings.color : "transparent";
@@ -14695,7 +14766,8 @@ function updateDraft() {
     if (source) editorDetails.append(technicalDetails(source));
   }
   editorDetails.hidden = !source;
-  const resolved = resolveOverlay(frameIndex, draft);
+  const index = featureFor(draft.featureId)?.requiresFreshMatch ? displayedFrameIndex : frameIndex;
+  const resolved = resolveOverlay(index, draft, { displayedFrameMatched });
   const needsChoice = !source && !outputSelect.disabled;
   const hint = needsChoice ? "Choose a source." : resolved.state === "ready" ? "" : resolved.message;
   if (editorHint.textContent !== hint) editorHint.textContent = hint;
@@ -14725,15 +14797,17 @@ dialog2.addEventListener("close", () => {
 });
 form.addEventListener("submit", (event) => {
   event.preventDefault();
-  if (!draft || submitButton.disabled || resolveOverlay(frameIndex, draft).state === "unsupported") return;
+  if (!draft || submitButton.disabled) return;
+  const index = featureFor(draft.featureId)?.requiresFreshMatch ? displayedFrameIndex : frameIndex;
+  if (resolveOverlay(index, draft, { displayedFrameMatched }).state === "unsupported") return;
   if (editing) Object.assign(editing, draft);
   else overlays.push(draft);
   persist();
   renderList(editing);
   dialog2.close();
 });
-function updateMetadata(frame, decodeError) {
-  frameIndex = indexFrame(frame, showExcluded.checked);
+function updateMetadata(frame, decodeError, index = indexFrame(frame, showExcluded.checked)) {
+  frameIndex = index;
   connection.textContent = decodeError ? `Metadata unavailable: ${decodeError}` : frame ? "" : "Waiting for pipeline outputs";
   let changed = false;
   if (decodeError) {
@@ -14771,21 +14845,31 @@ window.addEventListener("metadata-message", (event) => {
   updateMetadata(event.detail?.frame_results || null, event.detail?.decode_error);
 });
 window.addEventListener("video-frame-results", (event) => {
+  if (typeof video4.requestVideoFrameCallback !== "function") {
+    clearDisplayedFrame();
+    return;
+  }
+  displayedFrameMatched = Boolean(event.detail);
   if (event.detail) {
-    updateMetadata(event.detail);
-    displayedFrameIndex = frameIndex;
+    displayedFrameIndex = indexFrame(event.detail, showExcluded.checked);
     missingFrameSince = null;
+    updateMetadata(event.detail, void 0, displayedFrameIndex);
   } else if (displayedFrameIndex.frame && missingFrameSince === null) {
     missingFrameSince = performance.now();
   }
   drawDisplayedFrame();
+  updateStatuses();
   updateLegends();
+  if (dialog2.open) updateDraft();
 });
 function clearDisplayedFrame() {
   displayedFrameIndex = indexFrame(null);
+  displayedFrameMatched = false;
   missingFrameSince = null;
   renderOsd(canvas, video4, displayedFrameIndex, overlays);
+  updateStatuses();
   updateLegends();
+  if (dialog2.open) updateDraft();
 }
 video4.addEventListener("emptied", clearDisplayedFrame);
 window.addEventListener("video-frame-reset", clearDisplayedFrame);
@@ -14810,7 +14894,7 @@ function drawDisplayedFrame() {
     clearDisplayedFrame();
     return;
   }
-  renderOsd(canvas, video4, displayedFrameIndex, overlays);
+  renderOsd(canvas, video4, displayedFrameIndex, overlays, { displayedFrameMatched });
 }
 function renderFrame() {
   drawDisplayedFrame();

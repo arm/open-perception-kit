@@ -41,12 +41,12 @@ export function select(featureId, layer, settings = {}) {
     return overlay;
 }
 
-export function render(frame, overlays, width = 640, height = 480, videoWidth = width, videoHeight = height) {
+export function render(frame, overlays, width = 640, height = 480, videoWidth = width, videoHeight = height, options = {}) {
     const calls = [];
     const stack = [];
     const ctx = {
         calls, clips: [], globalAlpha: 1,
-        setTransform() {}, clearRect() {}, beginPath() {}, closePath() {}, moveTo() {}, lineTo() {}, fill() {}, fillRect() {},
+        setTransform(...values) { this.transform = values; }, clearRect() {}, beginPath() {}, closePath() {}, moveTo() {}, lineTo() {}, fill() {}, fillRect() {},
         rect(...bounds) { this.clipBounds = bounds; },
         clip() { this.clips.push(this.clipBounds); },
         save() { stack.push({globalAlpha: this.globalAlpha, strokeStyle: this.strokeStyle, fillStyle: this.fillStyle}); },
@@ -59,10 +59,10 @@ export function render(frame, overlays, width = 640, height = 480, videoWidth = 
         fillText(text, x, y) { calls.push({text, x, y}); },
     };
     const original = globalThis.window;
-    globalThis.window = {devicePixelRatio: 1};
+    globalThis.window = {devicePixelRatio: options.dpr || 1};
     try {
-        renderOsd({clientWidth: width, clientHeight: height, width, height, getContext: () => ctx},
-            {videoWidth, videoHeight}, indexFrame(frame), overlays, {now: 0});
+        ctx.canvas = {clientWidth: width, clientHeight: height, width, height, getContext: () => ctx};
+        renderOsd(ctx.canvas, {videoWidth, videoHeight}, indexFrame(frame), overlays, {now: 0, ...options});
     } finally {
         if (original === undefined) delete globalThis.window;
         else globalThis.window = original;
