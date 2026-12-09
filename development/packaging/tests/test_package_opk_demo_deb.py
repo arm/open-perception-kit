@@ -101,6 +101,7 @@ class PackageOpkDemoDebTests(unittest.TestCase):
             notices.mkdir()
             (notices / "model-LICENSE.txt").write_bytes(b"Original model licence\n")
             (opchains / "example.json").write_text("{}\n", encoding="utf-8")
+            (pipelines / "yoloe-v8s-onnx.json").write_text("{}\n", encoding="utf-8")
             (pipelines / "example.json").write_text("{}\n", encoding="utf-8")
             (pipelines / ".last_selected_pipeline_id").write_text(
                 "example\n", encoding="utf-8"
@@ -168,6 +169,7 @@ class PackageOpkDemoDebTests(unittest.TestCase):
             config = extracted / "usr/share/opk/config"
             self.assertTrue((config / "pipelines/example.json").is_file())
             self.assertFalse((config / "models/yoloe-v8s-onnx").exists())
+            self.assertFalse((config / "pipelines/yoloe-v8s-onnx.json").exists())
 
             (model / "model.onnx").unlink()
             result = subprocess.run(

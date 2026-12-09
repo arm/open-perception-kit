@@ -93,8 +93,9 @@ readelf -dW "${package_root}/usr/bin/opk-menu" |
     grep -Fq "[\$ORIGIN/../lib/${MULTIARCH}/opk]" ||
     die "opk-menu RUNPATH does not locate the opk-runtime private libraries"
 
-# YOLO-E needs locally exported graphs and belongs to the opt-in prototype.
+# The YOLO-E camera preset needs the model and graphs supplied by the opt-in prototype.
 tar -C "${REPO_ROOT}/config" -cf - \
+    --exclude=pipelines/yoloe-v8s-onnx.json \
     --exclude=models/yoloe-v8s-onnx \
     --exclude=pipelines/.last_selected_pipeline_id \
     models opchains schemas pipelines | tar -C "${content_root}/config" -xf -
