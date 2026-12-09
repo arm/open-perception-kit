@@ -144,7 +144,7 @@ Result<std::array<float, 4>> modelCorners(const open_perception_kit::metadata::P
 } // namespace
 
 Result<void> MobileSamBoxInputOp::validatePromptEdit(const PromptSnapshot &snapshot) const {
-    const auto valid = validateBoxPrompt(snapshot, inferenceInstanceId, inputImageSourceName);
+    auto valid = validateBoxPrompt(snapshot, inferenceInstanceId, inputImageSourceName);
     if (!valid || !snapshot.payload) {
         return valid;
     }
