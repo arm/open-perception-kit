@@ -26,6 +26,7 @@
 #include <mutex>
 #include <optional>
 #include <ranges>
+#include <set>
 #include <unordered_map>
 #include <utility>
 #include <vector>
@@ -127,6 +128,7 @@ static void queue_prompt(const std::shared_ptr<GThreadPool> &queue, std::functio
 
 namespace {
 using json = nlohmann::json;
+namespace input = opk::pipeline_input;
 
 constexpr auto kConfigurationId = "configurationId";
 constexpr auto kPosition = "position";
@@ -160,7 +162,103 @@ json serializeMetadata(const OpChainMetadata &metadata) {
     return result;
 }
 
-json serializeModel(const Model &model, const std::string &groupId, const bool connected) {
+tl::expected<input::InputSnapshot, input::InputError>
+requestInput(GstElement *const element, const input::InputRequest *const inputRequest = nullptr) {
+    GSignalQuery query{};
+    if (element)
+        g_signal_query(g_signal_lookup("input-request", G_OBJECT_TYPE(element)), &query);
+    if (!(query.signal_flags & G_SIGNAL_ACTION) || query.return_type != GST_TYPE_STRUCTURE ||
+        query.n_params != 1 || query.param_types[0] != GST_TYPE_STRUCTURE)
+        return tl::unexpected(
+            input::InputError{"unsupported-port", "ROI input action is unavailable"});
+    const bool set = inputRequest && inputRequest->operation == input::Operation::Set;
+    g_autoptr(GstStructure) request = gst_structure_new("opk-input-request",
+                                                        "operation",
+                                                        G_TYPE_STRING,
+                                                        set ? "set" : "get",
+                                                        "port",
+                                                        G_TYPE_STRING,
+                                                        "roi",
+                                                        nullptr);
+    if (set)
+        gst_structure_set(
+            request, "value-json", G_TYPE_STRING, inputRequest->valueJson.c_str(), nullptr);
+    if (inputRequest && inputRequest->expectedSource)
+        gst_structure_set(request,
+                          "expected-source-width",
+                          G_TYPE_UINT,
+                          inputRequest->expectedSource->width,
+                          "expected-source-height",
+                          G_TYPE_UINT,
+                          inputRequest->expectedSource->height,
+                          nullptr);
+    g_autoptr(GstStructure) response = nullptr;
+    g_signal_emit_by_name(element, "input-request", request, &response);
+    if (!response)
+        return tl::unexpected(
+            input::InputError{"internal-error", "Input action returned no result"});
+    if (g_strcmp0(gst_structure_get_string(response, "status"), "rejected") == 0) {
+        const char *const code = gst_structure_get_string(response, "error-code");
+        const char *const message = gst_structure_get_string(response, "message");
+        return tl::unexpected(input::InputError{code ? code : "internal-error",
+                                                message ? message : "Input action failed"});
+    }
+    gboolean known = FALSE;
+    guint width = 0, height = 0;
+    const char *const value = gst_structure_get_string(response, "value-json");
+    const char *const producer = gst_structure_get_string(response, "producer-id");
+    const char *const inferId = gst_structure_get_string(response, "infer-id");
+    if (g_strcmp0(gst_structure_get_string(response, "status"), set ? "accepted" : "snapshot") ||
+        !value || !producer || !inferId ||
+        !gst_structure_get_boolean(response, "source-known", &known) ||
+        !gst_structure_get_uint(response, "source-width", &width) ||
+        !gst_structure_get_uint(response, "source-height", &height) ||
+        (known && (!width || !height)))
+        return tl::unexpected(input::InputError{"internal-error", "Invalid input action result"});
+    return input::InputSnapshot{json::parse(value),
+                                known ? std::optional(input::SourceDimensions{width, height})
+                                      : std::nullopt,
+                                producer,
+                                inferId};
+}
+
+json serializeInputPort(const Model &model,
+                        GstElement *const pipeline,
+                        const uint64_t configurationId) {
+    json port{{"port", "roi"}, {"supported", false}};
+    const auto path = model.getElementPath(pipeline);
+    if (!path) {
+        port["reason"] = "element-unavailable";
+        return port;
+    }
+    const json address{{"type", "pipeline_input"},
+                       {"version", input::Version},
+                       {"requestId", "capability"},
+                       {"operation", "get"},
+                       {"configurationId", configurationId},
+                       {"target", {{"elementPath", *path}, {"port", "roi"}}}};
+    if (!input::parseRequest(address.dump())) {
+        port["reason"] = "unsupported-target";
+        return port;
+    }
+    const auto snapshot = requestInput(model.getElement().get());
+    port["target"] = {{"elementPath", *path}, {"port", "roi"}};
+    port["configurationId"] = configurationId;
+    if (!snapshot) {
+        port["reason"] = snapshot.error().code;
+        return port;
+    }
+    port["supported"] = true;
+    port["version"] = input::Version;
+    port.update(input::snapshotFields(*snapshot));
+    return port;
+}
+
+json serializeModel(const Model &model,
+                    const std::string &groupId,
+                    const bool connected,
+                    GstElement *const pipeline,
+                    const uint64_t configurationId) {
     auto result = serializeMetadata(model.getMetadata());
     const auto &modelInterface = model.getInterface();
     result["element_name"] = model.getElementName();
@@ -168,6 +266,7 @@ json serializeModel(const Model &model, const std::string &groupId, const bool c
     result["providedOutputs"] = serializeInterfaceEntries(modelInterface.m_providedOutputs);
     result["requiredInputs"] = serializeInterfaceEntries(model.getRequiredInputs());
     result["availableInputs"] = serializeInterfaceEntries(modelInterface.m_upstreamInputProviders);
+    result["inputPorts"] = json::array({serializeInputPort(model, pipeline, configurationId)});
     if (model.isConfigured()) {
         g_autofree gchar *stageId = nullptr;
         g_object_get(model.getElement().get(), "infer-id", &stageId, nullptr);
@@ -219,12 +318,13 @@ ChangeRequest readChangeRequest(const json &message) {
             position};
 }
 
-json serializeModels(const ModelGroupsSnapshot &snapshot) {
+json serializeModels(const ModelGroupsSnapshot &snapshot, GstElement *const pipeline) {
     auto result = json::array();
     for (const auto &group : snapshot.m_modelGroups) {
         const bool connected = group.isConnected();
         for (const auto &model : group.getModels()) {
-            result.push_back(serializeModel(model, group.getId(), connected));
+            result.push_back(serializeModel(
+                model, group.getId(), connected, pipeline, snapshot.m_configurationId));
         }
     }
     return result;
@@ -271,21 +371,12 @@ CtrlWebSocket::CtrlWebSocket(_GstOpkSink *self) : self_(self) {
 namespace {
 
 constexpr auto kReportInterval = std::chrono::milliseconds(250);
-constexpr std::size_t kMaxControlMessageBytes = std::size_t{1024} * 1024;
+constexpr unsigned kMaxPendingCommands = 64;
+constexpr unsigned kMaxPendingInputsPerSession = 8;
+constexpr std::size_t kMaxSendBytes = 1024 * 1024;
 constexpr std::size_t kMaxElementNameBytes = 1024;
 constexpr std::size_t kMaxInputBindings = 128;
 constexpr std::size_t kMaxInputBindingsBytes = 65536;
-
-struct ControlRequest {
-    GstOpkSink *m_sink;
-    std::weak_ptr<ws_server> m_server;
-    BrowserSessionId m_browserSessionId;
-    json m_message;
-
-    ~ControlRequest() {
-        gst_object_unref(m_sink);
-    }
-};
 
 // Never wait for a state lock while shutdown may be joining the WebSocket thread.
 class PipelineStateLock {
@@ -327,74 +418,166 @@ class PipelineStateLock {
 
 } // namespace
 
-void CtrlWebSocket::process_command(gpointer data, gpointer) {
-    const std::unique_ptr<ControlRequest> request(static_cast<ControlRequest *>(data));
-    auto *const control = request->m_sink->private_data->ctrl_websocket.get();
-    if (request->m_server.expired() || !control->available()) {
+struct CtrlWebSocket::Generation {
+    std::atomic_bool active{true};
+    std::atomic_uint pending{0};
+    std::atomic_uint enqueueFailures{0};
+    std::atomic_uint backpressureCloses{0};
+};
+
+struct CtrlWebSocket::Session {
+    std::atomic_bool connected{true};
+    std::atomic_bool closing{false};
+    std::atomic_uint pendingInputs{0};
+    std::atomic_size_t queuedSendBytes{0};
+};
+
+struct CtrlWebSocket::ControlRequest {
+    std::shared_ptr<GstElement> sink;
+    std::shared_ptr<Generation> generation;
+    std::shared_ptr<Session> session;
+    BrowserSessionId browserSessionId;
+    json message;
+    std::optional<input::InputRequest> input;
+    std::atomic_bool counted{false};
+
+    void complete() {
+        if (counted.exchange(false)) {
+            --generation->pending;
+            if (input)
+                --session->pendingInputs;
+        }
+    }
+    ~ControlRequest() {
+        complete();
+    }
+};
+
+void CtrlWebSocket::process_command(gpointer data, gpointer) try {
+    const std::unique_ptr<std::shared_ptr<ControlRequest>> queued(
+        static_cast<std::shared_ptr<ControlRequest> *>(data));
+    const auto &request = *queued;
+    auto *const control =
+        reinterpret_cast<GstOpkSink *>(request->sink.get())->private_data->ctrl_websocket.get();
+    if (!request->generation->active || !request->session->connected) {
         return;
     }
+    const auto recordError = [&](const std::string &message) {
+        std::scoped_lock lock(control->browserSessionsMutex);
+        if (request->generation == control->generation && request->generation->active)
+            control->record_error(message);
+    };
     try {
-        const auto &requestType = request->m_message.at("type");
-        const bool requiresStablePipeline =
-            requestType == kChangePipelineStateRequestType || requestType == "model_edit" ||
-            (requestType == kModelEditSession && request->m_message.value("active", false));
-        std::optional<PipelineStateLock> stateLock;
-        if (requiresStablePipeline) {
-            stateLock.emplace(GST_ELEMENT(request->m_sink));
-            if (!stateLock->acquired()) {
+        // Serialize all mutations with stop/restart as well as the existing graph-edit worker.
+        const PipelineStateLock stateLock(request->sink.get());
+        if (!stateLock.acquired()) {
+            if (request->input)
+                control->send_to(
+                    request->browserSessionId,
+                    input::makeRejection(
+                        *request->input,
+                        {"pipeline-busy", "Pipeline is changing state; retry when it finishes"}));
+            else
                 throw std::runtime_error("Pipeline is changing state; retry when it finishes");
-            }
-            if (request->m_server.expired() || !control->available()) {
-                return;
+        } else if (request->generation->active && request->session->connected) {
+            if (request->input) {
+                const auto rejection =
+                    control->edit_rejection(request->browserSessionId, "pipeline_input");
+                control->send_to(request->browserSessionId,
+                                 rejection.empty() ? control->execute_input(*request->input)
+                                                   : input::makeRejection(*request->input,
+                                                                          {"editing", rejection}));
+            } else {
+                control->execute_command(request->browserSessionId, request->message);
             }
         }
-        control->execute_command(request->m_browserSessionId, request->m_message);
     } catch (const std::exception &error) {
-        if (request->m_message.at("type") == kModelEditSession) {
+        if (request->input) {
             control->send_to(
-                request->m_browserSessionId,
+                request->browserSessionId,
+                input::makeRejection(*request->input,
+                                     {"internal-error", "Input request execution failed"}));
+        } else if (request->message.at("type") == kModelEditSession) {
+            control->send_to(
+                request->browserSessionId,
                 {{"type", kModelEditSession}, {"active", false}, {"error", error.what()}});
         } else {
-            control->record_error(error.what());
+            recordError(error.what());
         }
+    } catch (...) {
+        if (request->input)
+            control->send_to(
+                request->browserSessionId,
+                input::makeRejection(*request->input,
+                                     {"internal-error", "Input request execution failed"}));
+        else
+            recordError("Control request execution failed");
     }
+    request->complete();
+    if (request->generation->active)
+        control->report();
+} catch (...) {
+    // The queued request's RAII accounting and pinned references unwind before this boundary.
+    g_warning("Control worker failed while delivering a result");
+}
+
+void CtrlWebSocket::enqueue_command(const BrowserSessionId &browserSessionId,
+                                    const json &message,
+                                    const std::optional<input::InputRequest> &inputRequest) {
+    input::InputError failure{"busy", "Control command queue is full"};
+    std::shared_ptr<GThreadPool> retiredQueue;
     {
-        std::scoped_lock lock(control->browserSessionsMutex);
-        if (request->m_server.lock() != control->ws) {
+        std::scoped_lock lock(browserSessionsMutex);
+        const auto session = browserSessionIds.find(browserSessionId);
+        if (session == browserSessionIds.end() || !session->second->connected)
             return;
+        if (!accepting_commands || !command_queue || !generation->active) {
+            failure = {"unavailable", "Control command service is unavailable"};
+        } else if (generation->pending < kMaxPendingCommands &&
+                   (!inputRequest ||
+                    session->second->pendingInputs < kMaxPendingInputsPerSession)) {
+            auto request = std::make_shared<ControlRequest>();
+            request->sink = {GST_ELEMENT(gst_object_ref(self_)), gst_object_unref};
+            request->generation = generation;
+            request->session = session->second;
+            request->browserSessionId = browserSessionId;
+            request->message = message;
+            request->input = inputRequest;
+            auto queued = std::make_unique<std::shared_ptr<ControlRequest>>(request);
+            ++generation->pending;
+            if (inputRequest)
+                ++request->session->pendingInputs;
+            request->counted = true;
+            g_autoptr(GError) error = nullptr;
+            // GLib owns the queued item even when worker creation fails. Do not delete it twice.
+            if (g_thread_pool_push(command_queue.get(), queued.release(), &error))
+                return;
+            ++generation->enqueueFailures;
+            generation->active = false;
+            accepting_commands = false;
+            request->complete();
+            retiredQueue.swap(command_queue);
+            failure = {"enqueue-failed", "Control worker unavailable; restart the control service"};
         }
-        --control->pending_commands;
     }
-    {
-        std::scoped_lock lock(control->reporter_lock);
-        control->last_report.clear();
-    }
-    control->report();
+    retiredQueue.reset(); // Discard and account for queued jobs outside the session lock.
+    send_to(
+        browserSessionId,
+        inputRequest
+            ? input::makeRejection(*inputRequest, failure)
+            : json{{"type", kControlError}, {"code", failure.code}, {"error", failure.message}});
+    if (failure.code == "enqueue-failed")
+        report();
 }
 
-void CtrlWebSocket::enqueue_command(const BrowserSessionId &browserSessionId, const json &message) {
-    std::scoped_lock lock(browserSessionsMutex);
-    if (!accepting_commands || !command_queue) {
-        return;
-    }
-    ++pending_commands;
-    auto request = std::make_unique<ControlRequest>(
-        reinterpret_cast<GstOpkSink *>(gst_object_ref(self_)), ws, browserSessionId, message);
-    g_thread_pool_push(command_queue.get(), request.release(), nullptr);
-}
-
-void CtrlWebSocket::execute_command(const BrowserSessionId &browserSessionId, const json &message) {
-    const auto type = message.at("type").get<std::string>();
-    if (type == kModelEditSession) {
-        handle_edit_session(browserSessionId, message.at("active").get<bool>());
-        return;
-    }
+std::string CtrlWebSocket::edit_rejection(const BrowserSessionId &browserSessionId,
+                                          const std::string &type) {
     std::string rejection;
     {
         std::scoped_lock lock(browserSessionsMutex);
         if (!browserSessionIds.contains(browserSessionId)) {
             // An unrecognized browser session tries to edit
-            return;
+            return "Control session is unavailable";
         }
         const bool ownsEdit = !edit_owner.owner_before(browserSessionId) &&
                               !browserSessionId.owner_before(edit_owner);
@@ -410,12 +593,51 @@ void CtrlWebSocket::execute_command(const BrowserSessionId &browserSessionId, co
             rejection = "Save or discard pipeline edits first.";
         }
     }
+    return rejection;
+}
+
+void CtrlWebSocket::execute_command(const BrowserSessionId &browserSessionId, const json &message) {
+    const auto type = message.at("type").get<std::string>();
+    if (type == kModelEditSession) {
+        handle_edit_session(browserSessionId, message.at("active").get<bool>());
+        return;
+    }
+    const auto rejection = edit_rejection(browserSessionId, type);
     if (!rejection.empty()) {
         send_to(browserSessionId, {{"type", kControlError}, {"error", rejection}});
         return;
     }
     clear_command_error();
     command_handlers.at(type)(message);
+}
+
+json CtrlWebSocket::execute_input(const input::InputRequest &request) {
+    g_autoptr(GstElement) pipeline = gst::Tools::topPipeline(GST_ELEMENT(self_));
+    if (!pipeline)
+        return input::makeRejection(request, {"unavailable", "Pipeline is unavailable"});
+    const auto snapshot = self_->private_data->modelManager->getModelGroups();
+    if (snapshot.m_configurationId != request.configurationId)
+        return input::makeRejection(request,
+                                    {"stale-configuration", "Model configuration has changed"});
+    std::shared_ptr<GstElement> target;
+    for (const auto &group : snapshot.m_modelGroups) {
+        for (const auto &model : group.getModels()) {
+            const auto path = model.getElementPath(pipeline);
+            if (path && *path == request.elementPath) {
+                if (target)
+                    return input::makeRejection(request,
+                                                {"ambiguous-target", "Input target is ambiguous"});
+                target = model.getElement();
+            }
+        }
+    }
+    if (!target)
+        return input::makeRejection(
+            request,
+            {"target-unavailable", "Input target is not in the current pipeline inventory"});
+    const auto result = requestInput(target.get(), &request);
+    return result ? input::makeResult(request, *result)
+                  : input::makeRejection(request, result.error());
 }
 
 void CtrlWebSocket::handle_edit_session(const BrowserSessionId &browserSessionId,
@@ -515,22 +737,24 @@ void CtrlWebSocket::setup_prompt_control() {
 CtrlSockerError CtrlWebSocket::setup() {
     std::scoped_lock lock(browserSessionsMutex);
     ws = std::make_shared<ws_server>();
+    ws->init_asio();
     constexpr int commandWorkerCount = 1;
     auto *const queue = g_thread_pool_new_full(
         process_command,
         nullptr,
-        [](gpointer data) { delete static_cast<ControlRequest *>(data); },
+        [](gpointer data) { delete static_cast<std::shared_ptr<ControlRequest> *>(data); },
         commandWorkerCount,
-        FALSE,
+        TRUE,
         nullptr);
+    if (!queue)
+        throw std::runtime_error("Cannot start control worker");
     command_queue.reset(queue, [](GThreadPool *const pool) {
         // A property callback may stop this server from the command worker.
         g_thread_pool_free(pool, TRUE, FALSE);
     });
-    pending_commands = 0;
+    generation = std::make_shared<Generation>();
     edit_owner.reset();
 
-    ws->init_asio();
     setup_prompt_control();
     ws->clear_access_channels(websocketpp::log::alevel::all);
     ws->clear_error_channels(websocketpp::log::elevel::all);
@@ -547,6 +771,7 @@ CtrlSockerError CtrlWebSocket::setup() {
 
     // Binary references have a larger ceiling; text commands retain their own bound.
     ws->set_max_message_size(PromptControl::MaxBinaryMessageBytes);
+    ws->set_close_handshake_timeout(1000);
     ws->set_reuse_addr(true);
     ws->listen(self_->ctrl_port);
     ws->start_accept();
@@ -577,6 +802,13 @@ CtrlSockerError CtrlWebSocket::start() {
 
 CtrlSockerError CtrlWebSocket::stop() {
     accepting_commands = false;
+    {
+        std::scoped_lock lock(browserSessionsMutex);
+        if (generation)
+            generation->active = false;
+        for (const auto &[id, session] : browserSessionIds)
+            session->connected = false;
+    }
     if (ws) {
         ws->get_io_service().post([this] {
             if (report_timer) {
@@ -587,7 +819,7 @@ CtrlSockerError CtrlWebSocket::stop() {
             prompt_state->accepting = false;
             prompt_control->stop();
             std::scoped_lock lock(browserSessionsMutex);
-            for (const auto &browserSessionId : browserSessionIds) {
+            for (const auto &[browserSessionId, session] : browserSessionIds) {
                 ws->close(browserSessionId, websocketpp::close::status::going_away, "", ec);
             }
         });
@@ -600,7 +832,12 @@ CtrlSockerError CtrlWebSocket::stop() {
     }
 
     prompt_queue.reset();
-    command_queue.reset();
+    std::shared_ptr<GThreadPool> retiredQueue;
+    {
+        std::scoped_lock lock(browserSessionsMutex);
+        retiredQueue.swap(command_queue);
+    }
+    retiredQueue.reset();
     report_timer.reset();
     std::scoped_lock lock(browserSessionsMutex);
     browserSessionIds.clear();
@@ -612,46 +849,71 @@ CtrlSockerError CtrlWebSocket::stop() {
     return CtrlSockerError::OK;
 }
 
-namespace {
-
-// Serialize sends and WebSocket++ queue-size reads on the socket thread.
-void post_control_message(const std::shared_ptr<ws_server> &server,
-                          std::vector<BrowserSessionId> recipients,
-                          std::string payload) {
-    const std::weak_ptr<ws_server> weakServer = server;
-    // A timer report must queue behind any report already posted by the worker.
-    server->get_io_service().post(
-        [weakServer, recipients = std::move(recipients), payload = std::move(payload)] {
-            const auto current = weakServer.lock();
-            if (!current) {
-                return;
-            }
-            for (const auto &recipient : recipients) {
-                websocketpp::lib::error_code error;
-                const auto connection = current->get_con_from_hdl(recipient, error);
-                if (!error && connection->get_state() == websocketpp::session::state::open) {
-                    current->send(recipient, payload, websocketpp::frame::opcode::text, error);
-                }
-            }
-        });
-}
-
-} // namespace
-
 void CtrlWebSocket::send_to_all(const std::string &text) {
-    std::scoped_lock lock(browserSessionsMutex);
-    if (ws) {
-        std::vector<BrowserSessionId> recipients(browserSessionIds.begin(),
-                                                 browserSessionIds.end());
-        post_control_message(ws, std::move(recipients), text);
+    std::vector<BrowserSessionId> recipients;
+    {
+        std::scoped_lock lock(browserSessionsMutex);
+        for (const auto &[id, session] : browserSessionIds)
+            recipients.push_back(id);
     }
+    for (const auto &id : recipients)
+        send_text(id, text);
 }
 
 void CtrlWebSocket::send_to(const BrowserSessionId &browserSessionId, const json &message) {
+    send_text(browserSessionId, message.dump());
+}
+
+void CtrlWebSocket::send_text(const BrowserSessionId &browserSessionId, const std::string &text) {
     std::scoped_lock lock(browserSessionsMutex);
-    if (ws && browserSessionIds.contains(browserSessionId)) {
-        auto payload = message.dump();
-        post_control_message(ws, {browserSessionId}, std::move(payload));
+    const auto found = browserSessionIds.find(browserSessionId);
+    if (!ws || found == browserSessionIds.end() || found->second->closing)
+        return;
+    const auto session = found->second;
+    const auto server = ws;
+    const auto currentGeneration = generation;
+    if (text.size() > kMaxSendBytes || session->queuedSendBytes > kMaxSendBytes - text.size()) {
+        if (session->closing.exchange(true))
+            return;
+        session->connected = false;
+        ++currentGeneration->backpressureCloses;
+        server->get_io_service().post([server, browserSessionId] {
+            websocketpp::lib::error_code error;
+            server->close(browserSessionId,
+                          websocketpp::close::status::policy_violation,
+                          "Control client is not keeping up",
+                          error);
+        });
+        return;
+    }
+    session->queuedSendBytes += text.size();
+    // Both buffered-amount inspection and send occur on the I/O thread. Account for posted
+    // messages too, so a blocked I/O thread cannot create an unbounded secondary send queue.
+    try {
+        server->get_io_service().post([server, session, currentGeneration, browserSessionId, text] {
+            session->queuedSendBytes -= text.size();
+            if (session->closing || !session->connected)
+                return;
+            websocketpp::lib::error_code error;
+            const auto connection = server->get_con_from_hdl(browserSessionId, error);
+            if (error)
+                return;
+            if (connection->get_buffered_amount() > kMaxSendBytes - text.size()) {
+                if (session->closing.exchange(true))
+                    return;
+                session->connected = false;
+                ++currentGeneration->backpressureCloses;
+                server->close(browserSessionId,
+                              websocketpp::close::status::policy_violation,
+                              "Control client is not keeping up",
+                              error);
+                return;
+            }
+            server->send(browserSessionId, text, websocketpp::frame::opcode::text, error);
+        });
+    } catch (...) {
+        session->queuedSendBytes -= text.size();
+        throw;
     }
 }
 
@@ -664,7 +926,7 @@ void CtrlWebSocket::on_open(const BrowserSessionId &browserSessionId) {
     }
     {
         std::scoped_lock lock(browserSessionsMutex);
-        browserSessionIds.insert(browserSessionId);
+        browserSessionIds.emplace(browserSessionId, std::make_shared<Session>());
     }
 
     {
@@ -688,7 +950,11 @@ void CtrlWebSocket::on_close(const BrowserSessionId &browserSessionId) {
         prompt_state->sessions.erase(found);
     }
     std::scoped_lock lock(browserSessionsMutex);
-    browserSessionIds.erase(browserSessionId);
+    if (const auto found = browserSessionIds.find(browserSessionId);
+        found != browserSessionIds.end()) {
+        found->second->connected = false;
+        browserSessionIds.erase(found);
+    }
     if (!edit_owner.owner_before(browserSessionId) && !browserSessionId.owner_before(edit_owner)) {
         edit_owner.reset();
     }
@@ -767,13 +1033,21 @@ void CtrlWebSocket::on_message(const BrowserSessionId &browserSessionId,
     const bool binary = msg->get_opcode() == websocketpp::frame::opcode::binary;
     json command;
     try {
-        if (!binary && payload.size() > kMaxControlMessageBytes) {
-            throw std::invalid_argument("Control text message exceeds transport limit");
-        }
         const size_t packetOffset = binary ? binary_header_end(payload) : 0;
-        command = binary ? json::parse(payload.begin() + PromptControl::BinaryPrefixBytes,
-                                       payload.begin() + packetOffset)
-                         : json::parse(payload);
+        if (binary) {
+            command = json::parse(payload.begin() + PromptControl::BinaryPrefixBytes,
+                                  payload.begin() + packetOffset);
+        } else {
+            const auto parsed = input::parseControlMessage(payload);
+            if (!parsed) {
+                send_to(browserSessionId,
+                        {{"type", kControlError},
+                         {"code", parsed.error().code},
+                         {"error", parsed.error().message}});
+                return;
+            }
+            command = *parsed;
+        }
         const auto type = command.at("type").get<std::string>();
         if (binary && (type != "prompt_command" || command.value("command", "") != "submit" ||
                        command.contains("payload_b64"))) {
@@ -788,8 +1062,22 @@ void CtrlWebSocket::on_message(const BrowserSessionId &browserSessionId,
                     "The prompt session changed; refresh the model controls");
             }
             enqueue_prompt(session->second, std::move(command), msg, packetOffset);
+        } else if (type == "pipeline_input") {
+            const auto request = input::parseRequest(payload);
+            if (!request)
+                send_to(browserSessionId,
+                        {{"type", kControlError},
+                         {"code", request.error().code},
+                         {"error", request.error().message}});
+            else
+                enqueue_command(browserSessionId, json::object(), *request);
         } else if (type == kModelEditSession || command_handlers.contains(type)) {
             enqueue_command(browserSessionId, command);
+        } else {
+            send_to(browserSessionId,
+                    {{"type", kControlError},
+                     {"code", "unsupported-type"},
+                     {"error", "Unknown control message type"}});
         }
     } catch (const json::exception &) {
         if (binary) {
@@ -804,7 +1092,7 @@ void CtrlWebSocket::on_message(const BrowserSessionId &browserSessionId,
     }
 }
 
-void CtrlWebSocket::report() {
+void CtrlWebSocket::report() try {
     std::shared_ptr<PromptControl> prompts;
     std::shared_ptr<CtrlPromptState> promptState;
     std::shared_ptr<ws_server> server;
@@ -824,7 +1112,8 @@ void CtrlWebSocket::report() {
     rep["pipeline_state"] = self_->private_data->pipeline_state_reporter->report();
     const auto &manager = self_->private_data->modelManager;
     const auto snapshot = manager->getModelGroups();
-    rep["models"] = serializeModels(snapshot);
+    g_autoptr(GstElement) pipeline = gst::Tools::topPipeline(GST_ELEMENT(self_));
+    rep["models"] = serializeModels(snapshot, pipeline);
     if (auto targets = prompts->inventory()) {
         auto stale = prompts->staleSessions(*targets);
         rep["prompt_targets"] = std::move(*targets);
@@ -834,17 +1123,26 @@ void CtrlWebSocket::report() {
     {
         std::scoped_lock lock(browserSessionsMutex);
         rep["model_editor"]["editing"] = !edit_owner.expired();
+        const auto pending = generation ? generation->pending.load() : 0U;
+        rep["pipeline_state"]["busy"] = pending != 0;
+        rep["control"] = {
+            {"pipelineInputVersion", input::Version},
+            {"connectedClients", browserSessionIds.size()},
+            {"pendingCommands", pending},
+            {"enqueueFailures", generation ? generation->enqueueFailures.load() : 0U},
+            {"backpressureCloses", generation ? generation->backpressureCloses.load() : 0U}};
     }
     {
         std::scoped_lock lock(command_status_mutex);
         rep["pipeline_state"]["error"] = command_error;
     }
-    rep["pipeline_state"]["busy"] = pending_commands.load() != 0;
     const auto encoded = rep.dump();
     if (encoded != last_report) {
         last_report = encoded;
         send_to_all(encoded);
     }
+} catch (...) {
+    g_warning("Control report could not be delivered");
 }
 
 void CtrlWebSocket::refresh_available_models(const json & /*message*/) {

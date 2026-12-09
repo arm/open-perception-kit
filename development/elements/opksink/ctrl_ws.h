@@ -18,13 +18,14 @@
 #ifndef __CTRL_WS_H__
 #define __CTRL_WS_H__
 
+#include "pipeline_input.h"
 #include <atomic>
 #include <functional>
 #include <glib.h>
+#include <map>
 #include <memory>
 #include <mutex>
 #include <nlohmann/json.hpp>
-#include <set>
 #include <string>
 #include <unordered_map>
 
@@ -54,6 +55,9 @@ using BrowserSessionId = websocketpp::connection_hdl;
 
 class CtrlWebSocket {
 
+    struct Generation;
+    struct Session;
+    struct ControlRequest;
     _GstOpkSink *self_;
 
     std::thread ws_server_thread;
@@ -62,7 +66,7 @@ class CtrlWebSocket {
     std::shared_ptr<GThreadPool> command_queue;
     std::shared_ptr<asio::steady_timer> report_timer;
     std::atomic_bool accepting_commands{false};
-    std::atomic_uint pending_commands{0};
+    std::shared_ptr<Generation> generation;
     mutable std::mutex command_status_mutex;
     std::string command_error;
     std::string last_report;
@@ -76,7 +80,12 @@ class CtrlWebSocket {
                         const ws_server::message_ptr &message,
                         const size_t packetOffset);
     void schedule_report();
-    void enqueue_command(const BrowserSessionId &browserSessionId, const nlohmann::json &message);
+    void
+    enqueue_command(const BrowserSessionId &browserSessionId,
+                    const nlohmann::json &message,
+                    const std::optional<opk::pipeline_input::InputRequest> &input = std::nullopt);
+    nlohmann::json execute_input(const opk::pipeline_input::InputRequest &input);
+    std::string edit_rejection(const BrowserSessionId &browserSessionId, const std::string &type);
     void execute_command(const BrowserSessionId &browserSessionId, const nlohmann::json &message);
     void handle_edit_session(const BrowserSessionId &browserSessionId, const bool active);
     void clear_command_error();
@@ -84,7 +93,8 @@ class CtrlWebSocket {
 
     std::unordered_map<std::string, std::function<void(const nlohmann::json &)>> command_handlers;
 
-    std::set<BrowserSessionId, std::owner_less<BrowserSessionId>> browserSessionIds;
+    std::map<BrowserSessionId, std::shared_ptr<Session>, std::owner_less<BrowserSessionId>>
+        browserSessionIds;
     BrowserSessionId edit_owner;
 
     mutable std::mutex reporter_lock;
@@ -98,6 +108,7 @@ class CtrlWebSocket {
 
     void send_to_all(const std::string &text);
     void send_to(const BrowserSessionId &browserSessionId, const nlohmann::json &message);
+    void send_text(const BrowserSessionId &browserSessionId, const std::string &text);
 
     void on_open(const BrowserSessionId &browserSessionId);
     void on_close(const BrowserSessionId &browserSessionId);

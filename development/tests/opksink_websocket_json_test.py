@@ -304,13 +304,16 @@ def check_control(session, pipeline, gst):
         "notify::active", lambda owner, _spec: GLib.idle_add(applied_values.append, owner.props.active)
     )
     reports = deque()
+    errors = []
 
-    def receive_status(_socket, _kind, data):
+    def receive_control(_socket, _kind, data):
         message = json.loads(data.get_data())
         if "pipeline_state" in message:
             reports.append(message["pipeline_state"])
+        elif message.get("type") == "control_error":
+            errors.append(message)
 
-    websocket.connect("message", receive_status)
+    websocket.connect("message", receive_control)
 
     def check_playback_after(message):
         for state in ("PAUSED", "PLAYING", "READY", "PLAYING"):
@@ -337,11 +340,13 @@ def check_control(session, pipeline, gst):
         message = "{"
         websocket.send_text(message)
         check_playback_after(message)
+        assert errors.pop()["code"] == "invalid-json"
 
         # type
         message = '{"type":1}'
         websocket.send_text(message)
         check_playback_after(message)
+        assert errors.pop()["code"] == "unsupported-type"
 
         # name: valid toggles the model; invalid leaves it unchanged.
         valid = json.dumps({"type": "model_toggle", "name": "model"})
@@ -385,12 +390,16 @@ def check_control(session, pipeline, gst):
         dependent_order_handler = dependent_model.connect("notify::active", record_model_change)
         dependent_toggle = json.dumps({"type": "model_toggle", "name": "dependent-model"})
         try:
-            for _ in range(CROSS_MODEL_TOGGLE_PAIR_COUNT):
+            for index in range(CROSS_MODEL_TOGGLE_PAIR_COUNT):
                 websocket.send_text(valid)
                 websocket.send_text(dependent_toggle)
+                # Keep this ordering regression within the bounded queue's admission budget.
+                if (index + 1) % 16 == 0:
+                    wait_for(lambda: len(applied_models) == (index + 1) * 2, "ordered toggle batch")
             expected_models = ["model", "dependent-model"] * CROSS_MODEL_TOGGLE_PAIR_COUNT
             wait_for(lambda: len(applied_models) == len(expected_models), "ordered model toggles")
             assert applied_models == expected_models, applied_models
+            assert not errors, errors
 
             def activate_provider(owner, _spec):
                 if owner.props.active:
@@ -716,6 +725,7 @@ def check_model_registration(session, pipeline, gst):
             "name": "YoloV11", "element_name": "reported-model", "active": True,
             "displayName": "YOLOv11n", "task": "Object detection", "runtime": "ONNX",
             "providedOutputs": provided, "requiredInputs": required, "availableInputs": [],
+            "inputPorts": [{"port": "roi", "supported": False, "reason": "element-unavailable"}],
         }]
 
         # Malformed lists are ignored; absent metadata stays absent in the wire report.
@@ -732,6 +742,7 @@ def check_model_registration(session, pipeline, gst):
         assert reports[-1] == [{
             "name": "Custom", "element_name": "reported-model", "active": False,
             "providedOutputs": [], "requiredInputs": [], "availableInputs": [],
+            "inputPorts": [{"port": "roi", "supported": False, "reason": "element-unavailable"}],
         }]
     finally:
         websocket.close(1000, "done")

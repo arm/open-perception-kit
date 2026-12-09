@@ -21,6 +21,7 @@
 
 #include <gst/gst.h>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -52,6 +53,7 @@ class Model {
     Model(std::shared_ptr<GstElement> element, OpChainMetadata metadata);
     const std::string &getElementName() const;
     const std::shared_ptr<GstElement> &getElement() const;
+    std::optional<std::vector<std::string>> getElementPath(GstElement *const pipeline) const;
     const OpChainMetadata &getMetadata() const;
     const ModelInterface &getInterface() const;
     bool isConfigured() const;

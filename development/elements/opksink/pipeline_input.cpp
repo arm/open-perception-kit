@@ -77,6 +77,25 @@ bool stringEquals(const Json &object, const std::string_view key, const std::str
            object.at(key).as<std::string_view>() == value;
 }
 
+Json parseDocument(const std::string_view text, const size_t limit) {
+    if (text.size() > limit)
+        throw InputError{"request-too-large", "Control request exceeds its byte limit"};
+    jsoncons::json_decoder<Json> decoder;
+    UniqueKeys filter(decoder);
+    const auto options = jsoncons::json_options{}
+                             .max_nesting_depth(MaxNestingDepth)
+                             .err_handler(jsoncons::strict_json_parsing{});
+    try {
+        jsoncons::json_string_reader reader(text, filter, options);
+        reader.read();
+    } catch (const jsoncons::ser_error &error) {
+        if (error.code() == jsoncons::json_errc::max_nesting_depth_exceeded)
+            throw InputError{"nesting-too-deep", "JSON nesting exceeds 32 levels"};
+        throw InputError{"invalid-json", "Malformed JSON"};
+    }
+    return decoder.get_result();
+}
+
 nlohmann::json resultEnvelope(const InputRequest &request) {
     return {{"type", "pipeline_input_result"},
             {"version", Version},
@@ -88,18 +107,26 @@ nlohmann::json resultEnvelope(const InputRequest &request) {
 
 } // namespace
 
+tl::expected<nlohmann::json, InputError> parseControlMessage(const std::string_view text) {
+    try {
+        const auto document = parseDocument(text, MaxControlMessageBytes);
+        if (!document.is_object() || !document.contains("type") || !document.at("type").is_string())
+            return tl::unexpected(
+                InputError{"unsupported-type", "Expected a control message type"});
+        // Preserve the legacy DOM API only after strict raw duplicate/depth validation.
+        return nlohmann::json::parse(text);
+    } catch (const InputError &error) {
+        return tl::unexpected(error);
+    } catch (...) {
+        return tl::unexpected(InputError{"invalid-json", "Invalid control JSON"});
+    }
+}
+
 tl::expected<InputRequest, InputError> parseRequest(const std::string_view text) {
     if (text.size() > MaxRequestBytes)
         return tl::unexpected(InputError{"request-too-large", "Request exceeds 8192 bytes"});
     try {
-        jsoncons::json_decoder<Json> decoder;
-        UniqueKeys filter(decoder);
-        const auto options = jsoncons::json_options{}
-                                 .max_nesting_depth(MaxNestingDepth)
-                                 .err_handler(jsoncons::strict_json_parsing{});
-        jsoncons::json_string_reader reader(text, filter, options);
-        reader.read();
-        const auto document = decoder.get_result();
+        const auto document = parseDocument(text, MaxRequestBytes);
         if (!document.is_object())
             return tl::unexpected(InputError{"invalid-request", "Expected a JSON object"});
         if (!stringEquals(document, "type", "pipeline_input"))
@@ -151,18 +178,13 @@ tl::expected<InputRequest, InputError> parseRequest(const std::string_view text)
         return request;
     } catch (const InputError &error) {
         return tl::unexpected(error);
-    } catch (const jsoncons::ser_error &error) {
-        if (error.code() == jsoncons::json_errc::max_nesting_depth_exceeded)
-            return tl::unexpected(InputError{"nesting-too-deep", "JSON nesting exceeds 32 levels"});
-        return tl::unexpected(InputError{"invalid-json", "Malformed JSON"});
     } catch (...) {
         return tl::unexpected(InputError{"internal-error", "Input request parsing failed"});
     }
 }
 
-nlohmann::json makeResult(const InputRequest &request, const InputSnapshot &snapshot) {
-    auto result = resultEnvelope(request);
-    result["status"] = request.operation == Operation::Get ? "snapshot" : "accepted";
+nlohmann::json snapshotFields(const InputSnapshot &snapshot) {
+    auto result = nlohmann::json::object();
     result["value"] = snapshot.value;
     result["source"] = {{"available", snapshot.source.has_value()}};
     if (snapshot.source) {
@@ -170,6 +192,13 @@ nlohmann::json makeResult(const InputRequest &request, const InputSnapshot &snap
         result["source"]["height"] = snapshot.source->height;
     }
     result["outputIdentity"] = {{"producerId", snapshot.producerId}, {"inferId", snapshot.inferId}};
+    return result;
+}
+
+nlohmann::json makeResult(const InputRequest &request, const InputSnapshot &snapshot) {
+    auto result = resultEnvelope(request);
+    result["status"] = request.operation == Operation::Get ? "snapshot" : "accepted";
+    result.update(snapshotFields(snapshot));
     return result;
 }
 

@@ -72,10 +72,11 @@ serves the same non-blocking role as the video path.
 - an HTTP server for static browser content
 - a model registry exposed through the control channel
 
-Control messages with malformed JSON, an invalid `type`, or an invalid
-`model_toggle` name are dropped with a debug log. The connection stays open and
-subsequent commands remain usable. Invalid WebRTC message fields remove only the
-affected session.
+Malformed control JSON, duplicate keys, excessive nesting, and invalid or unknown
+message types receive a bounded, sender-only `control_error` with `code` and
+`error` text. The connection stays open and subsequent commands remain usable
+within the transport and delivery limits below. Invalid legacy `model_toggle`
+names remain ignored. Invalid WebRTC message fields remove only the affected session.
 Browser diagnostics insert message text as DOM text, preserving HTML-like input literally.
 
 The WebUI **Debug log** can show native logger records and WebRTC
@@ -273,11 +274,13 @@ reload the browser page to load the new configuration. Pausing and resuming
 does not retarget the browser. `ws-port=0` is not supported by `opkcomm` or
 `opksink`; only `metadata-port=0` requests automatic discovery.
 
-## Pipeline input protocol helpers
+## Pipeline input control
 
 The standalone `pipeline_input` helpers define the executable request/result
-contract in `schemas/control/v1/pipeline-input.schema.json`. They are not yet
-connected to the control WebSocket; existing message handling is unchanged.
+contract in `schemas/control/v1/pipeline-input.schema.json`. The existing control
+WebSocket admits these requests to the same FIFO worker as playback and model
+edits. Legacy valid commands retain their semantics, subject to the shared
+queue limits below. No additional ingress server or FrameResults publisher is used.
 The schema is embedded at build time and compiled/validated once, without file
 or remote-reference access at runtime. This is control protocol version `1.0.0`,
 not a configuration descriptor version or a FrameResults SDK payload.
@@ -296,11 +299,18 @@ guard but do not depend on it. Media validation belongs exclusively to
 
 Requests are limited to 8192 bytes and 32 container nesting levels. Raw duplicate
 keys are rejected per object before reaching the DOM decoder; depth/syntax
-errors stop parsing. Request IDs and path segments are nonempty strings of at
+errors stop parsing. This validation runs before type dispatch on the original
+message, including legacy messages; duplicate `type` keys cannot redirect a
+request into a legacy handler. The legacy transport limit remains 1 MiB.
+Request IDs and path segments are nonempty strings of at
 most 128 characters without control characters; paths contain at most 16 segments.
 Unknown fields, ports, types, and versions are rejected. The compact ROI passed
 to the native action is limited to 4096 bytes. Parsing failures return typed
 code/message errors, not an unvalidated correlation target or raw input text.
+Malformed pipeline-input envelopes therefore receive the existing uncorrelated
+`{"type":"control_error","code":"...","error":"..."}` shape. They do not
+receive invented request IDs or targets. Once the entire request is validated,
+admission and execution failures use the correlated result shape below.
 
 `pipeline_input_result` echoes version, request ID, operation, configuration ID
 and target. A `snapshot` (GET) or `accepted` (SET) carries canonical `value`,
@@ -308,6 +318,62 @@ and target. A `snapshot` (GET) or `accepted` (SET) carries canonical `value`,
 `outputIdentity: {producerId, inferId}`. `rejected` carries `error: {code, message}`
 instead. Target identity is not IREG output identity. Acceptance is configuration
 readback, not evidence that any frame applied or executed the selection.
+
+Results are sent only to the requesting connection. The worker resolves the
+current ModelManager snapshot at execution, rechecks `configurationId`, and
+matches the complete, case-sensitive path against exactly one pinned configured
+element. It does not search by the first local name or model group, and cannot
+address a foreign pipeline, detached element, or registration-only record.
+Target resolution and native action execution are serialized with graph edits
+and use nonblocking state-lock acquisition against stop/restart. Errors include
+`stale-configuration`, `target-unavailable`, `ambiguous-target`, `pipeline-busy`,
+`editing`, and the native action errors. Both GET and SET are rejected during an
+edit session, including requests from its owner, until Save/Discard releases it.
+
+Every model row has an additive `inputPorts` array. The ROI entry reports:
+
+- `port: "roi"`, `supported`, and a `reason` when unsupported;
+- for a configured target, `target` and the snapshot's `configurationId`;
+- when supported, `version`, current canonical `value`, `source`, and
+  `outputIdentity`, read through the native GET action rather than a second cache.
+
+The same snapshot revision appears in `model_editor.configurationId`.
+Configured stages remain addressable even in non-editable groups. A missing
+element reports `supported: false, reason: "element-unavailable"`, without a
+fabricated target. Port support is distinct from `source.available`: an
+unnegotiated or audio source has no usable video dimensions even though GET and
+null reset are supported. Nested bins may have duplicate local names but distinct
+control paths. Their IREG producer names are not rewritten; clients must not
+mistake a unique control path for unambiguous frame metadata.
+
+### Admission, backpressure and shutdown
+
+The existing worker admits at most 64 outstanding commands globally, including
+legacy commands and the executing command. Each connection may have at most 8
+outstanding pipeline-input requests. Overflow is rejected with `busy` before
+allocating a queue job. Completion, exceptions, disconnect-discard and shutdown
+release admission counts and pinned owner references. Each server generation
+owns its counters; retired jobs cannot execute against or decrement a new one.
+GLib enqueue failure returns `enqueue-failed`, increments `enqueueFailures`,
+discards queued work, and disables admission until a service restart rather than
+retaining an unserviceable queue. The worker is created eagerly at startup.
+
+The additive `control` report contains `pipelineInputVersion`, `connectedClients`,
+`pendingCommands`, `enqueueFailures`, and `backpressureCloses` for the current
+server generation. `pipeline_state.busy` continues to reflect outstanding work.
+Periodic authoritative snapshots expose successful input changes to all clients;
+input rejections do not overwrite the pipeline's shared error status.
+
+Outbound WebSocket buffering is bounded to 1 MiB per client. Messages waiting to
+be posted to the I/O thread have the same byte budget; buffered-amount checks run
+on that thread, not on the command worker. A client exceeding either budget is
+closed, with a one-second close-handshake deadline; shutdown does not wait for
+that client to consume queued data. No I/O locks are held while joining threads.
+
+A disconnect may discard a queued request or lose the reply to a completed SET.
+The latter has an unknown outcome for the client: the server does not roll back
+accepted configuration. Reconnect and query fresh state; do not automatically
+replay writes. Request IDs provide neither durable delivery nor deduplication.
 
 ## Lifecycle
 

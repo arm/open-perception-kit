@@ -27,6 +27,7 @@
 namespace opk::pipeline_input {
 
 inline constexpr size_t MaxRequestBytes = 8192;
+inline constexpr size_t MaxControlMessageBytes = 1024 * 1024;
 inline constexpr size_t MaxRoiBytes = 4096;
 inline constexpr int MaxNestingDepth = 32;
 inline constexpr std::string_view Version = "1.0.0";
@@ -61,7 +62,10 @@ struct InputSnapshot {
 };
 
 // Envelope validation only. opkinfer owns ROI geometry and media validation.
+// First parse for control dispatch, including legacy messages. Never dispatch from a lossy DOM.
+tl::expected<nlohmann::json, InputError> parseControlMessage(const std::string_view text);
 tl::expected<InputRequest, InputError> parseRequest(const std::string_view text);
+nlohmann::json snapshotFields(const InputSnapshot &snapshot);
 nlohmann::json makeResult(const InputRequest &request, const InputSnapshot &snapshot);
 nlohmann::json makeRejection(const InputRequest &request, const InputError &error);
 tl::expected<void, InputError> validateResult(const nlohmann::json &result);

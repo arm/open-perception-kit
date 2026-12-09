@@ -835,6 +835,15 @@ opktracker_pipeline_tests = executable(
 test('opktracker_pipeline_tests', opktracker_pipeline_tests, depends : [gstopktracker])
 test('webrtc_session_tests', webrtc_session_tests)
 test(
+  'pipeline_input_websocket_tests', gst_python,
+  args : [files('pipeline_input_websocket_test.py'), opkinferpre.full_path(),
+          gstopkinfer.full_path(), qos_delay_op.full_path()],
+  depends : [opkinferpre, gstopkinfer, qos_delay_op, stdops],
+  env : ['G_DEBUG=fatal-criticals'],
+  timeout : 90,
+  is_parallel : false,
+)
+test(
   'opksrc_audio',
   gst_python,
   args : [files('opksrc_audio_test.py'), opksrc.full_path()],
