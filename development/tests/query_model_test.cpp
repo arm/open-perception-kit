@@ -252,14 +252,14 @@ TEST(QueryMask, TinyClippedBoxWithAsymmetricLetterboxMatchesFullReconstruction) 
     context.inferenceOutputTensorCount = 2;
     context.inferenceOutputTensors[0] = opk::TensorView(prediction.data(),
                                                         prediction.size() * sizeof(float),
-                                                        opk::Shape(1, 37, anchors),
+                                                        opk::Shape(1, 37, int{anchors}),
                                                         opk::Dtype::Float32,
                                                         1,
                                                         0);
     context.inferenceOutputTensors[1] =
         opk::TensorView(prototypes.data(),
                         prototypes.size() * sizeof(float),
-                        opk::Shape(1, 32, prototypeSide, prototypeSide),
+                        opk::Shape(1, 32, int{prototypeSide}, int{prototypeSide}),
                         opk::Dtype::Float32,
                         1,
                         0);
