@@ -492,8 +492,8 @@ void getProperty(GObject *const object,
             const std::scoped_lock lock(members.mutex);
             destination = members.destinationElement;
         }
-        const bool linked = supportedRoute(self, destination);
-        g_value_set_boolean(value, linked);
+        g_autoptr(GstElement) target = routeDestination(self, destination);
+        g_value_set_boolean(value, target != nullptr);
         return;
     }
     const std::scoped_lock lock(members.mutex);

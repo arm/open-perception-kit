@@ -510,13 +510,25 @@ TEST_F(PromptControlTest, NestedTransparentBinRouteReachesActualVideoInput) {
 
 TEST_F(PromptControlTest, RecreatedIngressCannotReceiveAnOldSessionsCommands) {
     ASSERT_TRUE(control->command(session, submit())["accepted"].get<bool>());
+    g_autoptr(GstPad) input = gst_element_get_static_pad(ingress, "sink");
+    g_autoptr(GstPad) peer = gst_pad_get_peer(input);
+    g_autoptr(GstElement) upstream = gst_pad_get_parent_element(peer);
     ASSERT_TRUE(gst_bin_remove(GST_BIN(pipeline), ingress));
     GstElement *const replacement = gst_element_factory_make("opkprompt", "prompts");
     g_object_set(replacement, "inference-instance", "sam", "destination-element", "infer", nullptr);
     ASSERT_TRUE(gst_bin_add(GST_BIN(pipeline), replacement));
+    ASSERT_TRUE(gst_element_link_many(upstream, replacement, infer, nullptr));
+    const json fresh = control->open();
+    ASSERT_TRUE(fresh["targets"][0]["route_supported"].get<bool>());
+    EXPECT_NE(fresh["targets"][0]["target_binding"], binding);
     const json reply = control->command(session, stateCommand("cancel"));
     EXPECT_EQ(reply["type"], "prompt_error");
     control->close(session);
+    EXPECT_FALSE(nativeSubmit(ingress, "detached", RequestId));
+    // Reconnect the retained old ingress to verify that close released its native controller.
+    ASSERT_TRUE(gst_bin_remove(GST_BIN(pipeline), replacement));
+    ASSERT_TRUE(gst_bin_add(GST_BIN(pipeline), ingress));
+    ASSERT_TRUE(gst_element_link_many(upstream, ingress, infer, nullptr));
     EXPECT_TRUE(nativeSubmit(ingress, "retained-old-element", RequestId));
 }
 

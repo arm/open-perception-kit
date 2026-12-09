@@ -32,6 +32,7 @@ struct PromptTarget {
     std::string inferenceInstance;
     std::string sourceName;
     std::string inferId;
+    guint64 generation = 0;
     std::string binding;
     nlohmann::json formats = nlohmann::json::array();
     bool routeSupported = false;

@@ -24,7 +24,6 @@ from pathlib import Path
 import subprocess
 import struct
 import sys
-from tempfile import TemporaryDirectory
 from time import monotonic, sleep
 
 import gi
@@ -379,32 +378,29 @@ def replace_bound_chain():
         observer = fixture.connect()
         assert_accepted(owner.submit())
         old_binding = owner.binding
-        with TemporaryDirectory() as directory:
-            replacement = Path(directory) / "opchain-replacement.json"
-            original = Path(__file__).parent / "data/prompt-control/opchain.json"
-            replacement.write_bytes(original.read_bytes())
-            assert fixture.pipeline.set_state(Gst.State.READY) != Gst.StateChangeReturn.FAILURE
-            assert fixture.pipeline.get_state(5 * Gst.SECOND)[1] == Gst.State.READY
-            fixture.pipeline.get_by_name("mobileSam").props.opchain_path = str(replacement)
-            fixture.start()
+        assert fixture.pipeline.set_state(Gst.State.READY) != Gst.StateChangeReturn.FAILURE
+        assert fixture.pipeline.get_state(5 * Gst.SECOND)[1] == Gst.State.READY
+        target = fixture.pipeline.get_by_name("mobileSam")
+        target.props.opchain_path = target.props.opchain_path
+        fixture.start()
 
-            def renewal():
-                return next((message for message in reversed(owner.messages)
-                             if message.get("type") == "prompt_capabilities"
-                             and message["session_id"] != owner.capabilities["session_id"]), None)
+        def renewal():
+            return next((message for message in reversed(owner.messages)
+                         if message.get("type") == "prompt_capabilities"
+                         and message["session_id"] != owner.capabilities["session_id"]), None)
 
-            wait_for(renewal, "prompt session renewal after model replacement")
-            assert owner.socket.get_state() == Soup.WebsocketState.OPEN
-            current_target = renewal()["targets"][0]
-            reply = owner.command("submit", payload_b64=prompt_packet(),
-                                  target_binding=current_target["target_binding"])
-            assert reply["type"] == "prompt_error", reply
-            # An untouched second socket can still send its first, stale command.
-            reply = observer.command("submit", payload_b64=prompt_packet(), target_binding=old_binding)
-            assert reply["type"] == "prompt_error", reply
-            current = fixture.connect()
-            assert current.binding != old_binding
-            assert_accepted(acquire_after_disconnect(current))
+        wait_for(renewal, "prompt session renewal after model replacement")
+        assert owner.socket.get_state() == Soup.WebsocketState.OPEN
+        current_target = renewal()["targets"][0]
+        reply = owner.command("submit", payload_b64=prompt_packet(),
+                              target_binding=current_target["target_binding"])
+        assert reply["type"] == "prompt_error", reply
+        # An untouched second socket can still send its first, stale command.
+        reply = observer.command("submit", payload_b64=prompt_packet(), target_binding=old_binding)
+        assert reply["type"] == "prompt_error", reply
+        current = fixture.connect()
+        assert current.binding != old_binding
+        assert_accepted(acquire_after_disconnect(current))
     finally:
         fixture.finish()
 

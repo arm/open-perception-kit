@@ -227,12 +227,14 @@ const char *elementIdentity(GstElement *const element) {
 }
 
 std::string bindingIdentity(const PromptTarget &target) {
-    // Include the path because replacing an OpChain can reuse the same opkinfer element.
-    const auto chain = property(target.destination.get(), "opchain-path");
     const auto ingress = elementIdentity(target.ingress.get());
     const auto destination = elementIdentity(target.destination.get());
-    const json identity = {
-        ingress, destination, chain, target.inferenceInstance, target.sourceName, target.inferId};
+    const json identity = {ingress,
+                           destination,
+                           target.generation,
+                           target.inferenceInstance,
+                           target.sourceName,
+                           target.inferId};
     const auto encoded = identity.dump();
     g_autofree gchar *digest =
         g_compute_checksum_for_string(G_CHECKSUM_SHA256, encoded.c_str(), encoded.size());
@@ -250,6 +252,7 @@ void resolveTarget(PromptTarget &target,
     }
     target.destination = found->second.front();
     target.inferId = property(target.destination.get(), "infer-id");
+    g_object_get(target.destination.get(), "prompt-generation", &target.generation, nullptr);
     target.binding = bindingIdentity(target);
     gboolean linked = FALSE;
     g_object_get(target.ingress.get(), "destination-linked", &linked, nullptr);

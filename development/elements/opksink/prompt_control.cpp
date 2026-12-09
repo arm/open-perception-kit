@@ -503,7 +503,14 @@ nlohmann::json PromptControl::dispatch(const std::shared_ptr<Session> &session,
     g_autoptr(GBytes) payload = nullptr;
     if (operation == "submit") {
         payload = submissionPayload(target, message, binaryPayload);
-        gst_structure_set(structure, "payload", G_TYPE_BYTES, payload, nullptr);
+        gst_structure_set(structure,
+                          "payload",
+                          G_TYPE_BYTES,
+                          payload,
+                          "destination-generation",
+                          G_TYPE_UINT64,
+                          target.generation,
+                          nullptr);
     } else if (operation == "cancel") {
         requestId = integer(message, "request_id");
         revision = integer(message, "revision");
