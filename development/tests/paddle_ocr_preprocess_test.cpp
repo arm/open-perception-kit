@@ -396,14 +396,15 @@ TEST_F(PaddleOcrPreprocess, SupportsNamedSourceSelectedInputAndReadableMapping) 
     EXPECT_FLOAT_EQ(inference->at(0, 0, 0), 10 / 127.5f - 1);
 }
 
-TEST_F(PaddleOcrPreprocess, RejectsGpuPreprocessingSelection) {
+TEST_F(PaddleOcrPreprocess, CpuMarkerAppliesOnlyToItsPreprocessingRole) {
     for (const bool detection : {false, true}) {
         prepare(detection);
         op.instanceId = "ocr-preprocess";
         opk::op::ExecutionSelection cpuSelection(opk::op::ExecutionMode::Cpu);
-        ASSERT_TRUE(cpuSelection.prepareDevices({&op, inference.get()}));
+        ASSERT_TRUE(cpuSelection.prepareDevice(op, opk::op::StageRole::ImagePreprocess));
         opk::op::ExecutionSelection gpuSelection(opk::op::ExecutionMode::Gpu);
-        const auto result = gpuSelection.prepareDevices({&op, inference.get()});
+        EXPECT_TRUE(gpuSelection.prepareDevice(op, opk::op::StageRole::IntermediateProcess));
+        const auto result = gpuSelection.prepareDevice(op, opk::op::StageRole::ImagePreprocess);
         ASSERT_FALSE(result);
         EXPECT_EQ(result.error().flag, opk::ErrorFlag::InvalidOpChain);
         EXPECT_NE(result.error().toString().find("ocr-preprocess"), std::string::npos);
@@ -522,9 +523,10 @@ class SubstituteImagePreprocessor final : public opk::op::Op,
 TEST(ExecutionSelection, VendorImageWriterRequiresGpuDeviceInterface) {
     SubstituteImagePreprocessor writer;
     opk::op::ExecutionSelection cpu(opk::op::ExecutionMode::Cpu);
-    ASSERT_TRUE(cpu.prepareDevices({&writer}));
+    ASSERT_TRUE(cpu.prepareDevice(writer, opk::op::StageRole::ImagePreprocess));
     opk::op::ExecutionSelection gpu(opk::op::ExecutionMode::Gpu);
-    EXPECT_FALSE(gpu.prepareDevices({&writer}));
+    EXPECT_FALSE(gpu.prepareDevice(writer, opk::op::StageRole::ImagePreprocess));
+    EXPECT_TRUE(gpu.prepareDevice(writer, opk::op::StageRole::IntermediateProcess));
 }
 
 #ifdef OPK_GPU_OPS

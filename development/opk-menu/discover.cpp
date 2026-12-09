@@ -35,6 +35,8 @@ namespace fs = std::filesystem;
 namespace opk::menu {
 namespace {
 
+constexpr std::string_view ExecuTorchPlugin{"opk-executorch-ops.so"};
+
 std::string normalized_absolute_path(const fs::path &path) {
     return fs::absolute(path).lexically_normal().string();
 }
@@ -213,8 +215,9 @@ opk::Result<OpChainDependencies> discover_opchain_dependencies(const std::string
     OpChainDependencies dependencies;
 
     for (const auto &op : opchain->ops) {
-        // The chosen library determines which plugin loads, even for vendor models.
-        if (op.id.starts_with("opk-executorch-ops/")) {
+        // The loader also accepts the complete shared-object filename.
+        const auto library = std::string_view(op.id).substr(0, op.id.find('/'));
+        if (library == ExecuTorchPlugin || library == "opk-executorch-ops") {
             dependencies.requiresExecuTorch = true;
         }
         if (!op.attributes.contains("modelDescriptor")) {
@@ -236,8 +239,7 @@ opk::Result<OpChainDependencies> discover_opchain_dependencies(const std::string
 }
 
 ExecuTorchDependencyStatus check_executorch_dependency(const std::string &plugin_directory) {
-    constexpr auto PluginFileName = "opk-executorch-ops.so";
-    const auto path = normalized_absolute_path(fs::path{plugin_directory} / PluginFileName);
+    const auto path = normalized_absolute_path(fs::path{plugin_directory} / ExecuTorchPlugin);
     std::error_code error;
     return {path, fs::is_regular_file(path, error)};
 }

@@ -447,6 +447,11 @@ class TestOpkMenuCliDiagnostics(unittest.TestCase):
         self.assertEqual(result.stderr, "")
 
     def test_missing_executorch_plugin_stops_before_pipeline_setup(self) -> None:
+        for library in ("opk-executorch-ops", "opk-executorch-ops.so"):
+            with self.subTest(library=library):
+                self.check_missing_executorch_plugin(library)
+
+    def check_missing_executorch_plugin(self, library: str) -> None:
         with tempfile.TemporaryDirectory() as tmpdir:
             project_root = Path(tmpdir)
             pipeline_dir = project_root / "config" / "pipelines"
@@ -484,7 +489,7 @@ class TestOpkMenuCliDiagnostics(unittest.TestCase):
                         "description": "ExecuTorch plugin check.",
                         "ops": [
                             {
-                                "id": "opk-executorch-ops/inference/Inference",
+                                "id": f"{library}/inference/Inference",
                                 "attributes": {"modelDescriptor": "model.json"},
                             }
                         ],

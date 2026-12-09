@@ -244,8 +244,13 @@ opk::Result<void> OpChain::setupFromDescriptor(const opk::op::OpChainDescriptor 
         return tl::unexpected(std::move(chainBindResult.error()));
     }
 
-    if (const auto result = executionSelection->prepareDevices(opPtrs); !result)
-        return result;
+    for (size_t index = 0; index < opPtrs.size(); ++index) {
+        const auto result =
+            executionSelection->prepareDevice(*opPtrs[index], descriptor.ops[index].role);
+        if (!result) {
+            return result;
+        }
+    }
 
     opk::log::info("{}", opk::log::tools::enframe(this->toString(), "OpChain"));
     opk::log::notice("OpChain is valid\n");
