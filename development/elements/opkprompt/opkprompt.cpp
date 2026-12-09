@@ -21,7 +21,9 @@
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
+#include <atomic>
 #include <cstring>
+#include <gst/allocators/gstdmabuf.h>
 #include <gst/base/gstbasetransform.h>
 #include <gst/video/video.h>
 #include <memory>
@@ -36,13 +38,18 @@
 #define GST_TYPE_OPKPROMPT (gst_opkprompt_get_type())
 G_DECLARE_FINAL_TYPE(GstOpkPrompt, gst_opkprompt, GST, OPKPROMPT, GstBaseTransform)
 
-struct PromptMembers {
-    std::mutex mutex;
-    opk::PromptController controller;
+struct PromptBinding {
     std::string formats = "BPRM";
     std::string inferenceInstance;
     std::string destinationElement;
     std::string sourceName = "pipelineVideoFrame";
+};
+
+struct PromptMembers {
+    std::mutex mutex;
+    std::atomic_flag submitting{};
+    PromptBinding binding;
+    opk::PromptController controller;
     guint width = 0;
     guint height = 0;
 };
@@ -67,12 +74,12 @@ enum Property : guint {
 constexpr const char *CommandName = "opk-prompt-command-v1";
 constexpr const char *AcknowledgementName = "opk-prompt-ack-v1";
 
-bool includesFormat(const PromptMembers &members, const std::string_view identifier) {
+bool includesFormat(const PromptBinding &binding, const std::string_view identifier) {
     size_t offset = 0;
-    while (offset <= members.formats.size()) {
-        const size_t end = members.formats.find(',', offset);
-        const std::string_view item(members.formats.data() + offset,
-                                    (end == std::string::npos ? members.formats.size() : end) -
+    while (offset <= binding.formats.size()) {
+        const size_t end = binding.formats.find(',', offset);
+        const std::string_view item(binding.formats.data() + offset,
+                                    (end == std::string::npos ? binding.formats.size() : end) -
                                         offset);
         if (item == identifier) {
             return true;
@@ -85,23 +92,23 @@ bool includesFormat(const PromptMembers &members, const std::string_view identif
     return false;
 }
 
-bool validFormats(const PromptMembers &members) {
+bool validFormats(const PromptBinding &binding) {
     size_t expectedLength = 0;
     size_t count = 0;
     for (const auto &entry : opk::promptCodecCapabilities()) {
-        if (includesFormat(members, entry.format.id)) {
+        if (includesFormat(binding, entry.format.id)) {
             expectedLength += entry.format.id.size();
             ++count;
         }
     }
     // Identifiers are fixed four-character ASCII strings; reject duplicates/unknown entries.
-    return count != 0 && expectedLength + count - 1 == members.formats.size();
+    return count != 0 && expectedLength + count - 1 == binding.formats.size();
 }
 
-std::string capabilities(const PromptMembers &members) {
+std::string capabilities(const PromptBinding &binding) {
     nlohmann::json entries = nlohmann::json::array();
     for (const auto &entry : opk::promptCodecCapabilities()) {
-        if (!includesFormat(members, entry.format.id)) {
+        if (!includesFormat(binding, entry.format.id)) {
             continue;
         }
         nlohmann::json item;
@@ -202,7 +209,7 @@ GstElement *routeDestination(GstOpkPrompt *const self, const std::string &target
     return nullptr;
 }
 
-opk::Result<opk::PromptSnapshot> decodeSubmission(const PromptMembers &members,
+opk::Result<opk::PromptSnapshot> decodeSubmission(const PromptBinding &binding,
                                                   const GstStructure *const structure,
                                                   const char *const session,
                                                   uint64_t &requestId,
@@ -219,13 +226,13 @@ opk::Result<opk::PromptSnapshot> decodeSubmission(const PromptMembers &members,
     gsize size = 0;
     const auto *const data = static_cast<const uint8_t *>(g_bytes_get_data(bytes, &size));
     const auto *const registration = opk::findPromptCodec(std::span<const uint8_t>{data, size});
-    if (!validFormats(members) || !registration ||
-        !includesFormat(members, registration->format.id)) {
+    if (!validFormats(binding) || !registration ||
+        !includesFormat(binding, registration->format.id)) {
         return tl::unexpected(OPK_ERROR(opk::ErrorFlag::InvalidData,
                                         "Prompt format is not enabled for this ingress"));
     }
     return registration->codec->decode(
-        {data, size}, session, members.inferenceInstance, members.sourceName, requestId, revision);
+        {data, size}, session, binding.inferenceInstance, binding.sourceName, requestId, revision);
 }
 
 guint64 destinationGeneration(GstElement *const target) {
@@ -240,15 +247,26 @@ opk::Result<void> submit(GstOpkPrompt *const self,
                          uint64_t &requestId,
                          uint64_t &revision) {
     auto &members = *self->members;
+    // Reserve one decoded submission per ingress before allocating its pixels.
+    if (members.submitting.test_and_set()) {
+        return tl::unexpected(OPK_ERROR(opk::ErrorFlag::InvalidData, "Prompt submission busy"));
+    }
+    struct Reservation {
+        std::atomic_flag &submitting;
+        ~Reservation() {
+            submitting.clear();
+        }
+    } const reservation{members.submitting};
+
+    // Keep visual verification and copying off the frame attachment lock.
     std::unique_lock lock(members.mutex);
-    auto snapshot = decodeSubmission(members, structure, session, requestId, revision);
+    const auto binding = members.binding;
+    lock.unlock();
+    auto snapshot = decodeSubmission(binding, structure, session, requestId, revision);
     if (!snapshot) {
         return tl::unexpected(snapshot.error());
     }
-    const std::string targetName = members.destinationElement;
-    lock.unlock();
-
-    g_autoptr(GstElement) target = routeDestination(self, targetName);
+    g_autoptr(GstElement) target = routeDestination(self, binding.destinationElement);
     if (!target) {
         return tl::unexpected(
             OPK_ERROR(opk::ErrorFlag::InvalidData, "No linked prompt destination"));
@@ -268,13 +286,14 @@ opk::Result<void> submit(GstOpkPrompt *const self,
     }
 
     lock.lock();
-    g_autoptr(GstElement) currentTarget = routeDestination(self, members.destinationElement);
+    g_autoptr(GstElement) currentTarget =
+        routeDestination(self, members.binding.destinationElement);
     const auto *const destination = snapshot->destination();
     if (currentTarget != target || !destination ||
-        destination->inference_instance != members.inferenceInstance ||
-        destination->source_name != members.sourceName ||
+        destination->inference_instance != members.binding.inferenceInstance ||
+        destination->source_name != members.binding.sourceName ||
         snapshot->destinationGeneration != destinationGeneration(target) ||
-        (snapshot->payload && !includesFormat(members, snapshot->payload->format().id))) {
+        (snapshot->payload && !includesFormat(members.binding, snapshot->payload->format().id))) {
         return tl::unexpected(OPK_ERROR(opk::ErrorFlag::InvalidData, "Prompt destination changed"));
     }
     members.controller.bindDestination(snapshot->destinationGeneration);
@@ -348,18 +367,20 @@ gboolean start(GstBaseTransform *const transform) {
                        return value <= ' ' || value == 127;
                    });
         };
-        valid = validName(members.inferenceInstance) && validName(members.sourceName) &&
-                validName(members.destinationElement) && validFormats(members);
-        g_autoptr(GstElement) target = routeDestination(self, members.destinationElement);
+        valid = validName(members.binding.inferenceInstance) &&
+                validName(members.binding.sourceName) &&
+                validName(members.binding.destinationElement) && validFormats(members.binding);
+        g_autoptr(GstElement) target = routeDestination(self, members.binding.destinationElement);
         if (target) {
             members.controller.bindDestination(destinationGeneration(target));
         }
         const auto active = members.controller.snapshot();
         if (valid && active) {
             const auto *const registration = opk::findPromptCodec(active->payload->format().id);
-            valid = registration && includesFormat(members, registration->format.id) &&
+            valid = registration && includesFormat(members.binding, registration->format.id) &&
                     registration->codec
-                        ->validate(*active, members.inferenceInstance, members.sourceName)
+                        ->validate(
+                            *active, members.binding.inferenceInstance, members.binding.sourceName)
                         .has_value();
         }
     }
@@ -397,12 +418,13 @@ GstFlowReturn attach(GstBaseTransform *const transform, GstBuffer *const buffer)
     guint height = 0;
     {
         const std::scoped_lock lock(members.mutex);
-        if (members.inferenceInstance.empty() || members.destinationElement.empty() ||
-            members.width == 0 || members.height == 0 || opk::PromptInputsMeta::get(buffer)) {
+        if (members.binding.inferenceInstance.empty() ||
+            members.binding.destinationElement.empty() || members.width == 0 ||
+            members.height == 0 || opk::PromptInputsMeta::get(buffer)) {
             failure = "Invalid prompt binding or duplicate PromptInputsMeta";
         } else {
             snapshot = members.controller.snapshot();
-            target = members.destinationElement;
+            target = members.binding.destinationElement;
             width = members.width;
             height = members.height;
         }
@@ -438,16 +460,16 @@ void setProperty(GObject *const object,
     const char *const text = g_value_get_string(value);
     switch (id) {
     case InferenceInstance:
-        members.inferenceInstance = text ? text : "";
+        members.binding.inferenceInstance = text ? text : "";
         break;
     case DestinationElement:
-        members.destinationElement = text ? text : "";
+        members.binding.destinationElement = text ? text : "";
         break;
     case SourceName:
-        members.sourceName = text ? text : "";
+        members.binding.sourceName = text ? text : "";
         break;
     case Formats:
-        members.formats = text ? text : "";
+        members.binding.formats = text ? text : "";
         break;
     default:
         G_OBJECT_WARN_INVALID_PROPERTY_ID(object, id, spec);
@@ -462,19 +484,19 @@ void getProperty(GObject *const object,
     const std::scoped_lock lock(members.mutex);
     switch (id) {
     case InferenceInstance:
-        g_value_set_string(value, members.inferenceInstance.c_str());
+        g_value_set_string(value, members.binding.inferenceInstance.c_str());
         break;
     case DestinationElement:
-        g_value_set_string(value, members.destinationElement.c_str());
+        g_value_set_string(value, members.binding.destinationElement.c_str());
         break;
     case SourceName:
-        g_value_set_string(value, members.sourceName.c_str());
+        g_value_set_string(value, members.binding.sourceName.c_str());
         break;
     case Formats:
-        g_value_set_string(value, members.formats.c_str());
+        g_value_set_string(value, members.binding.formats.c_str());
         break;
     case Capabilities:
-        g_value_set_string(value, capabilities(members).c_str());
+        g_value_set_string(value, capabilities(members.binding).c_str());
         break;
     default:
         G_OBJECT_WARN_INVALID_PROPERTY_ID(object, id, spec);
@@ -545,7 +567,9 @@ static void gst_opkprompt_class_init(GstOpkPromptClass *const klass) {
                                           "Filter/Metadata",
                                           "Binds continuing semantic prompts to video buffers",
                                           "Arm");
-    GstCaps *const caps = gst_caps_from_string("video/x-raw");
+    // Metadata-only attachment preserves system memory and DMA-BUF memory.
+    GstCaps *const caps =
+        gst_caps_from_string("video/x-raw; video/x-raw(" GST_CAPS_FEATURE_MEMORY_DMABUF ")");
     gst_element_class_add_pad_template(
         elementClass, gst_pad_template_new("sink", GST_PAD_SINK, GST_PAD_ALWAYS, caps));
     gst_element_class_add_pad_template(

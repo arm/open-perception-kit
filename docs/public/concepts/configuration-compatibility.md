@@ -56,13 +56,18 @@ Migrate each operation according to its selected responsibility:
 OpChain 3.1.0 adds the optional `sampling` attribute on `GenericImagePreprocess`.
 Omitting it selects `nearest`, matching explicit `nearest` on CPU and GPU.
 Use `bilinear` with CPU preprocessing and an RGB or BGRA source.
+Starting with 3.1.0, the built-in CPU image writer can set
+`inferenceInstance` to name its destination when other tensor writers intervene.
+Omit it to use the adjacent inference Op. The built-in Vulkan writer requires
+implicit adjacency and rejects an explicit target.
 
 Use `3.0.0` for a role-only migration. Set the chain version to `3.1.0` when adopting
-explicit sampling. Preserve its other attributes,
+explicit sampling or image targeting. Preserve its other attributes,
 instance identities, bindings and loop IDs. Update custom operations to expose the
 corresponding runtime capability; controllers implement `OpInterfaceController`.
 The general validator no longer infers roles from names or positions. Missing,
-unknown and unsupported roles are errors. Rebuild readers and plugins together,
+unknown and unsupported roles are errors. The native layouts of `OpChainContext` and `TensorParser::Input` also changed.
+Rebuild and deploy native vendor Ops and tensor parsers with matching OPK headers and runtime,
 validate migrated chains, and run the intended pipelines.
 
 
@@ -143,7 +148,7 @@ that file's evolution. A differing minor still produces the warning described
 above, and the runtime must implement every attribute the file uses.
 
 Each file has its own patch counter. Start new pipeline presets at `1.0.0`,
-new Model descriptors at `2.0.0`, and new OpChains at `3.0.0` for the base role contract or `3.1.0` for explicit image sampling.
+new Model descriptors at `2.0.0`, and new OpChains at `3.0.0` for the base role contract or `3.1.0` for the image preprocessing additions.
 When editing a command, model path, tensor declaration, dependency lock, or even
 an inert annotation, increment that file's patch in the same change; do not
 bump unrelated files. A new major or minor contract starts at patch zero and

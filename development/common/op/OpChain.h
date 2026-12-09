@@ -28,6 +28,7 @@
 namespace opk::op {
 
 class ExecutionSelection;
+struct PromptCacheOwner;
 
 /**
  * @brief Container and executor for a chain of operations.
@@ -43,9 +44,14 @@ class OpChain {
     std::string runtime;
     std::vector<opk::op::OpRef> opRefs;
     std::vector<opk::op::Op *> opPtrs;
+    std::vector<PromptCacheOwner *> promptCaches;
+    std::vector<std::optional<StageRole>> roles;
+    Result<void> validateWritersBeforeInference(const size_t index,
+                                                const OpInterfaceInference &inference) const;
     std::unique_ptr<ExecutionSelection> executionSelection;
     void clear();
     size_t firstWorkerIndexForLoop(const size_t index, const size_t loopId) const;
+    size_t nextControllerIndex(size_t index) const;
     size_t nextIndexAfterLoop(size_t index, const size_t loopId) const;
     static opk::Result<OpSignal>
     executeStage(Op &op, OpChainContext &context, const bool inference);
@@ -106,7 +112,7 @@ class OpChain {
      *
      * @param opRef Reference to a dynamically-loaded operation.
      */
-    void add(opk::op::OpRef &opRef);
+    void add(opk::op::OpRef &opRef, const std::optional<StageRole> role = std::nullopt);
 
     /**
      * @brief Binds all operations together and resolves inter-operation dependencies.

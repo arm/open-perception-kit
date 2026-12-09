@@ -63,7 +63,8 @@ class PromptStageLifecycle : public ::testing::Test {
     void add(const std::string &name,
              const std::string &instanceId,
              PromptStageTestState &state,
-             const size_t loopId = 0) {
+             const size_t loopId = 0,
+             const std::optional<opk::op::StageRole> role = std::nullopt) {
         opk::op::OpRef reference;
         const auto loaded = reference.bind(OPK_STAGE_TEST_OPS_PATH, name);
         ASSERT_TRUE(loaded) << loaded.error().info;
@@ -74,7 +75,7 @@ class PromptStageLifecycle : public ::testing::Test {
                        static_cast<int64_t>(reinterpret_cast<std::uintptr_t>(&state)));
         const auto configured = reference->configure(attributes);
         ASSERT_TRUE(configured) << configured.error().info;
-        chain.add(reference);
+        chain.add(reference, role);
     }
 
     void standardStage() {
@@ -88,6 +89,53 @@ class PromptStageLifecycle : public ::testing::Test {
         EXPECT_FALSE(context.inferencePrompt);
     }
 };
+
+TEST_F(PromptStageLifecycle, IdlePromptStageDropsItsCacheAndContinuesAtTheNextController) {
+    opk::op::OpRef first;
+    ASSERT_TRUE(first.bind(OPK_STDOPS_PATH, "InferenceController"));
+    opk::AttributeMap attributes;
+    attributes.set("requirePrompt", true);
+    ASSERT_TRUE(first->configure(attributes));
+    chain.add(first, opk::op::StageRole::Controller);
+    add("VendorCache", "holder", prepare);
+    add("Inference", "idle", inference);
+
+    opk::op::OpRef second;
+    ASSERT_TRUE(second.bind(OPK_STDOPS_PATH, "InferenceController"));
+    ASSERT_TRUE(second->configure({}));
+    chain.add(second, opk::op::StageRole::Controller);
+    PromptStageTestState independent;
+    add("Inference", "independent", independent);
+    ASSERT_TRUE(chain.bind());
+
+    prepare.observed.push_back(snapshot());
+    const std::weak_ptr<const opk::PromptSnapshot> previous = prepare.observed.front();
+    context.videoFrames["pipelineVideoFrame"] =
+        opk::mediaio::PixelBufferVideoFrame::take(std::vector<uint8_t>(12), 2, 2);
+    ASSERT_TRUE(chain.execute(context));
+    EXPECT_TRUE(previous.expired());
+    EXPECT_EQ(prepare.calls, 0U);
+    EXPECT_EQ(inference.calls, 0U);
+    EXPECT_EQ(independent.calls, 1U);
+}
+
+TEST_F(PromptStageLifecycle, RejectsVendorImageAndPromptWriterClaimingTheSameInput) {
+    add("VendorImage", "image", prepare);
+    add("VendorInput", "writer", prepare);
+    add("Inference", "prompted", inference);
+    const auto result = chain.bind();
+    ASSERT_FALSE(result);
+    EXPECT_NE(result.error().info.find("nonoverlapping"), std::string::npos);
+    prepare.imageIndex = 1;
+    EXPECT_TRUE(chain.bind());
+}
+
+TEST_F(PromptStageLifecycle, IntermediateVendorCapabilityDoesNotClaimAnImageInput) {
+    add("VendorImage", "filter", prepare, 0, opk::op::StageRole::IntermediateProcess);
+    add("VendorInput", "writer", prepare, 0, opk::op::StageRole::InputPreprocess);
+    add("Inference", "prompted", inference, 0, opk::op::StageRole::Inference);
+    EXPECT_TRUE(chain.bind());
+}
 
 TEST_F(PromptStageLifecycle, PostprocessOnlyChainRetainsCallerProvidedTensorViews) {
     add("Observe", "observe", observer);

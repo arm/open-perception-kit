@@ -61,9 +61,21 @@ struct PromptPreparationAdapter : PromptFormatSupport {
     prepare(const std::shared_ptr<const PromptSnapshot> &snapshot) = 0;
 };
 
-class PromptPrepareOp : public Op, public PromptFormatSupport, public PreparedPromptProvider {
+/// Implemented only by Ops that retain prepared state across frames.
+struct PromptCacheOwner {
+    virtual ~PromptCacheOwner() = default;
+    virtual void clearPreparedPrompt() = 0;
+};
+
+class PromptPrepareOp : public Op,
+                        public PromptFormatSupport,
+                        public PreparedPromptProvider,
+                        public PromptCacheOwner {
   public:
     explicit PromptPrepareOp(std::unique_ptr<PromptPreparationAdapter> adapter);
+    void clearPreparedPrompt() final {
+        cached.reset();
+    }
     Result<void> configure(const AttributeMap &attributes) final;
     Result<void> bind(const size_t index, const std::vector<Op *> &ops) final;
     Result<OpSignal> process(OpChainContext &context) override;

@@ -15,8 +15,10 @@
  * limitations under the License.
  */
 
+#include "op/PromptAdapter.h"
 #include "prompt_stage_test_state.h"
 
+#include <algorithm>
 #include <array>
 #include <cstdint>
 #include <cstring>
@@ -80,6 +82,51 @@ class StageOp : public opk::op::Op {
     const Kind kind;
 };
 
+// A vendor can hold prompt state without adopting the built-in preparation implementation.
+class VendorCache final : public StageOp, public opk::op::PromptCacheOwner {
+  public:
+    VendorCache() : StageOp(Kind::Observe) {}
+    void clearPreparedPrompt() override {
+        state->observed.clear();
+    }
+};
+
+class VendorImage final : public StageOp, public opk::op::OpInterfaceImageInputPreprocessor {
+  public:
+    VendorImage() : StageOp(Kind::Crop) {}
+    opk::op::InferenceInputBinding getImageInputBinding() const override {
+        return {"prompted", "pipelineVideoFrame", {&state->imageIndex, 1}};
+    }
+};
+
+class VendorInput final : public opk::op::PromptInputOp {
+  public:
+    opk::Result<void> configure(const opk::AttributeMap &) override {
+        return {};
+    }
+    opk::Result<void> bind(const size_t index, const std::vector<Op *> &ops) override {
+        inference = ops.at(index + 1)->as<opk::op::OpInterfaceInference>();
+        return {};
+    }
+    opk::op::InferenceInputBinding getInputBinding() const override {
+        static constexpr std::array<size_t, 1> indices{0};
+        return {"prompted", "pipelineVideoFrame", indices};
+    }
+    bool acceptsPrompt(const opk::PromptFormat format,
+                       const std::string_view target,
+                       const std::string_view source) const override {
+        return format.id == "TEST" && target == "prompted" && source == "pipelineVideoFrame";
+    }
+    opk::Result<void> writeInputs(opk::op::OpChainContext &context) override {
+        const float value = static_cast<float>(context.prompt->revision());
+        std::memcpy(inference->getTensorDataAddress(0), &value, sizeof(value));
+        return {};
+    }
+
+  private:
+    opk::op::OpInterfaceInference *inference = nullptr;
+};
+
 // Only the inference is synthetic; the regression can use the real OCR preprocessor.
 class StageInference final : public StageOp, public opk::op::OpInterfaceInference {
   public:
@@ -88,20 +135,23 @@ class StageInference final : public StageOp, public opk::op::OpInterfaceInferenc
         input.valueType = opk::Dtype::Float32;
         input.dataKind = opk::DataKind::ImageBgrChw;
         input.shape = opk::Shape(1, 3, 2, 2);
-        model.inputs.push_back(input);
+        model.inputs = {input, input};
     }
 
     const opk::Model &getModel() const override {
         return model;
     }
     uint8_t *getTensorDataAddress(const size_t index) const override {
-        return index == 0 ? reinterpret_cast<uint8_t *>(input.data()) : nullptr;
+        return index < inputs.size() ? reinterpret_cast<uint8_t *>(inputs[index].data()) : nullptr;
     }
 
     opk::Result<opk::op::OpSignal> process(opk::op::OpChainContext &context) override {
         ++state->calls;
         state->sawAssociationDuringInference |= context.inferencePrompt != nullptr;
-        if (state->produceOutput) {
+        if (!state->outputs.empty()) {
+            context.inferenceOutputTensorCount = state->outputs.size();
+            std::ranges::copy(state->outputs, context.inferenceOutputTensors.begin());
+        } else if (state->produceOutput) {
             context.inferenceOutputTensorCount = 1;
             context.inferenceOutputTensors[0] =
                 opk::TensorView(state->validOutput ? &output : nullptr,
@@ -116,7 +166,7 @@ class StageInference final : public StageOp, public opk::op::OpInterfaceInferenc
 
   private:
     opk::Model model;
-    mutable std::array<float, 12> input{};
+    mutable std::array<std::array<float, 12>, 2> inputs{};
     float output = 0.75F;
 };
 
@@ -125,6 +175,15 @@ class StageInference final : public StageOp, public opk::op::OpInterfaceInferenc
 extern "C" void *opk_create_op_instance(const char *const name) {
     if (!name) {
         return nullptr;
+    }
+    if (std::strcmp(name, "VendorCache") == 0) {
+        return new VendorCache();
+    }
+    if (std::strcmp(name, "VendorImage") == 0) {
+        return new VendorImage();
+    }
+    if (std::strcmp(name, "VendorInput") == 0) {
+        return new VendorInput();
     }
     if (std::strcmp(name, "Prepare") == 0) {
         return new StageOp(StageOp::Kind::Prepare);

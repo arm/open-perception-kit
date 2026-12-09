@@ -25,6 +25,7 @@
 #include "op/ExecutionSelection.h"
 #include "op/Op.h"
 #include "op/OpChainDescriptor.h"
+#include "op/PromptAdapter.h"
 #include "perf/PerformanceMetrics.h"
 
 #include <algorithm>
@@ -54,6 +55,8 @@ void OpChain::clear() {
     for (auto &reference : opRefs) {
         reference.releaseInstance();
     }
+    promptCaches.clear();
+    roles.clear();
     opPtrs.clear();
     opRefs.clear();
 }
@@ -302,7 +305,7 @@ opk::Result<void> OpChain::setupFromDescriptor(const opk::op::OpChainDescriptor 
                 ErrorFlag::InvalidOpChain, "Unsupported stage role in Op ID: " + op.qualifiedId()));
         }
 
-        add(opRef);
+        add(opRef, op.role);
     }
 
     auto chainBindResult = bind();
@@ -334,11 +337,40 @@ opk::Result<void> OpChain::setupFromFile(const std::string &filePath) {
     return setupFromDescriptor(*descResult);
 }
 
-void OpChain::add(opk::op::OpRef &opRef) {
+void OpChain::add(opk::op::OpRef &opRef, const std::optional<StageRole> role) {
+    roles.push_back(role);
     opRefs.push_back(std::move(opRef));
 }
 
+// Validate the claims of all cooperating writers even when a vendor owns the image.
+opk::Result<void>
+OpChain::validateWritersBeforeInference(const size_t index,
+                                        const OpInterfaceInference &inference) const {
+    const std::span<Op *const> upstream{opPtrs.data(), index};
+    size_t first = upstream.size();
+    while (first > 0 && (!roles[first - 1] || roles[first - 1] == StageRole::InputPreprocess) &&
+           upstream[first - 1]->as<OpInterfaceInferenceInputPreprocessor>()) {
+        --first;
+    }
+    if (first == upstream.size() || first == 0 ||
+        (roles[first - 1] && roles[first - 1] != StageRole::ImagePreprocess)) {
+        return {};
+    }
+    const auto *const image = upstream[first - 1]->as<OpInterfaceImageInputPreprocessor>();
+    if (!image) {
+        return {};
+    }
+    const auto binding = image->getImageInputBinding();
+    if (binding.inferenceInstance != opPtrs[index]->instanceId) {
+        return tl::unexpected(OPK_ERROR(opk::ErrorFlag::InvalidOpChain,
+                                        "Cooperating input writers require the bound inference"));
+    }
+    return validateInputPreprocessors(
+        upstream.subspan(first), binding, inference.getModel().inputs.size());
+}
+
 opk::Result<void> OpChain::bind() {
+    promptCaches.clear();
     opPtrs.resize(opRefs.size());
     std::unordered_map<std::string, size_t> occurrences;
     std::vector<std::string> identities;
@@ -346,6 +378,9 @@ opk::Result<void> OpChain::bind() {
         opPtrs[i] = opRefs[i].get();
         const auto component = opPtrs[i]->libName + "/" + opPtrs[i]->opName;
         const auto occurrence = occurrences[component]++;
+        if (auto *const cache = opPtrs[i]->as<PromptCacheOwner>()) {
+            promptCaches.push_back(cache);
+        }
         if (opPtrs[i]->instanceId.empty())
             opPtrs[i]->instanceId = makeDefaultInstanceId(component, occurrence);
         if (std::ranges::find(identities, opPtrs[i]->instanceId) != identities.end())
@@ -366,6 +401,12 @@ opk::Result<void> OpChain::bind() {
         if (!opBindResult) {
             return tl::unexpected(
                 ExecutionSelection::operationError(*opPtrs[i], opBindResult.error()));
+        }
+        if (const auto *const inference = opPtrs[i]->as<OpInterfaceInference>()) {
+            const auto result = validateWritersBeforeInference(i, *inference);
+            if (!result) {
+                return result;
+            }
         }
         if (const auto *consumer = opPtrs[i]->as<OpInterfaceResultConsumer>()) {
             std::vector<std::string> inputs;
@@ -406,6 +447,16 @@ size_t OpChain::firstWorkerIndexForLoop(const size_t index, const size_t loopId)
 
     // Skip the controller op. Loop groups are validated to have at least two ops.
     return firstGroupIndex + 1;
+}
+
+size_t OpChain::nextControllerIndex(size_t index) const {
+    for (++index; index < opPtrs.size(); ++index) {
+        if (roles[index] == StageRole::Controller ||
+            (!roles[index] && opPtrs[index]->as<OpInterfaceController>())) {
+            break;
+        }
+    }
+    return index;
 }
 
 size_t OpChain::nextIndexAfterLoop(size_t index, const size_t loopId) const {
@@ -470,6 +521,12 @@ opk::Result<void> OpChain::execute(opk::op::OpChainContext &opChainContext,
         }
     }
 
+    // The first preparer can abort an unprompted frame before later caches run.
+    if (!opChainContext.prompt || !opChainContext.prompt->payload) {
+        for (auto *const cache : promptCaches) {
+            cache->clearPreparedPrompt();
+        }
+    }
     size_t currentIndex = 0;
     opChainContext.resetVideoFrameIds();
 
@@ -483,6 +540,11 @@ opk::Result<void> OpChain::execute(opk::op::OpChainContext &opChainContext,
             return tl::unexpected(result.error());
         }
         switch (*result) {
+        case OpSignal::SkipStage:
+            opChainContext.inputsReadyForPrompt.reset();
+            clearInferenceOutputs(opChainContext);
+            currentIndex = nextControllerIndex(currentIndex);
+            continue;
         case OpSignal::AbortChain:
             opChainContext.inputsReadyForPrompt.reset();
             clearInferenceOutputs(opChainContext);

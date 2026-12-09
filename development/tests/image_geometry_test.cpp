@@ -171,6 +171,17 @@ TEST(ImageGeometry, CropControllerUsesSpatialBasisInsteadOfDerivationParent) {
     EXPECT_EQ(context.inferenceImageCropIds[0], 7U);
 }
 
+TEST(ImageGeometry, PromptOnlyControllerSkipsIdleInputBeforeMappingVideo) {
+    opk::op::OpChainContext context;
+    opk::stdop::InferenceControllerOp controller;
+    opk::AttributeMap attributes;
+    attributes.set("requirePrompt", true);
+    ASSERT_TRUE(controller.configure(attributes));
+    const auto absent = controller.process(context);
+    ASSERT_TRUE(absent);
+    EXPECT_EQ(*absent, opk::op::OpSignal::SkipStage);
+}
+
 TEST(ImageGeometry, InputSwitchingSelectsOnlyTheConnectedProducerAndClearsOldCrops) {
     using namespace open_perception_kit;
     using namespace open_perception_kit::metadata;

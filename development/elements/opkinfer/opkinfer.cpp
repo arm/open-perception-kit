@@ -982,7 +982,11 @@ gst_opkinfer_consume_prompt(GstOpkInfer *const self,
         GST_ELEMENT_ERROR(self, RESOURCE, FAILED, ("Unable to consume prompt metadata"), (nullptr));
         return GST_FLOW_ERROR;
     }
+    // Correlate routing and geometry errors with the revision held by this buffer.
     if (!snapshot || !snapshot->destination() || !destinationMatches) {
+        if (snapshot) {
+            gst_opkinfer_prompt_failure(self, *snapshot, "Invalid prompt destination");
+        }
         GST_ELEMENT_ERROR(self, STREAM, FAILED, ("Invalid prompt destination"), (nullptr));
         return GST_FLOW_ERROR;
     }
@@ -992,6 +996,7 @@ gst_opkinfer_consume_prompt(GstOpkInfer *const self,
         return GST_FLOW_OK;
     }
     if (!geometryMatches) {
+        gst_opkinfer_prompt_failure(self, *snapshot, "Prompt media geometry changed after binding");
         GST_ELEMENT_ERROR(
             self, STREAM, FAILED, ("Prompt media geometry changed after binding"), (nullptr));
         return GST_FLOW_ERROR;

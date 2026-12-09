@@ -151,6 +151,7 @@ The plugin directory contains these supported plugins:
 - `libopkinfer.so`
 - `libopkosd.so`
 - `libopkperformance.so`
+- `libopkprompt.so`
 - `libopksink.so`
 - `libopksrc.so`
 - `libopktracker.so`

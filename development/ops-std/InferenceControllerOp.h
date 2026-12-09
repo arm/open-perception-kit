@@ -82,6 +82,7 @@ class InferenceControllerOp : public opk::op::Op,
     std::vector<opk::InputReference> getRequiredInputs() const override;
 
   private:
+    bool requirePrompt = false;
     bool useBoxes = false;
     opk::InputReference input;
 };

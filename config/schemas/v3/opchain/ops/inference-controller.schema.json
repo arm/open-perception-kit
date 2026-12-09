@@ -18,6 +18,10 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
+          "requirePrompt": {
+            "type": "boolean",
+            "description": "Skip this controller's stage when the frame has no prompt. Later controllers still run."
+          },
           "sourceOp": {
             "type": "string",
             "minLength": 1,

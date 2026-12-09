@@ -75,7 +75,7 @@ strictly greater revision. New request IDs start at revision 1. IDs are nonzero
 uint64 and cannot be reused within a session, including after cancellation.
 Changing destination requires a new request. Revisions are complete replacements.
 Use generated SDK types and preserve all 64 bits (TypeScript uses `bigint`).
-The example builds a `GBytes` copy, sets it into the structure (which retains a
+The [ingress test](../../../development/tests/prompt_inference_test.cpp) builds a `GBytes` copy, sets it into the structure (which retains a
 reference), then releases its local `GBytes` reference before sending the event.
 
 Box geometry is finite double-precision normalized continuous upright, unmirrored
@@ -124,6 +124,8 @@ Source interruption/flush retains the continuing prompt while the controller is
 alive. Geometry and chain compatibility are checked on resume. Explicitly setting
 `opchain-path`, even to its current value, installs a new destination. Previously
 paired buffers then run without their old prompt and editing requires a new session.
+Changing `destination-element` to another configured inference element while
+stopped also requires a new session, even when both elements use the same stage and source IDs.
 
 ## Cairn integration status
 
@@ -133,6 +135,8 @@ A remote client needs a backend bridge in the process that owns the pipeline.
 
 The inspected [Cairn backend at revision 700d46e](https://github.com/arm/composable-ai-runtimes/blob/700d46ea0794a5ffc93352dafc9446d9cca9e061/services/perception/src/perception_service/gstreamer/runtime.py)
 only exposes pipeline/stage control and handles error/EOS/state bus messages.
+Its runtime image must also install `libopkprompt.so` in its GStreamer plugin
+directory. Verify discovery in that image with `gst-inspect-1.0 opkprompt`.
 It needs command submission and element-bus acknowledgement forwarding before
 a Cairn client can submit these requests and receive acknowledgements.
 

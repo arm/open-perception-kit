@@ -20,10 +20,13 @@
 #include "opk/BoxPromptInputs.h"
 #include "opk/QueryPromptInputs.h"
 
+#include <glib.h>
+#include <gst/allocators/gstdmabuf.h>
 #include <gst/app/gstappsink.h>
 #include <gst/app/gstappsrc.h>
 #include <gtest/gtest.h>
 #include <nlohmann/json.hpp>
+#include <unistd.h>
 
 #include <array>
 #include <atomic>
@@ -355,6 +358,14 @@ class PromptInference : public ::testing::Test {
         }
     }
 
+    static gchar *nestedSubmit(GstElement *, const opk::PromptSnapshot *, gpointer data) {
+        auto &fixture = *static_cast<PromptInference *>(data);
+        if (!fixture.reentryAttempted.exchange(true)) {
+            fixture.reentryAccepted.store(fixture.submit("first", 2));
+        }
+        return nullptr;
+    }
+
     static GstBusSyncReply reenterSubmit(GstBus *, GstMessage *const message, gpointer userData) {
         auto &self = *static_cast<PromptInference *>(userData);
         if (GST_MESSAGE_TYPE(message) == GST_MESSAGE_ELEMENT &&
@@ -562,6 +573,60 @@ TEST_F(PromptInference, BoxIngressRejectsQueryFormatWithoutReplacingActiveState)
     ASSERT_TRUE(bound(0));
     EXPECT_EQ(bound(0)->revision(), 1);
     EXPECT_EQ(bound(0)->payload->format(), opk::BoxPromptFormat);
+}
+
+TEST_F(PromptInference, RejectsOverlappingSubmitDuringDestinationValidation) {
+    ASSERT_TRUE(start(true, true));
+    const auto handler =
+        g_signal_connect(infer, "validate-prompt-edit", G_CALLBACK(nestedSubmit), this);
+    EXPECT_TRUE(submit("first", 1));
+    g_signal_handler_disconnect(infer, handler);
+    EXPECT_TRUE(reentryAttempted.load());
+    EXPECT_FALSE(reentryAccepted.load());
+    EXPECT_TRUE(submit("first", 2));
+}
+
+TEST_F(PromptInference, DmaBufVideoNegotiatesThroughPromptIngress) {
+    ASSERT_TRUE(start(true, true));
+    captureBeforeConsumption();
+    ASSERT_TRUE(submit("first", 1));
+    g_autoptr(GstCaps) caps = gst_caps_from_string(
+        "video/x-raw(memory:DMABuf),format=BGRA,width=2,height=2,framerate=1/1");
+    gst_app_src_set_caps(GST_APP_SRC(source), caps);
+    // A file-backed allocator fixture exercises GStreamer memory features without a GPU.
+    gchar *path = nullptr;
+    const int fd = g_file_open_tmp(nullptr, &path, nullptr);
+    ASSERT_GE(fd, 0);
+    unlink(path);
+    g_free(path);
+    if (ftruncate(fd, 16) != 0) {
+        close(fd);
+        FAIL() << "Could not size test buffer";
+    }
+    g_autoptr(GstAllocator) allocator = gst_dmabuf_allocator_new();
+    g_autoptr(GstBuffer) buffer = gst_buffer_new();
+    gst_buffer_append_memory(buffer, gst_dmabuf_allocator_alloc(allocator, fd, 16));
+    GST_BUFFER_PTS(buffer) = 0;
+    ASSERT_EQ(gst_app_src_push_buffer(GST_APP_SRC(source), g_steal_pointer(&buffer)), GST_FLOW_OK);
+    ASSERT_TRUE(pull());
+    ASSERT_TRUE(bound(0));
+    EXPECT_EQ(bound(0)->revision(), 1U);
+}
+
+TEST_F(PromptInference, WrongTargetReportsThePairedRequest) {
+    ASSERT_TRUE(start());
+    ASSERT_TRUE(push(0, snapshot(7), "other"));
+    const Message message(gst_bus_timed_pop_filtered(bus, Timeout, GST_MESSAGE_ELEMENT),
+                          gst_message_unref);
+    ASSERT_TRUE(message);
+    const auto *const structure = gst_message_get_structure(message.get());
+    ASSERT_TRUE(gst_structure_has_name(structure, "opk-prompt-failure-v1"));
+    guint64 request = 0, revision = 0;
+    EXPECT_TRUE(gst_structure_get_uint64(structure, "request-id", &request));
+    EXPECT_TRUE(gst_structure_get_uint64(structure, "revision", &revision));
+    EXPECT_EQ(request, RequestId);
+    EXPECT_EQ(revision, 7U);
+    EXPECT_STREQ(gst_structure_get_string(structure, "reason"), "Invalid prompt destination");
 }
 
 TEST_F(PromptInference, IdentityAndQueuePreservePromptToNamedInference) {

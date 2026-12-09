@@ -220,9 +220,22 @@ bool validateStageShape(ValidationReport &report,
         addStageIssue(report, source, inference, "inference requires a terminal postprocessor");
         return false;
     }
+    const auto &image = ops[controller + 1];
+    const auto target = stringAttribute(image.attributes, "inferenceInstance");
+    // An explicit built-in image target has the same contract at adjacency.
+    const bool builtInImage = image.id == "opk-std-ops/GenericImagePreprocess" ||
+                              image.id == "opk-std-ops.so/GenericImagePreprocess";
+    if (inference == controller + 2 && builtInImage && target) {
+        const auto bound = instanceIndices.find(*target);
+        if (bound == instanceIndices.end() || bound->second != inference ||
+            image.loopId.value_or(0) != 0 || inferenceOp->loopId.value_or(0) != 0) {
+            addStageIssue(report,
+                          source,
+                          controller + 1,
+                          "explicit image binding requires its matching unlooped inference");
+        }
+    }
     if (inference != controller + 2) {
-        const auto &image = ops[controller + 1];
-        const auto target = stringAttribute(image.attributes, "inferenceInstance");
         const auto bound = target ? instanceIndices.find(*target) : instanceIndices.end();
         if (!isPreprocess(image) || bound == instanceIndices.end() || bound->second != inference) {
             addStageIssue(report,

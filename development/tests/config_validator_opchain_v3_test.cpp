@@ -721,6 +721,7 @@ TEST(ConfigValidator, GenericImageSamplingAcceptsNearestAndBilinear) {
     auto document = nlohmann::json::parse(input);
     EXPECT_FALSE(document["ops"][1]["attributes"].contains("sampling"));
     ASSERT_TRUE(opk::config::validateOpChainJson(document.dump(), path.string()));
+    document["version"] = "3.1.0";
     for (const auto *const sampling : {"nearest", "bilinear"}) {
         document["ops"][1]["attributes"]["sampling"] = sampling;
         EXPECT_TRUE(opk::config::validateOpChainJson(document.dump(), path.string()));

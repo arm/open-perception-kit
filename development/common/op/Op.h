@@ -40,9 +40,10 @@ enum class StageRole;
  * @brief Scheduler signal returned by an operation after process() completes.
  */
 enum class OpSignal {
-    Continue,  ///< Continue with the next operation in the chain.
-    BreakLoop, ///< Skip the rest of the current loop group.
-    AbortChain ///< Stop executing the current chain without reporting an error.
+    Continue,   ///< Continue with the next operation in the chain.
+    BreakLoop,  ///< Skip the rest of the current loop group.
+    AbortChain, ///< Stop executing the current chain without reporting an error.
+    SkipStage   ///< Resume at the next controller, or finish if this is the last stage.
 };
 
 /**

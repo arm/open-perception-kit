@@ -24,6 +24,8 @@
 #include <vector>
 
 struct PromptStageTestState {
+    std::vector<opk::TensorView> outputs;
+    size_t imageIndex = 0;
     size_t calls = 0;
     size_t breakAfter = 0;
     bool preparePrompt = true;
