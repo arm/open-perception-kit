@@ -26,7 +26,9 @@ cmake --build /tmp/mobilesam-prompts
 ```
 
 Start from a built OPK environment with its GStreamer plugin and library paths
-set, and provision the model through `scripts/download-models.py` first.
+set, and provision the model through `scripts/download-models.py` first. Run
+`ctest --test-dir /tmp/mobilesam-prompts --output-on-failure` to check JSONL
+output with the default, disabled and file log targets.
 The camera is the default source. Pass a source pipeline as the second argument
 for a repeating image, for example:
 

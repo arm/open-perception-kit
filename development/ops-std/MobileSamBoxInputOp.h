@@ -20,11 +20,12 @@
 
 namespace opk::stdop {
 /// Qualified MobileSAM box input, using the shared prompt invocation lifecycle.
-class BoxPromptPreprocessOp final : public op::PromptInputOp {
+class MobileSamBoxInputOp final : public op::PromptInputOp {
   public:
     op::InferenceInputBinding getInputBinding() const override;
     Result<void> configure(const AttributeMap &attributes) override;
     Result<void> bind(const size_t index, const std::vector<op::Op *> &ops) override;
+    Result<void> validatePromptEdit(const PromptSnapshot &snapshot) const override;
     bool acceptsPrompt(const PromptFormat format,
                        const std::string_view inferenceInstance,
                        const std::string_view sourceName) const override;
@@ -34,6 +35,8 @@ class BoxPromptPreprocessOp final : public op::PromptInputOp {
     Result<void> writeInputs(op::OpChainContext &context) override;
     std::string inferenceInstanceId;
     std::string inputImageSourceName;
+    size_t modelWidth{0};
+    size_t modelHeight{0};
     size_t inputBoxTensorIndex{InvalidTensorIndex};
     const op::OpInterfaceInference *inference{nullptr};
     op::OpInterfaceSharedInput *sharedInput{nullptr};

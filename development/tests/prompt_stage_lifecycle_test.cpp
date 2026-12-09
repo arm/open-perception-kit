@@ -137,6 +137,57 @@ TEST_F(PromptStageLifecycle, IntermediateVendorCapabilityDoesNotClaimAnImageInpu
     EXPECT_TRUE(chain.bind());
 }
 
+TEST_F(PromptStageLifecycle, RealParserAssociatesOnlyTheRevisionConsumedByInference) {
+    // Exercise the writer and GenericPostprocess handoff with deterministic tensors.
+    using namespace open_perception_kit::metadata;
+    add("VendorInput", "writer", prepare);
+    add("Inference", "prompted", inference);
+    opk::op::OpRef parser;
+    ASSERT_TRUE(parser.bind(OPK_STDOPS_PATH, "GenericPostprocess"));
+    opk::AttributeMap attributes;
+    attributes.set("parser", "MobileSamMaskParser");
+    ASSERT_TRUE(parser->configure(attributes));
+    chain.add(parser);
+    ASSERT_TRUE(chain.bind());
+    std::vector<float> logits(size_t{3} * 256 * 256, 1.0F);
+    std::array<float, 3> scores{0.2F, 0.8F, 0.5F};
+    inference.outputs.emplace_back(logits.data(),
+                                   logits.size() * sizeof(float),
+                                   opk::Shape(1, 3, 256, 256),
+                                   opk::Dtype::Float32,
+                                   1,
+                                   0);
+    inference.outputs.emplace_back(
+        scores.data(), sizeof(scores), opk::Shape(1, 3), opk::Dtype::Float32, 1, 0);
+    constexpr uint64_t parent = 42;
+    open_perception_kit::FrameResults results;
+    FrameContextT frame;
+    frame.video = std::make_unique<VideoFrameContextT>();
+    frame.video->object = open_perception_kit::makeObjectMeta(parent);
+    frame.video->original_width = 2;
+    frame.video->original_height = 2;
+    results.add(std::move(frame));
+    context.frameResults = &results;
+    context.inferenceInfo.parentId = parent;
+    context.inferenceInfo.image = {.width = 2,
+                                   .height = 2,
+                                   .modelWidth = 1024,
+                                   .modelHeight = 1024,
+                                   .frameId = parent,
+                                   .frameWidth = 2,
+                                   .frameHeight = 2};
+    context.prompt = snapshot();
+    const auto execution = chain.execute(context);
+    ASSERT_TRUE(execution) << execution.error().info;
+    ASSERT_EQ(results.count<PromptAssociationT>(), 1U);
+    results.for_each<PromptAssociationT>([](const auto &association) {
+        EXPECT_EQ(association.session_id, "session");
+        EXPECT_EQ(association.request->request_id, 17U);
+        EXPECT_EQ(association.request->revision, 1U);
+        EXPECT_EQ(association.parent_id, 42U);
+    });
+}
+
 TEST_F(PromptStageLifecycle, PostprocessOnlyChainRetainsCallerProvidedTensorViews) {
     add("Observe", "observe", observer);
     ASSERT_TRUE(chain.bind());

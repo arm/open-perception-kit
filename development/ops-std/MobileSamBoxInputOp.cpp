@@ -15,7 +15,7 @@
  * limitations under the License.
  */
 
-#include "BoxPromptPreprocessOp.h"
+#include "MobileSamBoxInputOp.h"
 
 #include "opk/BoxPromptInputs.h"
 
@@ -25,40 +25,41 @@
 #include <cstring>
 
 namespace opk::stdop {
-std::span<const op::PromptConsumerCapability> BoxPromptPreprocessOp::promptCapabilities() const {
+
+std::span<const op::PromptConsumerCapability> MobileSamBoxInputOp::promptCapabilities() const {
     static constexpr std::array capabilities{
         op::PromptConsumerCapability{BoxPromptFormat, "mobilesam-box-v1", {1}}};
     return capabilities;
 }
 
-opk::op::InferenceInputBinding BoxPromptPreprocessOp::getInputBinding() const {
+opk::op::InferenceInputBinding MobileSamBoxInputOp::getInputBinding() const {
     return {inferenceInstanceId, inputImageSourceName, {&inputBoxTensorIndex, 1}};
 }
 
-bool BoxPromptPreprocessOp::acceptsPrompt(const opk::PromptFormat format,
-                                          const std::string_view inferenceInstance,
-                                          const std::string_view sourceName) const {
+bool MobileSamBoxInputOp::acceptsPrompt(const opk::PromptFormat format,
+                                        const std::string_view inferenceInstance,
+                                        const std::string_view sourceName) const {
     return format == opk::BoxPromptFormat && inference != nullptr &&
            inferenceInstanceId == inferenceInstance && inputImageSourceName == sourceName;
 }
 
-opk::Result<void> BoxPromptPreprocessOp::configure(const opk::AttributeMap &attributes) {
+opk::Result<void> MobileSamBoxInputOp::configure(const opk::AttributeMap &attributes) {
     for (const auto &[name, value] : attributes.raw()) {
         if (name != "inferenceInstance" && name != "inputBoxTensorIndex" &&
             name != "inputImageSourceName") {
             return tl::unexpected(OPK_ERROR(opk::ErrorFlag::InvalidData,
-                                            "Unknown BoxPromptPreprocess attribute: " + name));
+                                            "Unknown MobileSamBoxInput attribute: " + name));
         }
         if ((name == "inputBoxTensorIndex" && !value.isInt()) ||
             (name != "inputBoxTensorIndex" && !value.isString())) {
             return tl::unexpected(OPK_ERROR(opk::ErrorFlag::InvalidData,
-                                            "Invalid BoxPromptPreprocess attribute: " + name));
+                                            "Invalid MobileSamBoxInput attribute: " + name));
         }
     }
     if (!attributes.contains("inferenceInstance") || !attributes.contains("inputBoxTensorIndex")) {
         return tl::unexpected(
             OPK_ERROR(opk::ErrorFlag::InvalidData,
-                      "BoxPromptPreprocess needs inferenceInstance and inputBoxTensorIndex"));
+                      "MobileSamBoxInput needs inferenceInstance and inputBoxTensorIndex"));
     }
     inferenceInstanceId = attributes.getString("inferenceInstance");
     inputImageSourceName =
@@ -68,39 +69,40 @@ opk::Result<void> BoxPromptPreprocessOp::configure(const opk::AttributeMap &attr
         inferenceInstanceId.empty() || inputImageSourceName.empty()) {
         return tl::unexpected(
             OPK_ERROR(opk::ErrorFlag::InvalidData,
-                      "BoxPromptPreprocess requires a valid tensor index and destination"));
+                      "MobileSamBoxInput requires a valid tensor index and destination"));
     }
     inputBoxTensorIndex = static_cast<size_t>(index);
     return {};
 }
 
-opk::Result<void> BoxPromptPreprocessOp::bind(const size_t index,
-                                              const std::vector<opk::op::Op *> &ops) {
+opk::Result<void> MobileSamBoxInputOp::bind(const size_t index,
+                                            const std::vector<opk::op::Op *> &ops) {
+    inference = nullptr;
+    sharedInput = nullptr;
     if (index == 0 || index >= ops.size() || ops.size() - index < 2 || loopId != 0 ||
         ops[index - 1]->loopId != 0 || ops[index + 1]->loopId != 0) {
         return tl::unexpected(
             OPK_ERROR(opk::ErrorFlag::InvalidOpChain,
-                      "BoxPromptPreprocess requires an unlooped image/box/inference sequence"));
+                      "MobileSamBoxInput requires an unlooped image/box/inference sequence"));
     }
     const auto *const image = ops[index - 1]->as<op::OpInterfaceImageInputPreprocessor>();
-    inference = ops[index + 1]->as<opk::op::OpInterfaceInference>();
-    sharedInput = ops[index + 1]->as<opk::op::OpInterfaceSharedInput>();
+    const auto *const backend = ops[index + 1]->as<opk::op::OpInterfaceInference>();
     const auto imageBinding = image ? image->getImageInputBinding() : op::InferenceInputBinding{};
-    if (!image || imageBinding.tensorIndices.size() != 1 || !inference ||
+    if (!image || imageBinding.tensorIndices.size() != 1 || !backend ||
         ops[index + 1]->instanceId != inferenceInstanceId ||
         imageBinding.inferenceInstance != inferenceInstanceId ||
         imageBinding.sourceName != inputImageSourceName ||
         imageBinding.tensorIndices[0] == inputBoxTensorIndex) {
         return tl::unexpected(OPK_ERROR(opk::ErrorFlag::InvalidOpChain,
-                                        "BoxPromptPreprocess needs matching explicit image binding "
+                                        "MobileSamBoxInput needs matching explicit image binding "
                                         "and the configured source"));
     }
-    const auto &model = inference->getModel();
+    const auto &model = backend->getModel();
     if (model.inputs.size() != 2 || inputBoxTensorIndex >= model.inputs.size() ||
         imageBinding.tensorIndices[0] >= model.inputs.size()) {
         return tl::unexpected(
             OPK_ERROR(opk::ErrorFlag::InvalidOpChain,
-                      "BoxPromptPreprocess requires distinct image and box inputs"));
+                      "MobileSamBoxInput requires distinct image and box inputs"));
     }
     const auto &boxInput = model.inputs[inputBoxTensorIndex];
     const auto &imageInput = model.inputs[imageBinding.tensorIndices[0]];
@@ -108,27 +110,68 @@ opk::Result<void> BoxPromptPreprocessOp::bind(const size_t index,
         !boxInput.valueInputs.empty() ||
         boxInput.matchShapeOutputIndex != opk::InvalidTensorIndex ||
         imageInput.valueType != opk::Dtype::Float32 ||
-        imageInput.dataKind != opk::DataKind::ImageRgbChw ||
-        !(imageInput.shape == opk::Shape(1, 3, 1024, 1024)) || imageInput.keepAspectRatio ||
+        imageInput.dataKind != opk::DataKind::ImageRgbChw || imageInput.shape.dims[0] != 1 ||
+        !imageInput.tryGetImageTensorSize(modelWidth, modelHeight) || imageInput.keepAspectRatio ||
         !imageInput.valueInputs.empty() ||
         imageInput.matchShapeOutputIndex != opk::InvalidTensorIndex ||
         !opk::MeanStd::isDefaultMean(imageInput.mean) ||
         !opk::MeanStd::isDefaultStd(imageInput.std)) {
         return tl::unexpected(OPK_ERROR(opk::ErrorFlag::InvalidOpChain,
-                                        "BoxPromptPreprocess requires the qualified Float32 "
+                                        "MobileSamBoxInput requires the qualified Float32 "
                                         "full-image stretch and box contract"));
+    }
+    inference = backend;
+    sharedInput = ops[index + 1]->as<opk::op::OpInterfaceSharedInput>();
+    return {};
+}
+
+namespace {
+// Check corners at the precision used by the bound model.
+Result<std::array<float, 4>> modelCorners(const open_perception_kit::metadata::PromptBoxT &box,
+                                          const size_t width,
+                                          const size_t height) {
+    const std::array<float, 4> corners{static_cast<float>(box.left * width),
+                                       static_cast<float>(box.top * height),
+                                       static_cast<float>(box.right * width),
+                                       static_cast<float>(box.bottom * height)};
+    if (corners[0] >= corners[2] || corners[1] >= corners[3]) {
+        return tl::unexpected(
+            OPK_ERROR(opk::ErrorFlag::InvalidData,
+                      "MobileSamBoxInput box collapses in Float32 model coordinates"));
+    }
+    return corners;
+}
+} // namespace
+
+Result<void> MobileSamBoxInputOp::validatePromptEdit(const PromptSnapshot &snapshot) const {
+    const auto valid = validateBoxPrompt(snapshot, inferenceInstanceId, inputImageSourceName);
+    if (!valid || !snapshot.payload) {
+        return valid;
+    }
+    if (!inference) {
+        return tl::unexpected(
+            OPK_ERROR(opk::ErrorFlag::InvalidOpChain, "MobileSamBoxInput is not bound"));
+    }
+    const auto corners = modelCorners(
+        static_cast<const BoxPromptPayload &>(*snapshot.payload).box, modelWidth, modelHeight);
+    if (!corners) {
+        return tl::unexpected(corners.error());
     }
     return {};
 }
 
-opk::Result<void> BoxPromptPreprocessOp::writeInputs(opk::op::OpChainContext &context) {
+opk::Result<void> MobileSamBoxInputOp::writeInputs(opk::op::OpChainContext &context) {
     const auto &prompt = *context.prompt;
     const auto validation =
         opk::validateBoxPrompt(prompt, inferenceInstanceId, inputImageSourceName);
     if (!validation) {
         return tl::unexpected(validation.error());
     }
-    const auto &box = static_cast<const opk::BoxPromptPayload &>(*prompt.payload).box;
+    const auto corners = modelCorners(
+        static_cast<const BoxPromptPayload &>(*prompt.payload).box, modelWidth, modelHeight);
+    if (!corners) {
+        return tl::unexpected(corners.error());
+    }
     const auto *const frame = context.getVideoFrame(inputImageSourceName);
     const auto &image = context.inferenceInfo.image;
     bool fullFrame = false;
@@ -148,22 +191,12 @@ opk::Result<void> BoxPromptPreprocessOp::writeInputs(opk::op::OpChainContext &co
     }
     if (!inference || !frame || !fullFrame || context.inferenceInfo.parentId == 0 ||
         image.width == 0 || image.height == 0 || image.width != frame->width() ||
-        image.height != frame->height() || image.modelWidth != 1024 || image.modelHeight != 1024 ||
-        image.letterboxLeft != 0 || image.letterboxRight != 0 || image.letterboxTop != 0 ||
-        image.letterboxBottom != 0) {
+        image.height != frame->height() || image.modelWidth != modelWidth ||
+        image.modelHeight != modelHeight || image.letterboxLeft != 0 || image.letterboxRight != 0 ||
+        image.letterboxTop != 0 || image.letterboxBottom != 0) {
         return tl::unexpected(
             OPK_ERROR(opk::ErrorFlag::InvalidData,
-                      "BoxPromptPreprocess requires the current uncropped full-image stretch"));
-    }
-    const std::array<float, 4> corners{
-        static_cast<float>(box.left * static_cast<double>(image.modelWidth)),
-        static_cast<float>(box.top * static_cast<double>(image.modelHeight)),
-        static_cast<float>(box.right * static_cast<double>(image.modelWidth)),
-        static_cast<float>(box.bottom * static_cast<double>(image.modelHeight))};
-    if (corners[0] >= corners[2] || corners[1] >= corners[3]) {
-        return tl::unexpected(
-            OPK_ERROR(opk::ErrorFlag::InvalidData,
-                      "BoxPromptPreprocess box collapses in Float32 model coordinates"));
+                      "MobileSamBoxInput requires the current uncropped full-image stretch"));
     }
     if (sharedInput) {
         const auto owned = sharedInput->setOwnedInputStorage(inputBoxTensorIndex);
@@ -173,10 +206,10 @@ opk::Result<void> BoxPromptPreprocessOp::writeInputs(opk::op::OpChainContext &co
     }
     auto *const destination = inference->getTensorDataAddress(inputBoxTensorIndex);
     if (!destination) {
-        return tl::unexpected(OPK_ERROR(opk::ErrorFlag::InvalidData,
-                                        "BoxPromptPreprocess box input is not writable"));
+        return tl::unexpected(
+            OPK_ERROR(opk::ErrorFlag::InvalidData, "MobileSamBoxInput box input is not writable"));
     }
-    std::memcpy(destination, corners.data(), sizeof(corners));
+    std::memcpy(destination, corners->data(), sizeof(*corners));
     return {};
 }
 

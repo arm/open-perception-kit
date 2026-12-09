@@ -784,6 +784,25 @@ TEST(ConfigValidator, ExplicitImageBindingDefersCustomInputCapabilitiesToRuntime
         hasRule(opk::config::validateOpChainSemantics(invalid), "opchain.v3.builtin-stage"));
 }
 
+TEST(ConfigValidator, AdjacentExplicitImageBindingRequiresMatchingUnloopedInference) {
+    for (const auto *const id :
+         {"opk-std-ops/GenericImagePreprocess", "opk-std-ops.so/GenericImagePreprocess"}) {
+        SCOPED_TRACE(id);
+        auto descriptor = builtInStage();
+        descriptor.ops[1].id = id;
+        descriptor.ops[2].instanceId = "sam";
+        descriptor.ops[1].attributes.set("inferenceInstance", "other");
+        EXPECT_TRUE(
+            hasRule(opk::config::validateOpChainSemantics(descriptor), "opchain.v3.builtin-stage"));
+        descriptor.ops[1].attributes.set("inferenceInstance", "sam");
+        EXPECT_TRUE(opk::config::validateOpChainSemantics(descriptor).ok());
+        descriptor.ops[1].loopId = 1;
+        descriptor.ops[2].loopId = 1;
+        EXPECT_TRUE(
+            hasRule(opk::config::validateOpChainSemantics(descriptor), "opchain.v3.builtin-stage"));
+    }
+}
+
 TEST(ConfigValidator, CooperatingInputWritersCanTargetAnImplicitInferenceInstance) {
     auto descriptor = builtInStage();
     const auto secondStage = builtInStage();
@@ -803,7 +822,7 @@ TEST(ConfigValidator, BoxSpecificCrossOperationChecksAreDeferredToBinding) {
     auto descriptor = builtInStage();
     descriptor.ops[1].attributes.set("inferenceInstance", "sam");
     descriptor.ops[2].instanceId = "sam";
-    opk::op::OpChainDescriptor::Op box{"opk-std-ops/BoxPromptPreprocess",
+    opk::op::OpChainDescriptor::Op box{"opk-std-ops/MobileSamBoxInput",
                                        std::nullopt,
                                        {},
                                        {},

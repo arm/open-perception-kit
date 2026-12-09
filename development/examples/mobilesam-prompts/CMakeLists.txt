@@ -25,3 +25,12 @@ pkg_check_modules(GSTREAMER REQUIRED IMPORTED_TARGET gstreamer-1.0)
 add_executable(mobilesam-prompts main.cpp)
 target_compile_features(mobilesam-prompts PRIVATE cxx_std_20)
 target_link_libraries(mobilesam-prompts PRIVATE open_perception_kit::sdk PkgConfig::GSTREAMER)
+
+include(CTest)
+if(BUILD_TESTING)
+    add_test(NAME jsonl-log-targets
+        COMMAND python3 "${CMAKE_CURRENT_SOURCE_DIR}/test-log-targets.py"
+                "$<TARGET_FILE:mobilesam-prompts>"
+                "${CMAKE_CURRENT_SOURCE_DIR}/../../../config/models/mobile-sam-int8-executorch/opchain.json")
+    set_tests_properties(jsonl-log-targets PROPERTIES SKIP_RETURN_CODE 77)
+endif()

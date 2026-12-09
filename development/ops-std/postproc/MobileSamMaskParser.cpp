@@ -80,6 +80,12 @@ opk::Result<void> validateGeometry(const opk::TensorParser::Input &input,
     return {};
 }
 
+// Torch nearest floors a Float32-scaled index, including at exact integer boundaries.
+size_t nearestMaskSample(const size_t index, const size_t outputSize) {
+    const float scale = static_cast<float>(ModelSide) / static_cast<float>(outputSize);
+    return std::min(ModelSide - 1, static_cast<size_t>(static_cast<float>(index) * scale));
+}
+
 std::vector<uint8_t> upsampleAndThreshold(const std::vector<float> &logits) {
     std::vector<uint8_t> binary(ModelSide * ModelSide);
     for (size_t y = 0; y < ModelSide; ++y) {
@@ -146,9 +152,9 @@ opk::Result<void> MobileSamMaskParser::parse(const Input &input,
     size_t right = 0;
     size_t bottom = 0;
     for (size_t y = 0; y < image.height; ++y) {
-        const size_t sourceY = opk::nearestImageSample(y, ModelSide, image.height);
+        const size_t sourceY = nearestMaskSample(y, image.height);
         for (size_t x = 0; x < image.width; ++x) {
-            const size_t sourceX = opk::nearestImageSample(x, ModelSide, image.width);
+            const size_t sourceX = nearestMaskSample(x, image.width);
             const auto value = binary[sourceY * ModelSide + sourceX];
             bitmap.set8(x, y, value);
             if (value != 0) {
@@ -162,7 +168,8 @@ opk::Result<void> MobileSamMaskParser::parse(const Input &input,
     auto mask = std::make_unique<open_perception_kit::metadata::InstanceSegmentationMaskT>();
     mask->object = open_perception_kit::makeObjectMeta(0, input.inferenceInfo.parentId);
     mask->bitmap = open_perception_kit::makeBitmapData(bitmap, image);
-    mask->confidence = bestScore;
+    // Select with raw IoU estimates, then publish a valid probability.
+    mask->confidence = std::clamp(bestScore, 0.0F, 1.0F);
     if (right > left && bottom > top) {
         mask->box = open_perception_kit::makeImageBoundingBox(image,
                                                               static_cast<float>(left),

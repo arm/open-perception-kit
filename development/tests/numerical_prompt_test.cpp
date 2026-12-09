@@ -15,8 +15,8 @@
  * limitations under the License.
  */
 
-#include "BoxPromptPreprocessOp.h"
 #include "GenericImagePreprocessOp.h"
+#include "MobileSamBoxInputOp.h"
 #include "mediaio/PixelBufferVideoFrame.h"
 #include "opk/BoxPromptInputs.h"
 #include "postproc/MobileSamMaskParser.h"
@@ -121,7 +121,7 @@ class AuxiliaryInputPreprocessor final : public opk::op::Op,
 struct BoxFixture {
     FakeInference inference;
     opk::stdop::GenericImagePreprocessOp image;
-    opk::stdop::BoxPromptPreprocessOp box;
+    opk::stdop::MobileSamBoxInputOp box;
     opk::op::OpChainContext context;
     open_perception_kit::FrameResults results;
     std::shared_ptr<opk::PromptSnapshot> snapshot;
@@ -134,6 +134,7 @@ struct BoxFixture {
 
     BoxFixture() {
         opk::AttributeMap imageAttributes;
+        imageAttributes.set("sampling", "bilinear");
         imageAttributes.set("inferenceInstance", "mobileSam");
         imageAttributes.set("inputImageTensorIndex", std::int64_t{0});
         EXPECT_TRUE(image.configure(imageAttributes));
@@ -194,7 +195,7 @@ class SubstituteImagePreprocessor final : public opk::op::Op,
     }
 };
 
-TEST(BoxPromptPreprocess, AcceptsImageCapabilityButRejectsConditioningOnlyWriter) {
+TEST(MobileSamBoxInput, AcceptsImageCapabilityButRejectsConditioningOnlyWriter) {
     BoxFixture fixture;
     SubstituteImagePreprocessor image;
     ASSERT_TRUE(fixture.box.bind(1, {&image, &fixture.box, &fixture.inference}));
@@ -208,7 +209,7 @@ TEST(BoxPromptPreprocess, AcceptsImageCapabilityButRejectsConditioningOnlyWriter
     EXPECT_FALSE(fixture.box.bind(1, {&conditioning, &fixture.box, &fixture.inference}));
 }
 
-TEST(BoxPromptPreprocess, WritesAllCornersToFreshStorageInModelSpace) {
+TEST(MobileSamBoxInput, WritesAllCornersToFreshStorageInModelSpace) {
     BoxFixture fixture;
     const auto processed = fixture.box.process(fixture.context);
     ASSERT_TRUE(processed);
@@ -221,6 +222,24 @@ TEST(BoxPromptPreprocess, WritesAllCornersToFreshStorageInModelSpace) {
     fixture.publishBox();
     ASSERT_TRUE(fixture.box.process(fixture.context));
     EXPECT_EQ(fixture.inference.boxValues, (std::array<float, 4>{0, 0, 1024, 1024}));
+}
+
+TEST(MobileSamBoxInput, ScalesEachAxisUsingTheBoundImageTensor) {
+    BoxFixture fixture;
+    const std::vector<opk::op::Op *> ops{&fixture.image, &fixture.box, &fixture.inference};
+    fixture.inference.model.inputs[0].shape = opk::Shape(1, 3, 320, 640);
+    ASSERT_TRUE(fixture.box.bind(1, ops));
+    ASSERT_TRUE(fixture.box.validatePromptEdit(*fixture.snapshot));
+    EXPECT_FALSE(fixture.box.process(fixture.context)); // Geometry still describes the old canvas.
+    fixture.context.inferenceInfo.image.modelWidth = 640;
+    fixture.context.inferenceInfo.image.modelHeight = 320;
+    ASSERT_TRUE(fixture.box.process(fixture.context));
+    EXPECT_EQ(fixture.inference.boxValues, (std::array<float, 4>{160, 40, 480, 320}));
+
+    fixture.inference.model.inputs[0].shape = opk::Shape(1, 3, -1, 640);
+    EXPECT_FALSE(fixture.box.bind(1, ops));
+    EXPECT_FALSE(
+        fixture.box.acceptsPrompt(opk::BoxPromptFormat, "mobileSam", "pipelineVideoFrame"));
 }
 
 class UnsupportedPayload final : public opk::PromptPayload {
@@ -237,7 +256,7 @@ class UnsupportedPayload final : public opk::PromptPayload {
     const opk::PromptFormat value;
 };
 
-TEST(BoxPromptPreprocess, RejectsUnsupportedFormatVersionAndForgedConcreteType) {
+TEST(MobileSamBoxInput, RejectsUnsupportedFormatVersionAndForgedConcreteType) {
     BoxFixture fixture;
     EXPECT_TRUE(fixture.box.acceptsPrompt(opk::BoxPromptFormat, "mobileSam", "pipelineVideoFrame"));
     EXPECT_FALSE(fixture.box.acceptsPrompt({"TEXT", 1, 0}, "mobileSam", "pipelineVideoFrame"));
@@ -252,7 +271,7 @@ TEST(BoxPromptPreprocess, RejectsUnsupportedFormatVersionAndForgedConcreteType) 
     }
 }
 
-TEST(BoxPromptPreprocess, ImagePreparationDoesNotOwnOutputPromptAssociation) {
+TEST(MobileSamBoxInput, ImagePreparationDoesNotOwnOutputPromptAssociation) {
     BoxFixture fixture;
     fixture.context.inferencePrompt = fixture.context.prompt;
     fixture.context.inferenceImageCrops = {{0, 0, 8, 4}};
@@ -262,7 +281,7 @@ TEST(BoxPromptPreprocess, ImagePreparationDoesNotOwnOutputPromptAssociation) {
     EXPECT_EQ(fixture.context.inferencePrompt, fixture.context.prompt);
 }
 
-TEST(BoxPromptPreprocess, OptionalPayloadSkipsAndClearsPendingPrompt) {
+TEST(MobileSamBoxInput, OptionalPayloadSkipsAndClearsPendingPrompt) {
     BoxFixture fixture;
     fixture.context.inferenceOutputTensorCount = 2;
     fixture.context.inputsReadyForPrompt = fixture.context.prompt;
@@ -278,18 +297,19 @@ TEST(BoxPromptPreprocess, OptionalPayloadSkipsAndClearsPendingPrompt) {
     EXPECT_EQ(fixture.inference.boxValues, (std::array<float, 4>{-123, -123, -123, -123}));
 }
 
-TEST(BoxPromptPreprocess, RejectsBoxThatCollapsesWhenPackedAsFloat32) {
+TEST(MobileSamBoxInput, RejectsBoxThatCollapsesWhenPackedAsFloat32) {
     BoxFixture fixture;
     auto &box = fixture.geometry;
     box.left = 0.5;
     box.right = 0.5 + std::numeric_limits<double>::epsilon();
     fixture.publishBox();
+    EXPECT_FALSE(fixture.box.validatePromptEdit(*fixture.snapshot));
     EXPECT_FALSE(fixture.box.process(fixture.context));
     EXPECT_FALSE(fixture.inference.ownedBox);
     EXPECT_EQ(fixture.inference.boxValues, (std::array<float, 4>{-123, -123, -123, -123}));
 }
 
-TEST(BoxPromptPreprocess, RejectsMalformedPresentDataAndMisrouting) {
+TEST(MobileSamBoxInput, RejectsMalformedPresentDataAndMisrouting) {
     BoxFixture fixture;
     auto &box = fixture.geometry;
     for (const double invalid : {-0.1,
@@ -326,7 +346,7 @@ TEST(BoxPromptPreprocess, RejectsMalformedPresentDataAndMisrouting) {
     EXPECT_FALSE(fixture.box.process(fixture.context));
 }
 
-TEST(BoxPromptPreprocess, RejectsConflictingWritersLoopsAndUnsupportedInterveningOps) {
+TEST(MobileSamBoxInput, RejectsConflictingWritersLoopsAndUnsupportedInterveningOps) {
     BoxFixture fixture;
     opk::AttributeMap wrongInput;
     wrongInput.set("inferenceInstance", "mobileSam");
@@ -340,7 +360,7 @@ TEST(BoxPromptPreprocess, RejectsConflictingWritersLoopsAndUnsupportedIntervenin
     EXPECT_FALSE(fixture.image.bind(0, {&fixture.image, &intervening, &fixture.inference}));
 }
 
-TEST(BoxPromptPreprocess, BindingRejectsDeferredDestinationSourceAndTensorConflicts) {
+TEST(MobileSamBoxInput, BindingRejectsDeferredDestinationSourceAndTensorConflicts) {
     BoxFixture fixture;
     const auto configure =
         [&](const std::string &target, const std::string &source, const int64_t inputIndex) {
@@ -366,7 +386,7 @@ TEST(BoxPromptPreprocess, BindingRejectsDeferredDestinationSourceAndTensorConfli
     EXPECT_TRUE(fixture.image.bind(0, {&fixture.image, &fixture.box, &fixture.inference}));
 }
 
-TEST(BoxPromptPreprocess, BindingRejectsDeferredSequenceErrorsBeforeInference) {
+TEST(MobileSamBoxInput, BindingRejectsDeferredSequenceErrorsBeforeInference) {
     BoxFixture fixture;
     AuxiliaryInputPreprocessor auxiliary;
     EXPECT_FALSE(
@@ -493,7 +513,7 @@ TEST(PromptImageSampling, UsesExistingNearestNeighbourImageBuilder) {
     }
 }
 
-TEST(BoxPromptPreprocess, ImageOpRecordsActualStretchBeforePackingBox) {
+TEST(MobileSamBoxInput, ImageOpRecordsActualStretchBeforePackingBox) {
     BoxFixture fixture;
     fixture.context.inferenceImageCrops = {{0, 0, 8, 4}};
     const auto frameId = fixture.context.videoFrameId("pipelineVideoFrame", {});
@@ -605,6 +625,23 @@ TEST(PromptMaskDecode, BestIoUAndHalfPixelThresholdThenNearestRestore) {
         ASSERT_NE(mask.box, nullptr);
         EXPECT_EQ(mask.box->x, 4);
         EXPECT_EQ(mask.box->width, 3);
+    });
+}
+
+TEST(PromptMaskDecode, TorchNearestAtWidth656AndClampedConfidenceAfterSelection) {
+    MaskFixture fixture(656, 480);
+    fixture.scores = {1.01F, 1.02F, 0.0F};
+    for (size_t y = 0; y < 256; ++y) {
+        std::fill_n(fixture.logits.data() + MaskPlane + y * 256 + 128, 128, 1.0F);
+    }
+    ASSERT_TRUE(fixture.parser.parse(fixture.input, fixture.output));
+    ASSERT_EQ(fixture.output.count<InstanceSegmentationMasksT>(), 1U);
+    fixture.output.for_each<InstanceSegmentationMasksT>([](const auto &payload) {
+        const auto &mask = *payload.masks.front();
+        EXPECT_TRUE(open_perception_kit::validMask(mask));
+        EXPECT_EQ(mask.confidence, 1.0F);
+        ASSERT_NE(mask.box, nullptr);
+        EXPECT_EQ(mask.box->x, 329);
     });
 }
 

@@ -154,9 +154,22 @@ gboolean busMessage(GstBus *, GstMessage *const message, gpointer data) {
     return G_SOURCE_CONTINUE;
 }
 
+// Reserve stdout for JSONL and keep the caller's file or disabled logging.
+void configureJsonlLogging() {
+    const gchar *const configured = g_getenv("OPK_LOG_TARGETS");
+    if (g_strcmp0(configured, "none") == 0) {
+        return;
+    }
+    g_auto(GStrv) targets = g_strsplit(configured ? configured : "", ",", -1);
+    const bool file = g_strv_contains(targets, "file");
+    if (!file || g_strv_contains(targets, "stdout")) {
+        g_setenv("OPK_LOG_TARGETS", file ? "stderr,file" : "stderr", TRUE);
+    }
+}
 } // namespace
 
 int main(int argc, char **argv) {
+    configureJsonlLogging();
     gst_init(&argc, &argv);
     if (argc < 2 || argc > 3) {
         std::fprintf(

@@ -40,7 +40,9 @@ define this contract:
   255 before stretching with bilinear half-pixel interpolation, without
   antialiasing. ImageNet normalization is inside the graph.
 - Box: Float32 `[1,1,2,2]`, top-left and bottom-right corners in the model's
-  continuous 1024-pixel extents. Multiply normalized coordinates by 1024.
+  continuous pixel coordinates. `MobileSamBoxInput` reads the bound image tensor
+  dimensions and multiplies normalized X by its width and Y by its height. Both
+  are 1024 for this checkpoint.
 - Outputs: Float32 logits `[1,3,256,256]` and IoU scores `[1,3]`. Select the first
   maximum-quality candidate, bilinear-upsample to 1024, threshold strictly above
   zero, then restore the binary mask to native dimensions with nearest sampling.
@@ -55,7 +57,7 @@ pixels. Rounded scores alone do not establish tensor or mask parity.
 
 The [native example](../../../development/examples/mobilesam-prompts/README.md)
 creates the pipeline and submits box commands to the element named `prompts`.
-Inference starts when the application supplies a box.
+The model chain sets `requirePrompt` on its inference controller. Idle frames skip both image preprocessing and inference. A submitted box must retain positive width and height after conversion to Float32 model coordinates.
 
 The selected GStreamer consumer is `destination-element=mobileSam`; the
 request's `inference_instance=mobileSam` selects the internal inference Op's

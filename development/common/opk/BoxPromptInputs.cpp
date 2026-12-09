@@ -110,7 +110,7 @@ Result<void> validateBoxPrompt(const PromptSnapshot &snapshot,
     }
     const auto *const payload = dynamic_cast<const BoxPromptPayload *>(snapshot.payload.get());
     if (snapshot.payload->format() != BoxPromptFormat || !payload) {
-        return invalid("BoxPromptPreprocess requires a supported box payload type/version");
+        return invalid("Unsupported box prompt payload type/version");
     }
     return validateBox(payload->box);
 }

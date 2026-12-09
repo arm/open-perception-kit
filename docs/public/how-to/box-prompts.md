@@ -79,7 +79,7 @@ strictly greater revision. New request IDs start at revision 1. IDs are nonzero
 uint64 and cannot be reused within a session, including after cancellation.
 Changing destination requires a new request. Revisions are complete replacements.
 Use generated SDK types and preserve all 64 bits (TypeScript uses `bigint`).
-The [ingress test](../../../development/tests/prompt_inference_test.cpp) builds a `GBytes` copy, sets it into the structure (which retains a
+The [native MobileSAM example](../../../development/examples/mobilesam-prompts/main.cpp) builds a `GBytes` copy, sets it into the structure (which retains a
 reference), then releases its local `GBytes` reference before sending the event.
 
 Box geometry is finite double-precision normalized continuous upright, unmirrored

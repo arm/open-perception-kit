@@ -6,8 +6,8 @@
   "type": "string",
   "pattern": "^[^/]*[^/\\s][^/]*/(controller|inference|image-preprocess|audio-preprocess|input-preprocess|postprocess|intermediate-process)/[^/]*[^/\\s][^/]*$",
   "allOf": [
-    {"if": {"pattern": "^opk-std-ops/[^/]+/BoxPromptPreprocess$"},
-     "then": {"pattern": "^opk-std-ops/input-preprocess/BoxPromptPreprocess$"}},
+    {"if": {"pattern": "^opk-std-ops(\\.so)?/[^/]+/MobileSamBoxInput$"},
+     "then": {"pattern": "^opk-std-ops(\\.so)?/input-preprocess/MobileSamBoxInput$"}},
     {"if": {"pattern": "^opk-std-ops/[^/]+/GenericAudioPreprocess$"},
      "then": {"pattern": "^opk-std-ops/audio-preprocess/GenericAudioPreprocess$"}},
     {"if": {"pattern": "^opk-std-ops/[^/]+/GenericImagePreprocess$"},

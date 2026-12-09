@@ -19,7 +19,7 @@ stdops = shared_module(
     'Plugin.cpp',
     'GenericPostprocessOp.cpp',
     'GenericImagePreprocessOp.cpp',
-    'BoxPromptPreprocessOp.cpp',
+    'MobileSamBoxInputOp.cpp',
     'GenericAudioPreprocessOp.cpp',
     'PaddleOcrPreprocessOp.cpp',
     'InferenceControllerOp.cpp',
