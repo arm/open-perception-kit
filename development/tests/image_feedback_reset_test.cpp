@@ -62,8 +62,8 @@ TEST(ImageFeedbackReset, EmptyCropLoopsRetainPendingResetUntilActualOnnxExecutio
     open_perception_kit::FrameResults results;
     opk::op::OpChainContext context;
     context.frameResults = &results;
-    context.videoFrames["pipelineVideoFrame"] =
-        opk::mediaio::PixelBufferVideoFrame::take(std::vector<uint8_t>(16 * 16 * 3), 16, 16);
+    context.videoFrames["pipelineVideoFrame"] = opk::mediaio::PixelBufferVideoFrame::take(
+        std::vector<uint8_t>(size_t{16} * 16 * 3), 16, 16);
     const auto addBox = [&] {
         open_perception_kit::metadata::BoxDetectionsT boxes;
         const auto producer = open_perception_kit::makeProducerInfo("detector", "test", "");

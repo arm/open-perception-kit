@@ -1333,6 +1333,18 @@ gst_opkinfer_consume_prompt(GstOpkInfer *const self,
     return GST_FLOW_OK;
 }
 
+static GstFlowReturn gst_opkinfer_publish_skipped_region(
+    GstOpkInfer *const self, GstBuffer *const buffer, const GstOpkInferRegionSnapshot &snapshot) {
+    const auto result = opk::FrameResultsMeta::mutate<GstFlowReturn>(buffer, [&](auto &results) {
+        return gst_opkinfer_publish_region(self, buffer, results, snapshot);
+    });
+    if (std::holds_alternative<GstFlowReturn>(result) &&
+        std::get<GstFlowReturn>(result) == GST_FLOW_OK)
+        return GST_FLOW_OK;
+    GST_ELEMENT_ERROR(self, RESOURCE, FAILED, ("Failed to publish inference region"), (nullptr));
+    return GST_FLOW_ERROR;
+}
+
 /// Apply video QoS policy, map the frame, and run inference when scheduled.
 static GstFlowReturn gst_opkinfer_process_video_buffer(GstOpkInfer *self, GstBuffer *buffer) {
     const GstClockTime runningTime = GST_BUFFER_PTS_IS_VALID(buffer)
@@ -1425,24 +1437,12 @@ static GstFlowReturn gst_opkinfer_process_video_buffer(GstOpkInfer *self, GstBuf
         GST_ELEMENT_ERROR(self, RESOURCE, FAILED, ("Failed to attach FrameResultsMeta"), (nullptr));
         return GST_FLOW_ERROR;
     }
-    const auto publishSkipped = [&]() {
-        const auto result =
-            opk::FrameResultsMeta::mutate<GstFlowReturn>(buffer, [&](auto &results) {
-                return gst_opkinfer_publish_region(self, buffer, results, snapshot);
-            });
-        if (std::holds_alternative<GstFlowReturn>(result) &&
-            std::get<GstFlowReturn>(result) == GST_FLOW_OK)
-            return GST_FLOW_OK;
-        GST_ELEMENT_ERROR(
-            self, RESOURCE, FAILED, ("Failed to publish inference region"), (nullptr));
-        return GST_FLOW_ERROR;
-    };
     if (!snapshot.active)
-        return publishSkipped();
+        return gst_opkinfer_publish_skipped_region(self, buffer, snapshot);
 
     const bool measure = GST_CLOCK_TIME_IS_VALID(framePolicy.frameStartedAt);
     if (framePolicy.skipInference) {
-        const auto published = publishSkipped();
+        const auto published = gst_opkinfer_publish_skipped_region(self, buffer, snapshot);
         if (published != GST_FLOW_OK)
             return published;
         GST_OBJECT_LOCK(self);
