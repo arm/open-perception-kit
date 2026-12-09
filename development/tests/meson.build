@@ -651,6 +651,13 @@ test(
   ],
   depends : [gstopkinfer, qos_delay_op, stdops, opkinferpre],
 )
+adaptive_inference_tests = executable(
+  'adaptive_inference_tests',
+  'adaptive_inference_test.cpp',
+  include_directories : [common_include],
+  dependencies : [gtest_main_dep, gtest_dep, gst_dep],
+)
+test('adaptive_inference_tests', adaptive_inference_tests)
 test(
   'qos_pipeline_tests',
   gst_python,

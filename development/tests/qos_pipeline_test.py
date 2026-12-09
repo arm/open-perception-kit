@@ -54,6 +54,8 @@ class DelayOpController:
             ctypes.c_uint64
         ]
         self._library.opk_test_qos_delay_set_milliseconds.restype = ctypes.c_bool
+        self._library.opk_test_qos_delay_completed_executions.argtypes = [ctypes.c_void_p]
+        self._library.opk_test_qos_delay_completed_executions.restype = ctypes.c_uint64
         self._library.opk_test_qos_delay_block_next_process.argtypes = [
             ctypes.c_void_p
         ]
@@ -87,6 +89,9 @@ class DelayOpController:
             self.handle, milliseconds
         ):
             raise AssertionError("Delay Op instance is not available")
+
+    def completed_executions(self) -> int:
+        return self._library.opk_test_qos_delay_completed_executions(self.handle)
 
     def block_next_process(self) -> None:
         if not self._library.opk_test_qos_delay_block_next_process(
@@ -219,6 +224,7 @@ class EventFlowMonitor:
 
 class QosPipelineTest(unittest.TestCase):
     OPKSINK_TESTS = {
+        "test_adaptive_defaults_and_live_mode_switch",
         "test_qos_is_disabled_by_default",
         "test_enabling_opksink_uses_only_drain_native_qos",
         "test_opksink_feedback_reaches_opkinfer",
@@ -404,6 +410,75 @@ class QosPipelineTest(unittest.TestCase):
         self.assertFalse(self.elements["drain_fakesink"].get_property("sync"))
         self.assertFalse(self.elements["drain_fakesink"].get_property("qos"))
         self.assertTrue(self.elements["vconv"].get_property("qos"))
+
+    def test_adaptive_defaults_and_live_mode_switch(self) -> None:
+        infer = self.elements["infer"]
+        self.assertFalse(infer.get_property("adaptive-enabled"))
+        self.assertEqual(infer.get_property("target-fps"), 24.0)
+        self.assertEqual(infer.get_property("max-inference-n"), 4)
+        self.assertEqual(infer.get_property("manual-inference-n"), 0)
+        self.assertEqual(infer.get_property("current-inference-n"), 1)
+        infer.set_property("target-fps", 0.0)
+        self.assertEqual(infer.get_property("target-fps"), 24.0)
+
+        self.enable_controlled_inference_qos()
+        self.start_pipeline()
+        received: queue.Queue[tuple[int, bool]] = queue.Queue()
+
+        def observe_sink_buffer(_pad: Any, info: Any) -> Any:
+            buffer = info.get_buffer()
+            api = self.GObject.type_from_name("com_arm_opk_meta_FrameResultsAPI_v2")
+            received.put((buffer.pts, buffer.get_meta(api) is not None))
+            return self.Gst.PadProbeReturn.OK
+
+        sink_pad = self.elements["output"].get_static_pad("sink")
+        probe = sink_pad.add_probe(self.Gst.PadProbeType.BUFFER, observe_sink_buffer)
+        self.addCleanup(sink_pad.remove_probe, probe)
+
+        def push_buffer(pts: int) -> None:
+            self.flow_monitor.push_buffer(pts)
+            self.assertEqual(received.get(timeout=1), (pts, True))
+
+        self.establish_segment()
+        self.assertEqual(received.get(timeout=1), (0, True))
+        infer.set_property("adaptive-enabled", True)
+        self.assertTrue(infer.get_property("adaptive-enabled"))
+        self.delay_op.set_delay(50)  # Exceeds the negotiated 30 FPS frame budget.
+        pts = self.Gst.SECOND
+        self.push_qos_event(self.Gst.SECOND, pts)
+        before = self.delay_op.completed_executions()
+        for count in (1, 2, 3):
+            push_buffer(pts)
+            self.assertEqual(self.delay_op.completed_executions() - before, count)
+            pts += self.frame_duration
+        self.assert_no_qos_message("adaptive mode applied short-term QoS skipping")
+
+        infer.set_property("manual-inference-n", 3)
+        self.assertEqual(infer.get_property("current-inference-n"), 3)
+        before = self.delay_op.completed_executions()
+        for count in (1, 1, 1, 2, 2, 2, 3):
+            push_buffer(pts)
+            self.assertEqual(self.delay_op.completed_executions() - before, count)
+            pts += self.frame_duration
+
+        infer.set_property("manual-inference-n", 0)
+        self.assertEqual(infer.get_property("current-inference-n"), 1)
+        before = self.delay_op.completed_executions()
+        push_buffer(pts)
+        self.assertEqual(self.delay_op.completed_executions() - before, 1)
+        pts += self.frame_duration
+
+        infer.set_property("manual-inference-n", 3)
+        infer.set_property("adaptive-enabled", False)
+        self.assertEqual(infer.get_property("current-inference-n"), 1)
+        self.delay_op.set_delay(0)
+        self.push_qos_event(self.frame_duration, pts)
+        push_buffer(pts)
+        self.pop_qos_message("disabling adaptive mode did not restore short-term QoS")
+        self.assertEqual(self.delay_op.completed_executions() - before, 1)
+        for offset in (2, 3):
+            push_buffer(pts + offset * self.frame_duration)
+        self.assertEqual(self.delay_op.completed_executions() - before, 3)
 
     def test_sink_publishes_completed_input_windows(self) -> None:
         output = self.elements["output"]
