@@ -46,6 +46,7 @@ class YoloePromptPackOp final : public op::PromptInputOp, public PreparedPromptP
                 const PreparationContract contract) const override;
     Result<void> configure(const AttributeMap &attributes) override;
     Result<void> bind(const size_t index, const std::vector<op::Op *> &ops) override;
+    Result<void> validatePromptEdit(const PromptSnapshot &snapshot) const override;
     op::InferenceInputBinding getInputBinding() const override;
     bool acceptsPrompt(const PromptFormat format,
                        const std::string_view inferenceId,
@@ -60,6 +61,7 @@ class YoloePromptPackOp final : public op::PromptInputOp, public PreparedPromptP
     struct Route {
         PromptFormat format;
         const PreparedPromptProvider *provider;
+        const op::PromptFormatSupport *support;
     };
     Result<void> bindProviders(const std::span<op::Op *const> candidates);
     std::vector<Route> routes;

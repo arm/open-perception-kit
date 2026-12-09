@@ -52,6 +52,7 @@ class YoloePreparationAdapter final : public op::PromptPreparationAdapter {
     Result<void> configure(const AttributeMap &attributes) override;
     Result<void>
     bind(const op::Op &owner, const size_t index, const std::vector<op::Op *> &ops) override;
+    Result<void> validatePromptEdit(const PromptSnapshot &snapshot) const override;
     bool acceptsPrompt(const PromptFormat format,
                        const std::string_view inferenceId,
                        const std::string_view source) const override;
@@ -72,6 +73,8 @@ class YoloePreparationAdapter final : public op::PromptPreparationAdapter {
     Result<bool> collect(op::OpChainContext &context);
 
   private:
+    Result<std::vector<int64_t>>
+    encodeDescriptions(const open_perception_kit::metadata::TextPromptPayload &payload) const;
     Result<void> prepareText(const std::shared_ptr<const PromptSnapshot> &snapshot);
     Result<void> prepareVisual(const std::shared_ptr<const PromptSnapshot> &snapshot);
     Result<void> writeVisualInputs(const BilinearImageTensor &image,
@@ -86,6 +89,7 @@ class YoloePreparationAdapter final : public op::PromptPreparationAdapter {
     std::vector<float> features;
     std::vector<size_t> indices;
     size_t nextReference = 0;
+    mutable std::mutex tokenizerMutex;
     PyObjectPtr tokenizer;
     size_t preparations = 0;
 };
@@ -247,9 +251,10 @@ std::span<const op::PromptConsumerCapability> YoloePreparationAdapter::promptCap
                           : std::span<const op::PromptConsumerCapability>{visual};
 }
 
-Result<std::vector<int64_t>>
-encodeDescriptions(const open_perception_kit::metadata::TextPromptPayload &payload,
-                   PyObject *const tokenizer) {
+Result<std::vector<int64_t>> YoloePreparationAdapter::encodeDescriptions(
+    const open_perception_kit::metadata::TextPromptPayload &payload) const {
+    // Admission and streaming can interleave while the tokenizer releases the GIL.
+    const auto lock = lockWithoutGil(tokenizerMutex);
     const size_t count = payload.groups()->size();
     std::vector<int64_t> tokens(count * TokenCount);
     const GILGuard gil;
@@ -266,7 +271,7 @@ encodeDescriptions(const open_perception_kit::metadata::TextPromptPayload &paylo
         }
         PyList_SET_ITEM(descriptions.get(), static_cast<Py_ssize_t>(index), text);
     }
-    PyObjectPtr encoded(PyObject_CallOneArg(tokenizer, descriptions.get()));
+    PyObjectPtr encoded(PyObject_CallOneArg(tokenizer.get(), descriptions.get()));
     if (!encoded || !PyList_Check(encoded.get()) ||
         PyList_Size(encoded.get()) != static_cast<Py_ssize_t>(count)) {
         return tl::unexpected(
@@ -292,6 +297,24 @@ encodeDescriptions(const open_perception_kit::metadata::TextPromptPayload &paylo
     return tokens;
 }
 
+Result<void> YoloePreparationAdapter::validatePromptEdit(const PromptSnapshot &snapshot) const {
+    if (mode != "text") {
+        return validateVisualPrompt(snapshot, inferenceInstance, sourceName);
+    }
+    auto valid = validateTextPrompt(snapshot, inferenceInstance, sourceName);
+    if (!valid || !snapshot.payload) {
+        return valid;
+    }
+    const auto &payload = static_cast<const TextPromptPayload &>(*snapshot.payload).value();
+    // Only the model tokenizer can enforce the content limit before replacing a
+    // revision.
+    const auto tokens = encodeDescriptions(payload);
+    if (!tokens) {
+        return tl::unexpected(tokens.error());
+    }
+    return {};
+}
+
 Result<void>
 YoloePreparationAdapter::prepareText(const std::shared_ptr<const PromptSnapshot> &snapshot) {
     const auto validation = validateTextPrompt(*snapshot, inferenceInstance, sourceName);
@@ -305,7 +328,7 @@ YoloePreparationAdapter::prepareText(const std::shared_ptr<const PromptSnapshot>
     for (const auto *const group : *payload.groups()) {
         groups.push_back(group->group_id()->str());
     }
-    const auto tokens = encodeDescriptions(payload, tokenizer.get());
+    const auto tokens = encodeDescriptions(payload);
     if (!tokens) {
         return tl::unexpected(tokens.error());
     }
@@ -547,6 +570,18 @@ bool YoloePromptPackOp::acceptsPrompt(const PromptFormat format,
            std::ranges::find(routes, format, &Route::format) != routes.end();
 }
 
+Result<void> YoloePromptPackOp::validatePromptEdit(const PromptSnapshot &snapshot) const {
+    if (!snapshot.payload) {
+        return {};
+    }
+    const auto route = std::ranges::find(routes, snapshot.payload->format(), &Route::format);
+    if (route == routes.end()) {
+        return tl::unexpected(
+            OPK_ERROR(ErrorFlag::InvalidData, "No encoder for the prompt format"));
+    }
+    return route->support->validatePromptEdit(snapshot);
+}
+
 Result<void> YoloePromptPackOp::bindProviders(const std::span<op::Op *const> candidates) {
     routes.clear();
     capabilities.clear();
@@ -558,7 +593,7 @@ Result<void> YoloePromptPackOp::bindProviders(const std::span<op::Op *const> can
                 OPK_ERROR(ErrorFlag::InvalidOpChain, "Missing preparation instance: " + name));
         }
         const auto *const provider = (*found)->as<PreparedPromptProvider>();
-        const auto *const consumer = (*found)->as<op::OpInterfacePromptConsumer>();
+        const auto *const consumer = (*found)->as<op::PromptFormatSupport>();
         if (!provider || !consumer) {
             return tl::unexpected(
                 OPK_ERROR(ErrorFlag::InvalidOpChain, "Invalid preparation provider: " + name));
@@ -573,7 +608,7 @@ Result<void> YoloePromptPackOp::bindProviders(const std::span<op::Op *const> can
                     OPK_ERROR(ErrorFlag::InvalidOpChain,
                               "Ambiguous preparation format: " + std::string(format.id)));
             }
-            routes.push_back({format, provider});
+            routes.push_back({format, provider, consumer});
             for (const auto &capability : consumer->promptCapabilities()) {
                 if (capability.format == format) {
                     capabilities.push_back(capability);

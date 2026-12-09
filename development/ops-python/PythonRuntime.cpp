@@ -198,6 +198,11 @@ class ScopedGILRelease {
 
 } // namespace
 
+std::unique_lock<std::mutex> lockWithoutGil(std::mutex &mutex) {
+    const ScopedGILRelease release;
+    return std::unique_lock(mutex);
+}
+
 void ensureRuntime(const std::vector<std::filesystem::path> &pythonPaths) {
     auto runtimePythonPaths = pythonPaths;
     ScopedGILRelease gilRelease;

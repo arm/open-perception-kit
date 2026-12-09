@@ -34,6 +34,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
+#include <future>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -253,7 +254,8 @@ class PromptInference : public ::testing::Test {
     bool submitQuery(const bool visual,
                      const uint64_t revision,
                      const bool valid = true,
-                     const char *const session = "first") {
+                     const char *const session = "first",
+                     const std::string &description = "person") {
         const auto identity = snapshot(revision)->copyRequest();
         flatbuffers::FlatBufferBuilder builder;
         if (visual) {
@@ -279,7 +281,7 @@ class PromptInference : public ::testing::Test {
             wire.payload = std::make_unique<TextPromptPayloadT>();
             auto group = std::make_unique<TextPromptGroupT>();
             group->group_id = "people";
-            group->description = valid ? "person" : "";
+            group->description = valid ? description : "";
             wire.payload->groups.push_back(std::move(group));
             FinishTextPromptInputsBuffer(builder, TextPromptInputs::Pack(builder, &wire));
         }
@@ -868,6 +870,8 @@ TEST_F(PromptInference, ActualQueryPreparationSurvivesCancelAndSessionHandoverAn
                << "    def encode(texts):\n"
                << "        with open(" << nlohmann::json(counts.string()).dump()
                << ", 'a') as output: output.write('call\\n')\n"
+               << "        if len(Path(" << nlohmann::json(counts.string()).dump()
+               << ").read_text().splitlines()) != 2: return original(texts)\n"
                << "        Path(" << nlohmann::json(ready.string()).dump() << ").touch()\n"
                << "        deadline=time.monotonic()+20\n"
                << "        while not Path(" << nlohmann::json(proceed.string()).dump()
@@ -939,8 +943,10 @@ TEST_F(PromptInference, ActualQueryPreparationSurvivesCancelAndSessionHandoverAn
     ASSERT_TRUE(preparing);
     EXPECT_TRUE(command("cancel", "first", 1));
     EXPECT_TRUE(command("end-session", "first", 0));
-    EXPECT_TRUE(submitQuery(false, 1, true, "second"));
+    auto next =
+        std::async(std::launch::async, [this] { return submitQuery(false, 1, true, "second"); });
     std::ofstream(proceed).put('1');
+    EXPECT_TRUE(next.get());
     const auto old = pull();
     ASSERT_TRUE(old);
     const auto oldResults = opk::FrameResultsMeta::read(gst_sample_get_buffer(old.get()));
@@ -951,7 +957,7 @@ TEST_F(PromptInference, ActualQueryPreparationSurvivesCancelAndSessionHandoverAn
     EXPECT_EQ((*oldAssociation)->request->revision, 1);
     EXPECT_EQ(oldResults->count<PromptAssociationT>(), 1);
     EXPECT_FALSE((*oldAssociation)->matches.empty());
-    EXPECT_EQ(countPreparations(), 1);
+    EXPECT_EQ(countPreparations(), 3);
     for (int repeat = 0; repeat < 2; ++repeat) {
         ASSERT_TRUE(pushTarget());
         const auto sample = pull();
@@ -962,19 +968,33 @@ TEST_F(PromptInference, ActualQueryPreparationSurvivesCancelAndSessionHandoverAn
         ASSERT_TRUE(association);
         EXPECT_EQ((*association)->session_id, "second");
         EXPECT_EQ(results->count<PromptAssociationT>(), 1);
-        EXPECT_EQ(countPreparations(), 2);
+        EXPECT_EQ(countPreparations(), 4);
     }
     ASSERT_NE(gst_element_set_state(pipeline, GST_STATE_NULL), GST_STATE_CHANGE_FAILURE);
     ASSERT_NE(gst_element_set_state(pipeline, GST_STATE_PLAYING), GST_STATE_CHANGE_FAILURE);
     ASSERT_TRUE(pushTarget());
     const auto recreated = pull();
     ASSERT_TRUE(recreated);
-    EXPECT_EQ(countPreparations(), 3); // No prepared features survive runtime recreation.
+    EXPECT_EQ(countPreparations(), 5); // No prepared features survive runtime recreation.
     const auto results = opk::FrameResultsMeta::read(gst_sample_get_buffer(recreated.get()));
     ASSERT_TRUE(results);
     const auto association = results->get<PromptAssociationT>();
     ASSERT_TRUE(association);
     EXPECT_EQ((*association)->session_id, "second");
+    std::string overBudget;
+    for (int token = 0; token < 76; ++token) {
+        overBudget += "a ";
+    }
+    EXPECT_FALSE(submitQuery(false, 2, true, "second", overBudget));
+    ASSERT_TRUE(pushTarget());
+    const auto held = pull();
+    ASSERT_TRUE(held);
+    const auto heldResults = opk::FrameResultsMeta::read(gst_sample_get_buffer(held.get()));
+    ASSERT_TRUE(heldResults);
+    const auto heldAssociation = heldResults->get<PromptAssociationT>();
+    ASSERT_TRUE(heldAssociation);
+    EXPECT_EQ((*heldAssociation)->request->revision, 1U);
+    EXPECT_TRUE(submitQuery(false, 2, true, "second"));
 }
 
 } // namespace

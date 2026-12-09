@@ -22,6 +22,9 @@ uses the active request ID and exact revision; `end-session` removes future
 pairing. Already-paired buffers keep their immutable old request identity.
 
 Text groups contain unique caller-owned group IDs and UTF-8 category descriptions.
+Before accepting a YOLO-E text edit, the bound model tokenizer checks each
+description against its 75 content-token limit. A rejected edit keeps the
+previous revision active, and the caller can submit a corrected replacement.
 Visual groups reference an owned table of complete upright, unmirrored RGB8 images
 and normalized boxes in those references. They do not refer to target-frame IDs,
 URLs or retained preview frames. Invalid packets leave the previous active request

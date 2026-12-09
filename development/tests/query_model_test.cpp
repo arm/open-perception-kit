@@ -45,7 +45,7 @@ std::vector<uint8_t> bytes(const fs::path &path) {
 // A compatible provider deliberately independent of the production preparer and its counter.
 class SubstituteQueryProvider final : public opk::op::Op,
                                       public opk::PreparedPromptProvider,
-                                      public opk::op::OpInterfacePromptConsumer {
+                                      public opk::op::PromptFormatSupport {
   public:
     explicit SubstituteQueryProvider(std::shared_ptr<const opk::PreparedPrompt> value)
         : prepared(std::move(value)) {}
@@ -362,6 +362,13 @@ TEST_F(QueryModel, CombinedSwitchesEncodersAndPreservesDetectorResults) {
         opk::op::OpChainDescriptor::fromFile((assets / "opchain-combined.json").string());
     ASSERT_TRUE(descriptor);
     auto &attributes = descriptor->ops.at(8).attributes;
+    attributes.setArray("preparationInstances", {"prepareText"});
+    ASSERT_TRUE(ops.at(8)->configure(attributes));
+    ASSERT_TRUE(chain.bind());
+    EXPECT_TRUE(chain.acceptsPrompt(opk::TextPromptFormat, "yoloe", "pipelineVideoFrame"));
+    EXPECT_FALSE(chain.acceptsPrompt(opk::VisualPromptFormat, "yoloe", "pipelineVideoFrame"));
+    EXPECT_EQ(chain.promptCapabilities("yoloe", "pipelineVideoFrame").size(), 1U);
+
     attributes.setArray("preparationInstances", {"prepareText", "prepareText"});
     ASSERT_TRUE(ops.at(8)->configure(attributes));
     const auto ambiguous = chain.bind();

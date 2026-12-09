@@ -41,6 +41,11 @@ therefore identify both the frame it describes and the request that produced it.
   and `source_name` selects its image source. Separately, the ingress property
   `destination-element` names the receiving GStreamer element. The stage type
   ID (for example `opk-onnx-ops/inference/Inference`) selects an implementation.
+- **Runtime generation.** Setting `opchain-path` installs a new destination, even
+  for the same path. The ingress and inference element check the generation on
+  each paired frame. Replacing a destination discards its prompt and requires
+  a new session. Stopping and restarting the same configuration preserves the
+  session and revision. Submission requires a bound runtime (PAUSED or PLAYING).
 - **Lifetime.** `RequestApplication.UntilReplaced` keeps the revision active.
   Submitting an absent payload accepts a no-prompt revision. Cancel requires
   the exact active session, request and revision and retains session ownership.
@@ -129,6 +134,8 @@ config:
 classDiagram
     direction TB
     class Op:::runtime
+    class PromptFormatSupport:::prompt
+    <<interface>> PromptFormatSupport
     class OpInterfacePromptConsumer:::prompt
     <<interface>> OpInterfacePromptConsumer
     class PromptInputOp:::op
@@ -141,8 +148,9 @@ classDiagram
     Op <|-- PromptInputOp
     Op <|-- PromptPrepareOp
     OpInterfacePromptConsumer <|.. PromptInputOp
-    OpInterfacePromptConsumer <|.. PromptPrepareOp
-    OpInterfacePromptConsumer <|-- PromptPreparationAdapter
+    PromptFormatSupport <|-- OpInterfacePromptConsumer
+    PromptFormatSupport <|.. PromptPrepareOp
+    PromptFormatSupport <|-- PromptPreparationAdapter
     PromptPrepareOp *-- PromptPreparationAdapter
     PreparedPromptProvider <|.. PromptPrepareOp
     PreparedPromptProvider --> PreparedPrompt : returns
@@ -156,7 +164,8 @@ classDiagram
 | --- | --- |
 | `Op` | Base class for a stage in an OpChain. The runtime configures the stage, binds it to other Ops, then calls `process` during chain execution. |
 | `PreparedPromptProvider` | Read-only lookup interface. A consumer calls `preparedFor` with the exact snapshot and preparation contract. It receives the matching prepared value or a null pointer. |
-| `OpInterfacePromptConsumer` | Interface for deciding whether a bound Op accepts a prompt format for a particular inference instance and source. It can also advertise its supported formats and limits. |
+| `PromptFormatSupport` | Describes the supported formats and limits for a bound instance and source. Model-specific validation at admission uses the same tokenizer as inference to check YOLO-E text edits. |
+| `OpInterfacePromptConsumer` | Identifies an Op that consumes a prompt for the target inference. OpChain discovery and admission consult these consumers, so a preparation stage contributes only when the consumer binds it. |
 | `PreparedPrompt` | Base class for the **cached value**. Each value pins its source snapshot, identifies its preparation contract and reports how many additional bytes its model-specific data owns. |
 | `PromptInputOp` | Calls the model-specific `writeInputs` for each prompted inference, including frames that reuse a revision. It stops the chain if the prompt is absent and marks the snapshot as ready for inference only after the write succeeds. |
 | `PromptPrepareOp` | **Owns the one-entry preparation cache.** It reuses a value only for the same snapshot object and contract, and clears the entry on a miss, reconfiguration or absent prompt. Weak references track older values still held by consumers. |
@@ -224,8 +233,9 @@ classDiagram
 | `BoxPromptPreprocessOp` | The Op validates current full-frame stretch geometry and scales normalized corners into the MobileSAM tensor each invocation. It has no prepared-data cache. |
 | `MobileSamMaskParser` | Used by the existing generic postprocess Op. Selects the highest-scoring candidate mask, restores it to frame geometry and emits the prompted association. |
 
-Both model paths use image sampling helpers. `BilinearImageTensor` carries
-the sampled image and its placement on the model canvas. `LinearImageSample`
+Both model paths use the same image sampler. Generic image preprocessing writes
+directly into the inference input and records the inner rectangle. Visual prompt
+preparation uses an owning `BilinearImageTensor` for its reference image and rectangle. `LinearImageSample`
 and `IntegerSample` describe interpolation indices and weights. These helpers
 carry no prompt state between frames.
 
@@ -294,7 +304,8 @@ flowchart TD
     end
     comm["opkcomm"]:::gst
     Caller -->|"session + submit packet"| ingress
-    ingress -->|"validated snapshot"| ctrl
+    ingress -.->|"validate edit for current destination"| infer
+    ingress -->|"accepted snapshot and generation"| ctrl
     ctrl -->|"active snapshot"| ingress
     video -->|"target buffer"| ingress
     ingress -->|"buffer + PromptInputsMeta"| infer
@@ -334,13 +345,17 @@ sequenceDiagram
     end
     Caller->>P: send submit event with session and bytes
     P->>P: select enabled codec, decode and validate
+    P->>I: validate edit for destination generation
+    I->>W: check bound format and model limits
+    W-->>I: accept edit
+    I-->>P: validated
     P->>C: admit and own new snapshot S
     P-->>Caller: bus acknowledgement of admission
     Note over P: Target buffer arrives
     P->>C: snapshot()
     C-->>P: S
     P->>I: buffer with S, destination and dimensions
-    I->>I: validate target, geometry and consumer, then remove input meta
+    I->>I: consume input meta and check generation, target and geometry
     opt YOLO-E
       I->>E: prepare S on cache miss
       loop one text batch or each referenced image
