@@ -58,6 +58,12 @@ by default. When enabled, the drain `fakesink` uses its normal clocked QoS behav
 to provide feedback without a WebRTC client. Set `qos-enabled=true` on the active
 `opkinfer` to enable its experimental inference-skipping policy.
 
+The same sink setting enables throughput sampling for [adaptive inference](opkinfer.md#adaptive-video-inference).
+`opksink` counts raw video buffers before conversion, queueing, or encoding. The
+first buffer at or after the end of each one-second window sends the count and
+monotonic window timestamps upstream and belongs to the next window. A gap of two
+seconds or more starts a fresh window.
+
 The audio path always has a silence source available. If the `audiosink` request
 pad is used, an input selector switches from silence to real audio. A drain branch
 serves the same non-blocking role as the video path.
@@ -308,7 +314,7 @@ writes to those states. Read-only entries cannot be set.
 | `static-files` | Static content directory served over HTTP. | Resolved path; see below | Directory path; e.g. `development/web/content`. | NULL |
 | `webrtc-stun-server` | STUN URI passed to new WebRTC sessions. | Resolved URI; see below | URI; e.g. `stun://stun.example.com:3478`. | NULL |
 | `webrtc-turn-server` | TURN URI advertised to browsers. | Resolved URI or empty; see below | URI; e.g. `turn://user:password@turn.example.com:3478`. | NULL |
-| `qos-enabled` | Enable experimental QoS feedback from the video drain. | `false` | `true`, `false` | Live |
+| `qos-enabled` | Enable drain lateness feedback and raw video input throughput samples. | `false` | `true`, `false` | Live |
 
 An unset `static-files` property resolves to
 `<plugin-directory>/../../web/content` for development and archive layouts, or

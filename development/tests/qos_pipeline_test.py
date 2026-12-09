@@ -18,6 +18,8 @@
 
 from __future__ import annotations
 
+from bisect import bisect_left
+import csv
 import ctypes
 import gc
 from pathlib import Path
@@ -38,7 +40,10 @@ from pipeline_test_utils import (
 # Meson passes the test-only Delay Op first. OpChain loads that shared module through
 # its plugin ABI; it is not a GStreamer plugin and must not be given to load_file().
 DELAY_OP_PATH = Path(sys.argv[1]).resolve()
-GST_PLUGIN_PATHS = [Path(argument).resolve() for argument in sys.argv[2:]]
+COMPARE = "--compare" in sys.argv[2:]
+GST_PLUGIN_PATHS = [
+    Path(argument).resolve() for argument in sys.argv[2:] if argument != "--compare"
+]
 
 
 class DelayOpController:
@@ -836,5 +841,120 @@ class QosPipelineTest(unittest.TestCase):
         self.assert_no_qos_message("QoS event survived inference disable and re-enable")
 
 
+def measure_adaptive_inference(
+    gst: Any, adaptive: bool
+) -> list[tuple[str, float, float, float, int]]:
+    phases = (("overload", 50, 7), ("recovery", 0, 5), ("unreachable", 200, 11))
+    with (
+        DelayOpController(DELAY_OP_PATH) as delay,
+        tempfile.TemporaryDirectory(prefix="opk-adaptive-") as directory,
+    ):
+        descriptor = write_test_opchain(
+            directory, "compare", {"control-handle": delay.handle}
+        )
+        pipeline = gst.parse_launch(
+            "videotestsrc is-live=true pattern=black ! "
+            "video/x-raw,format=BGRA,width=32,height=32,framerate=30/1 ! "
+            f'opkinfer name=infer opchain-path="{descriptor}" '
+            f"adaptive-enabled={str(adaptive).lower()} target-fps=24 ! "
+            "opksink name=output qos-enabled=true"
+        )
+        infer = pipeline.get_by_name("infer")
+        pipeline.get_by_name("output").get_by_name("vconv").set_property("qos", False)
+        pad = infer.get_static_pad("src")
+        completion_times: list[int] = []
+        pending = []
+        boundaries = []
+
+        def observe_buffer(_pad: Any, _info: Any) -> Any:
+            if delay.completed_executions() > len(completion_times):
+                completion_times.append(gst.util_get_timestamp())
+            return gst.PadProbeReturn.OK
+
+        def observe_sample(_pad: Any, info: Any) -> Any:
+            event = info.get_event()
+            if event is not None and event.has_name("opk-video-input-fps"):
+                sample = event.get_structure()
+                pending.append(
+                    (
+                        sample.get_value("window-start"),
+                        sample.get_value("window-end"),
+                        sample.get_value("buffer-count"),
+                        infer.get_property("current-inference-n"),
+                    )
+                )
+            return gst.PadProbeReturn.OK
+
+        buffer_probe = pad.add_probe(gst.PadProbeType.BUFFER, observe_buffer)
+        sample_probe = pad.add_probe(gst.PadProbeType.EVENT_UPSTREAM, observe_sample)
+        try:
+            if pipeline.set_state(gst.State.PLAYING) == gst.StateChangeReturn.FAILURE:
+                raise AssertionError("Could not start the adaptive comparison pipeline")
+            if pipeline.get_state(2 * gst.SECOND)[1] != gst.State.PLAYING:
+                raise AssertionError("The adaptive comparison pipeline did not reach PLAYING")
+            for phase, delay_ms, seconds in phases:
+                delay.set_delay(delay_ms)
+                begin = gst.util_get_timestamp()
+                message = pipeline.get_bus().timed_pop_filtered(
+                    seconds * gst.SECOND, gst.MessageType.ERROR
+                )
+                if message is not None:
+                    raise AssertionError(f"Comparison pipeline failed: {message.parse_error()}")
+                boundaries.append((phase, begin, gst.util_get_timestamp()))
+        finally:
+            release_pipeline(pipeline, gst)
+            pad.remove_probe(buffer_probe)
+            pad.remove_probe(sample_probe)
+
+    rows = []
+    for start, end, buffers, stride in pending:
+        elapsed = (end - start) / gst.SECOND
+        completed = bisect_left(completion_times, end) - bisect_left(completion_times, start)
+        for phase, begin, finish in boundaries:
+            if begin <= start and end <= finish:
+                rows.append(
+                    (
+                        phase,
+                        round((end - begin) / gst.SECOND, 3),
+                        buffers / elapsed,
+                        round(completed / elapsed, 2),
+                        stride,
+                    )
+                )
+                break
+    return rows
+
+
+def compare_adaptive_inference() -> None:
+    gst = load_gstreamer_plugins(GST_PLUGIN_PATHS)
+    writer = csv.writer(sys.stdout)
+    writer.writerow(
+        ("adaptive", "phase", "window_end_s", "sink_input_fps", "inferences_s", "n")
+    )
+    for adaptive in (False, True):
+        rows = measure_adaptive_inference(gst, adaptive)
+        writer.writerows(("on" if adaptive else "off", *row) for row in rows)
+        sys.stdout.flush()
+
+        expected = {
+            "overload": (2, adaptive, 2 if adaptive else 1),
+            "recovery": (1, True, 1),
+            "unreachable": (2, False, 4 if adaptive else 1),
+        }
+        for phase, (windows, goal_reached, stride) in expected.items():
+            tail = [row for row in rows if row[0] == phase][-windows:]
+            if len(tail) != windows or not all(
+                (row[2] >= 24) == goal_reached and row[4] == stride for row in tail
+            ):
+                raise AssertionError(
+                    f"Unexpected {phase} result with adaptive={adaptive}: {tail}"
+                )
+        if not all(1 <= row[4] <= 4 for row in rows):
+            raise AssertionError("Adaptive inference cadence exceeded its bounds")
+
+
 if __name__ == "__main__":
-    unittest.main(argv=[sys.argv[0]])
+    if COMPARE:
+        compare_adaptive_inference()
+    else:
+        unittest.main(argv=[sys.argv[0]])

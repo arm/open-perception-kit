@@ -216,8 +216,8 @@ rate, sample-count and optional PTS fields describe that buffer, not a normalize
 
 For each active frame:
 
-1. Ensure `FrameResultsMeta` is attached, including on QoS-skipped frames.
-2. Evaluate the QoS and processing-latency skip policy.
+1. Select a frame using the adaptive cadence or the configured QoS policy.
+2. Ensure `FrameResultsMeta` is attached, including when inference is skipped.
 3. Retain an executable frame as a `VideoFrame`, deferring DMA-BUF CPU mapping.
 4. Construct an `OpChainContext`.
 5. Add the frame as `videoFrames["pipelineVideoFrame"]`.
@@ -269,6 +269,43 @@ from resuming inference prematurely.
 The first enabled, active `opkinfer` encountered by an upstream QoS event consumes
 it. Pipelines with multiple active inference elements therefore need further
 scheduling work before this feature can be enabled by default.
+
+### Adaptive video inference
+
+Set `adaptive-enabled=true` on one active video `opkinfer` and `qos-enabled=true`
+on the downstream `opksink`. Configure the source capture rate through GStreamer
+caps. Set `target-fps` to the desired FPS at the raw `opksink` input, within any
+intervening frame rate cap. The default is 24 FPS. Adaptation skips only OpChain
+work and forwards every buffer with its `FrameResultsMeta`.
+
+Automatic stride starts at `N=1`. Two consecutive one-second windows below
+`target-fps` increase N by one when inference occupied at least 80% of each
+window. One window at or above target decreases N by one if mean per-frame
+overhead plus mean incremental inference cost divided by `N-1` fits within 90%
+of `1 / target-fps`. Stride stays within 1 and `max-inference-n`. It holds when
+there is insufficient evidence or sink feedback is missing or stale.
+
+With adaptation enabled, a positive `manual-inference-n` selects an exact stride.
+Set it to zero to restart automatic mode at N=1. Each stride starts with an
+inference, followed by N−1 skips. `adaptive-enabled` and `manual-inference-n` can
+change during playback. Pause, seek, flush, stream and caps changes, activation,
+and mode changes reset cadence and timing state. Windows overlapping a reset or a
+stride change are discarded. Each automatic adjustment logs the previous and new
+stride, measured sink FPS, and reason.
+
+Adaptive mode suppresses both short-term QoS skip mechanisms in `opkinfer`.
+Standard QoS lateness remains visible in debug logging. With adaptation disabled,
+`opkinfer` uses its existing inference behavior, including short-term skips when
+its own `qos-enabled` property is enabled. Keep native QoS dropping disabled on
+intervening transforms when measuring throughput.
+
+The controlled comparison reports sink-input FPS, completed inferences per second,
+and stride for overload, recovery, and a workload that stays below the FPS goal.
+Run it in a development container with tests enabled.
+
+```sh
+meson test -C development/build-active --benchmark adaptive_inference_comparison --print-errorlogs -v
+```
 
 ### PCM tensor preprocessing
 
@@ -342,14 +379,19 @@ writes to those states. Read-only entries cannot be set.
 | `members-supporting-detection-filter` | Member IDs accepted by `set-detection-filter` in the loaded OpChain. | Empty before startup | String array | Read-only |
 | `qos-enabled` | Enable experimental inference skipping from QoS feedback. | `false` | `true`, `false` | Live |
 | `qos-accepted-events-debug` | Count of QoS events committed by the element. | `0` | Unsigned 64-bit counter, 0–18446744073709551615; e.g. observed `12`. | Read-only |
+| `adaptive-enabled` | Enable adaptive video inference cadence. | `false` | `true`, `false` | Live |
+| `target-fps` | Desired video throughput at the raw `opksink` input. | `24` | Finite positive FPS | NULL/READY |
+| `max-inference-n` | Maximum automatic stride. | `4` | Positive integer | NULL/READY |
+| `manual-inference-n` | Override the stride while adaptive mode is enabled. Zero restarts automatic cadence. | `0` | Nonnegative integer | Live |
+| `current-inference-n` | Current adaptive or manual stride. Reads as 1 when adaptation is disabled. | `1` | Positive integer | Read-only |
 | `copy-input` | Copy video into CPU memory instead of retaining the input DMA-BUF. | `false` | `true`, `false` | NULL/READY |
 | `audio-hop-samples` | New mono 16 kHz samples between audio windows. | `0` | Unsigned integer, 0–4294967295; `0` uses the model PCM window size. A nonzero value must not exceed that window; e.g. `160` for a window of at least 160 samples. | NULL/READY |
 
-`opchain-path`, `infer-id`, `audio-hop-samples`, `copy-input`, and
-`auto-activate-model-dependencies` require NULL
+`opchain-path`, `infer-id`, `audio-hop-samples`, `copy-input`,
+`auto-activate-model-dependencies`, `target-fps`, and `max-inference-n` require NULL
 or READY. Stop to READY before changing them; the next start recreates the
 OpChain and renegotiates its inputs. A missing/invalid OpChain fails startup even
-with `active=false`. `active` and `qos-enabled` remain live controls.
+with `active=false`.
 
 See [Configure GStreamer elements](../../public/how-to/configure-elements.md)
 for discovery, readback, validation and the explicit restart procedure.
