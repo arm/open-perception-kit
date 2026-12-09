@@ -32,7 +32,7 @@ FrameResults payload format.
 
 ## OpChain format 3: mandatory stage roles
 
-OpChain readers now require version `3.0.0` and a three-segment ID on every Op,
+OpChain readers require major version 3 and a three-segment ID on every Op,
 `<library>/<role>/<operation>`. For example, `opk-onnx-ops/Inference` becomes
 `opk-onnx-ops/inference/Inference`. Remove any separate stage `role` field.
 The factory receives the final segment. The library and operation continue to
@@ -53,11 +53,12 @@ Migrate each operation according to its selected responsibility:
 | GenericPostprocess, terminal PythonScript | `postprocess` |
 | Intermediate PythonScript, other intermediate work | `intermediate-process` |
 
-OpChain 3.0.0 includes the optional `sampling` attribute on `GenericImagePreprocess`.
+OpChain 3.1.0 adds the optional `sampling` attribute on `GenericImagePreprocess`.
 Omitting it selects `nearest`, matching explicit `nearest` on CPU and GPU.
 Use `bilinear` with CPU preprocessing and an RGB or BGRA source.
 
-Set the chain's version to `3.0.0` after assigning all roles. Preserve its attributes,
+Use `3.0.0` for a role-only migration. Set the chain version to `3.1.0` when adopting
+explicit sampling. Preserve its other attributes,
 instance identities, bindings and loop IDs. Update custom operations to expose the
 corresponding runtime capability; controllers implement `OpInterfaceController`.
 The general validator no longer infers roles from names or positions. Missing,
@@ -142,7 +143,7 @@ that file's evolution. A differing minor still produces the warning described
 above, and the runtime must implement every attribute the file uses.
 
 Each file has its own patch counter. Start new pipeline presets at `1.0.0`,
-new Model descriptors at `2.0.0`, and new OpChains at `3.0.0`.
+new Model descriptors at `2.0.0`, and new OpChains at `3.0.0` for the base role contract or `3.1.0` for explicit image sampling.
 When editing a command, model path, tensor declaration, dependency lock, or even
 an inert annotation, increment that file's patch in the same change; do not
 bump unrelated files. A new major or minor contract starts at patch zero and

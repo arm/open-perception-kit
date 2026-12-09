@@ -183,7 +183,7 @@ opk-ci --config-schema-check
 ```
 
 These JSON contracts use `MAJOR.MINOR.PATCH` strings. New Model files use `"version": "2.0.0"` and new OpChain files
-use `"version": "3.0.0"`; pipeline presets use `"1.0.0"`. Increment an existing file's patch whenever editing it
+use `"version": "3.0.0"` for the base role contract and `"version": "3.1.0"` when selecting image sampling; pipeline presets use `"1.0.0"`. Increment an existing file's patch whenever editing it
 within the same major/minor contract. Major mismatches fail, minor mismatches
 warn and continue, and patch differences are ignored at runtime. See
 [Configuration Compatibility](../concepts/configuration-compatibility.md) for

@@ -91,6 +91,21 @@ size_t roundEven(const double value) {
 }
 } // namespace
 
+PixelRect bilinearLetterboxRect(const size_t width,
+                                const size_t height,
+                                const size_t canvasWidth,
+                                const size_t canvasHeight) {
+    const double scale = std::min(static_cast<double>(canvasWidth) / width,
+                                  static_cast<double>(canvasHeight) / height);
+    // A nonempty thin crop still occupies one pixel on its short axis.
+    PixelRect result{};
+    result.width = std::clamp(roundEven(width * scale), size_t{1}, canvasWidth);
+    result.height = std::clamp(roundEven(height * scale), size_t{1}, canvasHeight);
+    result.x = (canvasWidth - result.width) / 2;
+    result.y = (canvasHeight - result.height) / 2;
+    return result;
+}
+
 bool supportsBilinearImageTensor(const ModelInput &input) {
     const bool hwc = input.dataKind == DataKind::ImageRgbHwc;
     const bool color =
@@ -246,14 +261,7 @@ Result<PixelRect> renderImage(const SourceImage &source,
 
     const auto channels = source.channels();
     const bool bgra = format == RawImagePixelFormat::Bgra;
-    const double scale = std::min(static_cast<double>(canvasWidth) / width,
-                                  static_cast<double>(canvasHeight) / height);
-    // A nonempty thin crop still occupies one pixel on its short axis.
-    PixelRect result{};
-    result.width = std::clamp(roundEven(width * scale), size_t{1}, canvasWidth);
-    result.height = std::clamp(roundEven(height * scale), size_t{1}, canvasHeight);
-    result.x = (canvasWidth - result.width) / 2;
-    result.y = (canvasHeight - result.height) / 2;
+    const PixelRect result = bilinearLetterboxRect(width, height, canvasWidth, canvasHeight);
     const auto resized =
         resizeBilinear(pixels, width, height, stride, channels, result.width, result.height);
     if (!resized) {

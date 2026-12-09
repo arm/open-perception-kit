@@ -30,6 +30,12 @@ struct BilinearImageTensor {
     size_t height = 0;
 };
 
+/// Active rectangle for nonempty source and canvas dimensions, including ties-to-even rounding.
+PixelRect bilinearLetterboxRect(const size_t width,
+                                const size_t height,
+                                const size_t canvasWidth,
+                                const size_t canvasHeight);
+
 bool supportsBilinearImageTensor(const ModelInput &input);
 
 /// Write directly to a backend's Float32 storage and return the inner image rectangle.
