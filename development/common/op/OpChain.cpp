@@ -59,6 +59,7 @@ void OpChain::clear() {
     roles.clear();
     opPtrs.clear();
     imageFeedbackResetPending.clear();
+    inputsInvalidatedPending.clear();
     opRefs.clear();
 }
 
@@ -241,7 +242,7 @@ std::vector<opk::OutputReference>
 OpChain::invalidateImageState(std::vector<opk::OutputReference> affected,
                               const std::string_view inferId,
                               const std::vector<opk::InputBinding> &bindings,
-                              const bool allImageStages,
+                              const ImageInvalidationScope scope,
                               const std::vector<std::string> &changedConsumers) {
     const auto isController = [&](const size_t index) {
         return roles[index] == StageRole::Controller;
@@ -252,7 +253,8 @@ OpChain::invalidateImageState(std::vector<opk::OutputReference> affected,
         if (imageStage)
             while (end < opPtrs.size() && !isController(end))
                 ++end;
-        bool stageInvalidated = allImageStages;
+        bool stageInvalidated = scope == ImageInvalidationScope::SourceBasis ||
+                                (scope == ImageInvalidationScope::LocalRoi && imageStage);
         for (size_t index = first; index < end; ++index) {
             const auto *const op = opPtrs[index];
             bool invalidated =
@@ -274,6 +276,7 @@ OpChain::invalidateImageState(std::vector<opk::OutputReference> affected,
                 stageInvalidated = invalidated;
             if (!invalidated)
                 continue;
+            inputsInvalidatedPending[index] = true;
             if (imageStage && op->as<OpInterfaceInference>())
                 imageFeedbackResetPending[index] = true;
             if (const auto *const producer = op->as<OpInterfacePostprocessor>())
@@ -437,6 +440,7 @@ opk::Result<void> OpChain::bind() {
     promptCaches.clear();
     opPtrs.resize(opRefs.size());
     imageFeedbackResetPending.assign(opRefs.size(), false);
+    inputsInvalidatedPending.assign(opRefs.size(), false);
     std::unordered_map<std::string, size_t> occurrences;
     std::vector<std::string> identities;
     for (size_t i = 0; i < opRefs.size(); i++) {
@@ -600,6 +604,7 @@ opk::Result<void> OpChain::execute(opk::op::OpChainContext &opChainContext,
         const size_t loopId = op->loopId;
 
         opChainContext.imageFeedbackResetPending = imageFeedbackResetPending[currentIndex];
+        opChainContext.inputsInvalidated = inputsInvalidatedPending[currentIndex];
         const bool inference = op->as<OpInterfaceInference>() != nullptr;
         const auto result = executeStage(*op, opChainContext, inference);
         // A backend acknowledges only a successful reset, not a skipped stage.
@@ -608,6 +613,8 @@ opk::Result<void> OpChain::execute(opk::op::OpChainContext &opChainContext,
         if (!result) {
             return tl::unexpected(result.error());
         }
+        inputsInvalidatedPending[currentIndex] = false;
+
         switch (*result) {
         case OpSignal::SkipStage:
             opChainContext.inputsReadyForPrompt.reset();

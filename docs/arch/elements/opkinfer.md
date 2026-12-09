@@ -179,7 +179,7 @@ keep their source observation IDs. Preprocessing uses the existing CPU, Vulkan
 and PaddleOCR crop paths; the source pixels, caps, PTS and buffer dimensions are
 unchanged. Result spaces describe actual crops, not model padding.
 
-Effective geometry changes invalidate image feedback state and explicitly
+Effective ROI geometry changes invalidate image-stage feedback state and explicitly
 dependent downstream state. Changes A→B→A before another buffer still invalidate;
 default-full↔explicit-full alone does not. Switching units without changing the
 resolved pixel rectangle under known caps does not invalidate state. A later caps
@@ -188,7 +188,9 @@ inference Op until that Op actually runs and resets successfully. Inactive,
 QoS/device skips and empty cascade crops do not consume it. Source stream changes
 and changes to the negotiated video interpretation (including dimensions, pixel
 aspect ratio and colorimetry) also invalidate the image basis. Repeating equivalent
-video caps does not invalidate it. See
+video caps does not invalidate it. ROI and source-basis changes are latched separately;
+source-basis changes also invalidate pre-controller Ops and dominate simultaneous
+ROI changes. No execution state is reset by concurrent `FLUSH_START`. See
 [typed invalidation](../explicit-input-connections.md#image-state-invalidation).
 
 Every forwarded valid video buffer receives one

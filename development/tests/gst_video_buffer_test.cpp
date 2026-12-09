@@ -23,11 +23,40 @@
 #include "op/OpChainContext.h"
 
 #include <array>
+#include <atomic>
 #include <memory>
 #include <string>
+#include <thread>
 #include <unistd.h>
 
 namespace {
+
+TEST(GstPadFlags, FlushingSnapshotDuringConcurrentFlushAndDeactivation) {
+    gst_init(nullptr, nullptr);
+    auto *const pad = gst_pad_new("flush-test", GST_PAD_SRC);
+    ASSERT_NE(pad, nullptr);
+    ASSERT_TRUE(gst_pad_set_active(pad, TRUE));
+    EXPECT_FALSE(gst::Tools::padIsFlushing(pad));
+    std::atomic<bool> started{false};
+    std::jthread writer([&] {
+        started.store(true);
+        for (size_t index = 0; index < 10000; ++index) {
+            gst_pad_push_event(pad, gst_event_new_flush_start());
+            gst_pad_push_event(pad, gst_event_new_flush_stop(FALSE));
+            gst_pad_set_active(pad, FALSE);
+            gst_pad_set_active(pad, TRUE);
+        }
+    });
+    while (!started.load())
+        std::this_thread::yield();
+    for (size_t index = 0; index < 10000; ++index)
+        (void)gst::Tools::padIsFlushing(pad);
+    writer.join();
+    EXPECT_FALSE(gst::Tools::padIsFlushing(pad));
+    ASSERT_TRUE(gst_pad_set_active(pad, FALSE));
+    EXPECT_TRUE(gst::Tools::padIsFlushing(pad));
+    gst_object_unref(pad);
+}
 
 constexpr guint testFrameWidth = 4;
 constexpr guint testFrameHeight = 4;

@@ -307,8 +307,8 @@ static GstFlowReturn gst_opktracker_deliver_invalidation(GstOpkTracker *const se
         return GST_FLOW_OK;
     if (!gst_pad_push_event(GST_BASE_TRANSFORM_SRC_PAD(self),
                             opk::result_invalidation_event::create(pending))) {
-        if (GST_PAD_IS_FLUSHING(GST_BASE_TRANSFORM_SRC_PAD(self)) ||
-            GST_PAD_IS_FLUSHING(GST_BASE_TRANSFORM_SINK_PAD(self)))
+        if (gst::Tools::padIsFlushing(GST_BASE_TRANSFORM_SRC_PAD(self)) ||
+            gst::Tools::padIsFlushing(GST_BASE_TRANSFORM_SINK_PAD(self)))
             return GST_FLOW_FLUSHING;
         GST_ELEMENT_ERROR(
             self, STREAM, FAILED, ("Failed to deliver result invalidation"), (nullptr));

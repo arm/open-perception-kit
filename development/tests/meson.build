@@ -280,7 +280,7 @@ if python_ops_enabled
   )
 endif
 
-# Test-only OpChain plugin that simulates inference exceeding one frame budget.
+# Test-only OpChain plugin for scheduling and artifact-free image stages.
 qos_delay_op = shared_module(
   'opk-test-qos-delay',
   ['qos_delay_op.cpp'],
@@ -298,12 +298,13 @@ image_feedback_reset_tests = executable(
   cpp_args : ['-DOPK_REPOSITORY_ROOT="' + opk_repository_root + '"',
               '-DOPK_STDOPS_PATH="' + stdops.full_path() + '"',
               '-DOPK_ONNXOPS_PATH="' + onnxops.full_path() + '"',
-              '-DOPK_DELAY_PATH="' + qos_delay_op.full_path() + '"'],
+              '-DOPK_DELAY_PATH="' + qos_delay_op.full_path() + '"'] +
+              (python_ops_enabled ? ['-DOPK_PYTHONOPS_PATH="' + python_ops.full_path() + '"'] : []),
   dependencies : [gtest_main_dep, gtest_dep, opk_deps],
   link_with : [common],
 )
 test('image_feedback_reset_tests', image_feedback_reset_tests,
-     depends : [stdops, onnxops, qos_delay_op])
+     depends : [stdops, onnxops, qos_delay_op] + (python_ops_enabled ? [python_ops] : []))
 
 matrix_operations_tests = executable(
   'matrix_operations_tests',
@@ -816,7 +817,8 @@ test(
   args : [files('inference_region_pipeline_test.py'), qos_delay_op.full_path(),
           gstopkinfer.full_path(), gstopktracker.full_path(), opkcomm.full_path()],
   env : python_guest_script_test_env,
-  depends : [qos_delay_op, gstopkinfer, gstopktracker, opkcomm],
+  depends : [qos_delay_op, gstopkinfer, gstopktracker, opkcomm, stdops] +
+            (python_ops_enabled ? [python_ops] : []),
   timeout : 60,
 )
 test('opktracker_matching_tests', opktracker_matching_tests)

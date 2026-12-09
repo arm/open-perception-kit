@@ -55,6 +55,8 @@ struct OpChainContext {
     std::optional<opk::PixelRect> inferenceRegion;
     /// Set by the scheduler for an affected inference Op; acknowledged only after reset succeeds.
     bool imageFeedbackResetPending = false;
+    /// Per-Op invocation snapshot; the scheduler acknowledges only successful process calls.
+    bool inputsInvalidated = false;
 
     std::string inputProducerId(const std::string_view consumerId,
                                 const opk::InputReference &input) const {

@@ -43,6 +43,7 @@ struct ContextObject {
     PyObject_HEAD PyObject *producerInfo;
     PyObject *inputProducers;
     PyObject *image;
+    bool inputsInvalidated;
 };
 
 struct BridgeState {
@@ -175,6 +176,10 @@ PyObject *getImage(PyObject *self, void *) {
     return Py_NewRef(reinterpret_cast<ContextObject *>(self)->image);
 }
 
+PyObject *getInputsInvalidated(PyObject *self, void *) {
+    return PyBool_FromLong(reinterpret_cast<ContextObject *>(self)->inputsInvalidated);
+}
+
 PyObject *pythonScript(PyObject *, PyObject *callback) {
     if (!PyCallable_Check(callback)) {
         PyErr_SetString(PyExc_TypeError, "python_script expects a callable");
@@ -195,8 +200,8 @@ std::array<PyMethodDef, 2> &moduleMethods() {
     return definitions;
 }
 
-std::array<PyGetSetDef, 4> &contextGetSet() {
-    static std::array<PyGetSetDef, 4> definitions = {{
+std::array<PyGetSetDef, 5> &contextGetSet() {
+    static std::array<PyGetSetDef, 5> definitions = {{
         {const_cast<char *>("producer_info"),
          getProducerInfo,
          nullptr,
@@ -213,6 +218,11 @@ std::array<PyGetSetDef, 4> &contextGetSet() {
          nullptr,
          const_cast<char *>("Read-only actual crop, source and model padding geometry; None "
                             "without image preprocessing."),
+         nullptr},
+        {const_cast<char *>("inputs_invalidated"),
+         getInputsInvalidated,
+         nullptr,
+         const_cast<char *>("Inputs changed since the last successful invocation."),
          nullptr},
         {nullptr, nullptr, nullptr, nullptr, nullptr},
     }};
@@ -442,7 +452,8 @@ PyObject *wrapTensors(const opk::op::OpChainContext &context, const opk::Model *
 
 PyObject *wrapContext(PyObject *producerInfo,
                       PyObject *inputProducers,
-                      const opk::ImageInferenceMetadata &image) {
+                      const opk::ImageInferenceMetadata &image,
+                      const bool inputsInvalidated) {
     if (producerInfo == nullptr || inputProducers == nullptr || !PyDict_Check(inputProducers)) {
         PyErr_SetString(PyExc_ValueError,
                         "producer_info and an input connection dictionary are required");
@@ -460,6 +471,7 @@ PyObject *wrapContext(PyObject *producerInfo,
     context->producerInfo = Py_NewRef(producerInfo);
     context->inputProducers = PyDictProxy_New(inputProducers);
     context->image = Py_NewRef(Py_None);
+    context->inputsInvalidated = inputsInvalidated;
     if (image.frameId) {
         PyObject *const geometry = PyDict_New();
         if (!geometry) {

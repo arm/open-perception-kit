@@ -185,12 +185,16 @@ TEST(OutputCapabilities,
     EXPECT_EQ(chain.invalidateImageState({{boxes, "upstream/boxes"}}, "infer", {}), expected);
     EXPECT_EQ(chain.invalidateImageState({{embeddings, "upstream/boxes"}}, "infer", {}).size(), 1U);
     EXPECT_EQ(
-        chain.invalidateImageState({}, "infer", {}, false, {"first-crop"}),
+        chain.invalidateImageState(
+            {}, "infer", {}, opk::op::ImageInvalidationScope::DependenciesOnly, {"first-crop"}),
         (std::vector<opk::OutputReference>{{boxes, "infer/first"}, {embeddings, "infer/derived"}}));
     const std::vector<opk::InputBinding> bindings{{"first-crop", "input", boxes, "rebound/boxes"}};
     EXPECT_EQ(chain.invalidateImageState({{boxes, "upstream/boxes"}}, "infer", bindings).size(),
               1U);
     EXPECT_EQ(chain.invalidateImageState({{boxes, "rebound/boxes"}}, "infer", bindings).size(), 3U);
-    EXPECT_EQ(chain.invalidateImageState({}, "infer", bindings, true).size(), 3U);
+    EXPECT_EQ(
+        chain.invalidateImageState({}, "infer", bindings, opk::op::ImageInvalidationScope::LocalRoi)
+            .size(),
+        3U);
 }
 } // namespace

@@ -17,6 +17,7 @@
 
 #include "op/Op.h"
 
+#include <array>
 #include <atomic>
 #include <chrono>
 #include <condition_variable>
@@ -24,12 +25,40 @@
 #include <cstring>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <thread>
 #include <vector>
 
 namespace {
+
+// Fixed image backend for controller/preprocessor pipeline tests; no model artifact needed.
+class ImageInferenceOp final : public opk::op::Op, public opk::op::OpInterfaceInference {
+    opk::Model model_;
+    mutable std::array<float, size_t{8} * 8 * 3> input_{};
+
+  public:
+    opk::Result<void> configure(const opk::AttributeMap &) override {
+        opk::ModelInput input;
+        input.dataKind = opk::DataKind::ImageRgbHwc;
+        input.shape = opk::Shape(1, 8, 8, 3);
+        model_.inputs = {input};
+        return {};
+    }
+    opk::Result<void> bind(size_t, const std::vector<opk::op::Op *> &) override {
+        return {};
+    }
+    const opk::Model &getModel() const override {
+        return model_;
+    }
+    uint8_t *getTensorDataAddress(size_t) const override {
+        return reinterpret_cast<uint8_t *>(input_.data());
+    }
+    opk::Result<opk::op::OpSignal> process(opk::op::OpChainContext &) override {
+        return opk::op::OpSignal::Continue;
+    }
+};
 
 class DelayOp;
 
@@ -59,6 +88,12 @@ class DelayOp final : public opk::op::Op,
 
     opk::Result<void> configure(const opk::AttributeMap &attributes) override {
         processError_ = attributes.getStringOrDefault("process-error", "");
+        expectedInvalidation_ = attributes.contains("expect-invalidated")
+                                    ? std::optional(attributes.getBool("expect-invalidated"))
+                                    : std::nullopt;
+        signal_ = attributes.getBoolOrDefault("abort-chain", false)  ? opk::op::OpSignal::AbortChain
+                  : attributes.getBoolOrDefault("break-loop", false) ? opk::op::OpSignal::BreakLoop
+                                                                     : opk::op::OpSignal::Continue;
         emitBox_ = attributes.getBoolOrDefault("emit-box", false);
         consumeCrop_ = attributes.getBoolOrDefault("consume-crop", false);
         provided_ = {attributes.getStringOrDefault("provided-payload-type", "")};
@@ -80,6 +115,9 @@ class DelayOp final : public opk::op::Op,
     }
 
     opk::Result<opk::op::OpSignal> process(opk::op::OpChainContext &context) override {
+        if (expectedInvalidation_ && context.inputsInvalidated != *expectedInvalidation_)
+            return tl::unexpected(
+                OPK_ERROR(opk::ErrorFlag::InvalidData, "Unexpected invalidation notification"));
         if (consumeCrop_) {
             if (context.inferenceImageCrops.empty())
                 return opk::op::OpSignal::BreakLoop;
@@ -106,8 +144,10 @@ class DelayOp final : public opk::op::Op,
                 producerInfo(context.inferenceInfo.inferElementId, "fixture", "test/Delay");
             const auto frameId = context.videoFrameId("pipelineVideoFrame", producer);
             const auto *const frame = context.getVideoFrame("pipelineVideoFrame");
-            const auto crop = context.inferenceRegion.value_or(
-                opk::PixelRect{0, 0, frame->width(), frame->height()});
+            const auto &image = context.inferenceInfo.image;
+            const auto crop =
+                image.frameId ? opk::PixelRect{image.cropX, image.cropY, image.width, image.height}
+                              : opk::PixelRect{0, 0, frame->width(), frame->height()};
             open_perception_kit::metadata::BoxDetectionsT boxes;
             boxes.layer = open_perception_kit::makeLayerInfo({.producer = &producer});
             auto box = std::make_unique<open_perception_kit::metadata::BoxDetectionT>();
@@ -130,7 +170,7 @@ class DelayOp final : public opk::op::Op,
             context.frameResults->add(std::move(boxes));
         }
         ++completedExecutions_;
-        return opk::op::OpSignal::Continue;
+        return signal_;
     }
 
     std::vector<opk::OutputCapability> getProvidedOutputs() const override {
@@ -173,6 +213,8 @@ class DelayOp final : public opk::op::Op,
 
   private:
     std::string processError_;
+    std::optional<bool> expectedInvalidation_;
+    opk::op::OpSignal signal_ = opk::op::OpSignal::Continue;
     bool emitBox_ = false;
     bool consumeCrop_ = false;
     opk::OutputCapability provided_;
@@ -201,6 +243,8 @@ extern "C" void opk_delete_op_instance(void *instance) {
 }
 
 extern "C" void *opk_create_op_instance(const char *opName) {
+    if (opName != nullptr && std::strcmp(opName, "Inference") == 0)
+        return std::make_unique<ImageInferenceOp>().release();
     if (opName == nullptr || std::strcmp(opName, "Delay") != 0)
         return nullptr;
     return std::make_unique<DelayOp>().release();
