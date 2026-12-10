@@ -97,7 +97,7 @@ class AdaptiveInference {
         trimHistory(now);
         const double fps = sample.fps();
         if (trial_)
-            return evaluateTrial(fps, now);
+            return evaluateTrial(*trial_, fps, now);
 
         const auto work = windowWork(sample);
         if (fps < targetFps && stride_ < maxN && work.occupied >= pressureBudget) {
@@ -220,15 +220,16 @@ class AdaptiveInference {
         return Adjustment::TrialStarted;
     }
 
-    std::optional<Adjustment> evaluateTrial(const double fps, const GstClockTime now) {
+    std::optional<Adjustment>
+    evaluateTrial(Trial &trial, const double fps, const GstClockTime now) {
         const bool atTarget = fps >= targetFps;
-        auto &windows = trial_->windows;
+        auto &windows = trial.windows;
         ++windows.total;
         windows.atTarget = atTarget ? windows.atTarget + 1 : 0;
         windows.belowTarget = atTarget ? 0 : windows.belowTarget + 1;
 
         if (windows.atTarget == recoveryWindows) {
-            failedTransitions_.erase(trial_->startingStride);
+            failedTransitions_.erase(trial.startingStride);
             trial_.reset();
             return std::nullopt;
         }
@@ -237,8 +238,8 @@ class AdaptiveInference {
         if (!belowTarget && windows.total < trialMaxWindows)
             return std::nullopt;
 
-        const guint startingStride = trial_->startingStride;
-        failedTransitions_.insert_or_assign(startingStride, trial_->baselineCost);
+        const guint startingStride = trial.startingStride;
+        failedTransitions_.insert_or_assign(startingStride, trial.baselineCost);
         ++rollbackCount_;
         trial_.reset();
         changeStride(startingStride, now);

@@ -81,7 +81,7 @@ class VideoInputFpsSampler {
 
     void stop() {
         {
-            std::lock_guard lock(mutex_);
+            const std::scoped_lock lock(mutex_);
             stopping_ = true;
             restartWindowLocked();
         }
@@ -91,30 +91,30 @@ class VideoInputFpsSampler {
     }
 
     void setPlaying(const bool playing) {
-        std::lock_guard lock(mutex_);
+        const std::scoped_lock lock(mutex_);
         playing_ = playing;
         restartWindowLocked();
     }
 
     void setQosEnabled(const bool enabled) {
-        std::lock_guard lock(mutex_);
+        const std::scoped_lock lock(mutex_);
         qosEnabled_ = enabled;
         restartWindowLocked();
     }
 
     void setFlushing(const bool flushing) {
-        std::lock_guard lock(mutex_);
+        const std::scoped_lock lock(mutex_);
         flushing_ = flushing;
         restartWindowLocked();
     }
 
     void reset() {
-        std::lock_guard lock(mutex_);
+        const std::scoped_lock lock(mutex_);
         restartWindowLocked();
     }
 
     void countBuffers(const guint64 buffers) {
-        std::lock_guard lock(mutex_);
+        const std::scoped_lock lock(mutex_);
         if (GST_CLOCK_TIME_IS_VALID(start_)) {
             advanceLocked(gst_util_get_timestamp());
             counts_[currentWindow_ % counts_.size()] += buffers;

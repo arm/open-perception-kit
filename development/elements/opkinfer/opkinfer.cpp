@@ -570,6 +570,22 @@ static GstClockTime gst_opkinfer_saturating_add(GstClockTime timestamp, GstClock
                                                        : timestamp + duration;
 }
 
+static const char *
+gst_opkinfer_adjustment_reason(const opk::AdaptiveInference::Adjustment adjustment) {
+    using Adjustment = opk::AdaptiveInference::Adjustment;
+    switch (adjustment) {
+    case Adjustment::SustainedPressure:
+        return "two low FPS windows with sustained inference load";
+    case Adjustment::TrialStarted:
+        return "starting recovery trial after three qualifying windows";
+    case Adjustment::TrialBelowTarget:
+        return "rolling back recovery trial after two windows below target FPS";
+    case Adjustment::TrialInconclusive:
+        return "rolling back recovery trial after six inconclusive windows";
+    }
+    return "";
+}
+
 static gboolean gst_opkinfer_src_event(GstBaseTransform *selfInParentType, GstEvent *event) {
     auto *self = GST_OPKINFER(selfInParentType);
     const auto eventType = GST_EVENT_TYPE(event);
@@ -603,28 +619,12 @@ static gboolean gst_opkinfer_src_event(GstBaseTransform *selfInParentType, GstEv
                 ++self->qosGeneration;
             GST_OBJECT_UNLOCK(self);
             if (adjustment) {
-                using Adjustment = opk::AdaptiveInference::Adjustment;
-                const char *reason = "";
-                switch (*adjustment) {
-                case Adjustment::SustainedPressure:
-                    reason = "two low FPS windows with sustained inference load";
-                    break;
-                case Adjustment::TrialStarted:
-                    reason = "starting recovery trial after three qualifying windows";
-                    break;
-                case Adjustment::TrialBelowTarget:
-                    reason = "rolling back recovery trial after two windows below target FPS";
-                    break;
-                case Adjustment::TrialInconclusive:
-                    reason = "rolling back recovery trial after six inconclusive windows";
-                    break;
-                }
                 opk::log::info("{}: adaptive inference N {} -> {} at {:.2f} sink-input FPS ({}{})",
                                GST_ELEMENT_NAME(self),
                                previousN,
                                currentN,
                                sample->fps(),
-                               reason,
+                               gst_opkinfer_adjustment_reason(*adjustment),
                                frozen ? ". Automatic cadence frozen after two failed trials" : "");
             }
             if (consume) {
