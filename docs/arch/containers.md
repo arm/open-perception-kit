@@ -95,13 +95,21 @@ Helper lane
     -> opk-pre-commit-runtime
 ```
 
-Set the Python minor (`python.version`), the CPython patch level
-(`python.patch`), and both architecture-specific NumPy wheel locks in
+To switch Python minors, update `python.version`, `python.patch`, and every
+CPython-specific wheel in
 [`development/ops-python/runtime.json`](../../development/ops-python/runtime.json).
+Select matching NumPy and tokenizer `regex` wheels for both `x86_64` and
+`aarch64`. Record each wheel's filename, URL, and SHA-256 hash. If a new
+package release is needed, update its version too. The `py3-none-any` wheels
+for `ftfy` and `wcwidth` can be reused.
 When the selected minor matches Trixie, the containers use Debian's interpreter
 and patch updates for that minor. For another minor, uv installs the locked
 upstream release. The development and runtime images build their GI/GStreamer
 bindings for the selected interpreter.
+
+Native LXC setup uses Debian's Python and GI bindings. If the lock selects
+another minor, setup stops before replacing the devtools venv. Use the
+`opk-dev` Docker image to develop with that minor.
 
 APT packages follow the selected Debian or Raspberry Pi distribution without
 exact revision pins, allowing security updates and architecture-specific package

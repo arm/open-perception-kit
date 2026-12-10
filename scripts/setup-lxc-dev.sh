@@ -133,6 +133,10 @@ apt-get install -y --no-install-recommends \
     tree-sitter-cli unzip v4l-utils vim wget wl-clipboard xz-utils \
     zip zsh
 
+# Debian's GI bindings are built for its own interpreter.
+distro_python=/usr/bin/python3
+"$OPK_PROJECT_ROOT/scripts/setup-python-ops-runtime.sh" --python "$distro_python" --dry-run > /dev/null
+
 log "Installing the pinned Node.js toolchain"
 bash "$OPK_PROJECT_ROOT/scripts/private/install-node.sh" "$OPK_PROJECT_ROOT/requirements/build.json"
 
@@ -248,8 +252,8 @@ log "Installing uv and the OPK development-tool environment"
 curl --proto '=https' --tlsv1.2 -LsSf \
     "https://releases.astral.sh/github/uv/releases/download/${UV_VERSION}/uv-installer.sh" |
     env UV_INSTALL_DIR=/usr/local/bin UV_NO_MODIFY_PATH=1 sh
-uv pip install --system --break-system-packages -r "$OPK_PROJECT_ROOT/requirements/common.txt"
-python3 - << 'PYWHEELS' > "${temporary_directory}/dev-wheels.txt"
+uv pip install --python "$distro_python" --break-system-packages -r "$OPK_PROJECT_ROOT/requirements/common.txt"
+"$distro_python" - << 'PYWHEELS' > "${temporary_directory}/dev-wheels.txt"
 import json
 import os
 import platform
@@ -261,7 +265,7 @@ sdk = json.loads((root / "tools/perception/sdk.json").read_text())
 for wheel in (runtime["numpy"]["wheels"][platform.machine()], sdk["flatbuffers"]["python_wheel"]):
     print(wheel["url"] + "#sha256=" + wheel["sha256"])
 PYWHEELS
-uv venv --clear --system-site-packages /opt/opk-venvs/devtools
+uv venv --python "$distro_python" --clear --system-site-packages /opt/opk-venvs/devtools
 uv pip install --python /opt/opk-venvs/devtools/bin/python \
     -c "$OPK_PROJECT_ROOT/requirements/sdk.txt" \
     "$OPK_PROJECT_ROOT/tools/opk-ci" \
