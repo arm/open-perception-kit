@@ -1,0 +1,16 @@
+{
+  "version": "3.1.0",
+  "name": "MobileSamInt8Executorch",
+  "displayName": "MobileSAM INT8 box prompts (ExecuTorch)",
+  "task": "Instance segmentation",
+  "runtime": "ExecuTorch (XNNPACK)",
+  "description": "Segments the region selected by a continuing normalized box; skips inference when no prompt is bound.",
+  "execution": {"preprocessing": "cpu"},
+  "ops": [
+    {"id": "opk-std-ops/controller/InferenceController", "attributes": {"requirePrompt": true}},
+    {"id": "opk-std-ops/image-preprocess/GenericImagePreprocess", "attributes": {"inferenceInstance": "mobileSam", "sampling": "bilinear", "inputImageTensorIndex": 0, "inputImageSourceName": "pipelineVideoFrame"}},
+    {"id": "opk-std-ops/input-preprocess/MobileSamBoxInput", "attributes": {"inferenceInstance": "mobileSam", "inputBoxTensorIndex": 1, "inputImageSourceName": "pipelineVideoFrame"}},
+    {"id": "opk-executorch-ops/inference/Inference", "instanceId": "mobileSam", "attributes": {"modelDescriptor": "model.json"}},
+    {"id": "opk-std-ops/postprocess/GenericPostprocess", "attributes": {"parser": "MobileSamMaskParser"}}
+  ]
+}

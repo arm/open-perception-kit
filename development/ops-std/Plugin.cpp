@@ -23,10 +23,14 @@
 #include "GenericImagePreprocessOp.h"
 #include "GenericPostprocessOp.h"
 #include "InferenceControllerOp.h"
+#include "MobileSamBoxInputOp.h"
 #include "PaddleOcrPreprocessOp.h"
 #include "TurnDetectorOp.h"
 
 opk::op::Op *createOp(const std::string &opName) {
+    if (opName == "MobileSamBoxInput") {
+        return new opk::stdop::MobileSamBoxInputOp();
+    }
     if (opName == "GenericPostprocess")
         return new opk::stdop::GenericPostprocessOp();
     if (opName == "GenericAudioPreprocess")

@@ -20,15 +20,16 @@ limitations under the License.
 
 # Send streaming box prompts
 
-Use `opkprompt` before an `opkinfer` branch with a box-prompt consumer. A submitted box
+Use `opkprompt` before a dedicated MobileSAM `opkinfer` branch. A submitted box
 continues until replaced, cancelled or its controlling session ends. The target
 pixels arrive through the video pipeline; requests contain no image or frame ID.
+Without a prompt the MobileSAM chain forwards video and skips inference.
 
 ```text
 camera / repeating image -> geometry conversion -> opkprompt -> opkinfer -> opkcomm
 ```
 
-Configure `opkprompt inference-instance=segmenter destination-element=segmenter`.
+Configure `opkprompt inference-instance=mobileSam destination-element=mobileSam`.
 `inference-instance` identifies the backend inference Op's `instanceId` inside
 the chain. `destination-element` names its GStreamer `opkinfer` element and
 prevents a different branch with a coincidentally identical Op ID from consuming
@@ -54,7 +55,10 @@ The first `opkinfer` consumes its snapshot before the second ingress attaches
 another. Within one OpChain a frame can address only one prompt destination.
 The combined YOLO-E chain uses that single destination for either text or visual input.
 
-Implement a box input adapter for the target model and register its input-preprocess Op.
+The ready-to-use [model](../../../config/models/mobile-sam-int8-executorch/index.md) and
+[native example](../../../development/examples/mobilesam-prompts/README.md)
+provide the initial integration. Enable the packaged ExecuTorch backend when
+building. Model provenance and qualification limits are recorded with the model.
 
 ## Public GStreamer protocol version 1
 
@@ -75,7 +79,7 @@ strictly greater revision. New request IDs start at revision 1. IDs are nonzero
 uint64 and cannot be reused within a session, including after cancellation.
 Changing destination requires a new request. Revisions are complete replacements.
 Use generated SDK types and preserve all 64 bits (TypeScript uses `bigint`).
-The [ingress test](../../../development/tests/prompt_inference_test.cpp) builds a `GBytes` copy, sets it into the structure (which retains a
+The [native MobileSAM example](../../../development/examples/mobilesam-prompts/main.cpp) builds a `GBytes` copy, sets it into the structure (which retains a
 reference), then releases its local `GBytes` reference before sending the event.
 
 Box geometry is finite double-precision normalized continuous upright, unmirrored
@@ -111,8 +115,8 @@ Each outgoing video buffer carries its own immutable private `PromptInputsMeta`.
 Replacement, cancellation and session end affect later attachments; already
 paired buffers retain their original snapshot and may still execute. `opkinfer`
 consumes its input-only metadata even when inactive or skipping inference.
-A prompted result producer can publish a `PromptAssociation` with its results
-through `FrameResultsMeta`/`opkcomm`. The association
+A successful prompted invocation appends existing `InstanceSegmentationMasks`
+and `PromptAssociation` results through `FrameResultsMeta`/`opkcomm`. The association
 contains the generated request envelope, owning `session_id`, media `parent_id`
 and producing layer. Default/unprompted results claim no old prompt identity.
 Consumers must route by session as well as request/revision to handle late results.
@@ -138,7 +142,8 @@ only exposes pipeline/stage control and handles error/EOS/state bus messages.
 Its runtime image must also install `libopkprompt.so` in its GStreamer plugin
 directory. Verify discovery in that image with `gst-inspect-1.0 opkprompt`.
 It needs command submission and element-bus acknowledgement forwarding before
-a Cairn client can submit these requests and receive acknowledgements.
+this path can pass the actual CairnSDK acceptance gate. The native example is a
+public-interface demonstration; it does not establish end-to-end Cairn support.
 
 See the [GStreamer event ownership contract](https://gstreamer.freedesktop.org/documentation/gstreamer/gstelement.html#gst_element_send_event),
 [metadata transform contract](https://gstreamer.freedesktop.org/documentation/gstreamer/gstmeta.html)

@@ -35,6 +35,7 @@ config_validator_schema_manifest = [
   ['urn:arm:opk:schema:inference-op:v3', 'config/schemas/v3/opchain/ops/inference.schema.json'],
   ['urn:arm:opk:schema:generic-postprocess-op:v3', 'config/schemas/v3/opchain/ops/generic-postprocess.schema.json'],
   ['urn:arm:opk:schema:python-script-op:v3', 'config/schemas/v3/opchain/ops/python-script.schema.json'],
+  ['urn:arm:opk:schema:mobile-sam-box-input-op:v3', 'config/schemas/v3/opchain/ops/mobile-sam-box-input.schema.json'],
 ]
 
 config_validator_embedded_schemas = ''

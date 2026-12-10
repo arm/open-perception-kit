@@ -51,6 +51,9 @@
     },
     {
       "$ref": "urn:arm:opk:schema:turn-detector-op:v3"
+    },
+    {
+      "$ref": "urn:arm:opk:schema:mobile-sam-box-input-op:v3"
     }
   ]
 }
