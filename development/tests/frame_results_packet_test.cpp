@@ -20,6 +20,7 @@
 #include <array>
 #include <barrier>
 #include <future>
+#include <limits>
 #include <stdexcept>
 #include <utility>
 
@@ -77,6 +78,40 @@ TEST_F(FrameResultsPacketTest, ReusesSameAllocationAcrossReadsAndBufferCopies) {
     EXPECT_EQ(Meta::readCached(lateCopy), snapshot);
     EXPECT_EQ(Meta::readCached(buffer)->bytes().get(), packet.get());
     EXPECT_EQ(decode(packet.get()).count<Detection>(), 1U);
+}
+
+TEST_F(FrameResultsPacketTest, FrameIdentitySurvivesCopiesMutationAndSerialization) {
+    EXPECT_FALSE(Meta::readCached(buffer)->frameId());
+    Meta::mutate<bool>(buffer, [](auto &results) {
+        open_perception_kit::metadata::FrameIdentityT identity;
+        identity.frame_id = 0;
+        results.add(std::move(identity));
+        return true;
+    });
+    const auto snapshot = Meta::readCached(buffer);
+    g_autoptr(GstBuffer) copy = gst_buffer_copy_deep(buffer);
+    append(copy);
+    EXPECT_EQ(snapshot->frameId(), 0);
+    EXPECT_EQ(Meta::readCached(copy)->frameId(), 0);
+    EXPECT_EQ(open_perception_kit::frameId(decode(snapshot->bytes().get())), 0);
+    EXPECT_EQ(open_perception_kit::frameId(decode(Meta::readCached(copy)->bytes().get())), 0);
+    EXPECT_EQ(snapshot->frameId(), 0); // Still available after releasing the source envelope.
+}
+
+TEST(FrameIdentityTest, DistinguishesAbsentZeroLargeAndInvalidIdentities) {
+    Results results;
+    EXPECT_FALSE(open_perception_kit::frameId(results));
+    open_perception_kit::metadata::FrameIdentityT identity;
+    results.add(identity);
+    EXPECT_THROW(open_perception_kit::frameId(results), std::invalid_argument);
+    results = Results{};
+    identity.frame_id = std::numeric_limits<uint64_t>::max();
+    results.add(identity);
+    const auto packet = results.serialize();
+    const Results decoded(std::span<const uint8_t>{packet.data(), packet.size()});
+    EXPECT_EQ(open_perception_kit::frameId(decoded), std::numeric_limits<uint64_t>::max());
+    results.add(identity);
+    EXPECT_THROW(open_perception_kit::frameId(results), std::invalid_argument);
 }
 
 TEST_F(FrameResultsPacketTest, ConcurrentFirstRequestsShareSnapshotAndPacket) {

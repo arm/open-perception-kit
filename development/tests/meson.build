@@ -772,9 +772,10 @@ test(
   'opkcomm_action_pipeline_tests',
   # The devtools venv inherits distro GI and supplies the SDK's FlatBuffers dependency.
   test_python,
-  args : [files('opkcomm_action_pipeline_test.py'), opkcomm.full_path(), gstopkperformance.full_path()],
+  args : [files('opkcomm_action_pipeline_test.py'), qos_delay_op.full_path(),
+          opkcomm.full_path(), gstopkperformance.full_path(), gstopkinfer.full_path()],
   env : python_guest_script_test_env,
-  depends : [opkcomm, gstopkperformance],
+  depends : [qos_delay_op, opkcomm, gstopkperformance, gstopkinfer],
   timeout : 60,
 )
 test('opktracker_matching_tests', opktracker_matching_tests)

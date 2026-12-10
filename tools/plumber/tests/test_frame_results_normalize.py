@@ -34,6 +34,7 @@ from open_perception_kit.fb.open_perception_kit.metadata.ClassificationCandidate
 )
 from open_perception_kit.fb.open_perception_kit.metadata.Classifications import ClassificationsT  # noqa: E402
 from open_perception_kit.fb.open_perception_kit.metadata.FrameContext import FrameContextT  # noqa: E402
+from open_perception_kit.fb.open_perception_kit.metadata.FrameIdentity import FrameIdentityT  # noqa: E402
 from open_perception_kit.fb.open_perception_kit.metadata.LayerInfo import LayerInfoT  # noqa: E402
 from open_perception_kit.fb.open_perception_kit.metadata.ObjectEmbedding import ObjectEmbeddingT  # noqa: E402
 from open_perception_kit.fb.open_perception_kit.metadata.ObjectEmbeddings import ObjectEmbeddingsT  # noqa: E402
@@ -65,6 +66,38 @@ def layer(infer_element_id: str = "infer0") -> LayerInfoT:
 
 
 class FrameResultsNormalizeTests(unittest.TestCase):
+    def test_frame_identity_roundtrip_preserves_exact_uint64_outside_layers(self):
+        for frame_id in (0, 2**53 + 1, 2**64 - 1):
+            with self.subTest(frame_id=frame_id):
+                frame = FrameResults()
+                frame.add(FrameIdentityT(frameId=frame_id))
+                snapshot = normalize_frame_results(FrameResults(frame.serialize()), frame_counter=42)
+                self.assertEqual(snapshot.frame_id, frame_id)
+                self.assertEqual(snapshot.frame_counter, frame_id)
+                self.assertEqual(snapshot.payloads, {})
+                self.assertEqual(snapshot.handled_payloads, 1)
+                self.assertEqual(snapshot.unhandled_payloads, 0)
+
+    def test_absent_frame_identity_does_not_use_legacy_counter_as_identity(self):
+        for counter in (None, 0, 42):
+            with self.subTest(counter=counter):
+                snapshot = normalize_frame_results(FrameResults(FrameResults().serialize()), counter)
+                self.assertIsNone(snapshot.frame_id)
+                self.assertEqual(snapshot.frame_counter, counter)
+                self.assertEqual(snapshot.unhandled_payloads, 0)
+
+    def test_duplicate_or_missing_frame_id_remains_invalid(self):
+        for ids in ((0, 0), (0, 1), (None,), (0, None), (None, 0)):
+            with self.subTest(ids=ids):
+                frame = FrameResults()
+                for frame_id in ids:
+                    frame.add(FrameIdentityT(frameId=frame_id))
+                snapshot = normalize_frame_results(FrameResults(frame.serialize()), frame_counter=42)
+                self.assertIsNone(snapshot.frame_id)
+                self.assertIsNone(snapshot.frame_counter)
+                self.assertEqual(snapshot.payloads, {})
+                self.assertEqual(snapshot.unhandled_payloads, len(ids))
+
     def test_audio_unavailable_is_not_coerced_to_zero_or_false(self):
         from open_perception_kit.fb.open_perception_kit.metadata.VoiceActivityDetection import VoiceActivityDetectionT
         from open_perception_kit.fb.open_perception_kit.metadata.VoiceActivityDetections import VoiceActivityDetectionsT

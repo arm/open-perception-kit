@@ -1,16 +1,16 @@
 {
   "artifact": {
     "name": "open-perception-kit",
-    "version": "1.3.0"
+    "version": "1.4.0"
   },
   "descriptor": {
     "path": "tools/perception/sdk.json",
-    "sha256": "3e1478e1968f3fc6843a21fb287207e624f877eefc88fdd9470d5ae75d2437d5"
+    "sha256": "f2247c4b6418c9e108fa59ccee570d1649c6987dfbc4eaa7058dff93c2f2e7ac"
   },
   "files": [
     {
       "path": "README.md",
-      "sha256": "33816f6bf20bab5e94c1c184fb7c438aa93e20c49d8c713ba8c13e7153c4cb09",
+      "sha256": "ef26babc2e158d748cfb7777ffdd3403f3719a423d700e8bc4b8c56941b6d192",
       "size": 916
     },
     {
@@ -25,18 +25,18 @@
     },
     {
       "path": "cpp/README.md",
-      "sha256": "b4e7ae3fe0ad5ee332613eb6b521952e25b519ac3d8a44a175e1ff6a596bb079",
+      "sha256": "5ab050615b8c3b3665ca3245b17b12509b02b283ca4ec493e0cb3a3b5b840fca",
       "size": 6234
     },
     {
       "path": "cpp/cmake/open_perception_kit.cmake",
-      "sha256": "6c31396a7100c1329fd5a2d4ab46083dfb5bf589c23a2451400cb586510541b8",
+      "sha256": "854c13b30d75ec98f40032dc7e56d0b2894e0bf7f95b2f59de0316ed06f3afa6",
       "size": 4271
     },
     {
       "path": "cpp/docs/compatibility.md",
-      "sha256": "d2354eb06b31446b432bb4777080d5e31190c813db7cd2bb77af7a05812a2546",
-      "size": 4850
+      "sha256": "1c8c9c23b34afa5e66a95ed594657b289616bd6581cb6c499492e4848ad56227",
+      "size": 5436
     },
     {
       "path": "cpp/docs/cpp.md",
@@ -45,7 +45,7 @@
     },
     {
       "path": "cpp/docs/example.packet",
-      "sha256": "0db74a9b55d34a1361bd66b9b944130951f55a5292b479142178549cbd03573b",
+      "sha256": "95c52bebb04b9f359d88ce1e063798ba345bd436bc9befd3d4b0328e7233e301",
       "size": 568
     },
     {
@@ -60,13 +60,13 @@
     },
     {
       "path": "cpp/docs/reference.md",
-      "sha256": "29ae663c7167cd22e475c91ac140c6fa27db4c6ac7a9b97144230dff5c7c8455",
-      "size": 4850
+      "sha256": "616a7bb6b20982be1e9c2367942899c642d9533ead31beba607f29023172c3ee",
+      "size": 4977
     },
     {
       "path": "cpp/docs/results.md",
-      "sha256": "c6c9bab37e23a79a56b6439bbf980e2623a0e23a0b3ddcc2752074321a03de0e",
-      "size": 12475
+      "sha256": "e2ca06a160cc85de92485acca1377cd4eb93dbee0147f77569080bf4183a84bd",
+      "size": 13846
     },
     {
       "path": "cpp/docs/rust.md",
@@ -112,6 +112,11 @@
       "path": "cpp/fb/frame_context_generated.h",
       "sha256": "dec3db80128f2fc54d51249ad152447581e86d0b94fa45b41457d551d72db237",
       "size": 30221
+    },
+    {
+      "path": "cpp/fb/frame_identity_generated.h",
+      "sha256": "f7c0f8de2d25362b6f378c2ff3e2551fea06b24a3956dae51db3496e258d6668",
+      "size": 8717
     },
     {
       "path": "cpp/fb/gaze_measurements_generated.h",
@@ -205,7 +210,7 @@
     },
     {
       "path": "cpp/meson/open_perception_kit/meson.build",
-      "sha256": "c11012ada8a6742e257603a36fb50f2b7eb24e74872977e44e2bf0e2b6ccc631",
+      "sha256": "a796c4a9173a9ce3be942a49848f0e195f75dcc130b229ccac6bb1545fac1157",
       "size": 4142
     },
     {
@@ -215,13 +220,13 @@
     },
     {
       "path": "cpp/open_perception_kit.h",
-      "sha256": "875cd863c520dead165f5b85006d0cd1621a4768bef25c8a20790d15ea900410",
-      "size": 41901
+      "sha256": "5bf98bbd2937f40f0e2eb49531d24043a8219773e50a0d4bd00b78394a034c34",
+      "size": 42678
     },
     {
       "path": "cpp/python_bridge/open_perception_kit_python_bridge.cpp",
-      "sha256": "7f539f65ac2c563704300b6bdcc9f409fa5b44b2d849ebb27495a54dd1ee92b0",
-      "size": 607633
+      "sha256": "5646e276b5b08daf6b271fadba2f1b7edfd6ef7d46856b6990455e8aae8be7bb",
+      "size": 614938
     },
     {
       "path": "cpp/python_bridge/open_perception_kit_python_bridge.h",
@@ -230,8 +235,8 @@
     },
     {
       "path": "docs/compatibility.md",
-      "sha256": "89a1982eeb2420769251ebc1d78f8d9982fb215ab16fadb5b8c551be6109fcb2",
-      "size": 4992
+      "sha256": "897f7cec6ae10cd4f923f3149d14d383ef5391423bbd99dc3ad740db814110da",
+      "size": 5578
     },
     {
       "path": "docs/cpp.md",
@@ -240,7 +245,7 @@
     },
     {
       "path": "docs/example.packet",
-      "sha256": "0db74a9b55d34a1361bd66b9b944130951f55a5292b479142178549cbd03573b",
+      "sha256": "95c52bebb04b9f359d88ce1e063798ba345bd436bc9befd3d4b0328e7233e301",
       "size": 568
     },
     {
@@ -255,13 +260,13 @@
     },
     {
       "path": "docs/reference.md",
-      "sha256": "3430dd7356116fcc16a50d7fafbd3990214cce5f6fa987ce0cddfd0dddc97dea",
-      "size": 5002
+      "sha256": "dac689517b21e2cf2d8e7a6bf537715443889acf2e7ddccd205d4bff487465e9",
+      "size": 5129
     },
     {
       "path": "docs/results.md",
-      "sha256": "8e67dfec342fe8e9dbe16ff9b0666ceb2850edcb71f2ae2fac2438582d0f14dc",
-      "size": 12632
+      "sha256": "234ad442fb6480dd6fa643158cdc9e4d229faae29208974abfbc8684a209cb6e",
+      "size": 14003
     },
     {
       "path": "docs/rust.md",
@@ -285,23 +290,23 @@
     },
     {
       "path": "python/README.md",
-      "sha256": "1c6f98d09afd3e332fe93a145c1e097dd772598b292ae4218ddc293f9e10b729",
+      "sha256": "bc32a4e6525f01563bb5b4f762def36346d32a83f39ee24067d9200f318e936c",
       "size": 5911
     },
     {
       "path": "python/pyproject.toml",
-      "sha256": "650dbf3bb0cb6400b7255f605c597ce7c7a0c71a7b43d6632aa7505823812ac1",
+      "sha256": "1a48c460e0ce1478be7ce4d25224a9994f9623136cae3f970dff63376e57a6e3",
       "size": 1316
     },
     {
       "path": "python/src/open_perception_kit/__init__.py",
-      "sha256": "5322ee0064cf930daac53f5866536a9ab9ccf62c2984a7827463e2ab12c242bb",
+      "sha256": "d008f47436d6231616a13497a7f4951682c335eb271070a3b919aed43c3f11d8",
       "size": 1166
     },
     {
       "path": "python/src/open_perception_kit/docs/compatibility.md",
-      "sha256": "d2354eb06b31446b432bb4777080d5e31190c813db7cd2bb77af7a05812a2546",
-      "size": 4850
+      "sha256": "1c8c9c23b34afa5e66a95ed594657b289616bd6581cb6c499492e4848ad56227",
+      "size": 5436
     },
     {
       "path": "python/src/open_perception_kit/docs/cpp.md",
@@ -310,7 +315,7 @@
     },
     {
       "path": "python/src/open_perception_kit/docs/example.packet",
-      "sha256": "0db74a9b55d34a1361bd66b9b944130951f55a5292b479142178549cbd03573b",
+      "sha256": "95c52bebb04b9f359d88ce1e063798ba345bd436bc9befd3d4b0328e7233e301",
       "size": 568
     },
     {
@@ -325,13 +330,13 @@
     },
     {
       "path": "python/src/open_perception_kit/docs/reference.md",
-      "sha256": "29ae663c7167cd22e475c91ac140c6fa27db4c6ac7a9b97144230dff5c7c8455",
-      "size": 4850
+      "sha256": "616a7bb6b20982be1e9c2367942899c642d9533ead31beba607f29023172c3ee",
+      "size": 4977
     },
     {
       "path": "python/src/open_perception_kit/docs/results.md",
-      "sha256": "c6c9bab37e23a79a56b6439bbf980e2623a0e23a0b3ddcc2752074321a03de0e",
-      "size": 12475
+      "sha256": "e2ca06a160cc85de92485acca1377cd4eb93dbee0147f77569080bf4183a84bd",
+      "size": 13846
     },
     {
       "path": "python/src/open_perception_kit/docs/rust.md",
@@ -457,6 +462,11 @@
       "path": "python/src/open_perception_kit/fb/open_perception_kit/metadata/FrameContext.py",
       "sha256": "d0c9ae89a2773121f6644db0b575901ea948f5d73916866f2ade67cf19c339a9",
       "size": 7589
+    },
+    {
+      "path": "python/src/open_perception_kit/fb/open_perception_kit/metadata/FrameIdentity.py",
+      "sha256": "1cc03e4515e1804e473e83cbe5677816a3ebed51e23cee16e8ac534a5d9f5405",
+      "size": 4645
     },
     {
       "path": "python/src/open_perception_kit/fb/open_perception_kit/metadata/FrameRate.py",
@@ -775,17 +785,17 @@
     },
     {
       "path": "python/src/open_perception_kit/registry.py",
-      "sha256": "90f989fb7b0a765034c9c4c8fb1663fb6c18b38fe56a04b575dc2fbe83e3ded0",
-      "size": 9034
+      "sha256": "7590fb4861ad1adcdd0c2e62eaaaf59d9a70a228a70088a06c50c5ccbd834121",
+      "size": 9410
     },
     {
       "path": "python/src/open_perception_kit/sdk.py",
-      "sha256": "6842edbf864e0fe210fe24d9f0baa2137a22fe5395ecbd62998ee21f10c33956",
+      "sha256": "6d621419aed7979f20321e2cceee235f7f7ca718d99c00d072d40965ba78499d",
       "size": 15484
     },
     {
       "path": "rust/Cargo.toml",
-      "sha256": "b92ff2ad146f6191af59a505ee79a6ef1a836fbf91072420e470297e5a81ed27",
+      "sha256": "2d08f724fc5268c93fe57ae485874a681fabc1badcb0c68eb174de75353fe788",
       "size": 881
     },
     {
@@ -800,13 +810,13 @@
     },
     {
       "path": "rust/README.md",
-      "sha256": "cc20c8ef0a86ebcae86c150ccaacdeb6b0521765b241b363cf316e77d380195e",
+      "sha256": "dfcbace97bc9f44507d1e07a8dff116ec6d5c7b66d4ec9d759623455dcaea267",
       "size": 6592
     },
     {
       "path": "rust/docs/compatibility.md",
-      "sha256": "d2354eb06b31446b432bb4777080d5e31190c813db7cd2bb77af7a05812a2546",
-      "size": 4850
+      "sha256": "1c8c9c23b34afa5e66a95ed594657b289616bd6581cb6c499492e4848ad56227",
+      "size": 5436
     },
     {
       "path": "rust/docs/cpp.md",
@@ -815,7 +825,7 @@
     },
     {
       "path": "rust/docs/example.packet",
-      "sha256": "0db74a9b55d34a1361bd66b9b944130951f55a5292b479142178549cbd03573b",
+      "sha256": "95c52bebb04b9f359d88ce1e063798ba345bd436bc9befd3d4b0328e7233e301",
       "size": 568
     },
     {
@@ -830,13 +840,13 @@
     },
     {
       "path": "rust/docs/reference.md",
-      "sha256": "29ae663c7167cd22e475c91ac140c6fa27db4c6ac7a9b97144230dff5c7c8455",
-      "size": 4850
+      "sha256": "616a7bb6b20982be1e9c2367942899c642d9533ead31beba607f29023172c3ee",
+      "size": 4977
     },
     {
       "path": "rust/docs/results.md",
-      "sha256": "c6c9bab37e23a79a56b6439bbf980e2623a0e23a0b3ddcc2752074321a03de0e",
-      "size": 12475
+      "sha256": "e2ca06a160cc85de92485acca1377cd4eb93dbee0147f77569080bf4183a84bd",
+      "size": 13846
     },
     {
       "path": "rust/docs/rust.md",
@@ -959,6 +969,11 @@
       "size": 13732
     },
     {
+      "path": "rust/src/fb/open_perception_kit/metadata/frame_identity_generated.rs",
+      "sha256": "9def84192bb1db8ecf81d0745d1dc8834476c150cd172288ca0649482efe2996",
+      "size": 10634
+    },
+    {
       "path": "rust/src/fb/open_perception_kit/metadata/frame_rate_generated.rs",
       "sha256": "a3564478feb084f848687a095e12b3168921840ec33118bc900f87a85dd07459",
       "size": 4379
@@ -1000,8 +1015,8 @@
     },
     {
       "path": "rust/src/fb/open_perception_kit/metadata/mod.rs",
-      "sha256": "89ebc6e92eddd473fcdbde9910ee7d7e8e1fecb8a2d58b2674c5c362312b6449",
-      "size": 6683
+      "sha256": "8ecf4734f042be73043e72e8b9ca3c4323fa6f0182b8e446421462980d066c29",
+      "size": 6756
     },
     {
       "path": "rust/src/fb/open_perception_kit/metadata/object_embedding_generated.rs",
@@ -1265,12 +1280,12 @@
     },
     {
       "path": "rust/src/lib.rs",
-      "sha256": "fcf347062613d0728f46379dd3fa149ad3f39c88f863f42f32ac6a44b446b734",
-      "size": 71354
+      "sha256": "4485a6f8fcb02f4b91915bb268bb7be0c7799a21a6381e475691f6893ef17d85",
+      "size": 73446
     },
     {
       "path": "rust/tests/fixtures/opk-box-detections.hex",
-      "sha256": "96d5502f9dbf79789ac4e38865e5c72b28fc5f5a5e00822c8eecac32b029a47b",
+      "sha256": "5769d21f8d90acb77c282201643c506f993610df9f2a83d3c6b2cb9921f44993",
       "size": 1137
     },
     {
@@ -1290,17 +1305,17 @@
     },
     {
       "path": "ts/README.md",
-      "sha256": "7a0f5b87f0232d03d0523b3fe6e73b810a8c226e99f36ccbe2fd93b888d12316",
+      "sha256": "df25da70f93c428eac3ea8cccdec19e9e1441e96cd269653c5ae2de573fa1487",
       "size": 4907
     },
     {
       "path": "ts/dist/open_perception_kit/envelope.d.ts",
-      "sha256": "592081603d3bd293f68f0d4275a950fc6f13bc3f443e1ce57bd6811b080843ad",
+      "sha256": "901feb994ed6969acc738d6ecce71fe9503f8d82e07850ff4f4742141ddb51e7",
       "size": 2868
     },
     {
       "path": "ts/dist/open_perception_kit/envelope.js",
-      "sha256": "5352189d0a31f375f7636bd8d9d1f5b122e5dc299f7203c42d0522a78ed5f369",
+      "sha256": "fe827f1931f840a15688f14e122cd6d25aa164efb9adb3349554485eca8481fe",
       "size": 14047
     },
     {
@@ -1542,6 +1557,16 @@
       "path": "ts/dist/open_perception_kit/fb/open-perception-kit/metadata/frame-context.js",
       "sha256": "054b512262064709cc30b6254e47ffd2b312e26b238b918c53fd92f93ffb7bba",
       "size": 5223
+    },
+    {
+      "path": "ts/dist/open_perception_kit/fb/open-perception-kit/metadata/frame-identity.d.ts",
+      "sha256": "e53b40a19abdae409a05c9e5ff4c9e9e00818d41ca9ca1a1f65450c9b83e6287",
+      "size": 2546
+    },
+    {
+      "path": "ts/dist/open_perception_kit/fb/open-perception-kit/metadata/frame-identity.js",
+      "sha256": "dc36d2fea1a0b7fc32fcbd0f45cee6372fbc67ea85079fe4a732ebb6c6cdf343",
+      "size": 3796
     },
     {
       "path": "ts/dist/open_perception_kit/fb/open-perception-kit/metadata/frame-rate.d.ts",
@@ -2105,12 +2130,12 @@
     },
     {
       "path": "ts/dist/open_perception_kit/index.d.ts",
-      "sha256": "c587070d151a4a0caa77406dd0b390a03262dabc7c2d6bc09217c62a4003662e",
+      "sha256": "7246469be8dc2d003285d0813a9749460a06e77952f5ab44e6e5b272c1dca597",
       "size": 1235
     },
     {
       "path": "ts/dist/open_perception_kit/index.js",
-      "sha256": "40acee143514b18626c7494fa476a7b3d6ef8b218ea8e8409ed21104df4551ac",
+      "sha256": "7ecc1fbe650795ba4c6703ca94b0c0eda7f7dc9311c038509dc54d3b944cd905",
       "size": 1203
     },
     {
@@ -2120,13 +2145,13 @@
     },
     {
       "path": "ts/dist/open_perception_kit/registry.js",
-      "sha256": "316d7a0fc00c71fb8315f02d782755f2a9a85fdef4e62a2d3a8eb31e2bdd9ad4",
-      "size": 19707
+      "sha256": "befd0ad49cf8509b711399f9cb23e7769cf5465e89c3d24d332f64f75c04c74f",
+      "size": 20562
     },
     {
       "path": "ts/docs/compatibility.md",
-      "sha256": "d2354eb06b31446b432bb4777080d5e31190c813db7cd2bb77af7a05812a2546",
-      "size": 4850
+      "sha256": "1c8c9c23b34afa5e66a95ed594657b289616bd6581cb6c499492e4848ad56227",
+      "size": 5436
     },
     {
       "path": "ts/docs/cpp.md",
@@ -2135,7 +2160,7 @@
     },
     {
       "path": "ts/docs/example.packet",
-      "sha256": "0db74a9b55d34a1361bd66b9b944130951f55a5292b479142178549cbd03573b",
+      "sha256": "95c52bebb04b9f359d88ce1e063798ba345bd436bc9befd3d4b0328e7233e301",
       "size": 568
     },
     {
@@ -2150,13 +2175,13 @@
     },
     {
       "path": "ts/docs/reference.md",
-      "sha256": "29ae663c7167cd22e475c91ac140c6fa27db4c6ac7a9b97144230dff5c7c8455",
-      "size": 4850
+      "sha256": "616a7bb6b20982be1e9c2367942899c642d9533ead31beba607f29023172c3ee",
+      "size": 4977
     },
     {
       "path": "ts/docs/results.md",
-      "sha256": "c6c9bab37e23a79a56b6439bbf980e2623a0e23a0b3ddcc2752074321a03de0e",
-      "size": 12475
+      "sha256": "e2ca06a160cc85de92485acca1377cd4eb93dbee0147f77569080bf4183a84bd",
+      "size": 13846
     },
     {
       "path": "ts/docs/rust.md",
@@ -2170,12 +2195,12 @@
     },
     {
       "path": "ts/package.json",
-      "sha256": "b1137c212eabe7268f99e69410513cd3b0b726e1959a852e40fc946ec409f23d",
+      "sha256": "d967a9f84b47c88502ed0009b1952e336655d1fb413c18e4804e0fd43f120c65",
       "size": 909
     },
     {
       "path": "ts/src/open_perception_kit/envelope.ts",
-      "sha256": "143266fd6ff16669ec5d44cd3642834ef1e2c7aad375bf6512080c7220fc69bb",
+      "sha256": "6b98a759e943fca443ffc6a2f33c25bb872be84f03033830ca192f9944d51663",
       "size": 12726
     },
     {
@@ -2297,6 +2322,11 @@
       "path": "ts/src/open_perception_kit/fb/open-perception-kit/metadata/frame-context.ts",
       "sha256": "22ce113fe800348f1a41382dd47a68bb07246bc6d4c3abf7fe4863e8c1c6dd22",
       "size": 5643
+    },
+    {
+      "path": "ts/src/open_perception_kit/fb/open-perception-kit/metadata/frame-identity.ts",
+      "sha256": "80505e78d976c47ea571d6d2bc2a7c1782574ce0a062d4b1f1eff1abbe463647",
+      "size": 4102
     },
     {
       "path": "ts/src/open_perception_kit/fb/open-perception-kit/metadata/frame-rate.ts",
@@ -2580,13 +2610,13 @@
     },
     {
       "path": "ts/src/open_perception_kit/index.ts",
-      "sha256": "a1fd481a6be56b03767307255247bc66e6f011adc6b42e3e45ae62c13bba6dea",
+      "sha256": "890787af1449113fe5207d07b02f7cdf7b68abe0bcb75d6f488c450e170fef60",
       "size": 1216
     },
     {
       "path": "ts/src/open_perception_kit/registry.ts",
-      "sha256": "acbc6bbf0a8334203bba3d937e4f1a24eb7d694f9d76d81f838735c2f463da3f",
-      "size": 19689
+      "sha256": "999089ec0fe190d5e9b2ead169aff54d7b8281ae7a3eb806fb8cd665e9285937",
+      "size": 20528
     },
     {
       "path": "ts/tsconfig.json",
@@ -2876,8 +2906,8 @@
       },
       {
         "path": "docs/public/sdk/compatibility.md",
-        "sha256": "271d23629164f7c181cee4185b09419bd5afb71279d8f34d05d38908852db1be",
-        "size": 4872
+        "sha256": "b5b69610d0bb3eead82bcc87463449a0072371ef455ff0f246266c1ccdc1201c",
+        "size": 5458
       },
       {
         "path": "docs/public/sdk/cpp.md",
@@ -2896,8 +2926,8 @@
       },
       {
         "path": "docs/public/sdk/results.md",
-        "sha256": "5c1e2bab8236039abaa76aad3cc83f7533d36cf9a09377618e9a81daa821c1cf",
-        "size": 12469
+        "sha256": "5b1f599fd63acb7533e27625e626bf0e7f0b0e7ee7a38bfee3c26712dae9ff7f",
+        "size": 13840
       },
       {
         "path": "docs/public/sdk/rust.md",
@@ -2942,7 +2972,7 @@
   "project_files": [
     {
       "path": "development/perception/meson.build",
-      "sha256": "5a76a664588bcd078f736eb4a352a44582e0a90e8fad42d9cc7334ee6765be48",
+      "sha256": "7886bb190eee3c60967ec2126db4d50ee57c1aabecda40a5fac55cb66f6c1fc2",
       "size": 1977
     }
   ],
@@ -2951,7 +2981,7 @@
       "files": [
         {
           "path": "cmake/open_perception_kit.cmake",
-          "sha256": "d50bc289e3950e17c3e0ddcaf7b0ea19d76e9dc9be92f5221f562f5c85caf03e",
+          "sha256": "023f6a1e396370eb6b0a6554e5bd58f2c263bd19e2730f09b0d2a17358985a15",
           "size": 3541
         },
         {
@@ -2988,6 +3018,11 @@
           "path": "fb/frame_context_generated.h",
           "sha256": "861a31eaa6d1f688253965df682b1ad96101e69a5001a9d84d1634b11fe88bf5",
           "size": 26983
+        },
+        {
+          "path": "fb/frame_identity_generated.h",
+          "sha256": "660c2febcae463aebdde7c6940ccbd8a8ed1d7e2dbe325edda13e8a8e9b7b31c",
+          "size": 7662
         },
         {
           "path": "fb/gaze_measurements_generated.h",
@@ -3081,7 +3116,7 @@
         },
         {
           "path": "meson/open_perception_kit/meson.build",
-          "sha256": "f3e7828fa8e9fb4f9f2346f5a13173299b40b21f3e91c4a169ed742fad5a042f",
+          "sha256": "875fbc6dfa33282b2a93f7d368019e83884dc18e89b8ddf96408f317ce50da7b",
           "size": 3483
         },
         {
@@ -3091,13 +3126,13 @@
         },
         {
           "path": "open_perception_kit.h",
-          "sha256": "c198e9544ba9515498913194afeeeddef0cf40685015a225b67287cbdea6ba69",
-          "size": 40306
+          "sha256": "fafbd963332944621487218be21358da4b34bc30f76cfe577884682a4f5f8fe5",
+          "size": 41049
         },
         {
           "path": "python_bridge/open_perception_kit_python_bridge.cpp",
-          "sha256": "c9cc17801b9a8706ff807afd4b0ceb3f5c6697dfa1ce036d5481fb5205e00838",
-          "size": 577174
+          "sha256": "a9a97af9f6941cf8505829d7ee4f33c6d4c48b468ebeb5041a535c9ee3dc9d11",
+          "size": 584039
         },
         {
           "path": "python_bridge/open_perception_kit_python_bridge.h",
@@ -3170,6 +3205,12 @@
           "payload_id": "0x48cff5010255c14c",
           "qualified_root_type": "open_perception_kit.metadata.FrameContext",
           "schema": "frame_context.fbs"
+        },
+        {
+          "file_identifier": "FRID",
+          "payload_id": "0x1ccac64912e17568",
+          "qualified_root_type": "open_perception_kit.metadata.FrameIdentity",
+          "schema": "frame_identity.fbs"
         },
         {
           "file_identifier": "GZMS",
@@ -3308,6 +3349,11 @@
           "size": 932
         },
         {
+          "path": "frame_identity.fbs",
+          "sha256": "487394be9bf53f320612c9e303e2e7d256e4c921f32929fd586b7cb4a49c2a8c",
+          "size": 366
+        },
+        {
           "path": "gaze_measurements.fbs",
           "sha256": "b9aa1b784f82a8450fbe299d2e90a8d4294b3443ad148a0d8fb80d79bac2df8e",
           "size": 1402
@@ -3393,22 +3439,22 @@
           "size": 1082
         }
       ],
-      "schema_set_sha256": "2e48ca4b9ae4c638d83aaf7bc7124ae24929ef4d568d7ec3b8f3fe2ce662bec7",
+      "schema_set_sha256": "9907f6de19391ccd3152946c475a00ae4037ff671101d189d269d5314195eed9",
       "sdk": {
         "name": "open_perception_kit",
-        "version": "1.3.0"
+        "version": "1.4.0"
       }
     },
     "python": {
       "files": [
         {
           "path": "pyproject.toml",
-          "sha256": "9f87cee5f3eeb8bb4a66aa4a84004d94113ed1bb9fe703779a821ac00a8c6da8",
+          "sha256": "429055aff2d93734552aedc8749d6fbc1e0214b3e19587efdb9b6dd1de4da632",
           "size": 488
         },
         {
           "path": "src/open_perception_kit/__init__.py",
-          "sha256": "cbee75e936533f3cc47a737336020ddeb80a19b2cbe6902486560b50971df726",
+          "sha256": "4a9257c28e1481f96e76c2a21405351ce2d41f96f089199a7c530ada883c9a08",
           "size": 506
         },
         {
@@ -3525,6 +3571,11 @@
           "path": "src/open_perception_kit/fb/open_perception_kit/metadata/FrameContext.py",
           "sha256": "e331bdf2c74e6430c101dcff0fb080790efe82d3bea3a8c0e03864592cb7ee25",
           "size": 7001
+        },
+        {
+          "path": "src/open_perception_kit/fb/open_perception_kit/metadata/FrameIdentity.py",
+          "sha256": "64606a52221354458dd64225f3e9a478b2187ef5e48a1c4ec10515d9bd8d440f",
+          "size": 4004
         },
         {
           "path": "src/open_perception_kit/fb/open_perception_kit/metadata/FrameRate.py",
@@ -3843,12 +3894,12 @@
         },
         {
           "path": "src/open_perception_kit/registry.py",
-          "sha256": "8eb3f40b3b724385b88c1890cc8bcbe7c74ad0d55a882f2752f8a78e2e99db1c",
-          "size": 8373
+          "sha256": "4fa781607449065a2d4fc73467bb9df42126b32ce27d869bb4414cd154b1595a",
+          "size": 8749
         },
         {
           "path": "src/open_perception_kit/sdk.py",
-          "sha256": "1380f39fbd2151aca1fed4d02aac3d5e320e922375b57022f1c87e47bfe9bc52",
+          "sha256": "6bf60987d847f9800dc604b6c6bc7d477e4397c53e80a30b4448593ce2cdf999",
           "size": 14823
         }
       ],
@@ -3909,6 +3960,12 @@
           "payload_id": "0x48cff5010255c14c",
           "qualified_root_type": "open_perception_kit.metadata.FrameContext",
           "schema": "frame_context.fbs"
+        },
+        {
+          "file_identifier": "FRID",
+          "payload_id": "0x1ccac64912e17568",
+          "qualified_root_type": "open_perception_kit.metadata.FrameIdentity",
+          "schema": "frame_identity.fbs"
         },
         {
           "file_identifier": "GZMS",
@@ -4013,7 +4070,7 @@
             "src/open_perception_kit/guest.pyi"
           ]
         },
-        "version": "1.3.0",
+        "version": "1.4.0",
         "wheel_tag": "py3-none-any"
       },
       "schema_files": [
@@ -4051,6 +4108,11 @@
           "path": "frame_context.fbs",
           "sha256": "0a503997680193ee078b32c47400807c51daf9252420da27ccdd78013ed3473e",
           "size": 932
+        },
+        {
+          "path": "frame_identity.fbs",
+          "sha256": "487394be9bf53f320612c9e303e2e7d256e4c921f32929fd586b7cb4a49c2a8c",
+          "size": 366
         },
         {
           "path": "gaze_measurements.fbs",
@@ -4138,17 +4200,17 @@
           "size": 1082
         }
       ],
-      "schema_set_sha256": "2e48ca4b9ae4c638d83aaf7bc7124ae24929ef4d568d7ec3b8f3fe2ce662bec7",
+      "schema_set_sha256": "9907f6de19391ccd3152946c475a00ae4037ff671101d189d269d5314195eed9",
       "sdk": {
         "name": "open_perception_kit",
-        "version": "1.3.0"
+        "version": "1.4.0"
       }
     },
     "rust": {
       "files": [
         {
           "path": "Cargo.toml",
-          "sha256": "1104cb590f1c2d8d540f06fc4212252ba2da6cb4b51551375c99e716096ddb1e",
+          "sha256": "f2cf6d73fb19fef106523b6b25c312809f6eac0b91bfc8d71f2c3bbce73e8bca",
           "size": 171
         },
         {
@@ -4262,6 +4324,11 @@
           "size": 13051
         },
         {
+          "path": "src/fb/open_perception_kit/metadata/frame_identity_generated.rs",
+          "sha256": "cd31026d3f04f4a1f9f91231651ddd319fd464aeeef1c05d64d754fb8db9133c",
+          "size": 9953
+        },
+        {
           "path": "src/fb/open_perception_kit/metadata/frame_rate_generated.rs",
           "sha256": "7274116ae087177d07e38b117e726283ef161a2f223ca67a2e02a8490d3534a9",
           "size": 3698
@@ -4303,8 +4370,8 @@
         },
         {
           "path": "src/fb/open_perception_kit/metadata/mod.rs",
-          "sha256": "ee21bb4339bdb40e723bbf235d547c9d7b9f9fba7283112786cf8095c7045713",
-          "size": 6002
+          "sha256": "5c9fa252c8a0949675ebd1f8fc856f1fd52dab3ea29da4436e446e25f9e9fe3b",
+          "size": 6075
         },
         {
           "path": "src/fb/open_perception_kit/metadata/object_embedding_generated.rs",
@@ -4568,8 +4635,8 @@
         },
         {
           "path": "src/lib.rs",
-          "sha256": "b1c095a1a9bbe2c44ffb6ab8d77b13cf2f2e8c6e496e84e32fe43b875273d475",
-          "size": 70673
+          "sha256": "2b2368fc38fcf4f7d00af5a8613f56bd25e81982dccf3dd44b98b2be27fb027d",
+          "size": 72765
         }
       ],
       "flatbuffers_runtimes": [
@@ -4629,6 +4696,12 @@
           "payload_id": "0x48cff5010255c14c",
           "qualified_root_type": "open_perception_kit.metadata.FrameContext",
           "schema": "frame_context.fbs"
+        },
+        {
+          "file_identifier": "FRID",
+          "payload_id": "0x1ccac64912e17568",
+          "qualified_root_type": "open_perception_kit.metadata.FrameIdentity",
+          "schema": "frame_identity.fbs"
         },
         {
           "file_identifier": "GZMS",
@@ -4758,6 +4831,11 @@
           "size": 932
         },
         {
+          "path": "frame_identity.fbs",
+          "sha256": "487394be9bf53f320612c9e303e2e7d256e4c921f32929fd586b7cb4a49c2a8c",
+          "size": 366
+        },
+        {
           "path": "gaze_measurements.fbs",
           "sha256": "b9aa1b784f82a8450fbe299d2e90a8d4294b3443ad148a0d8fb80d79bac2df8e",
           "size": 1402
@@ -4843,22 +4921,22 @@
           "size": 1082
         }
       ],
-      "schema_set_sha256": "2e48ca4b9ae4c638d83aaf7bc7124ae24929ef4d568d7ec3b8f3fe2ce662bec7",
+      "schema_set_sha256": "9907f6de19391ccd3152946c475a00ae4037ff671101d189d269d5314195eed9",
       "sdk": {
         "name": "open_perception_kit",
-        "version": "1.3.0"
+        "version": "1.4.0"
       }
     },
     "ts": {
       "files": [
         {
           "path": "package.json",
-          "sha256": "34fb3ddaccb089afc890476b94b240bec565ecb24ce2e932a9cb1d6122121360",
+          "sha256": "5fb1389823b7d9aa0045b845d0453f9cbdca736daab7ba5a405ab99445d1811d",
           "size": 750
         },
         {
           "path": "src/open_perception_kit/envelope.ts",
-          "sha256": "ad62cdf7cf0ca93c162095b68ed29e810c99118906a33063843fd00846d56d5e",
+          "sha256": "b141ac1e3abc0e4cd5f6584f069fa39c6a85909fe04ff3f92eda3ad61cc7a7c3",
           "size": 12045
         },
         {
@@ -4985,6 +5063,11 @@
           "path": "src/open_perception_kit/fb/open-perception-kit/metadata/frame-context.ts",
           "sha256": "b38181c1f3c3643525ff836e9691f0fc35091d6eeca2d7d1c8e2cd9a88120245",
           "size": 4962
+        },
+        {
+          "path": "src/open_perception_kit/fb/open-perception-kit/metadata/frame-identity.ts",
+          "sha256": "cbe1fdf10abcb169dd49013ac3d6ae61d4a20a1163476e05060822f9cf4d8aa6",
+          "size": 3421
         },
         {
           "path": "src/open_perception_kit/fb/open-perception-kit/metadata/frame-rate.ts",
@@ -5263,13 +5346,13 @@
         },
         {
           "path": "src/open_perception_kit/index.ts",
-          "sha256": "a7411593741cac82a9eae9293bb454b5cf7e02c4932bccfac7d08fa659e1c150",
+          "sha256": "36dca754ad4a4151dfe84155cc8a2f8e8421acd257b4ab6a224f5567999a3e43",
           "size": 535
         },
         {
           "path": "src/open_perception_kit/registry.ts",
-          "sha256": "00a877a887561a2817f479f0d3c1e12bc3580d421ee120df53e83671ad86a258",
-          "size": 19008
+          "sha256": "ce82463c649bcdf68f83f63b2119d70fb1a2b24873f83be33b53372d537a229f",
+          "size": 19847
         },
         {
           "path": "tsconfig.json",
@@ -5334,6 +5417,12 @@
           "payload_id": "0x48cff5010255c14c",
           "qualified_root_type": "open_perception_kit.metadata.FrameContext",
           "schema": "frame_context.fbs"
+        },
+        {
+          "file_identifier": "FRID",
+          "payload_id": "0x1ccac64912e17568",
+          "qualified_root_type": "open_perception_kit.metadata.FrameIdentity",
+          "schema": "frame_identity.fbs"
         },
         {
           "file_identifier": "GZMS",
@@ -5463,6 +5552,11 @@
           "size": 932
         },
         {
+          "path": "frame_identity.fbs",
+          "sha256": "487394be9bf53f320612c9e303e2e7d256e4c921f32929fd586b7cb4a49c2a8c",
+          "size": 366
+        },
+        {
           "path": "gaze_measurements.fbs",
           "sha256": "b9aa1b784f82a8450fbe299d2e90a8d4294b3443ad148a0d8fb80d79bac2df8e",
           "size": 1402
@@ -5548,10 +5642,10 @@
           "size": 1082
         }
       ],
-      "schema_set_sha256": "2e48ca4b9ae4c638d83aaf7bc7124ae24929ef4d568d7ec3b8f3fe2ce662bec7",
+      "schema_set_sha256": "9907f6de19391ccd3152946c475a00ae4037ff671101d189d269d5314195eed9",
       "sdk": {
         "name": "open_perception_kit",
-        "version": "1.3.0"
+        "version": "1.4.0"
       }
     }
   }

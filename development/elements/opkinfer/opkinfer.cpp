@@ -26,6 +26,7 @@
 #include <fmt/core.h>
 #include <memory>
 #include <nlohmann/json.hpp>
+#include <stdexcept>
 #include <string_view>
 #include <variant>
 #include <vector>
@@ -118,6 +119,7 @@ struct _GstOpkInfer {
     GstAudioInfo audioInfo;
     gboolean isAudio;
     guint audioHopSamples;
+    guint64 nextFrameId;
 
     // Properties
     gchar *opChainPath;
@@ -372,6 +374,7 @@ static bool gst_opkinfer_has_supported_or_defaultable_yuv_colorimetry(const GstV
 static gboolean gst_opkinfer_start(GstBaseTransform *selfInParentType) {
     auto *self = reinterpret_cast<GstOpkInfer *>(selfInParentType);
 
+    self->nextFrameId = 0;
     gst_opkinfer_reset_qos(self);
 
     auto members = std::make_unique<GstOpkInferMembers>();
@@ -1049,6 +1052,33 @@ gst_opkinfer_consume_prompt(GstOpkInfer *const self,
 
 /// Apply video QoS policy, map the frame, and run inference when scheduled.
 static GstFlowReturn gst_opkinfer_process_video_buffer(GstOpkInfer *self, GstBuffer *buffer) {
+    // Identity belongs to the buffer, even when inference is inactive or skipped.
+    try {
+        if (!opk::FrameResultsMeta::has(buffer) && !opk::FrameResultsMeta::add(buffer))
+            throw std::runtime_error("Failed to attach FrameResultsMeta");
+        const auto existingId = open_perception_kit::frameId(*opk::FrameResultsMeta::read(buffer));
+        if (existingId) {
+            // Preserve upstream numbering and avoid reuse if an unidentified frame follows.
+            self->nextFrameId = std::max(
+                self->nextFrameId, *existingId == G_MAXUINT64 ? *existingId : *existingId + 1);
+        } else {
+            if (self->nextFrameId == G_MAXUINT64)
+                throw std::overflow_error("Frame ID sequence exhausted");
+            const auto assigned = opk::FrameResultsMeta::mutate<bool>(buffer, [&](auto &results) {
+                open_perception_kit::metadata::FrameIdentityT identity;
+                identity.frame_id = self->nextFrameId;
+                results.add(std::move(identity));
+                return true;
+            });
+            if (!std::holds_alternative<bool>(assigned))
+                throw std::runtime_error("Failed to attach frame ID");
+            ++self->nextFrameId;
+        }
+    } catch (const std::exception &error) {
+        GST_ELEMENT_ERROR(
+            self, STREAM, FAILED, ("Failed to identify frame: %s", error.what()), (nullptr));
+        return GST_FLOW_ERROR;
+    }
     std::shared_ptr<const opk::PromptSnapshot> prompt;
     const auto consumed = gst_opkinfer_consume_prompt(self, buffer, prompt);
     if (consumed != GST_FLOW_OK) {
@@ -1056,14 +1086,6 @@ static GstFlowReturn gst_opkinfer_process_video_buffer(GstOpkInfer *self, GstBuf
     }
     if (!gst_opkinfer_is_active(self))
         return GST_FLOW_OK;
-
-    // Keep the downstream metadata contract even when QoS skips inference.
-    if (!opk::FrameResultsMeta::has(buffer)) {
-        if (!opk::FrameResultsMeta::add(buffer)) {
-            GST_WARNING_OBJECT(self, "Failed to attach FrameResultsMeta");
-            return GST_FLOW_OK;
-        }
-    }
 
     const GstClockTime runningTime = GST_BUFFER_PTS_IS_VALID(buffer)
                                          ? gst_segment_to_running_time(&self->parent.segment,
@@ -1541,6 +1563,7 @@ static void gst_opkinfer_class_init(GstOpkInferClass *inferClass) {
 
 static void gst_opkinfer_init(GstOpkInfer *self) {
     self->opChainPath = nullptr;
+    self->nextFrameId = 0;
     self->active = true;
     self->autoActivateModelDependencies = true;
     self->copyInput = false;

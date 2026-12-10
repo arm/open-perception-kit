@@ -38,8 +38,8 @@ type NativePayload = {
 };
 
 export const SDK_NAME = 'open_perception_kit';
-export const SDK_VERSION = '1.3.0';
-export const SCHEMA_SET_SHA256 = '2e48ca4b9ae4c638d83aaf7bc7124ae24929ef4d568d7ec3b8f3fe2ce662bec7';
+export const SDK_VERSION = '1.4.0';
+export const SCHEMA_SET_SHA256 = '9907f6de19391ccd3152946c475a00ae4037ff671101d189d269d5314195eed9';
 export const EXTERNAL_KEY_MIN = BigInt('9223372036854775808');
 const EXTERNAL_KEY_MASK = EXTERNAL_KEY_MIN - BigInt(1);
 const EXTERNAL_HASH_OFFSET = BigInt('14695981039346656037');

@@ -60,6 +60,15 @@ converters. `PitchEstimates` requires SDK 1.1 or later; interpreting `AudioWindo
 subjects requires SDK 1.2 or later. Older same-major readers may forward these
 unknown payloads but cannot infer their meaning.
 
+`FrameIdentity` requires SDK 1.4 or later. It is an additive payload; existing
+payload identities and field meanings are unchanged. Older packets may omit it;
+do not substitute an observation ID or assume a missing frame ID is zero.
+The opkcomm JSON wrapper's `frame_counter` now mirrors the packet's frame ID,
+or is `null` when unavailable, instead of counting publications independently.
+Consumers must allow gaps, repeated delivery of the same frame ID, and restarting
+the sequence for a new stream run. This wrapper behavior change is separate from
+the additive SDK schema change.
+
 ## Forwarding and editing
 
 | Requirement | Approach |

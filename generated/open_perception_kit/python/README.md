@@ -14,7 +14,7 @@ specific language governing permissions and limitations under the License.
 
 # Python SDK
 
-> SDK 1.3.0. The authoritative, version-matched reference and example packet
+> SDK 1.4.0. The authoritative, version-matched reference and example packet
 > are included in `open_perception_kit/docs`, accessible with `importlib.resources.files('open_perception_kit').joinpath('docs')`.
 > Website links below describe the current published documentation and may differ from this package.
 

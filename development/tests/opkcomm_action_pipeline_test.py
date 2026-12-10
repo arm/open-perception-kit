@@ -17,6 +17,7 @@
 """Exercise Cairn's appsink/action path through standard PyGObject bindings."""
 
 import base64
+import ctypes
 import json
 from pathlib import Path
 import sys
@@ -24,15 +25,17 @@ import tempfile
 import time
 import unittest
 
-from pipeline_test_utils import load_gstreamer_plugins, release_pipeline
+from pipeline_test_utils import load_gstreamer_plugins, release_pipeline, write_test_opchain
 from open_perception_kit.packet import decode
 from open_perception_kit.fb.open_perception_kit.metadata.PerformanceMeasurements import PerformanceMeasurementsT
+from open_perception_kit.fb.open_perception_kit.metadata.FrameIdentity import FrameIdentityT
 
 
 class OpkCommActionPipelineTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.Gst = load_gstreamer_plugins([Path(path).resolve() for path in sys.argv[1:]])
+        cls.delay_op = ctypes.CDLL(str(Path(sys.argv[1]).resolve()))
+        cls.Gst = load_gstreamer_plugins([Path(path).resolve() for path in sys.argv[2:]])
         from gi.repository import GLib, GObject
         cls.GLib = GLib
         cls.GObject = GObject
@@ -41,6 +44,7 @@ class OpkCommActionPipelineTest(unittest.TestCase):
         directory = tempfile.TemporaryDirectory(prefix="opk-serialize-results-")
         self.addCleanup(directory.cleanup)
         self.output = Path(directory.name) / "results.jsonl"
+        self.opchain = write_test_opchain(directory.name, "frame-id", {})
 
     def pipeline(self, before="opkperformance !", after=""):
         gst = self.Gst
@@ -132,6 +136,63 @@ class OpkCommActionPipelineTest(unittest.TestCase):
         self.assertTrue(decode(self.packet(comm, later).get_data()).valid())
         pipeline.set_state(self.Gst.State.NULL)
         self.assertEqual(self.output.read_text(), record)
+
+    def frame_id(self, comm, sample):
+        envelope = decode(self.packet(comm, sample).get_data())
+        identities = list(envelope.for_each(FrameIdentityT))
+        self.assertEqual(len(identities), 1)
+        return identities[0].frameId
+
+    def test_frame_identity_survives_inference_drops_copies_and_delayed_requests(self):
+        gst = self.Gst
+        pipeline = self.pipeline(before=(
+            f'opkinfer name=first active=false opchain-path="{self.opchain}" ! '
+            f'identity name=gate ! opkinfer name=second opchain-path="{self.opchain}" !'))
+        comm = pipeline.get_by_name("results")
+        first = self.push_frame(pipeline, 0)
+        self.assertEqual(self.frame_id(comm, first), 0)
+
+        # Drop after assignment: the second inference element must retain the gap.
+        gate = pipeline.get_by_name("gate").get_static_pad("src")
+        probe = gate.add_probe(gst.PadProbeType.BUFFER, lambda _pad, info:
+                               gst.PadProbeReturn.DROP if info.get_buffer().pts == gst.SECOND // 30
+                               else gst.PadProbeReturn.OK)
+        skipped = gst.Buffer.new_allocate(None, 16 * 16 * 4, None)
+        skipped.pts = gst.SECOND // 30
+        skipped.duration = gst.SECOND // 30
+        self.assertEqual(pipeline.get_by_name("source").emit("push-buffer", skipped), gst.FlowReturn.OK)
+        third = self.push_frame(pipeline, 2)
+        gate.remove_probe(probe)
+        self.assertEqual(self.frame_id(comm, third), 2)
+        self.assertEqual(self.frame_id(comm, first), 0)
+        for copied in (third.get_buffer().copy(), third.get_buffer().copy_deep()):
+            response = comm.emit("serialize-results", copied)
+            self.assertEqual(response.get_value("status"), "ok")
+            identities = list(decode(response.get_value("packet").get_data()).for_each(FrameIdentityT))
+            self.assertEqual([identity.frameId for identity in identities], [2])
+
+        # Inference toggles do not create a new numbering sequence.
+        pipeline.get_by_name("first").set_property("active", True)
+        pipeline.get_by_name("second").set_property("active", False)
+        self.assertEqual(self.frame_id(comm, self.push_frame(pipeline, 3)), 3)
+
+        pipeline.set_state(gst.State.NULL)
+        self.assertEqual(self.frame_id(comm, first), 0)
+        self.assertNotEqual(pipeline.set_state(gst.State.PLAYING), gst.StateChangeReturn.FAILURE)
+        self.assertEqual(self.frame_id(comm, self.push_frame(pipeline, 0)), 0)
+
+    def test_qos_skipped_frames_keep_their_identity(self):
+        gst = self.Gst
+        pipeline = self.pipeline(before=(
+            f'opkinfer name=infer qos-enabled=true opchain-path="{self.opchain}" !'))
+        comm = pipeline.get_by_name("results")
+        self.assertEqual(self.frame_id(comm, self.push_frame(pipeline, 0)), 0)
+        infer = pipeline.get_by_name("infer")
+        self.assertTrue(infer.get_static_pad("src").send_event(
+            gst.Event.new_qos(gst.QOSType.UNDERFLOW, 0.75, gst.SECOND, 0)))
+        self.assertEqual(self.frame_id(comm, self.push_frame(pipeline, 1)), 1)
+        message = pipeline.get_bus().timed_pop_filtered(gst.SECOND, gst.MessageType.QOS)
+        self.assertIsNotNone(message, "Expected inference to be skipped by QoS")
 
 
 if __name__ == "__main__":
