@@ -107,8 +107,9 @@ through Python logging and stop the build without a traceback.
 For the bundled models, the same downloader fetches the original licences and
 model cards listed in `config/model-notices.json` into `config/models/licenses/`.
 These files are checksum-verified and included in the demo Debian package.
-A failed notice download stops the build. When updating a bundled model, update
-its pinned notices too.
+A failed notice download stops the build. When updating a bundled model,
+list its directory name in the notice entry’s `models` array. Shared notices list
+every model that needs them so `--model` can install the matching licences.
 
 Companion files such as OCR dictionaries are listed in `config/model-assets.json`,
 with model-tree-relative destinations, pinned URLs, and SHA-256 digests. The same

@@ -74,14 +74,53 @@ jobs:
           if [[ -d development/build-active/meson-logs ]]; then
             cp -a development/build-active/meson-logs nightly-logs/debug-meson-logs
           fi
+      - name: Prepare YOLO-E reference fixtures
+        if: matrix.arch == 'x86_64'
+        run: |
+          docker run --rm -v "$PWD:/work" -w /work opk-nightly-dev bash -euc '
+            python3 -m venv /tmp/yoloe-export
+            exporter=/tmp/yoloe-export/bin/python
+            "$exporter" -m pip install --no-cache-dir -r tools/yoloe/requirements.txt
+            "$exporter" scripts/download-models.py --models-dir config/models --model yoloe-v8s-onnx
+            "$exporter" tools/yoloe/export.py
+            "$exporter" tools/yoloe/qualify_native.py --output /work/.cache/nightly-query-fixtures
+          ' 2>&1 | tee nightly-logs/yoloe-fixtures.txt
+          echo 'OPK_QUERY_TEST_ASSETS=/work/.cache/nightly-query-fixtures' >> "$GITHUB_ENV"
+          echo 'GTEST_OUTPUT=xml:/work/nightly-logs/release-gtest/' >> "$GITHUB_ENV"
       - name: Build and test release
         id: release
         run: |
           docker run --rm -v "$PWD:/work" -w /work \
             -e OPK_EXECUTORCH=enabled -e OPK_PYTHON_OPS=enabled \
+            -e OPK_QUERY_TEST_ASSETS -e GTEST_OUTPUT \
             opk-nightly-dev bash -lc \
             './scripts/build.sh clean && ./scripts/build.sh release true && meson test -C development/build-active --print-errorlogs' \
             2>&1 | tee nightly-logs/development-release.txt
+      - name: Verify YOLO-E qualification cases ran
+        if: matrix.arch == 'x86_64'
+        run: |
+          python3 - <<'PYTHON'
+          from pathlib import Path
+          from xml.etree import ElementTree
+
+          expected = {
+              "bilinear_model_tests": {"LinearPixelsMatchAuthorAcrossOddAspectRatiosAndChannelLayouts"},
+              "onnx_dynamic_input_tests": {"EncodersUseSharedBackendWithDynamicGroupsAndOriginalGraphMetadata"},
+              "query_model_tests": {
+                  "PreparationRejectsIncompatibleEncoderGraphs",
+                  "ActualTextEncoderDetectorParserAndRevisionCache",
+                  "ActualVisualEncoderCrossImageGroupsAndReferenceOwnership",
+                  "CombinedSwitchesEncodersAndPreservesDetectorResults",
+              },
+              "prompt_inference_tests": {"ActualQueryPreparationSurvivesCancelAndSessionHandoverAndRecreates"},
+          }
+          for suite, names in expected.items():
+              report = ElementTree.parse(Path("nightly-logs/release-gtest", suite + ".xml"))
+              completed = {case.get("name") for case in report.iter("testcase")
+                           if case.get("result") == "completed" and case.find("failure") is None}
+              if missing := names - completed:
+                  raise SystemExit(f"{suite} did not pass: {', '.join(sorted(missing))}")
+          PYTHON
       - name: Retain release test logs
         if: always() && steps.release.outcome != 'skipped'
         run: |

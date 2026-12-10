@@ -297,6 +297,20 @@ TEST(ConfigValidator, OpChainValidatesPythonScriptAttributes) {
     EXPECT_FALSE(opk::config::validateOpChainJson(document.dump()));
 }
 
+TEST(ConfigValidator, YoloeAttributesRejectTyposAndPreserveVendorExtensions) {
+    const auto path = std::filesystem::path{OPK_REPOSITORY_ROOT} /
+                      "config/models/yoloe-v8s-onnx/opchain-combined.json";
+    std::ifstream input(path);
+    ASSERT_TRUE(input);
+    auto chain = nlohmann::json::parse(input);
+    ASSERT_TRUE(opk::config::validateOpChainJson(chain.dump()));
+    auto &post = chain["ops"].back();
+    post["attributes"]["confidenceTreshold"] = 0.99;
+    EXPECT_FALSE(opk::config::validateOpChainJson(chain.dump()));
+    post["id"] = "vendor/postprocess/YoloeInstancePostprocess";
+    EXPECT_TRUE(opk::config::validateOpChainJson(chain.dump()));
+}
+
 TEST(ConfigValidator, PythonOutputDeclarationsRequireTypedCapabilities) {
     auto document = nlohmann::json::parse(R"({
         "version":"3.0.0", "name":"declared-output", "description":"Typed Python inputs",
@@ -900,20 +914,33 @@ TEST(ConfigValidator, QueryStageKeepsExplicitImageBindingAndTerminalContract) {
     descriptor.ops[2].instanceId = "query";
     descriptor.ops[3].id = "custom/Results";
     descriptor.ops[3].role = opk::op::StageRole::Postprocess;
-    descriptor.ops.insert(
-        descriptor.ops.begin() + 2,
-        {"vendor/PromptPack", std::nullopt, {}, {}, opk::op::StageRole::InputPreprocess});
+    descriptor.ops.insert(descriptor.ops.begin() + 2,
+                          {"opk-python-ops/YoloePromptPack",
+                           std::nullopt,
+                           {},
+                           {},
+                           opk::op::StageRole::InputPreprocess});
     descriptor.ops.insert(
         descriptor.ops.begin(),
-        {"vendor/PromptPrepare", std::nullopt, {}, {}, opk::op::StageRole::IntermediateProcess});
+        {{"opk-python-ops/YoloePromptPrepare",
+          1,
+          {},
+          "prepare",
+          opk::op::StageRole::IntermediateProcess},
+         {"opk-onnx-ops/Inference", 1, {}, "promptEncoder", opk::op::StageRole::Inference},
+         {"opk-python-ops/YoloePromptCollect",
+          1,
+          {},
+          "collect",
+          opk::op::StageRole::IntermediateProcess}});
     EXPECT_TRUE(opk::config::validateOpChainSemantics(descriptor).ok());
 
     auto invalid = descriptor;
-    invalid.ops[2].attributes = opk::AttributeMap{};
+    invalid.ops[4].attributes = opk::AttributeMap{};
     EXPECT_TRUE(
         hasRule(opk::config::validateOpChainSemantics(invalid), "opchain.v3.builtin-stage"));
     invalid = descriptor;
-    invalid.ops[2].attributes.set("inferenceInstance", "other");
+    invalid.ops[4].attributes.set("inferenceInstance", "other");
     EXPECT_TRUE(
         hasRule(opk::config::validateOpChainSemantics(invalid), "opchain.v3.builtin-stage"));
     invalid = descriptor;
@@ -926,7 +953,7 @@ TEST(ConfigValidator, QueryStageKeepsExplicitImageBindingAndTerminalContract) {
     EXPECT_TRUE(
         hasRule(opk::config::validateOpChainSemantics(invalid), "opchain.v3.builtin-stage"));
     invalid = descriptor;
-    invalid.ops[3].role = opk::op::StageRole::ImagePreprocess;
+    invalid.ops[5].role = opk::op::StageRole::ImagePreprocess;
     EXPECT_TRUE(
         hasRule(opk::config::validateOpChainSemantics(invalid), "opchain.v3.builtin-stage"));
 }

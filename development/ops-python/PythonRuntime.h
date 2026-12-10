@@ -20,6 +20,7 @@
 #include <Python.h>
 
 #include <filesystem>
+#include <mutex>
 #include <string>
 #include <vector>
 
@@ -27,6 +28,8 @@ namespace opk::python {
 
 void ensureRuntime(const std::vector<std::filesystem::path> &pythonPaths = {});
 std::string formatPythonError();
+/// Acquire an operation lock without holding a calling Python thread's GIL while waiting.
+std::unique_lock<std::mutex> lockWithoutGil(std::mutex &mutex);
 
 class GILGuard {
   public:

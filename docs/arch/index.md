@@ -37,6 +37,7 @@ execution model, metadata contracts, and main GStreamer elements.
 - [Engine-independent inference flow](engine-independent.md)
 - [opk::Model](model.md)
 - [Op system](op-system.md)
+- [OpChain stage roles](opchain-stage-roles.md)
 - [OpChain Context](op-chain-context.md)
 - [OpChain Example](op-chain-example.md)
 - [Continuing prompt pipeline](continuing-prompts.md)

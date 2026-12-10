@@ -1,0 +1,76 @@
+{
+  "version": "3.1.0",
+  "name": "YoloeV8sText",
+  "description": "Continuing text category prompts with owned revision mapping; materialize the qualified local graphs before use.",
+  "displayName": "YOLO-E v8s text prompts (local prototype)",
+  "task": "Instance segmentation",
+  "runtime": "ONNX Runtime",
+  "ops": [
+    {
+      "id": "opk-python-ops/intermediate-process/YoloePromptPrepare",
+      "instanceId": "prepare",
+      "attributes": {
+        "mode": "text",
+        "inferenceInstance": "yoloe",
+        "tokenizerScript": "scripts/tokenizer.py",
+        "tokenizerVocabulary": "bpe_simple_vocab_16e6.txt.gz"
+      },
+      "loopId": 1
+    },
+    {
+      "id": "opk-onnx-ops/inference/Inference",
+      "instanceId": "promptEncoder",
+      "loopId": 1,
+      "attributes": {
+        "modelDescriptor": "model-text-encoder.json",
+        "intraOpNumThreads": 2,
+        "interOpNumThreads": 1
+      }
+    },
+    {
+      "id": "opk-python-ops/intermediate-process/YoloePromptCollect",
+      "instanceId": "collect",
+      "loopId": 1,
+      "attributes": {}
+    },
+    {
+      "id": "opk-std-ops/controller/InferenceController",
+      "attributes": {}
+    },
+    {
+      "id": "opk-std-ops/image-preprocess/GenericImagePreprocess",
+      "instanceId": "image",
+      "attributes": {
+        "inferenceInstance": "yoloe",
+        "sampling": "bilinear"
+      }
+    },
+    {
+      "id": "opk-python-ops/input-preprocess/YoloePromptPack",
+      "instanceId": "pack",
+      "attributes": {
+        "inferenceInstance": "yoloe",
+        "preparationInstance": "prepare"
+      }
+    },
+    {
+      "id": "opk-onnx-ops/inference/Inference",
+      "instanceId": "yoloe",
+      "attributes": {
+        "modelDescriptor": "model.json",
+        "intraOpNumThreads": 2
+      }
+    },
+    {
+      "id": "opk-python-ops/postprocess/YoloeInstancePostprocess",
+      "instanceId": "results",
+      "attributes": {
+        "inferenceInstance": "yoloe",
+        "preparationInstance": "prepare"
+      }
+    }
+  ],
+  "execution": {
+    "preprocessing": "cpu"
+  }
+}

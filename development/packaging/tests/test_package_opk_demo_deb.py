@@ -94,6 +94,9 @@ class PackageOpkDemoDebTests(unittest.TestCase):
                 json.dumps({"modelFile": "model.onnx"}) + "\n",
                 encoding="utf-8",
             )
+            prototype = model.parent / "yoloe-v8s-onnx"
+            prototype.mkdir()
+            (prototype / "model.json").write_text('{"modelFile": "detector.onnx"}')
             notices = repository / "config/models/licenses"
             notices.mkdir()
             (notices / "model-LICENSE.txt").write_bytes(b"Original model licence\n")
@@ -164,6 +167,7 @@ class PackageOpkDemoDebTests(unittest.TestCase):
             )
             config = extracted / "usr/share/opk/config"
             self.assertTrue((config / "pipelines/example.json").is_file())
+            self.assertFalse((config / "models/yoloe-v8s-onnx").exists())
 
             (model / "model.onnx").unlink()
             result = subprocess.run(

@@ -78,6 +78,19 @@ struct OpInterfaceController {
     virtual ~OpInterfaceController() = default;
 };
 
+/// Optional backend capability for graph-declared dynamic input dimensions.
+struct OpInterfaceResizableInput {
+    virtual ~OpInterfaceResizableInput() = default;
+    /// Graph shapes before descriptor overrides or per-invocation resizing.
+    virtual const Model &getDeclaredModel() const = 0;
+    /// Synchronous between invocations. Preserves binding on failure; successful shape changes
+    /// replace input storage. Callers must reacquire addresses and write every input element.
+    virtual Result<void> resizeInputTensor(const size_t index,
+                                           const opk::Shape &shape,
+                                           const opk::Dtype dtype,
+                                           const size_t maxBytes) = 0;
+};
+
 /// Exposes the scheduled PCM window required by the immediately following inference Op.
 struct OpInterfaceAudioPreprocessor {
     virtual ~OpInterfaceAudioPreprocessor() = default;

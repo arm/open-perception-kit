@@ -54,6 +54,9 @@
     },
     {
       "$ref": "urn:arm:opk:schema:mobile-sam-box-input-op:v3"
+    },
+    {
+      "$ref": "urn:arm:opk:schema:yoloe-ops:v3"
     }
   ]
 }

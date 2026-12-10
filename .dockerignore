@@ -135,3 +135,7 @@ config/models/yamnet-esc/yamnet.data*
 config/models/yamnet-esc/metadata.json
 config/models/yamnet-esc/labels.txt
 **/.opk-model-archive-*
+config/models/yoloe-v8s-onnx/export/
+config/models/yoloe-v8s-onnx/*.receipt
+config/models/yoloe-v8s-onnx/export-report.record*
+config/models/yoloe-v8s-onnx/bpe_simple_vocab_16e6.txt.gz*
