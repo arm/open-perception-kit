@@ -63,7 +63,15 @@ class InputRequestTest : public ::testing::Test {
 };
 
 TEST_F(InputRequestTest, OwnedSnapshotInNullAndReadyPreservesConfiguredProperty) {
-    GSignalQuery query{};
+    GSignalQuery query{
+        .signal_id = 0,
+        .signal_name = nullptr,
+        .itype = G_TYPE_INVALID,
+        .signal_flags = G_SIGNAL_RUN_LAST,
+        .return_type = G_TYPE_INVALID,
+        .n_params = 0,
+        .param_types = nullptr,
+    };
     g_signal_query(g_signal_lookup("input-request", G_OBJECT_TYPE(infer)), &query);
     ASSERT_NE(query.signal_id, 0U);
     EXPECT_TRUE(query.signal_flags & G_SIGNAL_ACTION);
