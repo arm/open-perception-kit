@@ -81,7 +81,7 @@ Deployment lane
   opk-demo-media
     --copy demo videos--> opk-deployment-build
   opk-deployment-build
-    --copy selected /opt/opk-app, release archive, and ONNX Runtime outputs-->
+    --copy selected /opt/opk-app, release archive, and ONNX Runtime outputs--> opk-deployment-base
   opk-gst-python
     --copy target CPython and GStreamer bindings--> opk-gstreamer-runtime-base
   debian:trixie-slim

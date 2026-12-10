@@ -80,12 +80,16 @@ PythonScript OpChains require the Python minor specified in
 `development/ops-python/runtime.json` at the release revision and its matching
 shared library. Provide venv support and GI/GStreamer bindings for that
 interpreter. Debian's `python3-venv` and `python3-gst-1.0` packages supply these
-for the distribution's default minor. From the release's source checkout, run:
+for the distribution's default minor. For another installation, set
+`OPK_PYTHON` to the absolute path of the interpreter with those bindings.
+From the release's source checkout, run:
 
 ```bash
-python="python$(python3 -c 'import json; print(json.load(open("development/ops-python/runtime.json"))["python"]["version"])')"
-export OPK_PYTHON_RUNTIME_VENV="$PWD/.venv-python-ops-$python"
+minor="$(/usr/bin/python3 -c 'import json; print(json.load(open("development/ops-python/runtime.json"))["python"]["version"])')"
+python="${OPK_PYTHON:-/usr/bin/python$minor}"
+export OPK_PYTHON_RUNTIME_VENV="$PWD/.venv-python-ops-$minor"
 "$python" -m venv --system-site-packages "$OPK_PYTHON_RUNTIME_VENV"
+"$OPK_PYTHON_RUNTIME_VENV/bin/python" -c 'import gi; gi.require_version("Gst", "1.0"); from gi.repository import Gst; Gst.init(None)'
 ./scripts/setup-python-ops-runtime.sh --python "$python" \
   --venv "$OPK_PYTHON_RUNTIME_VENV" \
   --perception-sdk generated/open_perception_kit/python

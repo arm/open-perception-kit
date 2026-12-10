@@ -249,15 +249,18 @@ curl --proto '=https' --tlsv1.2 -LsSf \
     "https://releases.astral.sh/github/uv/releases/download/${UV_VERSION}/uv-installer.sh" |
     env UV_INSTALL_DIR=/usr/local/bin UV_NO_MODIFY_PATH=1 sh
 uv pip install --system --break-system-packages -r "$OPK_PROJECT_ROOT/requirements/common.txt"
-flatbuffers_wheel="$(python3 -c '
+python3 - << 'PYWHEELS' > "${temporary_directory}/dev-wheels.txt"
 import json
 import os
+import platform
 from pathlib import Path
 
-descriptor = Path(os.environ["OPK_PROJECT_ROOT"]) / "tools/perception/sdk.json"
-wheel = json.load(descriptor.open(encoding="utf-8"))["flatbuffers"]["python_wheel"]
-print(wheel["url"] + "#sha256=" + wheel["sha256"])
-')"
+root = Path(os.environ["OPK_PROJECT_ROOT"])
+runtime = json.loads((root / "development/ops-python/runtime.json").read_text())
+sdk = json.loads((root / "tools/perception/sdk.json").read_text())
+for wheel in (runtime["numpy"]["wheels"][platform.machine()], sdk["flatbuffers"]["python_wheel"]):
+    print(wheel["url"] + "#sha256=" + wheel["sha256"])
+PYWHEELS
 uv venv --clear --system-site-packages /opt/opk-venvs/devtools
 uv pip install --python /opt/opk-venvs/devtools/bin/python \
     -c "$OPK_PROJECT_ROOT/requirements/sdk.txt" \
@@ -266,7 +269,7 @@ uv pip install --python /opt/opk-venvs/devtools/bin/python \
     --editable "$OPK_PROJECT_ROOT/tools/plumber" \
     -r "$OPK_PROJECT_ROOT/requirements/models.txt" \
     -r "$OPK_PROJECT_ROOT/requirements/meson.txt" \
-    "$flatbuffers_wheel"
+    -r "${temporary_directory}/dev-wheels.txt"
 env --chdir=/tmp \
     /opt/opk-venvs/devtools/bin/python -c 'import open_perception_kit, plumber'
 chown -R "$DEV_USER:$DEV_GROUP" /opt/opk-venvs/devtools

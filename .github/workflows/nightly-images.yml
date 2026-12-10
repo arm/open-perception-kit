@@ -49,6 +49,13 @@ jobs:
           git rev-parse HEAD > nightly-logs/source-commit.txt
           docker buildx build --load --progress=plain --target "$TARGET" \
             --tag "opk-nightly-$TARGET" . 2>&1 | tee nightly-logs/image.txt
+      - name: Import GStreamer in a Cairn application venv
+        if: matrix.target == 'opk-cairn-runtime'
+        run: |
+          docker run --rm -i opk-nightly-opk-cairn-runtime sh -eu <<'SH'
+          python3 -m venv --system-site-packages /tmp/app
+          /tmp/app/bin/python -c 'import gi; gi.require_version("Gst", "1.0"); from gi.repository import Gst; Gst.init(None)'
+          SH
       - name: Retain logs
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7

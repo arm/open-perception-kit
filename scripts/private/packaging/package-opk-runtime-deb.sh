@@ -259,7 +259,7 @@ from pathlib import Path
 from ReleaseTool import validate_python_operation_runtime
 runtime = json.load(open(sys.argv[1], encoding="utf-8"))
 sdk = json.load(open(sys.argv[2], encoding="utf-8"))
-validate_python_operation_runtime(Path(sys.argv[4]), runtime["python"]["version"])
+validate_python_operation_runtime(Path(sys.argv[4]), runtime)
 numpy = runtime["numpy"]
 numpy_wheel = numpy["wheels"][sys.argv[3]]
 flatbuffers = sdk["flatbuffers"]

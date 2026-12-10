@@ -685,6 +685,12 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
   mesa-vulkan-drivers \
   libcairo2 libgirepository-2.0-0 gir1.2-gst-plugins-base-1.0; \
   python3 -c 'import sysconfig; print(sysconfig.get_config_var("LIBDIR"))' > /etc/ld.so.conf.d/opk-python.conf; \
+  bindings="$(python3 -c 'import sysconfig; print(sysconfig.get_path("platlib"))')"; \
+  base_python="$(readlink -f /opt/python/env/bin/python)"; \
+  system_site="$("$base_python" -c 'import sysconfig; print(sysconfig.get_path("platlib"))')"; \
+  mkdir -p "$system_site"; \
+  ln -s "$bindings"/gi "$bindings"/cairo "$bindings"/pygtkcompat \
+    "$bindings"/pygobject-*.dist-info "$bindings"/pycairo-*.dist-info "$system_site/"; \
   ldconfig; \
   update-ca-certificates; \
   rm -rf /var/lib/apt/lists/*

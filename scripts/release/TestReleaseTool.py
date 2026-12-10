@@ -30,7 +30,7 @@ import zipfile
 from contextlib import nullcontext
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import DEFAULT, patch
 from urllib.error import HTTPError, URLError
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
@@ -356,6 +356,43 @@ class ReleaseToolTests(unittest.TestCase):
             self.assertEqual(
                 manifest["distributions"], {"open-perception-kit": "0.3.0"}
             )
+
+    def test_validate_package_compares_python_only_with_an_explicit_source(self) -> None:
+        selected = json.loads((REPO_ROOT / "development/ops-python/runtime.json").read_text())["python"]["version"]
+        major, minor = selected.split(".")
+        foreign = f"{major}.{int(minor) + 1}"
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            package = root / "archive"
+            private = package / "lib/opk"
+            private.mkdir(parents=True)
+            (private / "opk-python-ops.so").write_bytes(b"\x7fELF")
+            descriptor = root / "development/ops-python/runtime.json"
+            descriptor.parent.mkdir(parents=True)
+            cli = ["ReleaseTool.py", "validate-package", "--package-root", str(package),
+                   "--architecture", "x86_64", "--expected-commit", SOURCE_COMMIT]
+            dynamic = f"(NEEDED) Shared library: [libpython{foreign}.so.1.0]\n(RUNPATH) [$ORIGIN]"
+
+            with (
+                patch.object(release_tool, "validate_runtime_files", return_value=private),
+                patch.multiple(release_tool, validate_legal_documentation=DEFAULT, validate_release_payload=DEFAULT,
+                               validate_perception_sdk=DEFAULT, validate_onnx_runtime=DEFAULT,
+                               validate_onnxruntime_provenance=DEFAULT),
+                patch.object(release_tool, "read_elf", side_effect=lambda _, flag:
+                             "Machine: Advanced Micro Devices X86-64" if flag == "-hW" else dynamic),
+            ):
+                with patch.object(sys, "argv", cli):
+                    self.assertEqual(release_tool.main(), 0)
+                with patch.object(sys, "argv", [*cli, "--repo-root", str(root)]):
+                    for value, error in ((foreign, None), (selected, "selected Python"), (None, "major.minor")):
+                        with self.subTest(value=value):
+                            descriptor.write_text(json.dumps({"python": {"version": value}}))
+                            if error is None:
+                                self.assertEqual(release_tool.main(), 0)
+                            else:
+                                with patch("sys.stderr", new_callable=io.StringIO) as stderr:
+                                    self.assertNotEqual(release_tool.main(), 0)
+                                self.assertIn(error, stderr.getvalue())
 
     def test_elf_dependencies_can_resolve_through_rpath(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:

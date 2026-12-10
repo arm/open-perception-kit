@@ -989,7 +989,7 @@ def validate_mlwl_runtime(private_root: Path, repo_root: Path | None) -> None:
             fail("Packaged MLWL patches do not match the selected source")
 
 
-def validate_python_operation_runtime(private_root: Path, expected_minor: str | None = None) -> str:
+def validate_python_operation_runtime(private_root: Path, runtime: dict | None = None) -> str:
     libraries = [
         name for name in dynamic_values(private_root / "opk-python-ops.so", "NEEDED")
         if name.startswith("libpython")
@@ -997,8 +997,12 @@ def validate_python_operation_runtime(private_root: Path, expected_minor: str | 
     if len(libraries) != 1 or not re.fullmatch(r"libpython[0-9]+\.[0-9]+\.so\.1\.0", libraries[0]):
         fail(f"Python operation requires one versioned libpython SONAME, found {libraries}")
     soname = libraries[0]
-    if expected_minor is not None and soname != f"libpython{expected_minor}.so.1.0":
-        fail(f"Python operation requires {soname}, but the selected Python is {expected_minor}")
+    if runtime is not None:
+        expected_minor = runtime["python"]["version"]
+        if not isinstance(expected_minor, str) or not re.fullmatch(r"[0-9]+\.[0-9]+", expected_minor):
+            fail("development/ops-python/runtime.json requires a major.minor string for python.version")
+        if soname != f"libpython{expected_minor}.so.1.0":
+            fail(f"Python operation requires {soname}, but the selected Python is {expected_minor}")
     return soname
 
 
@@ -1079,10 +1083,8 @@ def validate_package(args: argparse.Namespace) -> None:
     validate_onnx_runtime(private_root)
     validate_onnxruntime_provenance(package_root, repo_root, architecture)
     validate_mlwl_runtime(private_root, repo_root)
-    expected_minor = None
-    if repo_root is not None:
-        expected_minor = load_json(repo_root / "development/ops-python/runtime.json")["python"]["version"]
-    python_soname = validate_python_operation_runtime(private_root, expected_minor)
+    runtime = json_mapping(repo_root / "development/ops-python/runtime.json") if repo_root is not None else None
+    python_soname = validate_python_operation_runtime(private_root, runtime)
 
     elf_paths = [path for path in package_root.rglob("*") if is_elf(path)]
     if not elf_paths:
