@@ -144,6 +144,7 @@ limitations under the License.
                 <div class="video-wrapper">
                     <video id="video" autoplay playsinline muted></video>
                     <canvas id="clientOsdCanvas" class="client-osd-canvas"></canvas>
+                    <div id="prompt-live-surface" class="prompt-surface prompt-live-surface" hidden></div>
                     <div id="video-overlay" class="video-overlay">
                         <div class="overlay-chip">
                             <div class="spinner"></div>
@@ -328,6 +329,32 @@ limitations under the License.
     <!-- Logic -->
     <script src="/opk-config.js"></script>
     <script type="module" src="/opk-web.js"></script>
+    <template id="prompt-panel">
+        <details class="prompt-panel">
+            <summary class="wfr-txt-label">Model Prompting</summary>
+            <form class="prompt-form">
+                <label>Prompt type <select name="format"></select></label>
+                <label data-section="text">Categories (one per line)<textarea name="categories" rows="3"></textarea></label>
+                <div class="prompt-buttons" data-section="draw">
+                    <button type="button" class="control-button" name="capture">Take snapshot</button>
+                    <button type="button" class="control-button" name="draw" aria-pressed="false">Draw box</button>
+                </div>
+                <div class="prompt-surface prompt-reference" data-section="reference" hidden></div>
+                <div class="prompt-coordinates" data-section="coordinates" role="group" aria-label="Normalized box coordinates">
+                    <input name="left" aria-label="Left x" type="number" min="0" max="1" step="any" placeholder="x">
+                    <input name="top" aria-label="Top y" type="number" min="0" max="1" step="any" placeholder="y">
+                    <span aria-hidden="true">–</span>
+                    <input name="right" aria-label="Right x" type="number" min="0" max="1" step="any" placeholder="x">
+                    <input name="bottom" aria-label="Bottom y" type="number" min="0" max="1" step="any" placeholder="y">
+                </div>
+                <div class="prompt-buttons">
+                    <button type="submit" class="control-button" name="apply">Apply</button>
+                    <button type="button" class="control-button" name="clear">Clear prompt</button>
+                </div>
+                <p data-section="status" role="status" class="wfr-txt-caption"></p>
+            </form>
+        </details>
+    </template>
 </body>
 
 </html>

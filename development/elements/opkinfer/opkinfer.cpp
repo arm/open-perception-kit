@@ -202,6 +202,33 @@ static gchar *gst_opkinfer_validate_prompt(GstOpkInfer *const self,
     }
 }
 
+static gchar *gst_opkinfer_prompt_capabilities(GstOpkInfer *const self,
+                                               const gchar *const inferenceInstance,
+                                               const gchar *const sourceName) {
+    const auto members = gst_opkinfer_get_members(self);
+    if (!members || !inferenceInstance || !sourceName) {
+        return g_strdup("[]");
+    }
+
+    const auto capabilities = members->opChain.promptCapabilities(inferenceInstance, sourceName);
+    auto entries = nlohmann::json::array();
+    for (const auto &capability : capabilities) {
+        const auto &format = capability.format;
+        const auto &limits = capability.limits;
+        entries.push_back({{"format", format.id},
+                           {"major", format.major},
+                           {"minor", format.minor},
+                           {"maxGroups", limits.maxGroups},
+                           {"maxReferences", limits.maxReferences},
+                           {"maxReferenceDimension", limits.maxReferenceDimension},
+                           {"maxReferenceBytes", limits.maxReferenceBytes},
+                           {"maxDescriptionBytes", limits.maxDescriptionBytes},
+                           {"maxTokens", capability.maxTokens}});
+    }
+    const auto serialized = entries.dump();
+    return g_strdup(serialized.c_str());
+}
+
 static std::vector<opk::InputBinding> gst_opkinfer_input_bindings(GstOpkInfer *const self) {
     g_autoptr(GMutexLocker) objectLock = g_mutex_locker_new(GST_OBJECT_GET_LOCK(self));
     return self->inputBindings;
@@ -1355,6 +1382,18 @@ static void gst_opkinfer_class_init(GstOpkInferClass *inferClass) {
                             G_MAXUINT64,
                             0,
                             static_cast<GParamFlags>(G_PARAM_READABLE | G_PARAM_STATIC_STRINGS)));
+
+    g_signal_new_class_handler("prompt-capabilities",
+                               G_TYPE_FROM_CLASS(inferClass),
+                               static_cast<GSignalFlags>(G_SIGNAL_RUN_LAST | G_SIGNAL_ACTION),
+                               G_CALLBACK(gst_opkinfer_prompt_capabilities),
+                               nullptr,
+                               nullptr,
+                               g_cclosure_marshal_generic,
+                               G_TYPE_STRING,
+                               2,
+                               G_TYPE_STRING,
+                               G_TYPE_STRING);
 
     g_object_class_install_property(
         objectClass,

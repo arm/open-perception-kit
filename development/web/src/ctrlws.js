@@ -20,6 +20,8 @@ import {enableAudioButton} from "./audio.js"
 import {enableMicrophoneButton} from "./microphone.js"
 import {modelsManager} from "./models.js"
 
+import {parseControlMessage, sendConnected} from './control-messages.js';
+
 const CTRL_PROTO = location.protocol === 'https:' ? 'wss' : 'ws';
 const CTRL_HOST = location.hostname;
 
@@ -49,12 +51,18 @@ function connectCtrl(manual = false) {
 
     ctrl.onopen = () => {
         ctrlReconnectDelay = 1000;
-
     };
 
-    ctrl.onmessage = async (event) => {
-        const data = JSON.parse(event.data);
-        console.log("ctrl.onmessage: " + event.data);
+    ctrl.onmessage = (event) => {
+        const message = parseControlMessage(event.data);
+        if (!message) {
+            return;
+        }
+        const {data} = message;
+        if (message.kind === 'prompt') {
+            modelsManager.promptPanels?.receive(data);
+            return;
+        }
         if (data.type === MODEL_EDIT_SESSION) {
             modelsManager.acceptEditSession(data);
             return;
@@ -63,18 +71,25 @@ function connectCtrl(manual = false) {
             modelsManager.showControlError(data.error);
             return;
         }
-
-        enableAudioButton(data.pipeline_state.audio);
-        enableMicrophoneButton(data.pipeline_state.microphone);
-        setPipelineState(data.pipeline_state);
-        window.dispatchEvent(new CustomEvent('pipeline-state-change', {detail: data.pipeline_state}));
-        window.dispatchEvent(new CustomEvent('models-change', {detail: data.models}));
-        modelsManager.render(data.models, data.model_editor, data.pipeline_state);
+        if (data.pipeline_state && typeof data.pipeline_state === 'object') {
+            enableAudioButton(data.pipeline_state.audio);
+            enableMicrophoneButton(data.pipeline_state.microphone);
+            setPipelineState(data.pipeline_state);
+            window.dispatchEvent(new CustomEvent('pipeline-state-change', {detail: data.pipeline_state}));
+        }
+        if (Array.isArray(data.models)) {
+            if (Array.isArray(data.prompt_targets)) {
+                modelsManager.promptPanels?.inventory(data.prompt_targets, data.model_editor?.configurationId);
+            }
+            window.dispatchEvent(new CustomEvent('models-change', {detail: data.models}));
+            modelsManager.render(data.models, data.model_editor, data.pipeline_state);
+        }
     };
 
     ctrl.onerror = () => { ; };
 
     ctrl.onclose = () => {
+        modelsManager.promptPanels?.disconnect();
         setPipelineState(null);
         modelsManager.render(modelsManager.serverModels, modelsManager.editor, null);
         window.dispatchEvent(new CustomEvent('pipeline-state-change', {detail: null}));
@@ -96,6 +111,10 @@ export function ctrlSend(obj) {
 
     connectCtrl();
     throw new Error('Control connection lost; reconnect before making changes');
+}
+
+export function ctrlSendPrompt(message) {
+    return sendConnected(ctrl, message, WebSocket.OPEN);
 }
 
 export function ctrlIsOpen() {

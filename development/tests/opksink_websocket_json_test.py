@@ -304,9 +304,13 @@ def check_control(session, pipeline, gst):
         "notify::active", lambda owner, _spec: GLib.idle_add(applied_values.append, owner.props.active)
     )
     reports = deque()
-    websocket.connect("message", lambda _, kind, data: reports.append(
-        json.loads(data.get_data())["pipeline_state"]
-    ))
+
+    def receive_status(_socket, _kind, data):
+        message = json.loads(data.get_data())
+        if "pipeline_state" in message:
+            reports.append(message["pipeline_state"])
+
+    websocket.connect("message", receive_status)
 
     def check_playback_after(message):
         for state in ("PAUSED", "PLAYING", "READY", "PLAYING"):
@@ -549,7 +553,10 @@ def check_model_edit_lifecycle(gst, port_properties):
 
             def receive(_websocket, _kind, data, index):
                 message = json.loads(data.get_data())
-                (replies if "type" in message else reports)[index].append(message)
+                if message.get("type") in ("model_edit_session", "control_error"):
+                    replies[index].append(message)
+                elif "pipeline_state" in message:
+                    reports[index].append(message)
 
             for index in range(len(reports)):
                 websocket = connect_websocket(session, sink.get_property("ctrl-port"))
@@ -660,9 +667,13 @@ def check_model_registration(session, pipeline, gst):
     sink = pipeline.get_by_name("sink")
     websocket = connect_websocket(session, sink.get_property("ctrl-port"))
     reports = []
-    websocket.connect("message", lambda _, kind, data: reports.append(
-        json.loads(data.get_data())["models"]
-    ))
+
+    def receive_models(_socket, _kind, data):
+        message = json.loads(data.get_data())
+        if "models" in message:
+            reports.append(message["models"])
+
+    websocket.connect("message", receive_models)
     pad = sink.get_static_pad("sink")
     provided = [
         {"payloadType": "open_perception_kit.metadata.BoxDetections",

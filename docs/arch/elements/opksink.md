@@ -208,6 +208,47 @@ Authored modules live under `development/web/src`; deployable files live under
 `development/web/content`. Regenerate, verify, and test the committed bundle
 with `./scripts/opksink-web.sh generate`, `check`, and `test` respectively.
 
+### Model prompt controls
+
+Each control connection receives a `prompt_capabilities` message with a
+server-assigned `session_id` and its target inventory. Subsequent model reports
+carry refreshed `prompt_targets`. The UI joins a target's `destination_element`
+to the model card's `element_name`. Its `infer_id` identifies the result
+producer, including an explicitly configured inference ID. The inference Op
+instance and image source identify the destination in the request envelope. The
+`prompt-capabilities` action on a loaded `opkinfer` takes those two strings
+and returns the bound consumers' supported formats, versions and semantic
+limits as a JSON array. An unavailable runtime or unknown destination returns
+an empty array. Native callers own the returned string and release it with
+`g_free()`.
+
+The server advertises the intersection with the ingress's enabled codecs and
+limits. It verifies the display route so a box or snapshot refers to the image
+shown on that card. Each version 1 `prompt_command` carries a client-generated
+`command_id`, the current `session_id`, the ingress `target`, the opaque
+`target_binding` from discovery, and the requested `command`. The server verifies the binding at dispatch so a
+delayed submit cannot reach a replacement with the same name. Box and text
+submits carry the generated FlatBuffers bytes in `payload_b64`. A visual submit
+uses a binary frame containing a four-byte little-endian JSON header length,
+the UTF-8 command header and the VPRM bytes. A cancel identifies the exact
+active `request_id` and `revision` using decimal strings.
+
+Disconnect ends the session on the ingress elements it used. When a previously
+owned binding disappears or changes, the server ends the old prompt session
+and sends fresh `prompt_capabilities` on the same control connection. This
+preserves the browser's pipeline-edit session. A READY/PLAYING cycle with the
+same bindings preserves the prompt session.
+
+The server correlates an ingress bus acknowledgement by message source and the
+sequence number of its GStreamer command event. The `prompt_ack` sent to the
+browser echoes `command_id` and uses `basis=bus` for a matched acknowledgement
+or `basis=event-return` when only the event return value is available.
+An accepted command updates the submitting card.
+A later FrameResults association identifies the revision observed during
+inference. It may refer to an older buffer even after a replacement or clear.
+For runnable examples see [MobileSAM box prompts](../../public/how-to/box-prompts.md)
+and [YOLO-E text and visual prompts](../../public/how-to/query-prompts.md).
+
 ### Browser Metadata Configuration
 
 The browser loads `metadataPort` and `metadataEndpoint` from `/opk-config.js` to

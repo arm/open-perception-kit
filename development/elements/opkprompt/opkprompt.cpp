@@ -69,7 +69,8 @@ enum Property : guint {
     SourceName,
     DestinationElement,
     Formats,
-    Capabilities
+    Capabilities,
+    DestinationLinked
 };
 constexpr const char *CommandName = "opk-prompt-command-v1";
 constexpr const char *AcknowledgementName = "opk-prompt-ack-v1";
@@ -128,6 +129,7 @@ std::string capabilities(const PromptBinding &binding) {
 }
 
 void acknowledge(GstOpkPrompt *const self,
+                 const guint32 eventSequence,
                  const char *const command,
                  const char *const session,
                  const uint64_t requestId,
@@ -160,8 +162,9 @@ void acknowledge(GstOpkPrompt *const self,
                           G_TYPE_STRING,
                           result ? "" : result.error().info.c_str(),
                           nullptr);
-    gst_element_post_message(GST_ELEMENT(self),
-                             gst_message_new_element(GST_OBJECT(self), acknowledgement));
+    GstMessage *const message = gst_message_new_element(GST_OBJECT(self), acknowledgement);
+    gst_message_set_seqnum(message, eventSequence);
+    gst_element_post_message(GST_ELEMENT(self), message);
 }
 
 // opkprompt pins a revision to each frame before it enters a queue. Only opkinfer can
@@ -348,7 +351,8 @@ gboolean sendEvent(GstElement *const element, GstEvent *const event) {
                 ? handleCommand(self, structure, command, session, requestId, revision)
                 : tl::unexpected(OPK_ERROR(opk::ErrorFlag::InvalidData,
                                            "Prompt commands require CUSTOM_DOWNSTREAM_OOB"));
-        acknowledge(self, command, session, requestId, revision, result);
+        const guint32 sequence = gst_event_get_seqnum(event);
+        acknowledge(self, sequence, command, session, requestId, revision, result);
         gst_event_unref(event);
         return result.has_value();
     }
@@ -480,7 +484,18 @@ void getProperty(GObject *const object,
                  const guint id,
                  GValue *const value,
                  GParamSpec *const spec) {
-    auto &members = *GST_OPKPROMPT(object)->members;
+    auto *const self = GST_OPKPROMPT(object);
+    auto &members = *self->members;
+    if (id == DestinationLinked) {
+        std::string destination;
+        {
+            const std::scoped_lock lock(members.mutex);
+            destination = members.binding.destinationElement;
+        }
+        g_autoptr(GstElement) target = routeDestination(self, destination);
+        g_value_set_boolean(value, target != nullptr);
+        return;
+    }
     const std::scoped_lock lock(members.mutex);
     switch (id) {
     case InferenceInstance:
@@ -558,6 +573,15 @@ static void gst_opkprompt_class_init(GstOpkPromptClass *const klass) {
                             "JSON decoder limits for the configured ingress formats",
                             "[]",
                             static_cast<GParamFlags>(G_PARAM_READABLE | G_PARAM_STATIC_STRINGS)));
+    g_object_class_install_property(
+        objectClass,
+        DestinationLinked,
+        g_param_spec_boolean("destination-linked",
+                             "Destination linked",
+                             "Whether the configured inference destination is reachable along a "
+                             "supported prompt route",
+                             FALSE,
+                             static_cast<GParamFlags>(G_PARAM_READABLE | G_PARAM_STATIC_STRINGS)));
     elementClass->send_event = sendEvent;
     transformClass->start = start;
     transformClass->set_caps = setCaps;

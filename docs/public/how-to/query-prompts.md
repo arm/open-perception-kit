@@ -40,4 +40,33 @@ For the real native example, locally materialized model files, exact numerical
 contracts and qualification boundaries, see the
 [YOLO-E integration instructions](../../../config/models/yoloe-v8s-onnx/README.md).
 The example exercises actual ingress, learned preparation, inference, group
-mapping, cancel and session end. Browser transport and UI are separate work.
+mapping, cancel and session end.
+
+## Switch prompt types in the DebugUI
+
+Follow the model guide's materialization steps, including packaging into
+`.cache/yoloe-model`. In the same development-container shell, set `image` to
+a local JPEG containing an object you can describe and select. The repeated
+image is the live target. The visual editor makes a separate frozen reference.
+
+```sh
+image=target.jpg
+gst-launch-1.0 -e filesrc location="$image" ! jpegdec ! imagefreeze is-live=true ! \
+  videoscale ! video/x-raw,width=640,height=480,framerate=2/1 ! videoconvert ! video/x-raw,format=BGRA ! \
+  opkprompt name=prompts destination-element=query inference-instance=yoloe formats=TPRM,VPRM ! \
+  opkinfer name=query opchain-path=.cache/yoloe-model/opchain-combined.json ! \
+  opkcomm method=websocket endpoint=/ws ! opksink static-files="$PWD/development/web/content"
+```
+
+1. Open `http://localhost:9999` and expand **Model Prompting** on the YOLO-E
+   card. Choose **Text categories**, enter one description per line, then **Apply**.
+2. Choose **Video snapshot**, select **Take snapshot**, and use **Draw box** or
+   the coordinate fields to mark one object in the frozen image. Select **Apply**
+   to replace the text revision. Taking another snapshot starts a new selection.
+3. Switch back to **Text categories** and apply a revised list. **Clear prompt**
+   ends future pairing. The chain keeps forwarding video.
+
+Changing editor or editing a draft leaves the accepted prompt active until
+another revision is accepted. Snapshot pixels come from the decoded video and
+exclude browser overlays. The editor sends the full RGB8 reference and its
+normalized box. A successful model invocation can have zero detections.

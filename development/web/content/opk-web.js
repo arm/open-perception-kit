@@ -1563,7 +1563,8 @@ var ModelsManager = class {
       this.editor?.modelGroups,
       this.editDisabledReason(),
       this.editMode,
-      this.liveControlsDisabledReason()
+      this.liveControlsDisabledReason(),
+      this.promptPanels?.generation
     ]);
     if (nextSignature === this._lastModelsSignature) return;
     this._lastModelsSignature = nextSignature;
@@ -1578,6 +1579,7 @@ var ModelsManager = class {
       this.container.innerHTML = '<div class="models-empty">No models in this pipeline.</div>';
     }
     this.appendModelGroups();
+    this.promptPanels?.refresh();
     this.updateEditorControls();
   }
   appendModelGroups() {
@@ -2134,6 +2136,7 @@ var ModelsManager = class {
     modelActions.appendChild(this.createModelToggle(model, item));
     item.append(modelInfo, modelActions);
     this.appendEditControls(item, model, models);
+    this.promptPanels?.mount(item, model, this.liveControlsDisabledReason());
     return item;
   }
   createModelInfo(model) {
@@ -2295,6 +2298,51 @@ var ModelsManager = class {
 };
 var modelsManager = new ModelsManager();
 
+// development/web/src/control-messages.js
+function parseControlMessage(raw) {
+  let data;
+  try {
+    data = JSON.parse(raw);
+  } catch {
+    return null;
+  }
+  if (!data || typeof data !== "object" || Array.isArray(data)) {
+    return null;
+  }
+  if (["prompt_capabilities", "prompt_ack", "prompt_error", "prompt_failure"].includes(data.type)) {
+    return data.version === 1 ? { kind: "prompt", data } : null;
+  }
+  if (["model_edit_session", "control_error"].includes(data.type)) {
+    return { kind: "control", data };
+  }
+  if (data.type !== void 0) {
+    return null;
+  }
+  return { kind: "status", data };
+}
+function sendConnected(socket2, message, openState) {
+  if (!socket2 || socket2.readyState !== openState) {
+    return false;
+  }
+  try {
+    if (message.binaryPayload instanceof Uint8Array) {
+      const { binaryPayload, ...command } = message;
+      const header = new TextEncoder().encode(JSON.stringify(command));
+      if (header.length > 1024 || (socket2.bufferedAmount || 0) !== 0) {
+        return false;
+      }
+      const prefix = new Uint8Array(4);
+      new DataView(prefix.buffer).setUint32(0, header.length, true);
+      socket2.send(new Blob([prefix, header, binaryPayload]));
+    } else {
+      socket2.send(JSON.stringify(message));
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 // development/web/src/ctrlws.js
 var CTRL_PROTO = location.protocol === "https:" ? "wss" : "ws";
 var CTRL_HOST = location.hostname;
@@ -2316,9 +2364,16 @@ function connectCtrl(manual = false) {
   ctrl.onopen = () => {
     ctrlReconnectDelay = 1e3;
   };
-  ctrl.onmessage = async (event) => {
-    const data = JSON.parse(event.data);
-    console.log("ctrl.onmessage: " + event.data);
+  ctrl.onmessage = (event) => {
+    const message = parseControlMessage(event.data);
+    if (!message) {
+      return;
+    }
+    const { data } = message;
+    if (message.kind === "prompt") {
+      modelsManager.promptPanels?.receive(data);
+      return;
+    }
     if (data.type === MODEL_EDIT_SESSION) {
       modelsManager.acceptEditSession(data);
       return;
@@ -2327,17 +2382,25 @@ function connectCtrl(manual = false) {
       modelsManager.showControlError(data.error);
       return;
     }
-    enableAudioButton(data.pipeline_state.audio);
-    enableMicrophoneButton(data.pipeline_state.microphone);
-    setPipelineState(data.pipeline_state);
-    window.dispatchEvent(new CustomEvent("pipeline-state-change", { detail: data.pipeline_state }));
-    window.dispatchEvent(new CustomEvent("models-change", { detail: data.models }));
-    modelsManager.render(data.models, data.model_editor, data.pipeline_state);
+    if (data.pipeline_state && typeof data.pipeline_state === "object") {
+      enableAudioButton(data.pipeline_state.audio);
+      enableMicrophoneButton(data.pipeline_state.microphone);
+      setPipelineState(data.pipeline_state);
+      window.dispatchEvent(new CustomEvent("pipeline-state-change", { detail: data.pipeline_state }));
+    }
+    if (Array.isArray(data.models)) {
+      if (Array.isArray(data.prompt_targets)) {
+        modelsManager.promptPanels?.inventory(data.prompt_targets, data.model_editor?.configurationId);
+      }
+      window.dispatchEvent(new CustomEvent("models-change", { detail: data.models }));
+      modelsManager.render(data.models, data.model_editor, data.pipeline_state);
+    }
   };
   ctrl.onerror = () => {
     ;
   };
   ctrl.onclose = () => {
+    modelsManager.promptPanels?.disconnect();
     setPipelineState(null);
     modelsManager.render(modelsManager.serverModels, modelsManager.editor, null);
     window.dispatchEvent(new CustomEvent("pipeline-state-change", { detail: null }));
@@ -2356,6 +2419,9 @@ function ctrlSend(obj) {
   }
   connectCtrl();
   throw new Error("Control connection lost; reconnect before making changes");
+}
+function ctrlSendPrompt(message) {
+  return sendConnected(ctrl, message, WebSocket.OPEN);
 }
 connectCtrl();
 
@@ -11874,6 +11940,19 @@ function decodeFrameResultsMessage(message) {
       data: { ...objectData(item?.object), ...maskData(item) }
     })), layers);
   }
+  addPayloadLayers(envelope, PromptAssociationT, "PromptAssociation", (payload) => [{
+    type: "PromptAssociation",
+    data: {
+      sessionId: text(payload.sessionId),
+      requestId: identifier(payload.request?.requestId),
+      revision: identifier(payload.request?.revision),
+      inferenceInstance: text(payload.request?.destination?.inferenceInstance),
+      sourceName: text(payload.request?.destination?.sourceName),
+      application: payload.request?.application,
+      parentId: identifier(payload.parentId),
+      matches: (payload.matches || []).map((match) => ({ objectId: identifier(match.objectId), groupId: text(match.groupId) }))
+    }
+  }], layers);
   addPayloadLayers(envelope, ObjectEmbeddingsT, "ObjectEmbeddings", (payload) => payload.embeddings.map((item) => {
     const data = {
       ...objectData(item?.object),
@@ -13963,3 +14042,757 @@ if (typeof video4.requestVideoFrameCallback !== "function") {
   console.warn("Synchronized overlays require requestVideoFrameCallback; overlays are disabled.");
 }
 window.requestAnimationFrame(renderFrame);
+
+// development/web/src/prompt-reference.js
+function validateReferenceSize(width, height, capability) {
+  if (!Number.isInteger(width) || !Number.isInteger(height) || width < 1 || height < 1 || width > capability.maxReferenceDimension || height > capability.maxReferenceDimension || width * height * 3 > capability.maxReferenceBytes || width * height * 3 > capability.maxSerializedBytes) {
+    throw new Error(`Reference must fit ${capability.maxReferenceDimension} pixels per side and the target RGB byte limit. Use a lower-resolution video stream.`);
+  }
+}
+function rgbaToRgb(rgba) {
+  const pixels = new Uint8Array(rgba.length / 4 * 3);
+  for (let source = 0, destination = 0; source < rgba.length; source += 4, destination += 3) {
+    pixels[destination] = rgba[source];
+    pixels[destination + 1] = rgba[source + 1];
+    pixels[destination + 2] = rgba[source + 2];
+  }
+  return pixels;
+}
+function capturePromptReference(video5, capability, { document: document2 = globalThis.document } = {}) {
+  if (video5.readyState < 2 || !video5.videoWidth || !video5.videoHeight) {
+    throw new Error("Wait for a decoded video frame before taking a snapshot.");
+  }
+  validateReferenceSize(video5.videoWidth, video5.videoHeight, capability);
+  const canvas2 = document2.createElement("canvas");
+  canvas2.width = video5.videoWidth;
+  canvas2.height = video5.videoHeight;
+  const context = canvas2.getContext("2d", { colorSpace: "srgb", willReadFrequently: true });
+  context.drawImage(video5, 0, 0);
+  const rgba = context.getImageData(0, 0, canvas2.width, canvas2.height).data;
+  return { width: canvas2.width, height: canvas2.height, pixels: rgbaToRgb(rgba), canvas: canvas2 };
+}
+
+// development/web/src/prompt-inputs.js
+var MAX_UINT64 = (1n << 64n) - 1n;
+function validPromptBox(box) {
+  return box && ["left", "top", "right", "bottom"].every((key) => Number.isFinite(box[key])) && box.left >= 0 && box.left < box.right && box.right <= 1 && box.top >= 0 && box.top < box.bottom && box.bottom <= 1;
+}
+function promptPoint(x, y, width, height, videoWidth, videoHeight, clamp3 = false) {
+  if (![x, y, width, height, videoWidth, videoHeight].every(Number.isFinite) || Math.min(width, height, videoWidth, videoHeight) <= 0) {
+    return null;
+  }
+  const rect = calculateContainedRect(width, height, videoWidth, videoHeight);
+  const point = { x: (x - rect.x) / rect.width, y: (y - rect.y) / rect.height };
+  if (!clamp3 && (point.x < 0 || point.x > 1 || point.y < 0 || point.y > 1)) {
+    return null;
+  }
+  return { x: Math.max(0, Math.min(1, point.x)), y: Math.max(0, Math.min(1, point.y)) };
+}
+function requestEnvelope(target, requestId, revision) {
+  if (typeof requestId !== "bigint" || typeof revision !== "bigint" || requestId <= 0n || requestId > MAX_UINT64 || revision <= 0n || revision > MAX_UINT64 || !target?.inference_instance || !target?.source_name) {
+    throw new Error("A destination and nonzero uint64 request/revision are required.");
+  }
+  const destination = new RequestDestinationT(target.inference_instance, target.source_name);
+  return new RequestEnvelopeT(requestId, revision, destination);
+}
+function encodeBoxPrompt(target, requestId, revision, box) {
+  const request = requestEnvelope(target, requestId, revision);
+  if (!validPromptBox(box)) {
+    throw new Error("A valid box is required.");
+  }
+  const payload = new BoxPromptPayloadT(new PromptBoxT(box.left, box.top, box.right, box.bottom));
+  const packet = new BoxPromptInputsT(1, 0, request, payload);
+  const builder = new Builder();
+  const root2 = packet.pack(builder);
+  BoxPromptInputs.finishBoxPromptInputsBuffer(builder, root2);
+  return btoa(String.fromCharCode(...builder.asUint8Array()));
+}
+function textPromptGroups(text2, capability) {
+  const descriptions = text2.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+  const encoder = new TextEncoder();
+  if (!descriptions.length || descriptions.length > capability.maxGroups || descriptions.some((value) => value.includes("\0") || encoder.encode(value).length > capability.maxDescriptionBytes)) {
+    throw new Error(`Enter 1\u2013${capability.maxGroups} categories, one per line (up to ${capability.maxDescriptionBytes} UTF-8 bytes each).`);
+  }
+  return descriptions.map((description, index) => new TextPromptGroupT(`group-${index + 1}`, description));
+}
+function encodeTextPrompt(target, requestId, revision, text2, capability) {
+  const request = requestEnvelope(target, requestId, revision);
+  const groups = textPromptGroups(text2, capability);
+  const packet = new TextPromptInputsT(1, 0, request, new TextPromptPayloadT(groups));
+  const builder = new Builder();
+  const root2 = packet.pack(builder);
+  TextPromptInputs.finishTextPromptInputsBuffer(builder, root2);
+  const bytes = builder.asUint8Array();
+  if (bytes.length > capability.maxSerializedBytes) {
+    throw new Error("Text prompt exceeds the target packet size limit.");
+  }
+  return btoa(Array.from(bytes, (byte) => String.fromCharCode(byte)).join(""));
+}
+function encodeVisualPrompt(target, requestId, revision, { reference, box }, capability) {
+  const request = requestEnvelope(target, requestId, revision);
+  if (!reference || !validPromptBox(box)) {
+    throw new Error("A reference image and valid box are required.");
+  }
+  validateReferenceSize(reference.width, reference.height, capability);
+  if (!(reference.pixels instanceof Uint8Array) || reference.pixels.length !== reference.width * reference.height * 3) {
+    throw new Error("Reference pixels must be complete RGB8 data.");
+  }
+  const image = new PromptReferenceImageT(reference.width, reference.height, PromptReferenceEncoding.RGB8, reference.pixels);
+  const region = new VisualPromptBoxT(box.left, box.top, box.right, box.bottom);
+  const group = new VisualPromptGroupT("group-1", null, 0, region);
+  const packet = new VisualPromptInputsT(1, 0, request, new VisualPromptPayloadT([image], [group]));
+  const builder = new Builder();
+  const root2 = packet.pack(builder);
+  VisualPromptInputs.finishVisualPromptInputsBuffer(builder, root2);
+  const bytes = builder.asUint8Array();
+  if (bytes.length > capability.maxSerializedBytes) {
+    throw new Error("Visual prompt exceeds the target packet size limit.");
+  }
+  return bytes;
+}
+function matchingPromptResult(frame, target, sessionId, request) {
+  if (!frame || !target || !sessionId || !request) {
+    return false;
+  }
+  for (const association of frame.layers || []) {
+    if (association.payloadType !== "PromptAssociation" || association.inferElementId !== target.infer_id) {
+      continue;
+    }
+    for (const { data } of association.detections || []) {
+      if (data.application !== 0 || data.sessionId !== sessionId || data.requestId !== String(request.requestId) || data.revision !== String(request.revision) || data.parentId === "0" || data.inferenceInstance !== target.inference_instance || data.sourceName !== target.source_name) {
+        continue;
+      }
+      const producer = association.producer;
+      if (!producer?.instanceId || !producer.component) {
+        continue;
+      }
+      if (["TPRM", "VPRM"].includes(request.format) && Array.isArray(data.matches) && data.matches.length === 0) {
+        return true;
+      }
+      if ((frame.layers || []).some((layer2) => layer2.payloadType === "InstanceSegmentationMasks" && layer2.inferElementId === association.inferElementId && layer2.producer?.instanceId === producer.instanceId && layer2.producer?.component === producer.component && (layer2.detections || []).some((item) => item.type === "InstanceSegmentationMask" && item.data.parentUuid === data.parentId))) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+// development/web/src/prompt-panel.js
+var modes = [
+  ["TPRM", "Text categories"],
+  ["BPRM", "Within defined box"],
+  ["VPRM", "Video snapshot"]
+];
+var edges = ["left", "top", "right", "bottom"];
+var PromptPanel = class {
+  constructor(target, panels2) {
+    this.target = target;
+    this.panels = panels2;
+    this.node = document.getElementById("prompt-panel").content.firstElementChild.cloneNode(true);
+    this.form = this.node.querySelector("form");
+    this.fields = this.form.elements;
+    this.sections = Object.fromEntries(Array.from(
+      this.form.querySelectorAll("[data-section]"),
+      (element) => [element.dataset.section, element]
+    ));
+    this.blocked = "";
+    this.drafts = {
+      TPRM: "",
+      BPRM: { left: 0.25, top: 0.25, right: 0.75, bottom: 0.75 },
+      VPRM: { reference: null, box: null }
+    };
+    this.snapshotNumber = 0;
+    this.updateFormats();
+    this.fields.format.onchange = () => {
+      this.panels.stopDrawing();
+      this.showDraft();
+      this.edited();
+    };
+    this.fields.categories.oninput = () => {
+      this.drafts.TPRM = this.fields.categories.value;
+      this.edited();
+    };
+    for (const key of edges) {
+      this.fields[key].oninput = () => {
+        const box = Object.fromEntries(edges.map((edge) => [edge, this.fields[edge].valueAsNumber]));
+        this.setBox(box);
+        this.edited();
+      };
+    }
+    this.fields.capture.onclick = () => this.capture();
+    this.fields.draw.onclick = () => this.panels.toggleDrawing(this);
+    this.fields.clear.onclick = () => this.submit("cancel");
+    this.form.onsubmit = (event) => {
+      event.preventDefault();
+      this.submit("submit");
+    };
+    this.node.ontoggle = () => this.panels.disclose(this);
+    this.showDraft();
+  }
+  updateFormats() {
+    const previous = this.mode;
+    this.fields.format.replaceChildren();
+    for (const [format, label] of modes) {
+      if (this.capability(format)) {
+        this.fields.format.add(new Option(label, format));
+      }
+    }
+    if (this.capability(previous)) {
+      this.fields.format.value = previous;
+    }
+  }
+  capability(format) {
+    return this.target.formats.find((item) => item.format === format && item.major === 1 && item.minor === 0);
+  }
+  get mode() {
+    return this.fields.format.value;
+  }
+  get draft() {
+    return this.drafts[this.mode];
+  }
+  get state() {
+    return this.panels.session.state(this.target.target);
+  }
+  setBox(box) {
+    if (this.mode === "VPRM") {
+      this.drafts.VPRM = { ...this.draft, box };
+    } else {
+      this.drafts.BPRM = box;
+    }
+  }
+  updateBox(box) {
+    this.setBox(box);
+    this.showDraft();
+    this.edited();
+  }
+  edited() {
+    this.state.message = "";
+    this.panels.focus(this);
+    this.render();
+  }
+  showDraft() {
+    const box = this.mode === "BPRM" ? this.draft : this.drafts.VPRM.box;
+    for (const edge of edges) {
+      this.fields[edge].value = box?.[edge] ?? "";
+    }
+  }
+  capture() {
+    try {
+      const reference = capturePromptReference(this.panels.video, this.capability("VPRM"));
+      reference.number = ++this.snapshotNumber;
+      this.drafts.VPRM = { reference, box: null };
+      this.sections.reference.replaceChildren(reference.canvas);
+      this.panels.stopDrawing();
+      this.showDraft();
+      this.edited();
+    } catch (error) {
+      this.state.message = error.message;
+      this.render();
+    }
+  }
+  draftError() {
+    if (this.mode === "TPRM") {
+      try {
+        textPromptGroups(this.draft, this.capability("TPRM"));
+      } catch (error) {
+        return error.message;
+      }
+      return "";
+    }
+    if (this.mode === "VPRM" && !this.draft.reference) {
+      return "Take a snapshot to select an example.";
+    }
+    const box = this.mode === "BPRM" ? this.draft : this.draft?.box;
+    return validPromptBox(box) ? "" : "Enter or draw a box.";
+  }
+  submit(command) {
+    if (command === "submit" ? this.fields.apply.disabled : this.fields.clear.disabled) {
+      return;
+    }
+    try {
+      this.panels.session.command(this.target.target, command, this.draft, this.mode);
+    } catch (error) {
+      this.state.message = error.message;
+    }
+    this.panels.refresh();
+  }
+  isApplied() {
+    const { active, applied } = this.state;
+    if (!active || active.format !== this.mode) {
+      return false;
+    }
+    if (this.mode === "TPRM") {
+      return this.draft === applied;
+    }
+    const visual = this.mode === "VPRM";
+    if (visual && this.draft.reference?.number !== applied.snapshotNumber) {
+      return false;
+    }
+    const draftBox = visual ? this.draft.box : this.draft;
+    const appliedBox = visual ? applied.box : applied;
+    return draftBox && edges.every((key) => draftBox[key] === appliedBox[key]);
+  }
+  render() {
+    const { state, fields, sections } = this;
+    const text2 = this.mode === "TPRM";
+    const visual = this.mode === "VPRM";
+    const reference = this.drafts.VPRM.reference;
+    const blocked = this.blocked || !this.target.route_supported && this.target.reason || !this.target.route_supported && "Display route unavailable." || !this.mode && "No supported prompt formats.";
+    const error = this.draftError();
+    const busy = this.panels.session.busy;
+    const applied = this.isApplied();
+    fields.format.disabled = Boolean(blocked);
+    sections.text.hidden = !text2;
+    fields.categories.disabled = Boolean(blocked);
+    sections.coordinates.hidden = text2;
+    for (const key of edges) {
+      fields[key].disabled = text2 || Boolean(blocked) || visual && !reference;
+    }
+    sections.draw.hidden = text2;
+    fields.capture.hidden = !visual;
+    fields.capture.disabled = Boolean(blocked || globalThis.OPK_FEED_PAUSED) || this.panels.video.readyState < 2;
+    fields.draw.disabled = Boolean(blocked) || (visual ? !reference : !this.panels.liveAvailable());
+    fields.draw.setAttribute("aria-pressed", String(this.panels.drawing === this));
+    sections.reference.hidden = !visual || !reference;
+    fields.apply.disabled = Boolean(blocked || error) || busy || applied;
+    fields.clear.disabled = busy || !state.active;
+    let status2 = applied ? "Changes applied." : "Changes not applied yet.";
+    if (blocked) {
+      status2 = blocked;
+    } else if (state.pending) {
+      status2 += " Waiting for acknowledgement.";
+    } else if (state.message || error) {
+      status2 += " " + (state.message || error);
+    }
+    if (state.active) {
+      status2 += ` Active revision ${state.active.revision}`;
+      if (state.active.format === "VPRM") {
+        status2 += `, snapshot ${state.applied.snapshotNumber}`;
+      }
+      status2 += state.observed ? " observed on a frame." : " awaiting a frame.";
+    }
+    if (sections.status.textContent !== status2) {
+      sections.status.textContent = status2;
+    }
+    this.panels.paint(this);
+  }
+};
+
+// development/web/src/prompt-session.js
+function matchesIdentity(message, request) {
+  return request && message.request_id === String(request.requestId) && message.revision === String(request.revision);
+}
+var PromptSession = class {
+  constructor(send) {
+    this.send = send;
+    this.disconnect();
+  }
+  disconnect() {
+    this.sessionId = "";
+    this.targets = [];
+    this.states = /* @__PURE__ */ new Map();
+    this.nextRequestId = 1n;
+    this.nextCommandId = 1n;
+  }
+  capabilities(message) {
+    if (message.version !== 1 || typeof message.session_id !== "string" || !message.session_id || !Array.isArray(message.targets)) {
+      return false;
+    }
+    if (this.sessionId !== message.session_id) {
+      this.disconnect();
+    }
+    this.sessionId = message.session_id;
+    this.updateTargets(message.targets);
+    return true;
+  }
+  updateTargets(targets) {
+    const previous = this.targets;
+    this.targets = targets.filter((target) => target && typeof target.target === "string" && Array.isArray(target.formats) && typeof target.inference_instance === "string" && typeof target.source_name === "string" && typeof target.destination_element === "string");
+    for (const target of previous) {
+      const next = this.targets.find((candidate) => candidate.target === target.target);
+      if (!next || ["target_binding", "destination_element", "source_name", "inference_instance", "infer_id"].some((key) => target[key] !== next[key])) {
+        this.states.delete(target.target);
+      }
+    }
+  }
+  get busy() {
+    return Array.from(this.states.values()).some((state) => state.pending);
+  }
+  state(name) {
+    if (!this.states.has(name)) {
+      this.states.set(name, { active: null, pending: null, message: "" });
+    }
+    return this.states.get(name);
+  }
+  command(name, command, value, format = "BPRM") {
+    const target = this.targets.find((item) => item.target === name);
+    const state = this.state(name);
+    if (!this.sessionId || !target || this.busy) {
+      return false;
+    }
+    if (command === "submit" && !target.route_supported) {
+      return false;
+    }
+    const commandId = `ui-${this.nextCommandId++}`;
+    const wire = {
+      type: "prompt_command",
+      version: 1,
+      session_id: this.sessionId,
+      command_id: commandId,
+      target: name,
+      target_binding: target.target_binding,
+      command
+    };
+    let request = state.active;
+    if (command === "submit") {
+      request = state.active ? { requestId: state.active.requestId, revision: state.active.revision + 1n, format } : { requestId: this.nextRequestId++, revision: 1n, format };
+      const capability = target.formats.find((item) => item.format === format && item.major === 1 && item.minor === 0);
+      if (!capability) {
+        return false;
+      }
+      if (format === "VPRM") {
+        wire.binaryPayload = encodeVisualPrompt(target, request.requestId, request.revision, value, capability);
+      } else {
+        wire.payload_b64 = format === "TPRM" ? encodeTextPrompt(target, request.requestId, request.revision, value, capability) : encodeBoxPrompt(target, request.requestId, request.revision, value);
+      }
+    } else if (command === "cancel") {
+      if (!request) {
+        return false;
+      }
+      wire.request_id = String(request.requestId);
+      wire.revision = String(request.revision);
+    } else {
+      return false;
+    }
+    const submitted = command === "submit" && format === "VPRM" ? { snapshotNumber: value.reference.number, box: value.box } : value;
+    state.pending = { commandId, command, request, value: submitted };
+    if (!this.send(wire)) {
+      state.pending = null;
+      state.message = "Unable to send. Check the control connection and try again.";
+      return false;
+    }
+    state.message = "Awaiting ingress reply.";
+    return true;
+  }
+  receive(message) {
+    if (message.version !== 1 || message.session_id && message.session_id !== this.sessionId) {
+      return false;
+    }
+    const state = this.states.get(message.target);
+    if (!state) {
+      return false;
+    }
+    const pending = state.pending;
+    if (message.type === "prompt_failure") {
+      if (message.session_id !== this.sessionId) {
+        return false;
+      }
+      const failure = `Invocation failed: ${message.reason || "Unknown failure"}`;
+      if (pending?.command === "submit" && matchesIdentity(message, pending.request)) {
+        pending.failure = failure;
+      } else if (matchesIdentity(message, state.active)) {
+        state.message = failure;
+      } else {
+        return false;
+      }
+      return true;
+    }
+    if (!pending || message.command_id !== pending.commandId) {
+      return false;
+    }
+    if (message.type === "prompt_error") {
+      state.pending = null;
+      state.message = `Command not dispatched: ${message.reason || "Unknown transport error"}`;
+      return true;
+    }
+    if (message.type !== "prompt_ack" || message.session_id !== this.sessionId || message.command !== pending.command || typeof message.accepted !== "boolean") {
+      return false;
+    }
+    const identityMatches = matchesIdentity(message, pending.request);
+    if (message.accepted && !identityMatches && !(message.basis === "event-return" && message.request_id === "0" && message.revision === "0")) {
+      return false;
+    }
+    state.pending = null;
+    if (message.accepted) {
+      state.active = pending.command === "submit" ? pending.request : null;
+      state.applied = pending.command === "submit" ? pending.value : null;
+      state.observed = Boolean(pending.observed);
+      state.message = pending.command === "cancel" ? "Prompt cleared." : pending.failure || "";
+    } else {
+      state.message = `Ingress rejected command: ${message.reason || "No reason supplied"}`;
+    }
+    return true;
+  }
+};
+
+// development/web/src/prompt-panels.js
+function showBox(surface, applied, box, area) {
+  const selector = applied ? ".prompt-box.applied" : ".prompt-box.draft";
+  let outline = surface.querySelector(selector);
+  if (!validPromptBox(box)) {
+    outline?.remove();
+    return;
+  }
+  if (!outline) {
+    outline = document.createElement("div");
+    outline.className = applied ? "prompt-box applied" : "prompt-box draft";
+    surface.append(outline);
+  }
+  Object.assign(outline.style, {
+    left: `${area.x + box.left * area.width}px`,
+    top: `${area.y + box.top * area.height}px`,
+    width: `${(box.right - box.left) * area.width}px`,
+    height: `${(box.bottom - box.top) * area.height}px`
+  });
+}
+var PromptPanels = class {
+  constructor(send, repaintCards) {
+    this.session = new PromptSession(send);
+    this.repaintCards = repaintCards;
+    this.panels = /* @__PURE__ */ new Map();
+    this.generation = 0;
+    this.video = document.getElementById("video");
+    this.live = document.getElementById("prompt-live-surface");
+    this.bindDrawing(this.live);
+    this.observer = new ResizeObserver(() => this.refresh());
+    this.observer.observe(this.live.parentElement);
+    for (const type of ["resize", "loadeddata", "emptied"]) {
+      this.video.addEventListener(type, () => this.refresh());
+    }
+    window.addEventListener("feed-pause-change", () => this.refresh());
+    window.addEventListener("video-layout-change", () => this.refresh());
+    window.addEventListener("video-frame-results", ({ detail }) => this.observe(detail));
+    document.addEventListener("keydown", (event) => {
+      if (event.key === "Escape") {
+        this.stopDrawing();
+        this.refresh();
+      }
+    });
+  }
+  inventory(targets, configurationId) {
+    this.configurationId = configurationId;
+    this.session.updateTargets(targets);
+    this.reconcile();
+  }
+  reconcile() {
+    for (const [name, panel2] of this.panels) {
+      if (panel2.stateOwner !== this.session.states.get(name)) {
+        this.drop(panel2);
+      } else {
+        const target = this.session.targets.find((candidate) => candidate.target === name);
+        if (JSON.stringify(panel2.target) !== JSON.stringify(target)) {
+          panel2.target = target;
+          panel2.updateFormats();
+          panel2.showDraft();
+        }
+      }
+    }
+    const signature = JSON.stringify([this.session.sessionId, this.configurationId, this.session.targets]);
+    if (signature !== this.signature) {
+      this.signature = signature;
+      ++this.generation;
+    }
+  }
+  receive(message) {
+    if (message.type === "prompt_capabilities") {
+      if (this.session.capabilities(message)) {
+        this.reconcile();
+        this.repaintCards();
+      }
+    } else if (this.session.receive(message)) {
+      this.refresh();
+    }
+  }
+  disconnect() {
+    this.session.disconnect();
+    this.reconcile();
+  }
+  drop(panel2) {
+    if (this.drawing === panel2) {
+      this.stopDrawing();
+    }
+    if (this.focused === panel2) {
+      this.focused = null;
+      this.live.hidden = true;
+    }
+    this.observer.unobserve(panel2.sections.reference);
+    this.panels.delete(panel2.target.target);
+    panel2.node.remove();
+  }
+  mount(card, model, reason) {
+    const targets = this.session.targets.filter((target2) => target2.destination_element === model.element_name);
+    if (!this.session.sessionId || !targets.length) {
+      return;
+    }
+    const target = targets.length === 1 ? targets[0] : targets.find((candidate) => {
+      const owner = this.session.states.get(candidate.target);
+      return owner?.active || owner?.pending;
+    });
+    if (!target) {
+      const warning = document.createElement("p");
+      warning.className = "prompt-panel wfr-txt-caption";
+      warning.textContent = "Model Prompting unavailable. Multiple prompt routes target this model.";
+      card.append(warning);
+      return;
+    }
+    let panel2 = this.panels.get(target.target);
+    if (!panel2) {
+      panel2 = new PromptPanel(target, this);
+      panel2.stateOwner = panel2.state;
+      this.panels.set(target.target, panel2);
+      this.bindDrawing(panel2.sections.reference);
+      this.observer.observe(panel2.sections.reference);
+    }
+    panel2.node.querySelector("summary").setAttribute("aria-label", `Model Prompting for ${model.displayName || model.name} (${model.element_name})`);
+    panel2.blocked = reason || !model.active && "Activate this model to use prompts.";
+    card.append(panel2.node);
+    panel2.render();
+  }
+  refresh() {
+    if (this.drawing && (this.drawing.blocked || !this.drawing.node.open || !this.drawing.node.isConnected || this.drawing.mode === "BPRM" && !this.liveAvailable())) {
+      this.stopDrawing();
+    }
+    for (const panel2 of this.panels.values()) {
+      panel2.render();
+    }
+  }
+  observe(frame) {
+    for (const panel2 of this.panels.values()) {
+      const state = panel2.state;
+      const pending = state.pending;
+      if (pending?.command === "submit" && !pending.observed && matchingPromptResult(frame, panel2.target, this.session.sessionId, pending.request)) {
+        pending.observed = true;
+      }
+      if (!state.observed && matchingPromptResult(frame, panel2.target, this.session.sessionId, state.active)) {
+        state.observed = true;
+        panel2.render();
+      }
+    }
+  }
+  focus(panel2) {
+    if (this.focused !== panel2 && this.drawing) {
+      const previous = this.drawing;
+      this.stopDrawing();
+      previous.fields.draw.setAttribute("aria-pressed", "false");
+    }
+    this.focused = panel2;
+  }
+  disclose(panel2) {
+    if (panel2.node.open) {
+      this.focus(panel2);
+    } else if (this.focused === panel2) {
+      this.stopDrawing();
+      this.focused = null;
+      this.live.hidden = true;
+    }
+    this.refresh();
+  }
+  liveAvailable() {
+    if (!this.video.videoWidth || !this.video.videoHeight || document.body.matches(".video-feed-hidden, .is-feed-paused")) {
+      return false;
+    }
+    const style = getComputedStyle(this.video);
+    if (style.objectPosition !== "50% 50%" || style.objectFit !== "contain") {
+      return false;
+    }
+    for (let element = this.video; element; element = element.parentElement) {
+      const css = getComputedStyle(element);
+      if (css.transform !== "none" || css.rotate && css.rotate !== "none" || css.scale && !["1", "none"].includes(css.scale) || css.translate && css.translate !== "none" || css.zoom && !["1", "normal"].includes(css.zoom)) {
+        return false;
+      }
+    }
+    return true;
+  }
+  paint(panel2) {
+    const visual = panel2.mode === "VPRM";
+    const reference = panel2.drafts.VPRM.reference;
+    if (this.focused === panel2) {
+      this.live.hidden = !panel2.node.open || !panel2.node.isConnected || panel2.blocked || !panel2.target.route_supported || panel2.mode !== "BPRM" || !this.liveAvailable();
+    }
+    const surface = visual ? panel2.sections.reference : this.live;
+    if (surface.hidden || (visual ? !reference : this.focused !== panel2)) {
+      return;
+    }
+    const rect = calculateContainedRect(
+      surface.clientWidth,
+      surface.clientHeight,
+      visual ? reference.width : this.video.videoWidth,
+      visual ? reference.height : this.video.videoHeight
+    );
+    const { applied, active } = panel2.state;
+    const sameSource = active?.format === panel2.mode && (!visual || reference?.number === applied.snapshotNumber);
+    const accepted = sameSource ? visual ? applied.box : applied : null;
+    showBox(surface, true, accepted, rect);
+    const draft2 = visual ? panel2.draft.box : panel2.draft;
+    showBox(surface, false, panel2.isApplied() ? null : draft2, rect);
+  }
+  stopDrawing() {
+    if (this.pointer && this.surface.hasPointerCapture(this.pointer.id)) {
+      this.surface.releasePointerCapture(this.pointer.id);
+    }
+    this.pointer = null;
+    this.surface?.classList.remove("is-drawing");
+    this.drawing = null;
+  }
+  toggleDrawing(panel2) {
+    const wasDrawing = this.drawing === panel2;
+    this.stopDrawing();
+    this.focus(panel2);
+    if (!wasDrawing) {
+      this.drawing = panel2;
+      this.surface = panel2.mode === "VPRM" ? panel2.sections.reference : this.live;
+      this.surface.classList.add("is-drawing");
+    }
+    this.refresh();
+  }
+  bindDrawing(surface) {
+    const point = (event, clamp3) => {
+      const rect = surface.getBoundingClientRect();
+      const reference = this.drawing.mode === "VPRM" ? this.drawing.draft.reference : null;
+      return promptPoint(
+        event.clientX - rect.left,
+        event.clientY - rect.top,
+        rect.width,
+        rect.height,
+        reference?.width || this.video.videoWidth,
+        reference?.height || this.video.videoHeight,
+        clamp3
+      );
+    };
+    surface.onpointerdown = (event) => {
+      if (!this.drawing || this.surface !== surface || this.pointer || event.button !== 0) {
+        return;
+      }
+      const start = point(event, false);
+      if (start) {
+        event.preventDefault();
+        surface.setPointerCapture(event.pointerId);
+        this.pointer = { id: event.pointerId, start };
+      }
+    };
+    surface.onpointermove = (event) => {
+      if (!this.pointer || this.surface !== surface || this.pointer.id !== event.pointerId) {
+        return;
+      }
+      const end = point(event, true);
+      if (end) {
+        const { start } = this.pointer;
+        this.drawing.updateBox({
+          left: Math.min(start.x, end.x),
+          top: Math.min(start.y, end.y),
+          right: Math.max(start.x, end.x),
+          bottom: Math.max(start.y, end.y)
+        });
+      }
+    };
+    surface.onpointerup = surface.onpointercancel = surface.onlostpointercapture = (event) => {
+      if (this.surface === surface && this.pointer?.id === event.pointerId) {
+        this.stopDrawing();
+        this.refresh();
+      }
+    };
+  }
+};
+
+// development/web/src/app.js
+modelsManager.promptPanels = new PromptPanels(ctrlSendPrompt, () => modelsManager.repaint());

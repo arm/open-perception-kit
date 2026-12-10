@@ -131,7 +131,7 @@ class ModelsManager {
         this.updateEditorControls();
         const nextSignature = JSON.stringify([
             this.models, this.editor?.modelGroups, this.editDisabledReason(), this.editMode,
-            this.liveControlsDisabledReason()
+            this.liveControlsDisabledReason(), this.promptPanels?.generation
         ]);
         if (nextSignature === this._lastModelsSignature) return;
         this._lastModelsSignature = nextSignature;
@@ -146,6 +146,7 @@ class ModelsManager {
             this.container.innerHTML = '<div class="models-empty">No models in this pipeline.</div>';
         }
         this.appendModelGroups();
+        this.promptPanels?.refresh();
         this.updateEditorControls();
     }
 
@@ -711,6 +712,7 @@ class ModelsManager {
         modelActions.appendChild(this.createModelToggle(model, item));
         item.append(modelInfo, modelActions);
         this.appendEditControls(item, model, models);
+        this.promptPanels?.mount(item, model, this.liveControlsDisabledReason());
         return item;
     }
 

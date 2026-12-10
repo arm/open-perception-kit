@@ -18,6 +18,7 @@
 #include "glib.h"
 #include "gst/gstelement.h"
 #include <chrono>
+#include <cstring>
 #include <functional>
 #include <nlohmann/json_fwd.hpp>
 #include <stdexcept>
@@ -38,9 +39,91 @@
 #include "gst/Tools.h"
 #include "model_manager.h"
 #include "opksink.h"
+#include "prompt_control.h"
 #include "utils.h"
 
 using namespace nlohmann;
+
+struct CtrlPromptState {
+    std::weak_ptr<ws_server> server;
+    std::weak_ptr<PromptControl> control;
+    std::map<BrowserSessionId, std::string, std::owner_less<BrowserSessionId>> sessions;
+    std::set<std::string> pending;
+    bool accepting = true;
+};
+
+static void send_prompt(const std::shared_ptr<CtrlPromptState> &state,
+                        const std::string &session,
+                        const json &message,
+                        const bool overflow) {
+    const auto server = state->server.lock();
+    if (!server || !state->accepting) {
+        return;
+    }
+    for (const auto &[hdl, id] : state->sessions) {
+        if (id != session) {
+            continue;
+        }
+        websocketpp::lib::error_code ec;
+        const auto connection = server->get_con_from_hdl(hdl, ec);
+        if (ec || connection->get_state() != websocketpp::session::state::open) {
+            return;
+        }
+        if (overflow || connection->get_buffered_amount() > PromptControl::MaxSocketBacklogBytes) {
+            if (const auto control = state->control.lock()) {
+                control->close(session);
+            }
+            server->close(hdl,
+                          websocketpp::close::status::policy_violation,
+                          "Prompt notification backlog exceeded",
+                          ec);
+            return;
+        }
+        const std::string payload = message.dump();
+        server->send(hdl, payload, websocketpp::frame::opcode::text, ec);
+        return;
+    }
+}
+
+static void renew_prompt_sessions(const std::shared_ptr<ws_server> &server,
+                                  const std::shared_ptr<CtrlPromptState> &promptState,
+                                  std::vector<std::string> stale) {
+    if (stale.empty()) {
+        return;
+    }
+    const std::weak_ptr<CtrlPromptState> weakState = promptState;
+    server->get_io_service().post([weakState, stale = std::move(stale)] {
+        const auto state = weakState.lock();
+        if (!state || !state->accepting) {
+            return;
+        }
+        const auto control = state->control.lock();
+        if (!control) {
+            return;
+        }
+        for (auto &[hdl, sessionId] : state->sessions) {
+            if (std::ranges::find(stale, sessionId) == stale.end()) {
+                continue;
+            }
+            // Native end-session retires the UUID on its ingress. Keep the model edit
+            // socket open and give this connection a fresh prompt session after cleanup.
+            control->close(sessionId);
+            state->pending.erase(sessionId);
+            const auto caps = control->open();
+            sessionId = caps.at("session_id").get<std::string>();
+            send_prompt(state, sessionId, caps, false);
+        }
+    });
+}
+
+static void run_prompt_work(gpointer data, gpointer) {
+    const std::unique_ptr<std::function<void()>> work(static_cast<std::function<void()> *>(data));
+    (*work)();
+}
+
+static void queue_prompt(const std::shared_ptr<GThreadPool> &queue, std::function<void()> work) {
+    g_thread_pool_push(queue.get(), new std::function<void()>(std::move(work)), nullptr);
+}
 
 namespace {
 using json = nlohmann::json;
@@ -394,6 +477,41 @@ void CtrlWebSocket::schedule_report() {
     });
 }
 
+void CtrlWebSocket::setup_prompt_control() {
+    prompt_state = std::make_shared<CtrlPromptState>();
+    prompt_state->server = ws;
+    const std::weak_ptr<ws_server> weakServer = ws;
+    const std::weak_ptr<CtrlPromptState> weakState = prompt_state;
+    auto *const commands = g_thread_pool_new_full(
+        run_prompt_work,
+        nullptr,
+        [](gpointer data) { delete static_cast<std::function<void()> *>(data); },
+        1,
+        FALSE,
+        nullptr);
+    prompt_queue.reset(commands, [](GThreadPool *const queue) {
+        // Required end-session work owns ingress references and must drain even at shutdown.
+        g_thread_pool_free(queue, FALSE, FALSE);
+    });
+    prompt_control = std::make_shared<PromptControl>(
+        GST_ELEMENT(self_),
+        [weakServer](std::function<void()> callback) {
+            if (const auto server = weakServer.lock()) {
+                server->get_io_service().post(std::move(callback));
+            }
+        },
+        [weakState](const std::string &session, const json &message, const bool overflow) {
+            if (const auto state = weakState.lock()) {
+                send_prompt(state, session, message, overflow);
+            }
+        },
+        [queue = prompt_queue](std::function<void()> work) {
+            queue_prompt(queue, std::move(work));
+        });
+    prompt_state->control = prompt_control;
+    prompt_control->start();
+}
+
 CtrlSockerError CtrlWebSocket::setup() {
     std::scoped_lock lock(browserSessionsMutex);
     ws = std::make_shared<ws_server>();
@@ -413,6 +531,7 @@ CtrlSockerError CtrlWebSocket::setup() {
     edit_owner.reset();
 
     ws->init_asio();
+    setup_prompt_control();
     ws->clear_access_channels(websocketpp::log::alevel::all);
     ws->clear_error_channels(websocketpp::log::elevel::all);
     ws->set_error_channels(websocketpp::log::elevel::fatal);
@@ -426,7 +545,8 @@ CtrlSockerError CtrlWebSocket::setup() {
             on_message(browserSessionId, msg);
         });
 
-    ws->set_max_message_size(kMaxControlMessageBytes);
+    // Binary references have a larger ceiling; text commands retain their own bound.
+    ws->set_max_message_size(PromptControl::MaxBinaryMessageBytes);
     ws->set_reuse_addr(true);
     ws->listen(self_->ctrl_port);
     ws->start_accept();
@@ -464,6 +584,8 @@ CtrlSockerError CtrlWebSocket::stop() {
             }
             websocketpp::lib::error_code ec;
             ws->stop_listening(ec);
+            prompt_state->accepting = false;
+            prompt_control->stop();
             std::scoped_lock lock(browserSessionsMutex);
             for (const auto &browserSessionId : browserSessionIds) {
                 ws->close(browserSessionId, websocketpp::close::status::going_away, "", ec);
@@ -477,34 +599,59 @@ CtrlSockerError CtrlWebSocket::stop() {
         ws->run(); // Startup may have failed before the worker was created.
     }
 
+    prompt_queue.reset();
     command_queue.reset();
     report_timer.reset();
     std::scoped_lock lock(browserSessionsMutex);
     browserSessionIds.clear();
     edit_owner.reset();
+    prompt_control.reset();
+    prompt_state.reset();
     ws.reset();
 
     return CtrlSockerError::OK;
 }
 
+namespace {
+
+// Serialize sends and WebSocket++ queue-size reads on the socket thread.
+void post_control_message(const std::shared_ptr<ws_server> &server,
+                          std::vector<BrowserSessionId> recipients,
+                          std::string payload) {
+    const std::weak_ptr<ws_server> weakServer = server;
+    // A timer report must queue behind any report already posted by the worker.
+    server->get_io_service().post(
+        [weakServer, recipients = std::move(recipients), payload = std::move(payload)] {
+            const auto current = weakServer.lock();
+            if (!current) {
+                return;
+            }
+            for (const auto &recipient : recipients) {
+                websocketpp::lib::error_code error;
+                const auto connection = current->get_con_from_hdl(recipient, error);
+                if (!error && connection->get_state() == websocketpp::session::state::open) {
+                    current->send(recipient, payload, websocketpp::frame::opcode::text, error);
+                }
+            }
+        });
+}
+
+} // namespace
+
 void CtrlWebSocket::send_to_all(const std::string &text) {
     std::scoped_lock lock(browserSessionsMutex);
-
-    if (!ws) {
-        return;
-    }
-
-    for (const auto &browserSessionId : browserSessionIds) {
-        websocketpp::lib::error_code ec;
-        ws->send(browserSessionId, text, websocketpp::frame::opcode::text, ec);
+    if (ws) {
+        std::vector<BrowserSessionId> recipients(browserSessionIds.begin(),
+                                                 browserSessionIds.end());
+        post_control_message(ws, std::move(recipients), text);
     }
 }
 
 void CtrlWebSocket::send_to(const BrowserSessionId &browserSessionId, const json &message) {
     std::scoped_lock lock(browserSessionsMutex);
     if (ws && browserSessionIds.contains(browserSessionId)) {
-        websocketpp::lib::error_code error;
-        ws->send(browserSessionId, message.dump(), websocketpp::frame::opcode::text, error);
+        auto payload = message.dump();
+        post_control_message(ws, {browserSessionId}, std::move(payload));
     }
 }
 
@@ -525,11 +672,21 @@ void CtrlWebSocket::on_open(const BrowserSessionId &browserSessionId) {
         last_report.clear();
     }
     report();
+    const json capabilities = prompt_control->open();
+    const std::string session = capabilities.at("session_id");
+    prompt_state->sessions.emplace(browserSessionId, session);
+    send_prompt(prompt_state, session, capabilities, false);
 }
 
 void CtrlWebSocket::on_close(const BrowserSessionId &browserSessionId) {
     opk::log::debug("on_close");
 
+    const auto found = prompt_state->sessions.find(browserSessionId);
+    if (found != prompt_state->sessions.end()) {
+        prompt_control->close(found->second);
+        prompt_state->pending.erase(found->second);
+        prompt_state->sessions.erase(found);
+    }
     std::scoped_lock lock(browserSessionsMutex);
     browserSessionIds.erase(browserSessionId);
     if (!edit_owner.owner_before(browserSessionId) && !browserSessionId.owner_before(edit_owner)) {
@@ -537,28 +694,128 @@ void CtrlWebSocket::on_close(const BrowserSessionId &browserSessionId) {
     }
 }
 
+namespace {
+
+size_t binary_header_end(const std::string &payload) {
+    if (payload.size() < PromptControl::BinaryPrefixBytes ||
+        payload.size() > PromptControl::MaxBinaryMessageBytes) {
+        throw std::invalid_argument("Invalid binary prompt size");
+    }
+    guint32 headerSize = 0;
+    std::memcpy(&headerSize, payload.data(), sizeof(headerSize));
+    headerSize = GUINT32_FROM_LE(headerSize);
+    if (!headerSize || headerSize > PromptControl::MaxBinaryHeaderBytes ||
+        headerSize >= payload.size() - PromptControl::BinaryPrefixBytes) {
+        throw std::invalid_argument("Invalid binary prompt header");
+    }
+    return PromptControl::BinaryPrefixBytes + headerSize;
+}
+
+void post_prompt_reply(const std::weak_ptr<CtrlPromptState> &weakState,
+                       const std::string &id,
+                       json reply) {
+    const auto state = weakState.lock();
+    const auto server = state ? state->server.lock() : nullptr;
+    if (server) {
+        server->get_io_service().post([weakState, id, reply = std::move(reply)] {
+            if (const auto current = weakState.lock(); current && current->accepting) {
+                current->pending.erase(id);
+                send_prompt(current, id, reply, false);
+            }
+        });
+    }
+}
+
+} // namespace
+
+void CtrlWebSocket::enqueue_prompt(const std::string &id,
+                                   json command,
+                                   const ws_server::message_ptr &message,
+                                   const size_t packetOffset) {
+    if (!prompt_state->pending.insert(id).second) {
+        const auto reply = PromptControl::error(command, "A prompt command is already pending");
+        send_prompt(prompt_state, id, reply, false);
+        return;
+    }
+    const std::weak_ptr<PromptControl> weakControl = prompt_control;
+    const std::weak_ptr<CtrlPromptState> weakState = prompt_state;
+    // A host bus handler may stop the socket during event dispatch. Keep only the message
+    // and its socket-independent state alive while the worker delivers the prompt.
+    queue_prompt(prompt_queue,
+                 [weakControl, weakState, id, command = std::move(command), message, packetOffset] {
+                     if (const auto control = weakControl.lock()) {
+                         std::span<const uint8_t> packet;
+                         if (packetOffset) {
+                             const auto &storage = message->get_payload();
+                             packet = {reinterpret_cast<const uint8_t *>(storage.data()) +
+                                           packetOffset,
+                                       storage.size() - packetOffset};
+                         }
+                         auto reply = control->command(id, command, packet);
+                         post_prompt_reply(weakState, id, std::move(reply));
+                     }
+                 });
+}
+
 void CtrlWebSocket::on_message(const BrowserSessionId &browserSessionId,
                                const ws_server::message_ptr &msg) {
-    opk::log::debug("on_message");
+    const auto session = prompt_state->sessions.find(browserSessionId);
+    if (!prompt_state->accepting || session == prompt_state->sessions.end()) {
+        return;
+    }
+    const auto &payload = msg->get_payload();
+    const bool binary = msg->get_opcode() == websocketpp::frame::opcode::binary;
+    json command;
     try {
-        auto payload = msg->get_payload();
-        auto jsn = json::parse(payload);
-        auto type = jsn.at("type").get<std::string>();
-
-        if (type == kModelEditSession || command_handlers.contains(type)) {
-            enqueue_command(browserSessionId, jsn);
+        if (!binary && payload.size() > kMaxControlMessageBytes) {
+            throw std::invalid_argument("Control text message exceeds transport limit");
+        }
+        const size_t packetOffset = binary ? binary_header_end(payload) : 0;
+        command = binary ? json::parse(payload.begin() + PromptControl::BinaryPrefixBytes,
+                                       payload.begin() + packetOffset)
+                         : json::parse(payload);
+        const auto type = command.at("type").get<std::string>();
+        if (binary && (type != "prompt_command" || command.value("command", "") != "submit" ||
+                       command.contains("payload_b64"))) {
+            throw std::invalid_argument("Binary frames require prompt submit");
+        }
+        if (type == "prompt_command") {
+            if (!binary && payload.size() > PromptControl::MaxMessageBytes) {
+                throw std::invalid_argument("Prompt message exceeds transport limit");
+            }
+            if (command.value("session_id", "") != session->second) {
+                throw std::invalid_argument(
+                    "The prompt session changed; refresh the model controls");
+            }
+            enqueue_prompt(session->second, std::move(command), msg, packetOffset);
+        } else if (type == kModelEditSession || command_handlers.contains(type)) {
+            enqueue_command(browserSessionId, command);
         }
     } catch (const json::exception &) {
-        opk::log::debug("Dropping invalid control message");
+        if (binary) {
+            const auto reply = PromptControl::error(command, "Invalid binary prompt header");
+            send_prompt(prompt_state, session->second, reply, false);
+        } else {
+            opk::log::debug("Dropping invalid control message");
+        }
+    } catch (const std::invalid_argument &error) {
+        const auto reply = PromptControl::error(command, error.what());
+        send_prompt(prompt_state, session->second, reply, false);
     }
 }
 
 void CtrlWebSocket::report() {
+    std::shared_ptr<PromptControl> prompts;
+    std::shared_ptr<CtrlPromptState> promptState;
+    std::shared_ptr<ws_server> server;
     {
         std::scoped_lock lock(browserSessionsMutex);
         if (browserSessionIds.empty()) {
             return;
         }
+        prompts = prompt_control;
+        promptState = prompt_state;
+        server = ws;
     }
     nlohmann::json rep;
 
@@ -568,6 +825,11 @@ void CtrlWebSocket::report() {
     const auto &manager = self_->private_data->modelManager;
     const auto snapshot = manager->getModelGroups();
     rep["models"] = serializeModels(snapshot);
+    if (auto targets = prompts->inventory()) {
+        auto stale = prompts->staleSessions(*targets);
+        rep["prompt_targets"] = std::move(*targets);
+        renew_prompt_sessions(server, promptState, std::move(stale));
+    }
     rep["model_editor"] = serializeModelConfiguration(snapshot, manager->getAvailableModels());
     {
         std::scoped_lock lock(browserSessionsMutex);
