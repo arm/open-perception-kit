@@ -19,6 +19,15 @@
 #include "opk/AudioResults.h"
 #include <gtest/gtest.h>
 
+TEST(MetadataTextDisplay, FrameIdentityShowsZeroAndFullWidthIds) {
+    open_perception_kit::metadata::FrameIdentityT payload;
+    EXPECT_EQ(TextDisplay::formatText(payload), "FrameIdentity: frame_id=unavailable");
+    payload.frame_id = 0;
+    EXPECT_EQ(TextDisplay::formatText(payload), "FrameIdentity: frame_id=0");
+    payload.frame_id = UINT64_MAX;
+    EXPECT_EQ(TextDisplay::formatText(payload), "FrameIdentity: frame_id=18446744073709551615");
+}
+
 TEST(MetadataTextDisplay, UnknownBitmapTypesAreNotReinterpretedAsBytes) {
     open_perception_kit::metadata::SegmentationMasksT payload;
     auto mask = std::make_unique<open_perception_kit::metadata::SegmentationMaskT>();

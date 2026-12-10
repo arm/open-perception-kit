@@ -211,14 +211,14 @@ def _compare_payload_snapshot(
 def compare_frame_results_frame(args, gt_frame: FrameResultsFrame, out_frame: FrameResultsFrame) -> Tuple[bool, str]:
     if not gt_frame.frame_results.valid() or not out_frame.frame_results.valid():
         return False, "invalid FrameResults envelope"
+    gt_snapshot = normalize_frame_results(gt_frame.frame_results, gt_frame.frame_counter)
+    out_snapshot = normalize_frame_results(out_frame.frame_results, out_frame.frame_counter)
     if args.verbose:
         print(
             "====================== comparing frame: "
-            f"{out_frame.frame_counter} ============================="
+            f"{out_snapshot.frame_counter} ============================="
         )
 
-    gt_snapshot = normalize_frame_results(gt_frame.frame_results, gt_frame.frame_counter)
-    out_snapshot = normalize_frame_results(out_frame.frame_results, out_frame.frame_counter)
     if gt_snapshot.unhandled_payloads or out_snapshot.unhandled_payloads:
         return False, "unsupported or malformed payload entries cannot establish a comparison"
 

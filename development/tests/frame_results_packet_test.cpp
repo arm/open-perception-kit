@@ -114,6 +114,40 @@ TEST(FrameIdentityTest, DistinguishesAbsentZeroLargeAndInvalidIdentities) {
     EXPECT_THROW(open_perception_kit::frameId(results), std::invalid_argument);
 }
 
+TEST(FrameIdentityTest, CountsUnreadableEntriesBeforeTypedAccess) {
+    using Identity = open_perception_kit::metadata::FrameIdentityT;
+    using namespace open_perception_kit::internalfb;
+    Results valid;
+    Identity identity;
+    identity.frame_id = 17;
+    valid.add(identity);
+    EXPECT_EQ(valid.count_entries<Identity>(), 1U);
+    const auto packet = valid.serialize();
+
+    for (const bool includeValid : {false, true}) {
+        for (const bool malformedFirst : {false, true}) {
+            auto wire = std::unique_ptr<WireEnvelopeT>(
+                flatbuffers::GetRoot<WireEnvelope>(packet.data())->UnPack());
+            if (!includeValid)
+                wire->payloads.clear();
+            auto malformed = std::make_unique<WirePayloadT>();
+            malformed->id = open_perception_kit::detail::native_traits<Identity>::id;
+            malformed->blob = {0, 0, 0, 0};
+            wire->payloads.insert(malformedFirst ? wire->payloads.begin() : wire->payloads.end(),
+                                  std::move(malformed));
+            flatbuffers::FlatBufferBuilder builder;
+            builder.Finish(WireEnvelope::Pack(builder, wire.get()), "FLWD");
+            const Results results({builder.GetBufferPointer(), builder.GetSize()});
+            ASSERT_TRUE(results.valid());
+            EXPECT_EQ(results.count_entries<Identity>(), includeValid ? 2U : 1U);
+            EXPECT_EQ(results.count<Identity>(), includeValid ? 1U : 0U);
+            // Decoding a valid sibling must not hide the unreadable entry.
+            EXPECT_EQ(results.count_entries<Identity>(), includeValid ? 2U : 1U);
+            EXPECT_THROW(open_perception_kit::frameId(results), std::invalid_argument);
+        }
+    }
+}
+
 TEST_F(FrameResultsPacketTest, ConcurrentFirstRequestsShareSnapshotAndPacket) {
     constexpr std::size_t readers = 8;
     std::barrier<> start(static_cast<std::ptrdiff_t>(readers));

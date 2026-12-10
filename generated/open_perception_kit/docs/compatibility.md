@@ -88,6 +88,9 @@ requested type. Therefore, no typed match means *unavailable or undecodable*, no
 proof that the producer ran and found nothing. Rust exposes per-entry errors through
 `entries()`; the other facades do not provide equivalent public per-entry diagnostics.
 Consumers requiring complete accounting must not infer success from typed counts alone.
+The C++ `count_entries<T>()` method counts all entries carrying a type's ID without
+decoding them, including unreadable blobs. Compare that count with typed access
+when validating singleton payloads such as `FrameIdentity`.
 
 ## Upgrade checklist
 

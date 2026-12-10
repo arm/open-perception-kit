@@ -15,8 +15,10 @@
 
 from __future__ import annotations
 
+import io
 import sys
 import unittest
+from contextlib import redirect_stdout
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -148,6 +150,18 @@ def gaze_frame(measurements, subjects=None, tracks=False):
 class FrameResultsCompareTests(unittest.TestCase):
     def setUp(self) -> None:
         self.args = SimpleNamespace(verbose=False)
+
+    def test_verbose_output_uses_packet_identity_without_wrapper_counter(self):
+        results = FrameResults()
+        results.add(FrameIdentityT(frameId=17))
+        frame = FrameResultsFrame(frame_counter=None, ndjson_record={}, frame_results=results)
+        self.args.verbose = True
+        output = io.StringIO()
+        with redirect_stdout(output):
+            ok, message = compare_frame_results_frame(self.args, frame, frame)
+        self.assertTrue(ok, message)
+        self.assertIn("comparing frame: 17 ", output.getvalue())
+        self.assertNotIn("None", output.getvalue())
 
     def test_frame_identity_does_not_change_semantic_comparison(self):
         reference = frame_results_frame(frame_results_with_boxes((2, 10, 10, 20, 20)))

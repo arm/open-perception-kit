@@ -35,8 +35,8 @@
     },
     {
       "path": "cpp/docs/compatibility.md",
-      "sha256": "1c8c9c23b34afa5e66a95ed594657b289616bd6581cb6c499492e4848ad56227",
-      "size": 5436
+      "sha256": "120bf15ad842ea07d050e573bb90cf62ecd9b0c39df3812b73413e902e2af721",
+      "size": 5660
     },
     {
       "path": "cpp/docs/cpp.md",
@@ -220,8 +220,8 @@
     },
     {
       "path": "cpp/open_perception_kit.h",
-      "sha256": "5bf98bbd2937f40f0e2eb49531d24043a8219773e50a0d4bd00b78394a034c34",
-      "size": 42678
+      "sha256": "ec536a225ea246b91dc98941825ffa69783789db4b3ad5a7ffa1b1818ecea00f",
+      "size": 43284
     },
     {
       "path": "cpp/python_bridge/open_perception_kit_python_bridge.cpp",
@@ -235,8 +235,8 @@
     },
     {
       "path": "docs/compatibility.md",
-      "sha256": "897f7cec6ae10cd4f923f3149d14d383ef5391423bbd99dc3ad740db814110da",
-      "size": 5578
+      "sha256": "76d69daca9c9d2138507bdcbfbed07972bb89fe50b2578f12fa2771fd7106c5a",
+      "size": 5802
     },
     {
       "path": "docs/cpp.md",
@@ -305,8 +305,8 @@
     },
     {
       "path": "python/src/open_perception_kit/docs/compatibility.md",
-      "sha256": "1c8c9c23b34afa5e66a95ed594657b289616bd6581cb6c499492e4848ad56227",
-      "size": 5436
+      "sha256": "120bf15ad842ea07d050e573bb90cf62ecd9b0c39df3812b73413e902e2af721",
+      "size": 5660
     },
     {
       "path": "python/src/open_perception_kit/docs/cpp.md",
@@ -815,8 +815,8 @@
     },
     {
       "path": "rust/docs/compatibility.md",
-      "sha256": "1c8c9c23b34afa5e66a95ed594657b289616bd6581cb6c499492e4848ad56227",
-      "size": 5436
+      "sha256": "120bf15ad842ea07d050e573bb90cf62ecd9b0c39df3812b73413e902e2af721",
+      "size": 5660
     },
     {
       "path": "rust/docs/cpp.md",
@@ -2150,8 +2150,8 @@
     },
     {
       "path": "ts/docs/compatibility.md",
-      "sha256": "1c8c9c23b34afa5e66a95ed594657b289616bd6581cb6c499492e4848ad56227",
-      "size": 5436
+      "sha256": "120bf15ad842ea07d050e573bb90cf62ecd9b0c39df3812b73413e902e2af721",
+      "size": 5660
     },
     {
       "path": "ts/docs/cpp.md",
@@ -2693,8 +2693,8 @@
         },
         {
           "path": "tools/flowdata/engine/cpp/header_template.py",
-          "sha256": "87672d8dace4b40d05e55d9d6f3b3d503cdce145d7c81ee1c3aa5c62323a7dea",
-          "size": 25187
+          "sha256": "435c1990c5f37cb5c73d384e0a77f3cce81ef60f3795b5969526246c7efc3c25",
+          "size": 25798
         },
         {
           "path": "tools/flowdata/engine/cpp/identifiers.py",
@@ -2906,8 +2906,8 @@
       },
       {
         "path": "docs/public/sdk/compatibility.md",
-        "sha256": "b5b69610d0bb3eead82bcc87463449a0072371ef455ff0f246266c1ccdc1201c",
-        "size": 5458
+        "sha256": "37746f64bdb179c2da0e3d4cd9c677826a022088203cb371a3475324ee752ef2",
+        "size": 5682
       },
       {
         "path": "docs/public/sdk/cpp.md",
@@ -3126,8 +3126,8 @@
         },
         {
           "path": "open_perception_kit.h",
-          "sha256": "fafbd963332944621487218be21358da4b34bc30f76cfe577884682a4f5f8fe5",
-          "size": 41049
+          "sha256": "19a01a83d9d35972bd13c9204383add272753a694de6e02413e11efb5e380c3c",
+          "size": 41659
         },
         {
           "path": "python_bridge/open_perception_kit_python_bridge.cpp",

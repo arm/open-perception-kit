@@ -122,6 +122,8 @@ void printTypedPayloadText(const open_perception_kit::container::envelope &frame
     // Each visitor call selects one generated payload root type, and the lambda
     // runs once for every payload of that type in this frame. The display helper
     // formats that one decoded payload into terminal-friendly text.
+    printPayloadBranch<open_perception_kit::metadata::FrameIdentityT>(frameResults,
+                                                                      printedPayloads);
     printPayloadBranch<open_perception_kit::metadata::FrameContextT>(frameResults, printedPayloads);
     printPayloadBranch<open_perception_kit::metadata::AudioWindowsT>(frameResults, printedPayloads);
     printPayloadBranch<open_perception_kit::metadata::VoiceActivityDetectionsT>(frameResults,

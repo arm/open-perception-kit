@@ -1068,9 +1068,10 @@ test('voice_pipeline_output_tests', voice_pipeline_output_tests)
 
 test('opchain_exec_packet', python,
   args: [files('opchain_exec_packet_test.py'), opchain_exec.full_path(), qos_delay_op.full_path(),
-         opk_repository_root / 'data/images/GettyImages-1129703310-thumbnail.jpg'],
+         opk_repository_root / 'data/images/GettyImages-1129703310-thumbnail.jpg',
+         pipeline_exec.full_path()],
   env: python_guest_script_test_env,
-  depends: [opchain_exec, qos_delay_op],
+  depends: [opchain_exec, pipeline_exec, qos_delay_op, gstopkinfer],
 )
 
 test('voice_pipeline_cli', python,

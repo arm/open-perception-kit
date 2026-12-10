@@ -32,13 +32,15 @@
 namespace open_perception_kit {
 
 std::optional<uint64_t> frameId(const FrameResults &results) {
-    std::optional<uint64_t> id;
-    results.for_each<metadata::FrameIdentityT>([&](const auto &identity) {
-        if (id || !identity.frame_id)
-            throw std::invalid_argument("Expected one FrameIdentity with a frame_id");
-        id = *identity.frame_id;
-    });
-    return id;
+    const auto entries = results.count_entries<metadata::FrameIdentityT>();
+    if (entries == 0)
+        return std::nullopt;
+    if (entries != 1)
+        throw std::invalid_argument("Expected one FrameIdentity with a frame_id");
+    const auto identity = results.get<metadata::FrameIdentityT>();
+    if (!identity || !identity->value().frame_id)
+        throw std::invalid_argument("Unreadable FrameIdentity or missing frame_id");
+    return identity->value().frame_id;
 }
 
 std::unique_ptr<metadata::ObjectMetaT>
