@@ -41,6 +41,18 @@ updates:
     labels: []
     commit-message:
       prefix: "chore(deps)"
+  - package-ecosystem: pip
+    directory: "/tools/yoloe"
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 0
+    groups:
+      yoloe-security:
+        applies-to: security-updates
+        patterns:
+          - "*"
+    commit-message:
+      prefix: "chore(deps)"
   - package-ecosystem: docker
     directory: "/platforms/arm/corstone"
     schedule:
