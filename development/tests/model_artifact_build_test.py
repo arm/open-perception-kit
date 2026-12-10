@@ -681,6 +681,7 @@ for arg in sys.argv:
             "config/models/**/*.vgf.part",
             "config/models/licenses/",
             "config/models/pp-ocrv6-tiny-rec/characters.txt*",
+            "config/models/nemotron-3-diarization/diar_config.json",
             "config/models/yamnet-esc/yamnet.data*",
             "config/models/yamnet-esc/metadata.json",
             "config/models/yamnet-esc/labels.txt",
@@ -693,6 +694,12 @@ for arg in sys.argv:
         self.assertEqual(rules, expected)
         dockerignore = (REPO_ROOT / ".dockerignore").read_text().splitlines()
         self.assertIn("config/models/licenses/", dockerignore)
+
+        self.assertIn(
+            "config/models/nemotron-3-diarization/diar_config.json",
+            dockerignore,
+        )
+
         for pattern in expected[-3:] + ["**/.opk-model-archive-*"]:
             self.assertIn(pattern, dockerignore)
         self.assertIn("**/.opk-model-archive-*/", (REPO_ROOT / ".gitignore").read_text().splitlines())

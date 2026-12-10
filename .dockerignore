@@ -127,6 +127,7 @@ docs/prepared-public/
 **/*.vgf.part
 config/models/licenses/
 config/models/pp-ocrv6-tiny-rec/characters.txt*
+config/models/nemotron-3-diarization/diar_config.json
 
 # Downloaded YAMNet archive contents (owned by scripts/download-models.py).
 config/models/yamnet-esc/yamnet.data*
