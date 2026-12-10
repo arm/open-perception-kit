@@ -275,6 +275,13 @@
               }
             }
           },
+
+          "preEmphasis": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+          },
+
           "pcmNormalization": {
             "oneOf": [
               {
@@ -335,6 +342,30 @@
                 "required": [
                   "logMel"
                 ]
+              }
+            }
+          },
+          {
+              "not": {
+              "required": ["logMel", "preEmphasis"]
+            }
+          },
+          {
+            "if": {
+              "required": ["preEmphasis"]
+            },
+            "then": {
+              "properties": {
+                "contextSampleCount": {
+                  "const": 0
+                },
+                "pcmNormalization": {
+                  "properties": {
+                    "kind": {
+                      "const": "none"
+                    }
+                  }
+                }
               }
             }
           },

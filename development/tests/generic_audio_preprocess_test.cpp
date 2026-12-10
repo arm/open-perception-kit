@@ -262,6 +262,159 @@ TEST(GenericAudioPreprocess, ExplicitSelectionAndCustomSource) {
     attrs.raw()["inputAudioTensorIndex"] = -2;
     EXPECT_FALSE(pre.configure(attrs));
 }
+TEST(GenericAudioPreprocess, PreEmphasisRejectsUnalignedOutputWithoutWriting) {
+    Inference inference;
+    alignas(float) std::array<uint8_t, 4 * sizeof(float) + 1> storage;
+    storage.fill(0xAB);
+    const auto original = storage;
+    inference.destinationOverride = storage.data() + 1;
+
+    opk::stdop::GenericAudioPreprocessOp pre;
+    opk::AttributeMap attrs;
+    attrs.set("preEmphasis", 0.97);
+    ASSERT_TRUE(pre.configure(attrs));
+    ASSERT_TRUE(pre.bind(0, {&pre, &inference}));
+
+    opk::PcmRingBuffer ring(4);
+    ASSERT_TRUE(ring.append(std::array<float, 4>{1.0f, 0.5f, 0.0f, -0.5f}));
+    opk::op::OpChainContext ctx;
+    ctx.pcmViews.emplace("pipelineAudioData", ring.view());
+    ctx.inferenceInfo.audio.hopSampleCount = 4;
+    EXPECT_FALSE(pre.process(ctx));
+    EXPECT_EQ(storage, original);
+
+    // Retry the same window with valid storage: the failed call must not advance history.
+    inference.destinationOverride = nullptr;
+    ASSERT_TRUE(pre.process(ctx));
+    EXPECT_FLOAT_EQ(inference.data[0], 1.0f);
+    EXPECT_NEAR(inference.data[1], -0.47f, 1e-6f);
+    EXPECT_NEAR(inference.data[2], -0.485f, 1e-6f);
+    EXPECT_FLOAT_EQ(inference.data[3], -0.5f);
+}
+
+TEST(GenericAudioPreprocess, PreEmphasisPreservesHistoryAndResetsAtDiscontinuity) {
+    Inference inference;
+    inference.model.inputs[0].shape = opk::Shape(1, 2);
+    inference.data.resize(2);
+    opk::stdop::GenericAudioPreprocessOp pre;
+    opk::AttributeMap attrs;
+    attrs.set("preEmphasis", 0.97);
+    ASSERT_TRUE(pre.configure(attrs));
+    ASSERT_TRUE(pre.bind(0, {&pre, &inference}));
+    EXPECT_EQ(pre.getRequiredAudioSamples(), 2u);
+
+    opk::PcmRingBuffer ring(4);
+    ASSERT_TRUE(ring.append(std::array<float, 2>{1.0f, 0.5f}));
+    const auto first = ring.latest(2);
+    ASSERT_TRUE(first);
+    opk::op::OpChainContext ctx;
+    ctx.inferenceInfo.audio.hopSampleCount = 2;
+    ctx.inferenceInfo.audio.discontinuity = false;
+    ctx.pcmViews.emplace("pipelineAudioData", *first);
+    ASSERT_TRUE(pre.process(ctx));
+    EXPECT_FLOAT_EQ(inference.data[0], 1.0f);
+    EXPECT_NEAR(inference.data[1], -0.47f, 1e-6f);
+
+    ASSERT_TRUE(ring.append(std::array<float, 2>{0.0f, -0.5f}));
+    const auto second = ring.latest(2);
+    ASSERT_TRUE(second);
+    ctx.pcmViews.insert_or_assign("pipelineAudioData", *second);
+    ASSERT_TRUE(pre.process(ctx));
+    // The predecessor is the original 0.5 sample, not the filtered -0.47 value.
+    EXPECT_NEAR(inference.data[0], -0.485f, 1e-6f);
+    EXPECT_FLOAT_EQ(inference.data[1], -0.5f);
+
+    // Replay the second window as the beginning of a new stream.
+    ctx.inferenceInfo.audio.discontinuity = true;
+    ASSERT_TRUE(pre.process(ctx));
+    EXPECT_FLOAT_EQ(inference.data[0], 0.0f);
+    EXPECT_FLOAT_EQ(inference.data[1], -0.5f);
+}
+
+TEST(GenericAudioPreprocess, PreEmphasisRejectsOverlappingCadenceWithoutAdvancingHistory) {
+    Inference inference;
+    inference.model.inputs[0].shape = opk::Shape(1, 2);
+    inference.data.resize(2);
+    opk::stdop::GenericAudioPreprocessOp pre;
+    opk::AttributeMap attrs;
+    attrs.set("preEmphasis", 0.97);
+    ASSERT_TRUE(pre.configure(attrs));
+    ASSERT_TRUE(pre.bind(0, {&pre, &inference}));
+
+    opk::PcmRingBuffer ring(4);
+    ASSERT_TRUE(ring.append(std::array<float, 4>{1.0f, 0.5f, 0.0f, -0.5f}));
+    const auto first = ring.window(0, 2);
+    const auto overlap = ring.window(1, 2);
+    const auto next = ring.window(2, 2);
+    ASSERT_TRUE(first);
+    ASSERT_TRUE(overlap);
+    ASSERT_TRUE(next);
+    opk::op::OpChainContext ctx;
+    ctx.inferenceInfo.audio.hopSampleCount = 2;
+    ctx.pcmViews.emplace("pipelineAudioData", *first);
+    ASSERT_TRUE(pre.process(ctx));
+    const auto previousOutput = inference.data;
+
+    // Reject an overlapping hop even when the supplied start position is otherwise valid.
+    ctx.pcmViews.insert_or_assign("pipelineAudioData", *next);
+    ctx.inferenceInfo.audio.hopSampleCount = 1;
+    EXPECT_FALSE(pre.process(ctx));
+    EXPECT_EQ(inference.data, previousOutput);
+
+    // A nominally valid hop must not allow an overlapping window position either.
+    ctx.inferenceInfo.audio.hopSampleCount = 2;
+    ctx.pcmViews.insert_or_assign("pipelineAudioData", *overlap);
+    EXPECT_FALSE(pre.process(ctx));
+    EXPECT_EQ(inference.data, previousOutput);
+
+    ctx.pcmViews.insert_or_assign("pipelineAudioData", *next);
+    ASSERT_TRUE(pre.process(ctx));
+    EXPECT_NEAR(inference.data[0], -0.485f, 1e-6f);
+    EXPECT_FLOAT_EQ(inference.data[1], -0.5f);
+}
+
+TEST(GenericAudioPreprocess, PreEmphasisRejectsPositionGapUnlessDiscontinuityIsSignaled) {
+    Inference inference;
+    inference.model.inputs[0].shape = opk::Shape(1, 2);
+    inference.data.resize(2);
+    opk::stdop::GenericAudioPreprocessOp pre;
+    opk::AttributeMap attrs;
+    attrs.set("preEmphasis", 0.97);
+    ASSERT_TRUE(pre.configure(attrs));
+    ASSERT_TRUE(pre.bind(0, {&pre, &inference}));
+
+    opk::PcmRingBuffer ring(5);
+    ASSERT_TRUE(ring.append(std::array<float, 5>{1.0f, 0.5f, 0.0f, -0.5f, 0.25f}));
+    const auto first = ring.window(0, 2);
+    const auto next = ring.window(2, 2);
+    const auto gap = ring.window(3, 2);
+    ASSERT_TRUE(first);
+    ASSERT_TRUE(next);
+    ASSERT_TRUE(gap);
+    opk::op::OpChainContext ctx;
+    ctx.inferenceInfo.audio.hopSampleCount = 2;
+    ctx.pcmViews.emplace("pipelineAudioData", *first);
+    ASSERT_TRUE(pre.process(ctx));
+    const auto previousOutput = inference.data;
+
+    ctx.pcmViews.insert_or_assign("pipelineAudioData", *gap);
+    EXPECT_FALSE(pre.process(ctx));
+    EXPECT_EQ(inference.data, previousOutput);
+
+    // The failed gap must preserve both the expected position and the original predecessor.
+    ctx.pcmViews.insert_or_assign("pipelineAudioData", *next);
+    ASSERT_TRUE(pre.process(ctx));
+    EXPECT_NEAR(inference.data[0], -0.485f, 1e-6f);
+    EXPECT_FLOAT_EQ(inference.data[1], -0.5f);
+
+    // Start another stream at the previously rejected window.
+    ctx.pcmViews.insert_or_assign("pipelineAudioData", *gap);
+    ctx.inferenceInfo.audio.discontinuity = true;
+    ASSERT_TRUE(pre.process(ctx));
+    EXPECT_FLOAT_EQ(inference.data[0], -0.5f);
+    EXPECT_NEAR(inference.data[1], 0.735f, 1e-6f);
+}
+
 TEST(GenericAudioPreprocess, PrependsContextAndResetsAtDiscontinuity) {
     Inference inference;
     opk::stdop::GenericAudioPreprocessOp pre;

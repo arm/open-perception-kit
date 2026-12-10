@@ -27,6 +27,8 @@ namespace opk::stdop {
 /// Attributes: inputAudioSourceName (pipelineAudioData), inputAudioTensorIndex
 /// (auto-detect a unique AudioPcm/AudioLogMel input when omitted or -1).
 /// contextSampleCount prepends retained history, zero-initialized on discontinuities.
+/// preEmphasis optionally filters PCM with a coefficient in [0,1]; requires contiguous,
+/// non-overlapping windows, Float32-aligned output and no context, normalization or logMel.
 /// logMel selects the configured HTK frontend; resampling remains owned by opkinfer.
 class GenericAudioPreprocessOp : public opk::op::Op, public opk::op::OpInterfaceAudioPreprocessor {
   public:

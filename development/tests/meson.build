@@ -989,12 +989,30 @@ test('smart_turn_parser_tests', smart_turn_parser_tests)
 
 generic_audio_preprocess_tests = executable(
   'generic_audio_preprocess_tests',
-  ['generic_audio_preprocess_test.cpp', '../ops-std/GenericAudioPreprocessOp.cpp', '../ops-std/preproc/GenericAudioTensorBuilder.cpp', '../ops-std/preproc/CpuLogMelSpectrogram.cpp'],
+  [
+    'generic_audio_preprocess_test.cpp', 
+    '../ops-std/GenericAudioPreprocessOp.cpp', 
+    '../ops-std/preproc/GenericAudioTensorBuilder.cpp', 
+    '../ops-std/preproc/CpuLogMelSpectrogram.cpp', 
+    '../ops-std/preproc/CpuPcmPreEmphasis.cpp'
+  ],
   include_directories : [common_include, include_directories('../ops-std')],
   dependencies : [gtest_main_dep, gtest_dep, opk_deps, gstfft_dep],
   link_with : [common],
 )
 test('generic_audio_preprocess_tests', generic_audio_preprocess_tests)
+
+cpu_pcm_pre_emphasis_tests = executable(
+  'cpu_pcm_pre_emphasis_tests',
+  [
+    'cpu_pcm_pre_emphasis_test.cpp',
+    '../ops-std/preproc/CpuPcmPreEmphasis.cpp',
+  ],
+  include_directories: [common_include, include_directories('../ops-std')],
+  dependencies: [gtest_main_dep, gtest_dep, opk_deps],
+  link_with: [common],
+)
+test('cpu_pcm_pre_emphasis_tests', cpu_pcm_pre_emphasis_tests)
 
 # Audio media boundary and GStreamer mapping lifetime.
 audio_frame_tests = executable(

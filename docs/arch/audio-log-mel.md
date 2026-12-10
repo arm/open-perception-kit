@@ -87,7 +87,8 @@ algorithm, implement this supported frontend family:
    inside it (floor of half the difference on the left). Generate its coefficients
    with Float32 phase and cosine arithmetic, consistent with the Float32 frontend.
 2. No waveform padding by default. Optional centered reflection pads half an FFT
-   on each side without repeating boundary samples. No dither or pre-emphasis.
+   on each side without repeating boundary samples. This native log-mel path has
+   no dither or pre-emphasis; PCM pre-emphasis is a separate option described below.
 3. Squared complex magnitude by default, or magnitude when configured, then
    HTK triangular mel filters over a configured frequency range,
    without filter-area normalization.
@@ -298,10 +299,79 @@ meson test -C development/build-active cpu_log_mel_spectrogram_tests --print-err
 The generator records its library versions in the header. Repeating generation
 and formatting with Torch/torchaudio 2.9.1 produced identical contents.
 
+## PCM pre-emphasis
+
+`GenericAudioPreprocess` accepts an optional numeric `preEmphasis` coefficient
+for Float32 `AudioPcm` model inputs. The coefficient must be finite and in the
+inclusive range `[0, 1]`; omission disables pre-emphasis. For example, use the
+following Op attributes for a coefficient of 0.97:
+
+```json
+{
+  "inputAudioTensorIndex": 0,
+  "preEmphasis": 0.97
+}
+```
+
+For original samples `x` and coefficient `a`, the prepared tensor contains
+`y[n] = x[n] - a * x[n-1]`. At the beginning of a stream, the first sample is
+unchanged. For subsequent contiguous windows, the first output sample uses the
+previous window's last **original**, not filtered, sample. Explicitly configuring
+zero produces unchanged sample values but still enables the pre-emphasis cadence
+and storage requirements.
+
+Pre-emphasis currently requires:
+
+- Complete, contiguous, non-overlapping windows: `audio-hop-samples` must equal
+  the scheduled PCM window length, or remain at its default of zero, which the
+  scheduler resolves to that length.
+- `contextSampleCount` omitted or zero.
+- `pcmNormalization` omitted or `{ "kind": "none" }`.
+- No `logMel` attribute. This option prepares waveform input for inference; it
+  does not add pre-emphasis to the native HTK log-mel frontend.
+
+Overlapping hops and unexpected sample-position gaps are rejected. A scheduler
+discontinuity starts fresh: the first sample is unchanged, and the successful
+window establishes new history. Rebinding or recreating the conversion also
+clears history. Rejected cadence or destination alignment does not advance
+history or modify the destination.
+
+The original PCM remains unchanged, and RMS continues to describe the original
+scheduled window. Pre-emphasis adds no samples, padding or timestamp offset.
+When preparing a model that also needs waveform padding, that padding must be
+handled separately, after pre-emphasis. This option alone does not implement
+Nemotron's frontend framing or lookahead.
+
+### Implementation and verification
+
+`GenericAudioTensorBuilder` owns the preceding sample and expected next sample
+position. It calls the stateless `CpuPcmPreEmphasis` helper, which accepts a
+read-only, possibly wrapped `PcmRingBuffer::View`, a caller-owned
+`std::span<float>` destination and an optional original predecessor sample.
+Input and output storage must not overlap. The helper allocates no output
+storage and processes both view segments in chronological order.
+
+Unlike the existing byte-copy PCM paths, pre-emphasis writes Float32 values
+directly. Its destination must support Float32 access and be aligned to
+`alignof(float)`; the builder checks alignment before constructing the typed
+output span. The helper requires one output element per input sample.
+
+The helper tests cover known values, split-window equivalence and ring-buffer
+wraparound. Integration tests cover retained history, discontinuity resets,
+unaligned output rejection, overlapping windows and position gaps. Run them in
+the OPK build environment with tests enabled:
+
+```bash
+meson test -C development/build-active \
+  cpu_pcm_pre_emphasis_tests generic_audio_preprocess_tests \
+  config_validator_tests --print-errorlogs
+```
+
 ## PCM window normalization
 
 OpChain 2.2 adds optional `pcmNormalization` to `GenericAudioPreprocess`.
-Omission or `{ "kind": "none" }` retains the raw PCM copy behavior.
+Omission or `{ "kind": "none" }` disables normalization; PCM is copied unchanged
+unless `preEmphasis` is enabled.
 `{ "kind": "window", "epsilon": 1e-10 }` subtracts the mean of the scheduled
 window and divides by `max(sample_stddev, epsilon)`, using N−1 variance and
 double-precision reductions. This is the waveform normalization required by

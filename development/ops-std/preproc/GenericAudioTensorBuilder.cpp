@@ -17,13 +17,16 @@
 
 #include "preproc/GenericAudioTensorBuilder.h"
 #include "preproc/CpuLogMelSpectrogram.h"
+#include "preproc/CpuPcmPreEmphasis.h"
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <cstring>
 #include <limits>
 #include <optional>
 #include <variant>
+#include <memory>
 
 namespace opk::stdop::preproc {
 namespace {
@@ -32,9 +35,14 @@ class PcmCopy {
   public:
     PcmCopy(const size_t sampleCount,
             const size_t contextSampleCount,
-            const double normalizationEpsilon)
+            const double normalizationEpsilon,
+            const std::optional<float> preEmphasisCoefficient)
         : sampleCount_(sampleCount), normalizationEpsilon_(normalizationEpsilon),
-          context_(contextSampleCount, 0.0f) {}
+          context_(contextSampleCount, 0.0f) {
+
+        if (preEmphasisCoefficient)
+            preEmphasis_.emplace(*preEmphasisCoefficient);
+    }
 
     size_t getRequiredAudioSamples() const {
         return sampleCount_ - context_.size();
@@ -53,6 +61,7 @@ class PcmCopy {
             return false;
         const auto first = pcm.first();
         const auto second = pcm.second();
+
         // The builder validates finite PCM and computes its RMS before conversion.
         if (normalizationEpsilon_ > 0) {
             // Double reductions avoid overflow for finite Float32 input. Read the
@@ -81,6 +90,31 @@ class PcmCopy {
                 }
             return true;
         }
+
+        if (preEmphasis_) {
+            // This path writes Float32 values directly; byte-copy paths below allow
+            // unaligned storage. Reject misalignment before constructing the typed span.
+            if (reinterpret_cast<std::uintptr_t>(destination.data()) % alignof(float) != 0)
+                return false;
+
+            if (hopSampleCount != getRequiredAudioSamples() ||
+                (!discontinuity && nextPosition_ && *nextPosition_ != pcm.beginPosition()))
+                return false;
+
+            auto *const output = reinterpret_cast<float *>(destination.data());
+            const std::span<float> outputSamples(output, pcm.size());
+            const auto precedingSample = discontinuity ? std::nullopt : previousSample_;
+
+            const auto result = preEmphasis_->process(pcm, outputSamples, precedingSample);
+            if (!result)
+                return false;
+
+            previousSample_ = second.empty() ? first.back() : second.back();
+            nextPosition_ = pcm.endPosition();
+
+            return true;
+        }
+
         if (!context_.empty()) {
             if (hopSampleCount != getRequiredAudioSamples() ||
                 (!discontinuity && nextPosition_ && *nextPosition_ != pcm.beginPosition()))
@@ -89,6 +123,7 @@ class PcmCopy {
                 std::fill(context_.begin(), context_.end(), 0.0f);
             std::memcpy(destination.data(), context_.data(), context_.size() * sizeof(float));
         }
+
         // Backend tensor storage need not be float-aligned.
         auto *const fresh = destination.data() + context_.size() * sizeof(float);
         if (!first.empty())
@@ -101,6 +136,8 @@ class PcmCopy {
                         context_.size() * sizeof(float));
             nextPosition_ = pcm.endPosition();
         }
+
+
         return true;
     }
 
@@ -108,7 +145,9 @@ class PcmCopy {
     size_t sampleCount_;
     double normalizationEpsilon_;
     std::vector<float> context_;
+    std::optional<CpuPcmPreEmphasis> preEmphasis_;
     std::optional<uint64_t> nextPosition_;
+    std::optional<float> previousSample_;
 };
 
 auto invalidConfiguration(const char *const message) {
@@ -253,6 +292,7 @@ opk::Result<void> validateTensor(const opk::ModelInput &input,
 struct PcmConversion {
     size_t contextSampleCount;
     double normalizationEpsilon = 0;
+    std::optional<float> preEmphasisCoefficient;
     std::unique_ptr<PcmCopy> kernel{};
 
     opk::Result<void> bind(const opk::ModelInput &input) {
@@ -263,7 +303,8 @@ struct PcmConversion {
             return invalidConfiguration("Audio context must fit within the fresh sample window");
         if (normalizationEpsilon > 0 && samples < 2)
             return invalidConfiguration("PCM window normalization requires at least two samples");
-        kernel = std::make_unique<PcmCopy>(samples, contextSampleCount, normalizationEpsilon);
+        kernel = std::make_unique<PcmCopy>(
+            samples, contextSampleCount, normalizationEpsilon, preEmphasisCoefficient);
         return {};
     }
 };
@@ -294,7 +335,7 @@ struct LogMelConversion {
 struct GenericAudioTensorBuilder::Impl {
     // Each alternative owns the configuration and kernel for one conversion contract.
     std::optional<std::variant<PcmConversion, LogMelConversion>> conversion{
-        PcmConversion{.contextSampleCount = 0}};
+        PcmConversion{.contextSampleCount = 0, .preEmphasisCoefficient = std::nullopt}};
 };
 
 GenericAudioTensorBuilder::GenericAudioTensorBuilder() : impl_(std::make_unique<Impl>()) {}
@@ -311,11 +352,17 @@ opk::Result<void> GenericAudioTensorBuilder::configure(const opk::AttributeMap &
         const auto config = readLogMelConfig(attributes);
         if (!config)
             return tl::unexpected(config.error());
+
+        if (attributes.contains("preEmphasis"))
+            return invalidConfiguration(
+                "preEmphasis currently supports only PCM tensor preparation");
+
         impl_->conversion.emplace(LogMelConversion{.config = *config});
     } else {
         const auto context = readPcmContext(attributes);
         if (!context)
             return tl::unexpected(context.error());
+
         double epsilon = 0;
         if (attributes.contains("pcmNormalization")) {
             const auto normalization = attributes.getObjectOrNull("pcmNormalization");
@@ -323,6 +370,7 @@ opk::Result<void> GenericAudioTensorBuilder::configure(const opk::AttributeMap &
                 !normalization->at("kind").isString())
                 return invalidConfiguration("pcmNormalization requires an object with a kind");
             const auto &kind = normalization->getString("kind");
+
             if (kind == "window") {
                 if (normalization->raw().size() != 2 || !isNumber(*normalization, "epsilon"))
                     return invalidConfiguration("PCM window normalization requires only epsilon");
@@ -333,9 +381,30 @@ opk::Result<void> GenericAudioTensorBuilder::configure(const opk::AttributeMap &
             } else if (kind != "none" || normalization->raw().size() != 1) {
                 return invalidConfiguration("Invalid pcmNormalization kind or parameters");
             }
+
         }
-        impl_->conversion.emplace(
-            PcmConversion{.contextSampleCount = *context, .normalizationEpsilon = epsilon});
+
+        std::optional<float> preEmphasisCoefficient;
+        if (attributes.contains("preEmphasis")) {
+            if (!isNumber(attributes, "preEmphasis"))
+                return invalidConfiguration("preEmphasis must be a number");
+
+            const double coefficient = attributes.getDouble("preEmphasis");
+            if (!std::isfinite(coefficient) || coefficient < 0 || coefficient > 1)
+                return invalidConfiguration("preEmphasis must be finite and between zero and one");
+
+            if (*context != 0 || epsilon > 0)
+                return invalidConfiguration(
+                    "preEmphasis does not yet support PCM context or window normalization");
+
+            preEmphasisCoefficient = static_cast<float>(coefficient);
+        }
+
+        impl_->conversion.emplace(PcmConversion{
+            .contextSampleCount = *context,
+            .normalizationEpsilon = epsilon,
+            .preEmphasisCoefficient = preEmphasisCoefficient,
+        });
     }
     return {};
 }

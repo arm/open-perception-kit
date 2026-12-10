@@ -477,6 +477,49 @@ TEST(ConfigValidator, SemanticsRejectEmbeddedNullAtRuntimeStringBoundaries) {
     EXPECT_TRUE(hasRule(modelDescriptorResult.error(), "opchain.v2.model-descriptor-control"));
 }
 
+TEST(ConfigValidator, PcmPreEmphasisContract) {
+    nlohmann::json document{
+        {"version", "2.4.0"},
+        {"name", "pcm-pre-emphasis"},
+        {"description", "Pre-emphasize scheduled PCM windows"},
+        {"ops", {{{"id", "opk-std-ops/GenericAudioPreprocess"},
+                   {"attributes", nlohmann::json::object()}}}}};
+    auto &attributes = document["ops"][0]["attributes"];
+    EXPECT_TRUE(opk::config::validateOpChainJson(document.dump()));
+    for (const double coefficient : {0.0, 0.97, 1.0}) {
+        attributes["preEmphasis"] = coefficient;
+        EXPECT_TRUE(opk::config::validateOpChainJson(document.dump()));
+    }
+    for (const auto &invalid : {nlohmann::json(-0.1), nlohmann::json(1.1),
+                               nlohmann::json("0.97"), nlohmann::json(true),
+                               nlohmann::json(nullptr)}) {
+        attributes["preEmphasis"] = invalid;
+        EXPECT_FALSE(opk::config::validateOpChainJson(document.dump()));
+    }
+    attributes["preEmphasis"] = 0.97;
+    attributes["contextSampleCount"] = 0;
+    attributes["pcmNormalization"] = {{"kind", "none"}};
+    EXPECT_TRUE(opk::config::validateOpChainJson(document.dump()));
+    attributes["contextSampleCount"] = 1;
+    EXPECT_FALSE(opk::config::validateOpChainJson(document.dump()));
+    attributes["contextSampleCount"] = 0;
+    attributes["pcmNormalization"] = {{"kind", "window"}, {"epsilon", 1e-10}};
+    EXPECT_FALSE(opk::config::validateOpChainJson(document.dump()));
+    attributes.erase("preEmphasis");
+    EXPECT_TRUE(opk::config::validateOpChainJson(document.dump()));
+
+    // A valid native log-mel configuration must fail only when pre-emphasis is added.
+    attributes = {{"logMel", {
+        {"windowSampleCount", 512}, {"fftSize", 512}, {"windowLengthSamples", 400},
+        {"frameHopSamples", 160}, {"minFrequencyHz", 0}, {"maxFrequencyHz", 8000},
+        {"logOffset", 1e-7}, {"layout", "time-major"},
+        {"normalization", {{"kind", "none"}}}
+    }}};
+    EXPECT_TRUE(opk::config::validateOpChainJson(document.dump()));
+    attributes["preEmphasis"] = 0.97;
+    EXPECT_FALSE(opk::config::validateOpChainJson(document.dump()));
+}
+
 TEST(ConfigValidator, PcmWindowNormalizationContract) {
     nlohmann::json document{
         {"version", "2.2.0"},

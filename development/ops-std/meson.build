@@ -49,6 +49,7 @@ stdops = shared_module(
     'postproc/PitchEstimationParser.cpp',
 
     'preproc/CpuLogMelSpectrogram.cpp',
+    'preproc/CpuPcmPreEmphasis.cpp',
     'preproc/GenericAudioTensorBuilder.cpp',
     'preproc/GenericImageTensorBuilder.cpp',
     'preproc/CpuImageKernels.cpp',
