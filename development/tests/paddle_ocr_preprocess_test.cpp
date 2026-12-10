@@ -529,17 +529,135 @@ TEST(ExecutionSelection, VendorImageWriterRequiresGpuDeviceInterface) {
     EXPECT_TRUE(gpu.prepareDevice(writer, opk::op::StageRole::IntermediateProcess));
 }
 
+class GenericImagePreprocess : public ::testing::Test {
+  protected:
+    void SetUp() override {
+        const auto loaded = operation.bind("opk-std-ops", "GenericImagePreprocess");
+        ASSERT_TRUE(loaded) << loaded.error().info;
+        inference.instanceId = "detector";
+        inference.model.inputs.front() = {};
+        inference.model.inputs.front().dataKind = opk::DataKind::ImageRgbChw;
+        inference.model.inputs.front().shape = opk::Shape(1, 3, 2, 3);
+    }
+
+    FakeInference inference;
+    opk::op::OpRef operation;
+    opk::op::OpChainContext context;
+};
+
+TEST_F(GenericImagePreprocess, SkipsUnwritableDestinationOnlyDuringDiscovery) {
+    auto bgra = inference.model.inputs.front();
+    bgra.dataKind = opk::DataKind::ImageBgraHwc;
+    bgra.shape = opk::Shape(1, 4, 4, 4);
+    inference.model.inputs.insert(inference.model.inputs.begin(), bgra);
+    for (const auto *const sampling : {"nearest", "bilinear"}) {
+        opk::AttributeMap attributes;
+        attributes.set("sampling", sampling);
+        ASSERT_TRUE(operation->configure(attributes));
+        ASSERT_TRUE(operation->bind(0, {operation.operator->(), &inference}));
+        EXPECT_EQ(operation->as<opk::op::OpInterfaceImageInputPreprocessor>()
+                      ->getImageInputBinding()
+                      .tensorIndices.front(),
+                  1U);
+        attributes.set("inputImageTensorIndex", int64_t{0});
+        ASSERT_TRUE(operation->configure(attributes));
+        EXPECT_FALSE(operation->bind(0, {operation.operator->(), &inference}));
+    }
+}
+
+TEST_F(GenericImagePreprocess, CropsPaddedRowsAndPublishesMatchingGeometry) {
+    // The Op owns crop byte offsets and metadata outside the interpolation kernels.
+    constexpr size_t stride = 20;
+    constexpr size_t pixelsPerRow = 4;
+    std::vector<uint8_t> bytes(stride * 4, 255);
+    for (size_t y = 0; y < 4; ++y) {
+        for (size_t x = 0; x < pixelsPerRow; ++x) {
+            const size_t offset = y * stride + x * 4;
+            for (size_t channel = 0; channel < 3; ++channel) {
+                bytes[offset + channel] = static_cast<uint8_t>(16 * y + 4 * x + channel);
+            }
+        }
+    }
+    context.videoFrames["pipelineVideoFrame"] = opk::mediaio::PixelBufferVideoFrame::take(
+        std::move(bytes), pixelsPerRow, 4, opk::RawImagePixelFormat::Bgra, stride);
+    for (const std::string sampling : {"", "nearest", "bilinear"}) {
+        SCOPED_TRACE(sampling);
+        opk::AttributeMap attributes;
+        if (!sampling.empty()) {
+            attributes.set("sampling", sampling);
+        }
+        ASSERT_TRUE(operation->configure(attributes));
+        ASSERT_TRUE(operation->bind(0, {operation.operator->(), &inference}));
+        context.inferenceImageCrops = {{1, 1, 2, 2}};
+        context.inferenceImageCropIds = {123U};
+        ASSERT_TRUE(operation->process(context));
+        const auto &image = context.inferenceInfo.image;
+        EXPECT_EQ(image.cropX, 1U);
+        EXPECT_EQ(image.cropY, 1U);
+        EXPECT_EQ(image.width, 2U);
+        EXPECT_EQ(image.height, 2U);
+        EXPECT_EQ(image.frameWidth, 4U);
+        EXPECT_EQ(image.frameHeight, 4U);
+        EXPECT_EQ(image.modelWidth, 3U);
+        EXPECT_EQ(image.modelHeight, 2U);
+        EXPECT_EQ(image.letterboxLeft + image.letterboxRight + image.letterboxTop +
+                      image.letterboxBottom,
+                  0U);
+        EXPECT_EQ(context.inferenceInfo.parentId, 123U);
+        for (size_t channel = 0; channel < 3; ++channel) {
+            const std::array<size_t, 3> columns{0, sampling == "bilinear" ? 2U : 0U, 4};
+            for (size_t y = 0; y < 2; ++y) {
+                for (size_t x = 0; x < columns.size(); ++x) {
+                    const float expected =
+                        static_cast<float>(20 + 16 * y + columns[x] + (2 - channel)) / 255.0F;
+                    EXPECT_FLOAT_EQ(inference.at(channel, x, y), expected);
+                }
+            }
+        }
+    }
+}
+
+TEST_F(GenericImagePreprocess, ReportsUnsupportedBilinearSourceBeforeCropValidation) {
+    context.videoFrames["pipelineVideoFrame"] = opk::mediaio::PixelBufferVideoFrame::take(
+        std::vector<uint8_t>(16, 0), 4, 2, opk::RawImagePixelFormat::Yuy2);
+    ASSERT_NE(context.videoFrames.at("pipelineVideoFrame"), nullptr);
+    opk::AttributeMap attributes;
+    attributes.set("sampling", "bilinear");
+    ASSERT_TRUE(operation->configure(attributes));
+    ASSERT_TRUE(operation->bind(0, {operation.operator->(), &inference}));
+    context.inferenceImageCrops = {{0, 0, 4, 2}};
+    context.inferenceImageCropIds = {123U};
+    const auto result = operation->process(context);
+    ASSERT_FALSE(result);
+    EXPECT_NE(result.error().info.find("Yuy2"), std::string::npos);
+}
+
 #ifdef OPK_GPU_OPS
 TEST(ImagePreprocessRoles, GpuReplacementExposesSelectedImageBindingWithoutDeviceSetup) {
-    opk::op::OpRef operation;
-    const auto loaded = operation.bind(OPK_GPU_OPS, "GenericImagePreprocess");
+    opk::op::ExecutionSelection cpu(opk::op::ExecutionMode::Cpu);
+    auto cpuOp = cpu.loadOperation("opk-std-ops", "GenericImagePreprocess", "preprocess");
+    ASSERT_TRUE(cpuOp) << cpuOp.error().info;
+    opk::AttributeMap nearest;
+    nearest.set("sampling", "nearest");
+    ASSERT_TRUE((*cpuOp)->configure({}));
+    ASSERT_TRUE((*cpuOp)->configure(nearest));
+
+    opk::op::ExecutionSelection gpu(opk::op::ExecutionMode::Gpu);
+    auto loaded = gpu.loadOperation("opk-std-ops", "GenericImagePreprocess", "preprocess");
     ASSERT_TRUE(loaded) << loaded.error().info;
+    auto &operation = *loaded;
     EXPECT_TRUE(operation->supportsStageRole(opk::op::StageRole::ImagePreprocess));
     EXPECT_FALSE(operation->supportsStageRole(opk::op::StageRole::Inference));
     EXPECT_FALSE(operation->supportsStageRole(opk::op::StageRole::Controller));
     opk::AttributeMap attributes;
     attributes.set("inputImageSourceName", "reference");
     attributes.set("inputImageTensorIndex", int64_t{0});
+    ASSERT_TRUE(operation->configure(attributes));
+    attributes.set("sampling", "bilinear");
+    const auto bilinear = operation->configure(attributes);
+    ASSERT_FALSE(bilinear);
+    EXPECT_NE(bilinear.error().info.find("CPU"), std::string::npos);
+    attributes.set("sampling", "nearest");
     ASSERT_TRUE(operation->configure(attributes));
     FakeInference inference;
     inference.instanceId = "detector";
@@ -554,5 +672,14 @@ TEST(ImagePreprocessRoles, GpuReplacementExposesSelectedImageBindingWithoutDevic
     EXPECT_EQ(binding.tensorIndices[0], 0);
     ASSERT_TRUE(operation->configure(attributes));
     EXPECT_TRUE(image->getImageInputBinding().inferenceInstance.empty());
+
+    auto bgra = inference.model.inputs.front();
+    bgra.dataKind = opk::DataKind::ImageBgraHwc;
+    bgra.shape = opk::Shape(1, 4, 4, 4);
+    inference.model.inputs.insert(inference.model.inputs.begin(), bgra);
+    EXPECT_FALSE(operation->bind(0, {operation.operator->(), &inference}));
+    ASSERT_TRUE(operation->configure({}));
+    ASSERT_TRUE(operation->bind(0, {operation.operator->(), &inference}));
+    EXPECT_EQ(image->getImageInputBinding().tensorIndices.front(), 1U);
 }
 #endif

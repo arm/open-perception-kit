@@ -183,7 +183,7 @@ opk-ci --config-schema-check
 ```
 
 These JSON contracts use `MAJOR.MINOR.PATCH` strings. New Model files use `"version": "2.0.0"` and new OpChain files
-use `"version": "3.0.0"`; pipeline presets use `"1.0.0"`. Increment an existing file's patch whenever editing it
+use `"version": "3.0.0"` for the base role contract and `"version": "3.1.0"` when selecting image sampling; pipeline presets use `"1.0.0"`. Increment an existing file's patch whenever editing it
 within the same major/minor contract. Major mismatches fail, minor mismatches
 warn and continue, and patch differences are ignored at runtime. See
 [Configuration Compatibility](../concepts/configuration-compatibility.md) for
@@ -215,6 +215,8 @@ artifacts are not interchangeable. If this metadata is omitted, the browser fall
 internal `name` without guessing missing details.
 
 This is the main runtime interface you should use by default when onboarding a model. In the normal path, you do not start by changing `opkinfer` or adding a new Op. You start by describing the chain with `opchain.json` and by selecting the parser that turns model outputs into structured runtime results.
+
+Generic image preprocessing defaults to nearest-neighbour sampling. With CPU `"sampling": "bilinear"`, supply packed RGB or BGRA frames and a Float32 RGB/BGR image tensor. For a YUV camera stream, insert `videoconvert ! video/x-raw,format=BGRA` upstream of `opkinfer`. A nonempty letterboxed crop retains at least one pixel along each axis. GPU preprocessing accepts omitted or explicit `"nearest"`.
 
 A minimal model opchain typically looks like this:
 

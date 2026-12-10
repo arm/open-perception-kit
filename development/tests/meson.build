@@ -510,10 +510,13 @@ runtime_pipeline_tests = executable(
   link_with : [opk_runtime, common],
 )
 
+image_preprocess_role_env = environment()
+image_preprocess_role_env.prepend('LD_LIBRARY_PATH', fs.parent(stdops.full_path()))
 image_preprocess_role_args = []
-image_preprocess_role_dependencies = []
+image_preprocess_role_dependencies = [stdops]
 if gpu_enabled
-  image_preprocess_role_args += ['-DOPK_GPU_OPS="@0@"'.format(gpuops.full_path())]
+  image_preprocess_role_env.prepend('LD_LIBRARY_PATH', fs.parent(gpuops.full_path()))
+  image_preprocess_role_args += ['-DOPK_GPU_OPS']
   image_preprocess_role_dependencies += [gpuops]
 endif
 
@@ -903,7 +906,8 @@ if mlwl_enabled
   )
 endif
 test('image_conversion_oracle_test', image_conversion_oracle_test)
-test('paddle_ocr_preprocess_tests', paddle_ocr_preprocess_tests, depends : image_preprocess_role_dependencies)
+test('paddle_ocr_preprocess_tests', paddle_ocr_preprocess_tests,
+  depends : image_preprocess_role_dependencies, env : image_preprocess_role_env)
 test('paddle_ocr_parser_tests', paddle_ocr_parser_tests)
 test(
   'python_guest_script_executor_tests',
@@ -1067,3 +1071,12 @@ test('voice_pipeline_cli', python,
   args: [files('voice_pipeline_cli_test.py'), voice_pipeline.full_path()],
   depends: voice_pipeline,
 )
+
+image_resize_tests = executable(
+  'image_resize_tests',
+  ['image_resize_test.cpp'],
+  include_directories : [common_include],
+  dependencies : [gtest_main_dep, gtest_dep, opk_deps],
+  link_with : [common],
+)
+test('image_resize_tests', image_resize_tests)

@@ -28,6 +28,8 @@ namespace opk::stdop::preproc {
  */
 struct GenericImageTensorBuilder : public opk::TensorBuilder {
 
+    static bool supportsDestination(const DataKind kind, const Dtype type);
+
     /**
      * @brief Builds destination image tensor content from the source image descriptor.
      * @param setup Source and destination image layout descriptors used for conversion.

@@ -48,7 +48,7 @@ opk::op::OpChainDescriptor builtInStage() {
 TEST(ConfigValidator, SileroAudioPreservesOpChainVersion) {
     const auto supported = opk::config::supportedOpChainVersion();
     ASSERT_TRUE(supported) << supported.error().toText();
-    EXPECT_EQ(*supported, "3.0.0");
+    EXPECT_EQ(*supported, "3.1.0");
 
     const auto path =
         std::filesystem::path{OPK_REPOSITORY_ROOT} / "config/models/silero-vad/opchain.json";
@@ -331,7 +331,7 @@ TEST(ConfigValidator, OpChainProjectionClearsOmittedAttributes) {
 TEST(ConfigValidator, OpChainSchemaValidatesRegisteredParserContracts) {
     const auto supportedVersion = opk::config::supportedOpChainVersion();
     ASSERT_TRUE(supportedVersion) << supportedVersion.error().toText();
-    EXPECT_EQ(*supportedVersion, "3.0.0");
+    EXPECT_EQ(*supportedVersion, "3.1.0");
 
     nlohmann::json document{
         {"version", "3.0.0"},
@@ -711,6 +711,23 @@ TEST(ConfigValidator, OpChainV3ValidatesEffectiveThresholdOrder) {
     attributes.set("thresholdLow", 0.6);
     attributes.set("thresholdHigh", 0.8);
     EXPECT_TRUE(opk::config::validateOpChainSemantics(descriptor).ok());
+}
+
+TEST(ConfigValidator, GenericImageSamplingAcceptsNearestAndBilinear) {
+    const auto path =
+        std::filesystem::path{OPK_REPOSITORY_ROOT} / "config/models/ultraface-rfb-320/opchain.json";
+    std::ifstream input(path);
+    ASSERT_TRUE(input);
+    auto document = nlohmann::json::parse(input);
+    EXPECT_FALSE(document["ops"][1]["attributes"].contains("sampling"));
+    ASSERT_TRUE(opk::config::validateOpChainJson(document.dump(), path.string()));
+    document["version"] = "3.1.0";
+    for (const auto *const sampling : {"nearest", "bilinear"}) {
+        document["ops"][1]["attributes"]["sampling"] = sampling;
+        EXPECT_TRUE(opk::config::validateOpChainJson(document.dump(), path.string()));
+    }
+    document["ops"][1]["attributes"]["sampling"] = "unknown";
+    EXPECT_FALSE(opk::config::validateOpChainJson(document.dump(), path.string()));
 }
 
 } // namespace
