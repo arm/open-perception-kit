@@ -6,5 +6,18 @@
   "onnxruntime-sha256-aarch64": "5317505e2da99be65f8e2775ba3c2afd6d2961fd78aba1bd8f56159f48820c78",
   "onnxruntime-sha256-nuget": "6871ccbc97f3d5bdb4095a1dcec33aa78d56f6ed8de5980ef5fa1d9f2e7c679a",
   "gst-python": "1.24.12",
-  "gst-python-sha256": "d679e2ca3e655a7328627c4670c324fc22f588d2cb8ecd2fa7a6a42df51132cc"
+  "gst-python-sha256": "d679e2ca3e655a7328627c4670c324fc22f588d2cb8ecd2fa7a6a42df51132cc",
+  "pygobject": {
+    "name": "pygobject",
+    "version": "3.58.1",
+    "filename": "pygobject-3.58.1.tar.gz",
+    "url": "https://files.pythonhosted.org/packages/65/1e/d590f82e14db75945b03f6b63e0f19662e0340babd8f574fdb1bb5a015e2/pygobject-3.58.1.tar.gz",
+    "sha256": "4c80598ade17fbaa7798e01a25d0bf29ce109740786026a074c5c62bb3e79d23",
+    "patches": [
+      {
+        "file": "patches/pygobject-set-property-gil.patch",
+        "reason": "Release the GIL while native property setters wait for Python callbacks."
+      }
+    ]
+  }
 }

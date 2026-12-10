@@ -22,8 +22,9 @@ from pathlib import Path
 import subprocess
 import sys
 import sysconfig
-import tarfile
 import tempfile
+
+from dependency_patches import prepare_sources, stage_patches
 
 
 def install(requirements: Path) -> None:
@@ -39,18 +40,9 @@ def install(requirements: Path) -> None:
             if hashlib.file_digest(source, "sha256").hexdigest() != lock["gst-python-sha256"]:
                 raise ValueError(f"SHA-256 mismatch for {archive.name}")
         subprocess.run(["tar", "-xf", archive, "-C", root], check=True)
-        pip = [sys.executable, "-m", "pip"]
-        constraints = ["-c", requirements / "build.txt"]
-        subprocess.run([*pip, "download", "--no-deps", "--no-binary=PyGObject",
-                        *constraints, "--dest", root, "PyGObject"], check=True)
-        with tarfile.open(next(root.glob("pygobject-*.tar.gz"))) as sdist:
-            sdist.extractall(root, filter="data")
-        source_dir = next(root.glob("pygobject-*/pyproject.toml")).parent
-        patch = requirements / "patches/pygobject-set-property-gil.patch"
-        with patch.open("rb") as changes:
-            subprocess.run(["patch", "--batch", "--forward", "--fuzz=0", "-p1"],
-                           cwd=source_dir, stdin=changes, check=True)
-        subprocess.run([*pip, "install", "--no-cache-dir", *constraints, source_dir], check=True)
+        sources, patches = prepare_sources({"pygobject": lock["pygobject"]}, root, requirements)
+        subprocess.run([sys.executable, "-m", "pip", "install", "--no-cache-dir",
+                        "-c", requirements / "build.txt", sources["pygobject"]], check=True)
         overrides = Path(sysconfig.get_path("platlib")) / "gi/overrides"
         build = root / "build"
         subprocess.run(["meson", "setup", build, root / name, f"--prefix={prefix}",
@@ -61,7 +53,14 @@ def install(requirements: Path) -> None:
         subprocess.run(["install", "-Dm644", root / name / "COPYING", doc / "gst-python/COPYING"], check=True)
         subprocess.run(["install", "-Dm644", "/usr/share/doc/python-gi-dev/copyright",
                         doc / "pygobject/copyright"], check=True)
-        subprocess.run(["install", "-Dm644", patch, doc / "pygobject" / patch.name], check=True)
+        notices = doc / "pygobject"
+        with tempfile.TemporaryDirectory(dir=notices) as staging:
+            staged = Path(staging)
+            stage_patches(patches, staged, requirements)
+            if (notices / "patches").exists():
+                (notices / "patches").rename(staged / "previous")
+            (staged / "patches").rename(notices / "patches")
+            (staged / "patches.json").replace(notices / "patches.json")
 
 
 if __name__ == "__main__":

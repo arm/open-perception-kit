@@ -54,6 +54,10 @@ Check patch application without compiling (replace `example.json` with your desc
 python3 scripts/private/dependency_patches.py requirements/example.json
 ```
 
+For PyGObject, update the pin in `requirements/build.txt` and the matching
+source archive in `requirements/build.json`. Check that descriptor with the
+command above. The binding venv ships the receipt in `share/doc/pygobject/patches.json`.
+
 Recheck patches when updating a source pin; remove fixes already present upstream.
 Changing a patch requires rebuilding the dependency. Successful application does
 not prove build or runtime correctness. Packaged diffs retain the same visibility

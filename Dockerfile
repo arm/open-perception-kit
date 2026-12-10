@@ -247,6 +247,12 @@ FROM opk-python-tools AS opk-release-sources
 RUN --network=none --mount=type=bind,target=/source,readonly \
   python3 /source/scripts/private/copy-without-models.py /source /work
 
+FROM scratch AS opk-gst-build-inputs
+COPY requirements/build.json requirements/build.txt requirements/common.txt requirements/meson.txt /requirements/
+COPY requirements/patches/pygobject-set-property-gil.patch /requirements/patches/
+COPY scripts/private/install-gst-python.py scripts/private/dependency_patches.py /scripts/private/
+COPY tools/perception/artifacts.py tools/perception/release_common.py tools/perception/sdk_config.py /tools/perception/
+
 # Development base extends the shared native build tooling. OPK source and build
 # outputs come from the mounted checkout, not from this image.
 FROM opk-build-base AS opk-dev-base
@@ -384,10 +390,8 @@ RUN set -eux; \
   test -p /tmp/opkcomm || mkfifo --mode=640 /tmp/opkcomm; \
   chown "${USERNAME}" /tmp/opkcomm
 
-COPY requirements/build.json requirements/build.txt requirements/common.txt requirements/meson.txt \
-  scripts/private/install-gst-python.py /tmp/opk-gst/
-COPY requirements/patches/pygobject-set-property-gil.patch /tmp/opk-gst/patches/
-RUN /opt/opk-venvs/devtools/bin/python /tmp/opk-gst/install-gst-python.py /tmp/opk-gst && rm -rf /tmp/opk-gst
+RUN --mount=from=opk-gst-build-inputs,target=/source \
+    /opt/opk-venvs/devtools/bin/python /source/scripts/private/install-gst-python.py /source/requirements
 
 COPY tools/opk-ci /tmp/opk-tools/opk-ci
 COPY tools/plumber /tmp/opk-tools/plumber
@@ -653,14 +657,12 @@ WORKDIR /work
 FROM ${UV_BASE} AS opk-gst-python
 RUN --mount=from=opk-python-lock,source=/selection,target=/selection \
   apt-get update && xargs -a /selection/dev-debs apt-get install -y --no-install-recommends \
-    ca-certificates curl xz-utils build-essential meson pkg-config libcairo2-dev libgirepository-2.0-dev \
+    ca-certificates curl xz-utils git build-essential meson pkg-config libcairo2-dev libgirepository-2.0-dev \
     python-gi-dev libgstreamer-plugins-base1.0-dev && rm -rf /var/lib/apt/lists/* && \
   UV_PYTHON_INSTALL_DIR=/opt/python/managed uv venv --seed --python "$(cat /selection/python)" /opt/python/env
 ENV PATH=/opt/python/env/bin:${PATH}
-COPY requirements/build.json requirements/build.txt requirements/common.txt requirements/meson.txt \
-  scripts/private/install-gst-python.py /tmp/opk-gst/
-COPY requirements/patches/pygobject-set-property-gil.patch /tmp/opk-gst/patches/
-RUN /opt/python/env/bin/python /tmp/opk-gst/install-gst-python.py /tmp/opk-gst && rm -rf /tmp/opk-gst
+RUN --mount=from=opk-gst-build-inputs,target=/source \
+    python /source/scripts/private/install-gst-python.py /source/requirements
 
 FROM debian:trixie-slim AS opk-gstreamer-runtime-base
 
