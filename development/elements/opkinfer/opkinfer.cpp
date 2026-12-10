@@ -598,6 +598,7 @@ static gboolean gst_opkinfer_src_event(GstBaseTransform *selfInParentType, GstEv
                                         ? self->adaptive.observe(*sample, gst_util_get_timestamp())
                                         : std::nullopt;
             const guint currentN = self->adaptive.currentN();
+            const bool frozen = self->adaptive.frozen();
             if (adjustment)
                 ++self->qosGeneration;
             GST_OBJECT_UNLOCK(self);
@@ -618,12 +619,13 @@ static gboolean gst_opkinfer_src_event(GstBaseTransform *selfInParentType, GstEv
                     reason = "rolling back recovery trial after six inconclusive windows";
                     break;
                 }
-                opk::log::info("{}: adaptive inference N {} -> {} at {:.2f} sink-input FPS ({})",
+                opk::log::info("{}: adaptive inference N {} -> {} at {:.2f} sink-input FPS ({}{})",
                                GST_ELEMENT_NAME(self),
                                previousN,
                                currentN,
                                sample->fps(),
-                               reason);
+                               reason,
+                               frozen ? ". Automatic cadence frozen after two failed trials" : "");
             }
             if (consume) {
                 gst_event_unref(event);

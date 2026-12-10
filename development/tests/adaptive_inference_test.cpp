@@ -55,7 +55,7 @@ class AdaptiveInferenceTest : public testing::Test {
     }
 
     std::optional<Adjustment>
-    headroom(const guint window, const guint64 fps = 24, const guint inferenceMs = 36) {
+    headroom(const guint window, const guint64 fps = 24, const guint inferenceMs = 32) {
         frame(boundary(window), GST_MSECOND, inferenceMs * GST_MSECOND);
         return sample(window, fps);
     }
@@ -133,6 +133,21 @@ TEST_F(AdaptiveInferenceTest, OccupancyUsesOnlyTheOverlapIncludingInFlightInfere
     EXPECT_EQ(sample(1, 20), Adjustment::SustainedPressure); // 800 ms again.
 }
 
+TEST_F(AdaptiveInferenceTest, RecoveryRequiresThreeWindowsWithinEightyPercentBudget) {
+    policy.targetFps = 25.0;
+    reachStrideTwo();
+    constexpr auto budget = 32 * GST_MSECOND; // 80% of the 40 ms frame budget.
+    for (guint window = 2; window < 7; ++window) {
+        const auto cost = budget + (window == 4 ? 1 : 0);
+        frame(boundary(window), GST_MSECOND, cost - GST_MSECOND);
+        EXPECT_FALSE(sample(window, 25));
+        EXPECT_EQ(policy.currentN(), 2u);
+    }
+    frame(boundary(7), GST_MSECOND, budget - GST_MSECOND);
+    EXPECT_EQ(sample(7, 25), Adjustment::TrialStarted);
+    EXPECT_EQ(policy.currentN(), 1u);
+}
+
 TEST_F(AdaptiveInferenceTest, RecoveryUsesIncrementalInferenceAndAllFrameOverhead) {
     EXPECT_FALSE(overloaded(0));
     EXPECT_EQ(overloaded(1), Adjustment::SustainedPressure);
@@ -140,29 +155,30 @@ TEST_F(AdaptiveInferenceTest, RecoveryUsesIncrementalInferenceAndAllFrameOverhea
     EXPECT_EQ(overloaded(3), Adjustment::SustainedPressure);
     EXPECT_EQ(policy.currentN(), 3u);
 
-    // At N=2, projected cost = (4 + 12) / 2 + 60 / 2 = 38 ms.
-    // The 90% budget at 24 FPS is 37.5 ms.
-    frame(boundary(4), 4 * GST_MSECOND, 60 * GST_MSECOND);
-    frame(boundary(4) + 100 * GST_MSECOND, 12 * GST_MSECOND);
-    EXPECT_FALSE(sample(4, 24));
-    frame(boundary(5), 4 * GST_MSECOND, 60 * GST_MSECOND);
-    frame(boundary(5) + 100 * GST_MSECOND, 10 * GST_MSECOND);
-    EXPECT_FALSE(sample(5, 24));
-    EXPECT_FALSE(headroom(6, 23));
-    EXPECT_FALSE(headroom(7));
-    EXPECT_FALSE(sample(8, 24)); // No completed inference in this window.
+    // At N=2, projected cost is 33 ms with 8 ms of overhead on the skipped
+    // frame and 34 ms with 10 ms. At 24 FPS the 80% budget is about 33.3 ms.
+    for (guint window = 4; window < 7; ++window) {
+        frame(boundary(window), 4 * GST_MSECOND, 54 * GST_MSECOND);
+        frame(boundary(window) + 100 * GST_MSECOND, (window == 6 ? 10 : 8) * GST_MSECOND);
+        EXPECT_FALSE(sample(window, 24));
+    }
+    EXPECT_FALSE(headroom(7, 23));
+    EXPECT_FALSE(headroom(8));
     EXPECT_FALSE(headroom(9));
-    EXPECT_FALSE(headroom(10));
-    EXPECT_EQ(headroom(11), Adjustment::TrialStarted);
-    for (guint window = 12; window < 15; ++window)
+    EXPECT_FALSE(sample(10, 24)); // No completed inference in this window.
+    EXPECT_FALSE(headroom(11));
+    EXPECT_FALSE(headroom(12));
+    EXPECT_EQ(headroom(13), Adjustment::TrialStarted);
+    for (guint window = 14; window < 17; ++window)
         EXPECT_FALSE(sample(window, 24));
     EXPECT_EQ(policy.currentN(), 2u);
-    startTrial(15);
+    startTrial(17);
     EXPECT_EQ(policy.currentN(), 1u);
 }
 
 TEST_F(AdaptiveInferenceTest, FailedTrialHoldsStrideWithSteadyCapacity) {
     failTrial(); // The trial misses target without local inference pressure.
+    EXPECT_FALSE(policy.frozen());
     EXPECT_FALSE(policy.skipFrame());
     EXPECT_TRUE(policy.skipFrame());
     for (guint window = 7; window < 17; ++window)
@@ -170,55 +186,59 @@ TEST_F(AdaptiveInferenceTest, FailedTrialHoldsStrideWithSteadyCapacity) {
     EXPECT_EQ(policy.currentN(), 2u);
 }
 
-TEST_F(AdaptiveInferenceTest, LowerInferenceCostAllowsRetryAtExactlyTargetFps) {
+TEST_F(AdaptiveInferenceTest, SuccessClearsTheFailedBaselineAndKeepsTheRollbackCount) {
     failTrial();
-    EXPECT_FALSE(headroom(7, 24, 35)); // Under budget, less than 10% cheaper.
-    EXPECT_FALSE(headroom(8, 24, 32));
-    EXPECT_FALSE(headroom(9, 24, 32));
-    EXPECT_EQ(headroom(10, 24, 32), Adjustment::TrialStarted);
+    EXPECT_FALSE(headroom(7, 24, 29)); // Under budget, less than 10% cheaper.
+    EXPECT_FALSE(headroom(8, 24, 28));
+    EXPECT_FALSE(headroom(9, 24, 28));
+    EXPECT_EQ(headroom(10, 24, 28), Adjustment::TrialStarted);
     for (guint window = 11; window < 14; ++window)
         EXPECT_FALSE(sample(window, 24));
     EXPECT_EQ(policy.currentN(), 1u);
 
     reachStrideTwo(14);
     startTrial(16); // Success cleared the failed 2 -> 1 transition.
+    EXPECT_FALSE(sample(19, 23));
+    EXPECT_EQ(sample(20, 23), Adjustment::TrialBelowTarget);
+    EXPECT_EQ(policy.currentN(), 2u);
+    EXPECT_TRUE(policy.frozen());
 }
 
-TEST_F(AdaptiveInferenceTest, HigherSameStrideThroughputAllowsRetryAgainstMeanBaseline) {
+TEST_F(AdaptiveInferenceTest, RetryUsesMeanProjectedCostAndIgnoresHigherThroughput) {
     reachStrideTwo();
-    EXPECT_FALSE(headroom(2, 24));
-    EXPECT_FALSE(headroom(3, 25));
+    EXPECT_FALSE(headroom(2, 24, 26));
+    EXPECT_FALSE(headroom(3, 25, 31));
     EXPECT_EQ(headroom(4, 26), Adjustment::TrialStarted);
     EXPECT_FALSE(sample(5, 23));
     EXPECT_EQ(sample(6, 23), Adjustment::TrialBelowTarget);
 
-    for (guint window = 7; window < 11; ++window)
-        EXPECT_FALSE(headroom(window, 26)); // Only 4% above the 25 FPS baseline.
-    EXPECT_FALSE(headroom(11, 27, 38));     // Throughput improved, projected cost exceeds budget.
-    EXPECT_FALSE(headroom(12, 27));
-    EXPECT_FALSE(headroom(13, 27));
-    EXPECT_EQ(headroom(14, 27), Adjustment::TrialStarted);
+    for (guint window = 7; window < 10; ++window)
+        EXPECT_FALSE(headroom(window, 30));
+    // The mean is about 30.67 ms. 28 ms is less than 10% cheaper.
+    for (guint window = 10; window < 13; ++window)
+        EXPECT_FALSE(headroom(window, 30, 27));
+    EXPECT_FALSE(headroom(13, 24, 26));
+    EXPECT_FALSE(headroom(14, 24, 26));
+    EXPECT_EQ(headroom(15, 24, 26), Adjustment::TrialStarted);
 }
 
-TEST_F(AdaptiveInferenceTest, RetryNeedsThreeWindowsWithTheSameImprovement) {
+TEST_F(AdaptiveInferenceTest, RetryNeedsThreeConsecutiveCheaperWindows) {
     failTrial();
-    EXPECT_FALSE(headroom(7, 26));
-    EXPECT_FALSE(headroom(8, 26));
-    EXPECT_FALSE(headroom(9));
-    EXPECT_FALSE(headroom(10, 24, 32));
-    EXPECT_FALSE(headroom(11, 26));
-    EXPECT_FALSE(headroom(12, 24, 32));
-    EXPECT_FALSE(headroom(13, 26));
-    EXPECT_FALSE(headroom(14, 26, 32)); // Both signals improve in this window.
-    EXPECT_FALSE(headroom(15, 24, 32));
-    EXPECT_EQ(headroom(16, 24, 32), Adjustment::TrialStarted);
+    EXPECT_FALSE(headroom(7, 24, 28));
+    EXPECT_FALSE(headroom(8, 24, 28));
+    EXPECT_FALSE(headroom(9, 30));
+    EXPECT_FALSE(headroom(10, 24, 28));
+    EXPECT_FALSE(headroom(11, 23, 28));
+    EXPECT_FALSE(headroom(12, 24, 28));
+    EXPECT_FALSE(headroom(13, 24, 28));
+    EXPECT_EQ(headroom(14, 24, 28), Adjustment::TrialStarted);
 }
 
 TEST_F(AdaptiveInferenceTest, MissingAndStaleSamplesBreakTrialStreaks) {
     reachStrideTwo();
     EXPECT_FALSE(headroom(2));
     EXPECT_FALSE(policy.observe({24, boundary(3), boundary(4)}, boundary(6)));
-    frame(boundary(4), GST_MSECOND, 36 * GST_MSECOND);
+    frame(boundary(4), GST_MSECOND, 32 * GST_MSECOND);
     EXPECT_FALSE(policy.observe({24, boundary(4), boundary(5)}, boundary(6)));
     EXPECT_FALSE(headroom(5));
     EXPECT_EQ(headroom(6), Adjustment::TrialStarted);
@@ -245,7 +265,7 @@ TEST_F(AdaptiveInferenceTest, InconclusiveTrialRollsBackAfterSixConsecutiveWindo
     EXPECT_EQ(policy.currentN(), 2u);
 }
 
-TEST_F(AdaptiveInferenceTest, FailureRecordsSurviveOtherStrideChangesAndUpdateOnFailure) {
+TEST_F(AdaptiveInferenceTest, FailureRecordsSurviveOtherStrideChanges) {
     failTrial();
     EXPECT_FALSE(overloaded(7));
     EXPECT_EQ(overloaded(8), Adjustment::SustainedPressure);
@@ -256,14 +276,68 @@ TEST_F(AdaptiveInferenceTest, FailureRecordsSurviveOtherStrideChangesAndUpdateOn
     for (guint window = 15; window < 19; ++window)
         EXPECT_FALSE(headroom(window)); // 2 -> 1 still has its own failure record.
 
-    EXPECT_FALSE(headroom(19, 26));
-    EXPECT_FALSE(headroom(20, 26));
-    EXPECT_EQ(headroom(21, 26), Adjustment::TrialStarted);
-    EXPECT_FALSE(sample(22, 23));
-    EXPECT_EQ(sample(23, 23), Adjustment::TrialBelowTarget);
-    for (guint window = 24; window < 28; ++window)
-        EXPECT_FALSE(headroom(window, 26)); // The new failed baseline is 26 FPS.
-    EXPECT_EQ(policy.currentN(), 2u);
+    EXPECT_FALSE(headroom(19, 24, 28));
+    EXPECT_FALSE(headroom(20, 24, 28));
+    EXPECT_EQ(headroom(21, 24, 28), Adjustment::TrialStarted);
+}
+
+TEST_F(AdaptiveInferenceTest, SecondRollbackAtADifferentStrideFreezesBothDirections) {
+    failTrial();
+    EXPECT_FALSE(overloaded(7));
+    EXPECT_EQ(overloaded(8), Adjustment::SustainedPressure);
+    EXPECT_EQ(policy.currentN(), 3u);
+    startTrial(9); // A first trial at stride 3 uses the standard entry gate.
+    for (guint window = 12; window < 17; ++window)
+        EXPECT_FALSE(sample(window, window % 2 == 0 ? 24 : 23));
+    EXPECT_EQ(sample(17, 23), Adjustment::TrialInconclusive);
+    EXPECT_TRUE(policy.frozen());
+    EXPECT_FALSE(policy.automatic());
+    EXPECT_EQ(policy.currentN(), 3u);
+    EXPECT_FALSE(policy.skipFrame());
+    EXPECT_TRUE(policy.skipFrame());
+    EXPECT_TRUE(policy.skipFrame());
+    EXPECT_FALSE(policy.skipFrame());
+
+    EXPECT_FALSE(overloaded(18));
+    EXPECT_FALSE(overloaded(19));
+    for (guint window = 20; window < 24; ++window)
+        EXPECT_FALSE(headroom(window, 24, 20));
+    EXPECT_EQ(policy.currentN(), 3u);
+
+    policy.reset(boundary(24));
+    EXPECT_FALSE(policy.frozen());
+    EXPECT_TRUE(policy.automatic());
+    EXPECT_EQ(policy.currentN(), 1u);
+    reachStrideTwo(24);
+    startTrial(26);
+}
+
+TEST_F(AdaptiveInferenceTest, ManualModeWorksAfterFreezeAndRestartsAutomaticCadence) {
+    failTrial();
+    EXPECT_FALSE(headroom(7, 24, 28));
+    EXPECT_FALSE(headroom(8, 24, 28));
+    EXPECT_EQ(headroom(9, 24, 28), Adjustment::TrialStarted);
+    EXPECT_FALSE(sample(10, 23));
+    EXPECT_EQ(sample(11, 23), Adjustment::TrialBelowTarget);
+    EXPECT_TRUE(policy.frozen());
+
+    policy.reset(boundary(12));
+    policy.manualN = 4;
+    EXPECT_EQ(policy.currentN(), 4u);
+    EXPECT_FALSE(policy.skipFrame());
+    for (guint frame = 0; frame < 3; ++frame)
+        EXPECT_TRUE(policy.skipFrame());
+    EXPECT_FALSE(policy.skipFrame());
+    EXPECT_FALSE(overloaded(12));
+    EXPECT_FALSE(overloaded(13));
+    EXPECT_EQ(policy.currentN(), 4u);
+
+    policy.reset(boundary(14));
+    policy.manualN = 0;
+    EXPECT_FALSE(policy.frozen());
+    EXPECT_EQ(policy.currentN(), 1u);
+    reachStrideTwo(14);
+    startTrial(16);
 }
 
 TEST_F(AdaptiveInferenceTest, LifecycleResetClearsFailedTransitionsAndAnActiveTrial) {

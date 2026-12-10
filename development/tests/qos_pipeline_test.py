@@ -1044,8 +1044,8 @@ def compare_adaptive_inference() -> None:
     )
     trial_phases = (
         ("trial-establish", 50, 0, 7),
-        ("trial-steady-load", 36, 8, 16),
-        ("trial-lower-cost", 25, 8, 12),
+        ("trial-steady-load", 32, 12, 16),
+        ("trial-lower-cost", 25, 12, 12),
     )
     rows = measure_adaptive_inference(gst, True, trial_phases, paced_capture=True)
     writer.writerows(("on", *row) for row in rows)

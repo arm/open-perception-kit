@@ -41,7 +41,11 @@ class AdaptiveInference {
     enum class Adjustment { SustainedPressure, TrialStarted, TrialBelowTarget, TrialInconclusive };
 
     bool automatic() const {
-        return enabled && manualN == 0;
+        return enabled && manualN == 0 && !frozen();
+    }
+
+    bool frozen() const {
+        return rollbackCount_ >= maxTrialRollbacks;
     }
 
     guint currentN() const {
@@ -51,6 +55,7 @@ class AdaptiveInference {
     void reset(const GstClockTime now) {
         trial_.reset();
         failedTransitions_.clear();
+        rollbackCount_ = 0;
         changeStride(1, now);
     }
 
@@ -96,8 +101,7 @@ class AdaptiveInference {
 
         const auto work = windowWork(sample);
         if (fps < targetFps && stride_ < maxN && work.occupied >= pressureBudget) {
-            throughputRecovery_ = {};
-            costRecovery_ = {};
+            recovery_ = {};
             if (++pressureWindows_ == 2) {
                 changeStride(stride_ + 1, now);
                 return Adjustment::SustainedPressure;
@@ -130,36 +134,16 @@ class AdaptiveInference {
         guint64 frames = 0;
     };
 
-    struct Capacity {
-        double fps = 0.0;
-        // Estimated nanoseconds per video frame at the next lower stride.
-        double projectedCost = 0.0;
-    };
-
     struct RecoveryStreak {
         // One contribution per consecutive qualifying window.
         guint count = 0;
-        Capacity sum;
-
-        void observe(const Capacity &capacity, const bool qualifies) {
-            if (!qualifies) {
-                *this = {};
-                return;
-            }
-            ++count;
-            sum.fps += capacity.fps;
-            sum.projectedCost += capacity.projectedCost;
-        }
-
-        Capacity mean() const {
-            return {sum.fps / count, sum.projectedCost / count};
-        }
+        double projectedCostSum = 0.0;
     };
 
     struct Trial {
         guint startingStride;
-        // Mean sink FPS and projected cost from the qualifying streak.
-        Capacity baseline;
+        // Mean projected cost from the qualifying streak, in nanoseconds per frame.
+        double baselineCost;
         // Counts restart after a gap in valid samples.
         struct {
             guint total = 0;
@@ -172,11 +156,11 @@ class AdaptiveInference {
         video_input_fps::maxSampleAge + video_input_fps::windowDuration;
     static constexpr auto pressureBudget = 8 * video_input_fps::windowDuration / 10;
     // Time allowance per second. Divide by target FPS for the per-frame ceiling.
-    static constexpr double recoveryBudget = 0.9 * GST_SECOND;
+    static constexpr double recoveryBudget = 0.8 * GST_SECOND;
     static constexpr guint recoveryWindows = 3;
     static constexpr guint trialFailureWindows = 2;
     static constexpr guint trialMaxWindows = 6;
-    static constexpr double retryThroughputFactor = 1.05;
+    static constexpr guint maxTrialRollbacks = 2;
     static constexpr double retryCostFactor = 0.9;
 
     // Earliest window start allowed after a stride change or reset.
@@ -188,18 +172,15 @@ class AdaptiveInference {
     guint stride_ = 1;
     guint framesToSkip_ = 0;
     guint pressureWindows_ = 0;
-    // Qualifying windows for the first trial or a retry based on higher sink FPS.
-    RecoveryStreak throughputRecovery_;
-    // Qualifying windows for a retry based on lower projected cost.
-    RecoveryStreak costRecovery_;
+    RecoveryStreak recovery_;
     std::optional<Trial> trial_;
-    // Failed trial baselines keyed by the stride at which the trial started.
-    std::unordered_map<guint, Capacity> failedTransitions_;
+    guint rollbackCount_ = 0;
+    // Failed trial costs keyed by the stride at which the trial started.
+    std::unordered_map<guint, double> failedTransitions_;
 
     void clearStreaks() {
         pressureWindows_ = 0;
-        throughputRecovery_ = {};
-        costRecovery_ = {};
+        recovery_ = {};
     }
 
     void changeStride(const guint stride, const GstClockTime now) {
@@ -215,32 +196,26 @@ class AdaptiveInference {
     std::optional<Adjustment>
     considerTrial(const double fps, const WindowWork &work, const GstClockTime now) {
         if (stride_ == 1 || fps < targetFps || work.inferences == 0) {
-            throughputRecovery_ = {};
-            costRecovery_ = {};
+            recovery_ = {};
             return std::nullopt;
         }
 
         const double meanOverhead = static_cast<double>(work.overhead) / work.frames;
         const double meanInference = static_cast<double>(work.inference) / work.inferences;
-        const Capacity capacity{fps, meanOverhead + meanInference / (stride_ - 1)};
-        const bool hasHeadroom = capacity.projectedCost <= recoveryBudget / targetFps;
+        const double projectedCost = meanOverhead + meanInference / (stride_ - 1);
         const auto failed = failedTransitions_.find(stride_);
-        const bool failedBefore = failed != failedTransitions_.end();
-        // Independent streaks let either signal qualify without mixing windows
-        // that improved only throughput with windows that improved only cost.
-        throughputRecovery_.observe(
-            capacity,
-            hasHeadroom && (!failedBefore || fps >= retryThroughputFactor * failed->second.fps));
-        costRecovery_.observe(capacity,
-                              hasHeadroom && failedBefore &&
-                                  capacity.projectedCost <=
-                                      retryCostFactor * failed->second.projectedCost);
-        if (throughputRecovery_.count < recoveryWindows && costRecovery_.count < recoveryWindows)
+        if (projectedCost > recoveryBudget / targetFps ||
+            (failed != failedTransitions_.end() &&
+             projectedCost > retryCostFactor * failed->second)) {
+            recovery_ = {};
+            return std::nullopt;
+        }
+
+        recovery_.projectedCostSum += projectedCost;
+        if (++recovery_.count < recoveryWindows)
             return std::nullopt;
 
-        const auto &recovery =
-            throughputRecovery_.count == recoveryWindows ? throughputRecovery_ : costRecovery_;
-        trial_ = Trial{stride_, recovery.mean()};
+        trial_ = Trial{stride_, recovery_.projectedCostSum / recovery_.count};
         changeStride(stride_ - 1, now);
         return Adjustment::TrialStarted;
     }
@@ -263,7 +238,8 @@ class AdaptiveInference {
             return std::nullopt;
 
         const guint startingStride = trial_->startingStride;
-        failedTransitions_.insert_or_assign(startingStride, trial_->baseline);
+        failedTransitions_.insert_or_assign(startingStride, trial_->baselineCost);
+        ++rollbackCount_;
         trial_.reset();
         changeStride(startingStride, now);
         return belowTarget ? Adjustment::TrialBelowTarget : Adjustment::TrialInconclusive;

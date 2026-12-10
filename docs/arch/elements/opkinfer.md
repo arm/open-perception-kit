@@ -283,32 +283,33 @@ Automatic stride starts at `N=1`. Two consecutive one-second windows below
 window. Stride stays within 1 and `max-inference-n`.
 
 Reducing N is a trial. It starts after three consecutive valid windows at or
-above target in which the projected cost at `N-1` fits within 90% of
-`1 / target-fps`. The estimate adds mean per-frame overhead to mean incremental
-inference cost divided by `N-1`.
+above target in which the projected cost at `N-1` fits within 80% of
+`1 / target-fps`, about 33.3 ms at 24 FPS. The estimate adds mean per-frame
+overhead to mean incremental inference cost divided by `N-1`.
 
 At the trial stride, three consecutive windows at or above target accept the
 reduction. Two consecutive windows below target restore the previous stride
 regardless of inference occupancy. Six consecutive valid windows without either
 outcome also restore the previous stride. Gaps break all consecutive counts.
 
-On rollback, the controller records the mean sink FPS and mean projected cost
-from the three windows that started the trial. A retry from the same stride
-requires three new qualifying windows with at least 5% higher sink FPS in each
-or at least 10% lower projected cost in each. Another rollback updates that
-stride's baseline. A successful trial clears it. A source that sends a backlog
-after rollback can produce a throughput increase that qualifies for retry. At a
-source FPS cap, lower inference cost can still qualify. A downstream speedup
-hidden by the cap can be picked up on the next lifecycle reset.
+On rollback, the controller records the mean projected cost from the three
+windows that started the trial. A retry from the same stride requires at least
+10% lower projected cost in each of three qualifying windows. A first trial
+from a different stride uses the standard entry gate. Success clears the
+baseline for that transition. The rollback count is shared across strides and
+includes both below-target and inconclusive trials. On the second rollback,
+the controller restores the previous stride, logs the freeze, and holds that
+stride until a lifecycle or mode reset.
 
-With adaptation enabled, a positive `manual-inference-n` selects an exact stride.
+With adaptation enabled, a positive `manual-inference-n` selects an exact stride
+even after automatic cadence freezes.
 Set it to zero to restart automatic mode at N=1. Each stride starts with an
 inference, followed by N−1 skips. `adaptive-enabled` and `manual-inference-n` can
 change during playback. Pause, seek, flush, stream and caps changes, activation,
-and mode changes reset cadence and timing state and clear trial history. Windows
-overlapping a reset or a stride change are discarded along with stale, duplicate,
-and out-of-order samples. Each automatic adjustment logs the previous and new
-stride, measured sink FPS, and reason.
+and mode changes reset cadence and timing state and clear both trial history and
+the rollback count. Windows overlapping a reset or a stride change are discarded
+along with stale, duplicate, and out-of-order samples. Each automatic adjustment
+logs the previous and new stride, measured sink FPS, and reason.
 
 Adaptive mode suppresses both short-term QoS skip mechanisms in `opkinfer`.
 Standard QoS lateness remains visible in debug logging. With adaptation disabled,
