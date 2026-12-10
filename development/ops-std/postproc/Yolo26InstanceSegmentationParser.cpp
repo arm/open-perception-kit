@@ -27,6 +27,8 @@
 #include <utility>
 #include <vector>
 
+#include "postproc/Float32View.h"
+
 namespace opk::stdop::postproc {
 namespace {
 
@@ -200,9 +202,8 @@ Yolo26InstanceSegmentationParser::parse(const Input &input,
         return tl::unexpected(geometry.error());
     }
 
-    std::vector<float> prototypeValues(PrototypeCount * PrototypePixels);
-    for (std::size_t index = 0U; index < prototypeValues.size(); ++index) {
-        prototypeValues[index] = prototypes.get(index);
+    const Float32View prototypeValues{prototypes.getData()};
+    for (std::size_t index = 0U; index < PrototypeCount * PrototypePixels; ++index) {
         if (!std::isfinite(prototypeValues[index])) {
             return tl::unexpected(
                 OPK_ERROR(opk::ErrorFlag::InvalidData,
