@@ -58,14 +58,14 @@ and check the built artifacts before publication.
 | [glslang](https://github.com/KhronosGroup/glslang) | [Debian trixie, unpinned](https://packages.debian.org/trixie/glslang-tools) | [BSD-3-Clause and per-file terms, including MIT, Apache-2.0 and GPL-3.0 with Bison exception](https://github.com/KhronosGroup/glslang/blob/15.1.0/LICENSE.txt) | `glslang-tools`; build-time shader compiler |
 | [gst-python](https://gstreamer.freedesktop.org/modules/gst-python.html) | [1.24.12](https://gstreamer.freedesktop.org/src/gst-python/gst-python-1.24.12.tar.xz) | LGPL-2.1-or-later | GStreamer Python bindings in development, deployment and Cairn images |
 | [PyGObject](https://gitlab.gnome.org/GNOME/pygobject) | [3.50.0-4+b1](https://packages.debian.org/trixie/python3-gi) | LGPL-2.1-or-later AND MIT (selected files; [Debian copyright](https://metadata.ftp-master.debian.org/changelogs/main/p/pygobject/pygobject_3.50.0-4_copyright)) | Debian (build tools) |
-| [PyGObject](https://gitlab.gnome.org/GNOME/pygobject) | [3.54.5](https://pypi.org/project/PyGObject/3.54.5/) | LGPL-2.1-or-later AND [MIT (selected files)](https://github.com/GNOME/pygobject/blob/3.54.5/gi/pygi-property.c) | PyPI (build requirements) |
+| [PyGObject](https://gitlab.gnome.org/GNOME/pygobject) | [3.58.1](https://pypi.org/project/PyGObject/3.58.1/) | LGPL-2.1-or-later AND [MIT (selected files)](https://github.com/GNOME/pygobject/blob/3.58.1/gi/pygi-property.c) | PyPI (build requirements) |
 | [GoogleTest](https://github.com/google/googletest) | [1.17.0](https://github.com/google/googletest/tree/v1.17.0) | BSD-3-Clause | Debian, Ubuntu |
 | [Google Mock](https://github.com/google/googletest) | [1.17.0](https://github.com/google/googletest/tree/v1.17.0) | BSD-3-Clause | Fedora |
 | [h11](https://github.com/python-hyper/h11) | [0.16.0](https://pypi.org/project/h11/0.16.0/) | MIT | PyPI |
-| [hf-xet](https://github.com/huggingface/xet-core) | [1.6.0](https://pypi.org/project/hf-xet/1.6.0/) | Apache-2.0 | PyPI |
+| [hf-xet](https://github.com/huggingface/xet-core) | [1.8.2](https://pypi.org/project/hf-xet/1.8.2/) | Apache-2.0 | PyPI |
 | [httpcore](https://github.com/encode/httpcore) | [1.0.9](https://pypi.org/project/httpcore/1.0.9/) | BSD-3-Clause | PyPI |
 | [httpx](https://github.com/encode/httpx) | [0.28.1](https://pypi.org/project/httpx/0.28.1/) | BSD-3-Clause | PyPI |
-| [huggingface-hub](https://github.com/huggingface/huggingface_hub) | [2.5.0](https://pypi.org/project/huggingface-hub/2.5.0/) | Apache-2.0 | PyPI |
+| [huggingface-hub](https://github.com/huggingface/huggingface_hub) | [2.6.0](https://pypi.org/project/huggingface-hub/2.6.0/) | Apache-2.0 | PyPI |
 | [identify](https://github.com/pre-commit/identify) | [2.6.19](https://pypi.org/project/identify/2.6.19/) | MIT | PyPI |
 | [idna](https://github.com/kjd/idna) | [3.19](https://pypi.org/project/idna/3.19/) | BSD-3-Clause | PyPI |
 | [inflect](https://github.com/jaraco/inflect) | [7.3.1](https://pypi.org/project/inflect/7.3.1/) | MIT | PyPI |
@@ -129,10 +129,10 @@ and check the built artifacts before publication.
 | [jsonschema](https://github.com/python-jsonschema/jsonschema) | [4.26.0](https://pypi.org/project/jsonschema/4.26.0/) | MIT | PyPI |
 | [six](https://github.com/benjaminp/six) | [1.17.0](https://pypi.org/project/six/1.17.0/) | MIT | PyPI |
 | [typing-extensions](https://github.com/python/typing_extensions) | [4.16.0](https://pypi.org/project/typing-extensions/4.16.0/) | Python Software Foundation 2.0 | PyPI |
-| [wcwidth](https://github.com/jquast/wcwidth) | [0.9.5](https://pypi.org/project/wcwidth/0.9.5/) | MIT and Markus Kuhn’s bundled wcwidth permission notice | PyPI, installed by the OPK Python runtime setup and Debian postinst |
+| [wcwidth](https://github.com/jquast/wcwidth) | [0.9.6](https://pypi.org/project/wcwidth/0.9.6/) | MIT and Markus Kuhn’s bundled wcwidth permission notice | PyPI, installed by the OPK Python runtime setup and Debian postinst |
 | [wheel](https://github.com/pypa/wheel) | [0.45.1](https://pypi.org/project/wheel/0.45.1/) | MIT (Expat) | PyPI |
 | [PyYAML](https://github.com/yaml/pyyaml) | [6.0.4](https://pypi.org/project/PyYAML/6.0.4/) | MIT | PyPI |
-| [regex](https://github.com/mrabarnett/mrab-regex) | [2026.11.19](https://pypi.org/project/regex/2026.11.19/) | Apache-2.0 AND CNRI-Python | PyPI, installed by the OPK Python runtime setup and Debian postinst |
+| [regex](https://github.com/mrabarnett/mrab-regex) | [2026.12.8](https://pypi.org/project/regex/2026.12.8/) | Apache-2.0 AND CNRI-Python | PyPI, installed by the OPK Python runtime setup and Debian postinst |
 | [referencing](https://github.com/python-jsonschema/referencing) | [0.37.0](https://pypi.org/project/referencing/0.37.0/) | MIT | PyPI |
 | [rpds-py](https://github.com/crate-py/rpds) | [2026.6.3](https://pypi.org/project/rpds-py/2026.6.3/) | MIT | PyPI |
 | [rusty\_link](https://github.com/anzbert/rusty_link) | [0.4.5](https://docs.rs/crate/rusty_link/0.4.5) | GPL-2.0-or-later | crates.io |
@@ -171,8 +171,8 @@ example runtime libraries and model packages are provisioned separately.
 
 The published architecture archives and SDK packages do not bundle
 cmake-format, cmakelang, autocommand, pathspec, certifi, tqdm, ultralytics,
-`rusty_link`, PyGObject or pycairo. Native images use the PyPI builds of PyGObject and
-pycairo with the selected CPython. The binding venv includes the gst-python licence in
+`rusty_link`, PyGObject or pycairo. Native images build PyGObject with the [property-setter patch](https://github.com/arm/open-perception-kit/blob/084d385bcaac4466c97d199e9fe2d52f74645240/requirements/patches/pygobject-set-property-gil.patch)
+and use pycairo with the selected CPython. The binding venv includes the gst-python licence in
 `share/doc/gst-python/COPYING` and the PyGObject notices, including Collabora's
 MIT notice, in `share/doc/pygobject/copyright`. The Python SDK permits
 `flatbuffers>=24.3.25,<26.0.0`; 24.3.25 is a lower bound, while 25.12.19 is

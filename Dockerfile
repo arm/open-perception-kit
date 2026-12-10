@@ -386,6 +386,7 @@ RUN set -eux; \
 
 COPY requirements/build.json requirements/build.txt requirements/common.txt requirements/meson.txt \
   scripts/private/install-gst-python.py /tmp/opk-gst/
+COPY requirements/patches/pygobject-set-property-gil.patch /tmp/opk-gst/patches/
 RUN /opt/opk-venvs/devtools/bin/python /tmp/opk-gst/install-gst-python.py /tmp/opk-gst && rm -rf /tmp/opk-gst
 
 COPY tools/opk-ci /tmp/opk-tools/opk-ci
@@ -658,6 +659,7 @@ RUN --mount=from=opk-python-lock,source=/selection,target=/selection \
 ENV PATH=/opt/python/env/bin:${PATH}
 COPY requirements/build.json requirements/build.txt requirements/common.txt requirements/meson.txt \
   scripts/private/install-gst-python.py /tmp/opk-gst/
+COPY requirements/patches/pygobject-set-property-gil.patch /tmp/opk-gst/patches/
 RUN /opt/python/env/bin/python /tmp/opk-gst/install-gst-python.py /tmp/opk-gst && rm -rf /tmp/opk-gst
 
 FROM debian:trixie-slim AS opk-gstreamer-runtime-base
@@ -689,7 +691,7 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
   base_python="$(readlink -f /opt/python/env/bin/python)"; \
   system_site="$("$base_python" -c 'import sysconfig; print(sysconfig.get_path("platlib"))')"; \
   mkdir -p "$system_site"; \
-  ln -s "$bindings"/gi "$bindings"/cairo "$bindings"/pygtkcompat \
+  ln -s "$bindings"/gi "$bindings"/cairo \
     "$bindings"/pygobject-*.dist-info "$bindings"/pycairo-*.dist-info "$system_site/"; \
   ldconfig; \
   update-ca-certificates; \

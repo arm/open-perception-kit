@@ -1,0 +1,46 @@
+# SPDX-FileCopyrightText: Copyright 2026 Arm Limited and/or its affiliates
+# SPDX-License-Identifier: Apache-2.0
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     https://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+Release the GIL around native setters, which can wait for a Python callback
+on another thread. Keep Python value conversion and cleanup under the GIL.
+
+PyGObject 2.13.0 fixed this deadlock in GNOME bug 395048.
+https://bugzilla.gnome.org/show_bug.cgi?id=395048
+https://gitlab.gnome.org/GNOME/pygobject/-/commit/2a6eee545636aab74e95894006e6bf6bb0a9f23c
+
+PyGObject MR !469 removed the fallback setter that released the GIL.
+https://gitlab.gnome.org/GNOME/pygobject/-/merge_requests/469
+https://gitlab.gnome.org/GNOME/pygobject/-/commit/008b8ad1d9514594fcac9f8c660912bd279af7c9
+
+--- a/gi/pygi-property.c
++++ b/gi/pygi-property.c
+@@ -389,2 +389,3 @@
+     PyGIArgumentFromPyCleanupData arg_cleanup = { 0 };
++    GObject *obj = instance->obj;
+     gint ret_value;
+@@ -414,3 +415,5 @@
+         g_value_set_uint (&value, u);
+-        g_object_set_property (instance->obj, pspec->name, &value);
++        Py_BEGIN_ALLOW_THREADS;
++        g_object_set_property (obj, pspec->name, &value);
++        Py_END_ALLOW_THREADS;
+         g_value_unset (&value);
+@@ -423,3 +426,5 @@
+     if (ret_value == 0) {
+-        g_object_set_property (instance->obj, pspec->name, &value);
++        Py_BEGIN_ALLOW_THREADS;
++        g_object_set_property (obj, pspec->name, &value);
++        Py_END_ALLOW_THREADS;
+         g_value_unset (&value);

@@ -70,13 +70,14 @@ runs:
         bash scripts/setup-python-ops-runtime.sh \
           --python "$(command -v python3)" --venv "$RUNNER_TEMP/opk-python" \
           --perception-sdk "$sdk_python"
-        "$RUNNER_TEMP/opk-python/bin/pip" install -r requirements/build.txt
+        "$RUNNER_TEMP/opk-python/bin/pip" install -r requirements/meson.txt
         echo "$RUNNER_TEMP/opk-python/bin" >> "$GITHUB_PATH"
 
     - name: Build GStreamer bindings
       shell: bash
       run: |
         "$RUNNER_TEMP/opk-python/bin/python" scripts/private/install-gst-python.py requirements
+        "$RUNNER_TEMP/opk-python/bin/pip" install -r requirements/build.txt
         python3 -c 'import gi; gi.require_version("Gst", "1.0"); from gi.repository import Gst; from gi.overrides import _gi_gst; Gst.init(None)'
 
     - name: Configure build environment
