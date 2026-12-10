@@ -111,7 +111,7 @@ OPTIONAL_OP_MODULE_NAMES = {"opk-gpu-ops.so", "opk-mlwl-ops.so", "opk-or-ops.so"
 PYTHON_RUNTIME_DISTRIBUTIONS = {"open-perception-kit"}
 PYTHON_RUNTIME_ROOT = Path("share/opk/python")
 PYTHON_RUNTIME_MANIFEST = "opk-runtime.json"
-PYTHON_OPS_TYPE_STUB = "opk_python_ops.pyi"
+PYTHON_OPS_FILES = ("opk_python_ops.pyi", "opk_detection_filter.py")
 PYTHON_RUNTIME_EXCLUDED_PARTS = {
     "__pycache__",
     "examples",
@@ -446,7 +446,7 @@ def stage_python_distribution(
 
 def clear_python_runtime(target_root: Path) -> None:
     for path in target_root.iterdir():
-        if path.name == PYTHON_OPS_TYPE_STUB:
+        if path.name in PYTHON_OPS_FILES:
             continue
         if path.is_dir() and not path.is_symlink():
             shutil.rmtree(path)
@@ -828,9 +828,10 @@ def validate_release_tree(package_root: Path) -> None:
         if legal_root in path.parents:
             continue
         if (
-            relative.parts[:3] == ("share", "opk", "python")
-            and relative.parts[3:]
-            not in ((), ("opk_python_ops.pyi",), ("pyproject.toml",), ("requirements.txt",))
+            PYTHON_RUNTIME_ROOT in relative.parents and (
+                relative.parent != PYTHON_RUNTIME_ROOT
+                or path.name not in (*PYTHON_OPS_FILES, "pyproject.toml", "requirements.txt")
+            )
         ):
             fail(f"Redistributed Python package in release: {relative}")
         if forbidden_parts & set(relative.parts):
@@ -889,9 +890,10 @@ def validate_runtime_files(package_root: Path) -> Path:
         library = private_root / library_name
         if not is_elf(library) or any(private_root.glob(f"{library_name}.*")):
             fail(f"Packaged OPK library {library_name} is missing or invalid")
-    python_stub = package_root / "share/opk/python/opk_python_ops.pyi"
-    if not python_stub.is_file() or python_stub.is_symlink():
-        fail("Packaged PythonScript type stub is missing or invalid")
+    for name in PYTHON_OPS_FILES:
+        module = package_root / "share/opk/python" / name
+        if not module.is_file() or module.is_symlink():
+            fail(f"Packaged Python Ops file is missing or invalid: {name}")
     return private_root
 
 

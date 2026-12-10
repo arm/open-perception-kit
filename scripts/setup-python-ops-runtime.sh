@@ -25,6 +25,7 @@ runtime_descriptor="${repository_root}/development/ops-python/runtime.json"
 sdk_descriptor="${repository_root}/tools/perception/sdk.json"
 perception_sdk=
 architecture=
+numpy_headers=
 dry_run=false
 
 usage() {
@@ -37,6 +38,7 @@ Options:
   --runtime-json PATH          Python Ops runtime dependency descriptor
   --sdk-json PATH              open-perception-kit descriptor
   --perception-sdk PATH        Install a local generated open-perception-kit Python SDK
+  --numpy-headers DIR         Install only target NumPy headers for cross compilation
   --architecture ARCH          Target architecture: aarch64 or x86_64
   --dry-run                    Validate inputs and print the resolved setup
   -h, --help                   Show this help
@@ -63,6 +65,10 @@ while (($#)); do
             ;;
         --perception-sdk)
             perception_sdk="${2:?--perception-sdk requires a path}"
+            shift 2
+            ;;
+        --numpy-headers)
+            numpy_headers="${2:?--numpy-headers requires a directory}"
             shift 2
             ;;
         --architecture)
@@ -175,6 +181,16 @@ if [[ "${dry_run}" == true ]]; then
     for dependency in "${dependency_lock[@]:7}"; do
         printf 'tokenizer=%s\n' "${dependency%%|*}"
     done
+    exit 0
+fi
+
+if [[ -n "${numpy_headers}" ]]; then
+    wheel_root="$(mktemp -d)"
+    trap 'rm -rf -- "${wheel_root}"' EXIT
+    "${python}" -m pip install --target "${wheel_root}" --no-deps --only-binary=:all: \
+        --platform "manylinux_2_28_${architecture}" "${numpy_wheel}"
+    mkdir -p "${numpy_headers}"
+    cp -a "${wheel_root}/numpy/_core/include/numpy" "${numpy_headers}/"
     exit 0
 fi
 

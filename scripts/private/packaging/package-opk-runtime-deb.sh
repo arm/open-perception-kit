@@ -243,7 +243,7 @@ installed_python_root="${install_root}${INSTALLED_PREFIX%/}/share/opk/python"
     die "Meson install is missing the Python Ops type stub"
 mkdir -p "${package_root}/usr/share/opk/python"
 install -m 0644 "${installed_python_root}/opk_python_ops.pyi" \
-    "${package_root}/usr/share/opk/python/opk_python_ops.pyi"
+    "${installed_python_root}/opk_detection_filter.py" "${package_root}/usr/share/opk/python/"
 "${PYTHON_RUNTIME}" "${REPO_ROOT}/scripts/release/ReleaseTool.py" \
     stage-python-runtime --stage-root "${package_root}/usr" \
     --distribution open-perception-kit

@@ -52,7 +52,13 @@ gsta_dep     = dependency('gstreamer-audio-1.0',  required: true)
 gstfft_dep   = dependency('gstreamer-fft-1.0',    required: true)
 gstalloc_dep = dependency('gstreamer-allocators-1.0', required: true)
 
-glib_dep     = dependency('glib-2.0', version: '>=2.70', required: true)
+# Keep GObject registration macros compatible when building against newer headers.
+add_project_arguments(
+  '-DGLIB_VERSION_MIN_REQUIRED=GLIB_VERSION_2_72',
+  '-DGLIB_VERSION_MAX_ALLOWED=GLIB_VERSION_2_72',
+  language: ['c', 'cpp'],
+)
+glib_dep     = dependency('glib-2.0', version: '>=2.72', required: true)
 gobject_dep  = dependency('gobject-2.0',          required: true)
 
 # -------- Web deps (Web output ALWAYS ON)
@@ -241,7 +247,7 @@ if get_option('tests') or not python_ops_option.disabled()
       check : false,
     )
     if numpy_probe.returncode() == 0
-      opk_numpy_include = numpy_probe.stdout().strip()
+      opk_numpy_include = meson.get_external_property('opk_numpy_include', numpy_probe.stdout().strip())
       python_ops_enabled = not python_ops_option.disabled()
     elif python_ops_option.enabled()
       error('python_ops requires NumPy for the selected Python installation.')
