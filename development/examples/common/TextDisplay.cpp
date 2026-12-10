@@ -146,6 +146,13 @@ std::string bitmapLabel(const BitmapDataT *const bitmap) {
 } // namespace
 
 void TextDisplay::appendLines(std::vector<std::string> &lines,
+                              const open_perception_kit::metadata::FrameIdentityT &payload) {
+    lines.push_back(
+        fmt::format("FrameIdentity: frame_id={}",
+                    payload.frame_id ? std::to_string(*payload.frame_id) : "unavailable"));
+}
+
+void TextDisplay::appendLines(std::vector<std::string> &lines,
                               const open_perception_kit::metadata::FrameContextT &payload) {
     lines.push_back(fmt::format("FrameContext: {}", layerLabel(payload.layer.get())));
     if (payload.video) {

@@ -169,6 +169,14 @@ TrackTracesT
 `PerformanceMeasurementsT` is ignored by comparison because it is diagnostic runtime
 measurements rather than stable model output.
 
+`FrameIdentityT` is singleton transport metadata, not an observation layer. The
+normalized snapshot exposes its exact uint64 `frame_id` as a Python integer, or
+`None` when the root is absent in a legacy packet. Zero is valid. The packet ID
+overrides the compatibility `frame_counter`; without a root, only that legacy
+counter retains the wrapper value. Duplicate identity roots or a root without
+an ID fail comparison. Frame IDs do not participate in semantic comparison
+between runs.
+
 Mask comparison is enabled for all mask families. It requires explicit encoding,
 exact byte length, image space and family-specific semantics; malformed masks
 fail even when both sides contain the same malformed data. Derivation parents

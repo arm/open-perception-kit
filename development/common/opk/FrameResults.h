@@ -35,6 +35,9 @@ namespace open_perception_kit {
 
 using FrameResults = container::envelope;
 
+// Missing identity is unavailable. Duplicate identities or an absent ID are invalid.
+std::optional<uint64_t> frameId(const FrameResults &results);
+
 std::unique_ptr<metadata::ObjectMetaT>
 makeObjectMeta(uint64_t id = 0, uint64_t parentId = 0, uint64_t creationTsNs = 0);
 

@@ -1,0 +1,12 @@
+namespace open_perception_kit.metadata;
+
+// Singleton identity of the video frame carrying this envelope, not an observation ID.
+table FrameIdentity {
+  schema_major:ushort = 1;
+  schema_minor:ushort = 0;
+  // Sequential within one input-stream run. Zero is valid; absence is unavailable.
+  frame_id:ulong = null;
+}
+
+root_type FrameIdentity;
+file_identifier "FRID";

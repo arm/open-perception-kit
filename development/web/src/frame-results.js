@@ -21,6 +21,7 @@ import {ByteBuffer} from 'flatbuffers';
 import {WireEnvelope} from '../../../generated/open_perception_kit/ts/dist/open_perception_kit/fb/open-perception-kit/internalfb/wire-envelope.js';
 import {_TYPE_REGISTRY} from '../../../generated/open_perception_kit/ts/dist/open_perception_kit/registry.js';
 import {FrameContextT} from '../../../generated/open_perception_kit/ts/dist/open_perception_kit/fb/open-perception-kit/metadata/frame-context.js';
+import {FrameIdentityT} from '../../../generated/open_perception_kit/ts/dist/open_perception_kit/fb/open-perception-kit/metadata/frame-identity.js';
 import {InstanceSegmentationMasksT} from '../../../generated/open_perception_kit/ts/dist/open_perception_kit/fb/open-perception-kit/metadata/instance-segmentation-masks.js';
 import {ObjectEmbeddingsT} from '../../../generated/open_perception_kit/ts/dist/open_perception_kit/fb/open-perception-kit/metadata/object-embeddings.js';
 import {ObjectTracksT} from '../../../generated/open_perception_kit/ts/dist/open_perception_kit/fb/open-perception-kit/metadata/object-tracks.js';
@@ -209,6 +210,23 @@ export function decodeFrameResultsMessage(message) {
         );
     }
 
+    // Typed iteration skips malformed blobs; count wire roots as well so a
+    // malformed duplicate cannot disguise an ambiguous transport identity.
+    const wire = WireEnvelope.getRootAsWireEnvelope(new ByteBuffer(packet));
+    let identityCount = 0;
+    for (let index = 0; index < wire.payloadsLength(); index++) {
+        const entry = wire.payloads(index);
+        if (entry && _TYPE_REGISTRY.get(entry.id())?.root_type === 'FrameIdentity') identityCount++;
+    }
+    const identities = [...envelope.for_each(FrameIdentityT)];
+    if (identityCount > 1 || identities.length !== identityCount ||
+        (identityCount === 1 && identities[0].frameId == null)) {
+        throw new FrameResultsDecodeError('invalid FrameIdentity: expected one root with a frame_id');
+    }
+    const frameId = identityCount ? identities[0].frameId.toString() : null;
+    // Keep the numeric compatibility field only when it is exact. Consumers
+    // needing uint64 identity use frame_results.frame_id, never the JSON mirror.
+    const frameCounter = frameId === null ? message.frame_counter : Number(frameId);
     const layers = [];
     const performance = [];
 
@@ -376,7 +394,8 @@ export function decodeFrameResultsMessage(message) {
         item.data.subject = subject ? {type: subject.type, data: subject.data, valid: Boolean(valid)} : null;
     }
     return {
-        frame_counter: Number.isInteger(message.frame_counter) ? message.frame_counter : undefined,
-        frame_results: {layers, performance, unsupportedPayloadCount: envelope.size() - layers.length},
+        frame_counter: Number.isSafeInteger(frameCounter) ? frameCounter : undefined,
+        frame_results: {frame_id: frameId, layers, performance,
+            unsupportedPayloadCount: envelope.size() - layers.length - identityCount},
     };
 }

@@ -93,6 +93,12 @@ workflow.
 
 ## Runtime Envelope
 
+The first `opkinfer` in a video stream appends one `FrameIdentity` before active
+and QoS checks. Its sequence starts at zero on element start and is preserved by
+later inference elements. This identifies the carrying buffer, independently of
+per-OpChain observation IDs. Publishers reuse it rather than numbering packets.
+See the [frame identity contract](../public/sdk/results.md#match-metadata-to-a-video-frame).
+
 `FrameResults` can contain multiple independent typed payloads. Producers append
 payloads with the generated `add()` API, and consumers select known payload
 families with `for_each<T>()`. This allows a frame to accumulate results across

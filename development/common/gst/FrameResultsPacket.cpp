@@ -27,6 +27,7 @@ FrameResultsPacket::FrameResultsPacket(
     : m_results(std::move(results)) {
     if (!m_results)
         throw std::invalid_argument("Missing FrameResults snapshot");
+    m_frameId = open_perception_kit::frameId(*m_results);
 }
 
 std::shared_ptr<GBytes> FrameResultsPacket::bytes() const {

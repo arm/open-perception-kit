@@ -35,6 +35,7 @@ import {PersonPresencesT} from '../../../generated/open_perception_kit/ts/dist/o
 import {PersonPresenceT} from '../../../generated/open_perception_kit/ts/dist/open_perception_kit/fb/open-perception-kit/metadata/person-presence.js';
 import {PersonPresenceResultT} from '../../../generated/open_perception_kit/ts/dist/open_perception_kit/fb/open-perception-kit/metadata/person-presence-result.js';
 import {FrameContextT} from '../../../generated/open_perception_kit/ts/dist/open_perception_kit/fb/open-perception-kit/metadata/frame-context.js';
+import {FrameIdentityT} from '../../../generated/open_perception_kit/ts/dist/open_perception_kit/fb/open-perception-kit/metadata/frame-identity.js';
 import {InstanceSegmentationMaskT} from '../../../generated/open_perception_kit/ts/dist/open_perception_kit/fb/open-perception-kit/metadata/instance-segmentation-mask.js';
 import {InstanceSegmentationMasksT} from '../../../generated/open_perception_kit/ts/dist/open_perception_kit/fb/open-perception-kit/metadata/instance-segmentation-masks.js';
 import {AudioFrameContextT} from '../../../generated/open_perception_kit/ts/dist/open_perception_kit/fb/open-perception-kit/metadata/audio-frame-context.js';
@@ -91,6 +92,57 @@ function layer() {
         new ProducerInfoT('infer/parser', 'opk-std-ops/GenericPostprocess', 'FixtureParser'),
     );
 }
+
+test('frame identity roundtrips exact uint64 without becoming an observation layer', () => {
+    for (const frameId of [0n, 9007199254740993n, 18446744073709551615n]) {
+        const envelope = new Envelope();
+        envelope.add(new FrameIdentityT(1, 0, frameId));
+        envelope.add(new BoxDetectionsT(1, 0, layer(), []));
+        const decoded = decodeFrameResultsMessage({frame_counter: 42,
+            frame_results_encoding: FRAME_RESULTS_ENCODING,
+            frame_results_packet_b64: Buffer.from(envelope.serialize()).toString('base64')});
+        assert.equal(decoded.frame_results.frame_id, frameId.toString());
+        assert.equal(decoded.frame_counter, frameId === 0n ? 0 : undefined);
+        assert.deepEqual(decoded.frame_results.layers.map(item => item.payloadType), ['BoxDetections']);
+        assert.equal(decoded.frame_results.unsupportedPayloadCount, 0);
+    }
+});
+
+test('absent frame identity is unavailable, not zero or the legacy wrapper counter', () => {
+    for (const frameCounter of [undefined, null, 0, 42]) {
+        const decoded = decodeFrameResultsMessage({frame_counter: frameCounter,
+            frame_results_encoding: FRAME_RESULTS_ENCODING,
+            frame_results_packet_b64: encodedFixture()});
+        assert.equal(decoded.frame_results.frame_id, null);
+        assert.equal(decoded.frame_counter, frameCounter ?? undefined);
+        assert.equal(decoded.frame_results.unsupportedPayloadCount, 0);
+    }
+});
+
+test('duplicate frame identities and present roots without an ID reject the packet', () => {
+    for (const ids of [[0n, 0n], [0n, 1n], [null], [0n, null], [null, 0n]]) {
+        const envelope = new Envelope();
+        for (const frameId of ids) envelope.add(new FrameIdentityT(1, 0, frameId));
+        assert.throws(() => decodeFrameResultsMessage({frame_counter: 42,
+            frame_results_encoding: FRAME_RESULTS_ENCODING,
+            frame_results_packet_b64: Buffer.from(envelope.serialize()).toString('base64')}),
+        FrameResultsDecodeError);
+    }
+});
+
+test('malformed frame identity cannot hide a root or a duplicate behind typed iteration', () => {
+    for (const count of [1, 2]) {
+        const envelope = new Envelope();
+        for (let index = 0; index < count; index++) envelope.add(new FrameIdentityT(1, 0, 0n));
+        const wire = WireEnvelope.getRootAsWireEnvelope(new ByteBuffer(envelope.serialize())).unpack();
+        wire.payloads[0].blob = [0, 0, 0, 0];
+        const builder = new Builder(1024);
+        WireEnvelope.finishWireEnvelopeBuffer(builder, wire.pack(builder));
+        assert.throws(() => decodeFrameResultsMessage({frame_results_encoding: FRAME_RESULTS_ENCODING,
+            frame_results_packet_b64: Buffer.from(builder.asUint8Array()).toString('base64')}),
+        FrameResultsDecodeError);
+    }
+});
 
 test('performance wire producers remain distinct in live and saved overlay selections', () => {
     const publisher = (id, fps, component = 'opkperformance') => new PerformanceMeasurementsT(

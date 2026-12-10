@@ -64,6 +64,14 @@ _TYPE_REGISTRY = {
         'qualified_root_type': 'open_perception_kit.metadata.FrameContext',
         'file_identifier': 'FCTX',
     },
+    2074688595509212520: {
+        'name': 'open_perception_kit::metadata::FrameIdentity',
+        'module': 'open_perception_kit.fb.open_perception_kit.metadata.FrameIdentity',
+        'root_type': 'FrameIdentity',
+        'native_type': 'FrameIdentityT',
+        'qualified_root_type': 'open_perception_kit.metadata.FrameIdentity',
+        'file_identifier': 'FRID',
+    },
     2646100978796938776: {
         'name': 'open_perception_kit::metadata::GazeMeasurements',
         'module': 'open_perception_kit.fb.open_perception_kit.metadata.GazeMeasurements',

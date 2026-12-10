@@ -772,9 +772,10 @@ test(
   'opkcomm_action_pipeline_tests',
   # The devtools venv inherits distro GI and supplies the SDK's FlatBuffers dependency.
   test_python,
-  args : [files('opkcomm_action_pipeline_test.py'), opkcomm.full_path(), gstopkperformance.full_path()],
+  args : [files('opkcomm_action_pipeline_test.py'), qos_delay_op.full_path(),
+          opkcomm.full_path(), gstopkperformance.full_path(), gstopkinfer.full_path()],
   env : python_guest_script_test_env,
-  depends : [opkcomm, gstopkperformance],
+  depends : [qos_delay_op, opkcomm, gstopkperformance, gstopkinfer],
   timeout : 60,
 )
 test('opktracker_matching_tests', opktracker_matching_tests)
@@ -1067,9 +1068,10 @@ test('voice_pipeline_output_tests', voice_pipeline_output_tests)
 
 test('opchain_exec_packet', python,
   args: [files('opchain_exec_packet_test.py'), opchain_exec.full_path(), qos_delay_op.full_path(),
-         opk_repository_root / 'data/images/GettyImages-1129703310-thumbnail.jpg'],
+         opk_repository_root / 'data/images/GettyImages-1129703310-thumbnail.jpg',
+         pipeline_exec.full_path()],
   env: python_guest_script_test_env,
-  depends: [opchain_exec, qos_delay_op],
+  depends: [opchain_exec, pipeline_exec, qos_delay_op, gstopkinfer],
 )
 
 test('voice_pipeline_cli', python,

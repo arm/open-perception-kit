@@ -113,7 +113,8 @@ void Writer::run() {
             return;
         try {
             json record;
-            record["frame_counter"] = job.frame_counter;
+            const auto frameId = job.frameResults ? job.frameResults->frameId() : std::nullopt;
+            record["frame_counter"] = frameId ? json(*frameId) : json(nullptr);
             if (job.frameResults) {
                 record["frame_results_encoding"] = "perception-frame-results+base64";
                 record["frame_results_packet_b64"] = opk::base64Encode(job.frameResults->view());

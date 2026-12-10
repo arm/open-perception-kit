@@ -207,6 +207,16 @@ class PromptInference : public ::testing::Test {
         return gst_app_src_push_buffer(GST_APP_SRC(source), buffer) == GST_FLOW_OK;
     }
 
+    bool pushResults(open_perception_kit::FrameResults results, const GstClockTime pts = 0) {
+        g_autoptr(GstBuffer) buffer = gst_buffer_new_allocate(nullptr, 16, nullptr);
+        gst_buffer_memset(buffer, 0, 0, 16);
+        GST_BUFFER_PTS(buffer) = pts;
+        GST_BUFFER_DURATION(buffer) = GST_SECOND;
+        if (!opk::FrameResultsMeta::add(buffer, std::move(results)))
+            return false;
+        return gst_app_src_push_buffer(GST_APP_SRC(source), gst_buffer_ref(buffer)) == GST_FLOW_OK;
+    }
+
     Sample pull() {
         return {gst_app_sink_try_pull_sample(GST_APP_SINK(sink), Timeout), gst_sample_unref};
     }
@@ -402,6 +412,62 @@ class TestPayload final : public opk::PromptPayload {
   private:
     const opk::PromptFormat value;
 };
+
+TEST_F(PromptInference, AssignsFinalFrameIdBeforeExhaustion) {
+    ASSERT_TRUE(start(false, false, false, false));
+    open_perception_kit::FrameResults upstream;
+    FrameIdentityT identity;
+    identity.frame_id = UINT64_MAX - 1;
+    upstream.add(identity);
+    ASSERT_TRUE(pushResults(std::move(upstream)));
+    const auto first = pull();
+    ASSERT_TRUE(first);
+    EXPECT_EQ(open_perception_kit::frameId(
+                  *opk::FrameResultsMeta::read(gst_sample_get_buffer(first.get()))),
+              UINT64_MAX - 1);
+
+    ASSERT_TRUE(push(GST_SECOND));
+    const auto last = pull();
+    ASSERT_TRUE(last);
+    EXPECT_EQ(open_perception_kit::frameId(
+                  *opk::FrameResultsMeta::read(gst_sample_get_buffer(last.get()))),
+              UINT64_MAX);
+
+    ASSERT_TRUE(push(2 * GST_SECOND));
+    const Message error(gst_bus_timed_pop_filtered(bus, Timeout, GST_MESSAGE_ERROR),
+                        gst_message_unref);
+    ASSERT_TRUE(error);
+    EXPECT_EQ(GST_MESSAGE_SRC(error.get()), GST_OBJECT(infer));
+    g_autoptr(GError) detail = nullptr;
+    gst_message_parse_error(error.get(), &detail, nullptr);
+    ASSERT_NE(detail, nullptr);
+    EXPECT_NE(std::string(detail->message).find("Frame ID sequence exhausted"), std::string::npos);
+    EXPECT_EQ(gst_app_sink_try_pull_sample(GST_APP_SINK(sink), 0), nullptr);
+}
+
+TEST_F(PromptInference, RejectsUnreadableFrameIdentityBeforeInference) {
+    using namespace open_perception_kit::internalfb;
+    flatbuffers::FlatBufferBuilder builder;
+    const auto blob = builder.CreateVector(std::vector<uint8_t>{0, 0, 0, 0});
+    const auto payload = CreateWirePayload(
+        builder, open_perception_kit::detail::native_traits<FrameIdentityT>::id, blob);
+    const auto entries = builder.CreateVector(std::vector{payload});
+    builder.Finish(CreateWireEnvelope(builder, entries), "FLWD");
+    open_perception_kit::FrameResults results({builder.GetBufferPointer(), builder.GetSize()});
+    ASSERT_TRUE(results.valid());
+    ASSERT_TRUE(start(false, false, false, false));
+    ASSERT_TRUE(pushResults(std::move(results)));
+    const Message error(gst_bus_timed_pop_filtered(bus, Timeout, GST_MESSAGE_ERROR),
+                        gst_message_unref);
+    ASSERT_TRUE(error);
+    EXPECT_EQ(GST_MESSAGE_SRC(error.get()), GST_OBJECT(infer));
+    g_autoptr(GError) detail = nullptr;
+    gst_message_parse_error(error.get(), &detail, nullptr);
+    ASSERT_NE(detail, nullptr);
+    EXPECT_NE(std::string(detail->message).find("Unreadable FrameIdentity"), std::string::npos);
+    EXPECT_EQ(gst_app_sink_try_pull_sample(GST_APP_SINK(sink), 0), nullptr);
+    EXPECT_EQ(calls[0], 0U);
+}
 
 TEST_F(PromptInference, GenericPayloadReachesConsumerAndAssociatesNonMaskResult) {
     ASSERT_TRUE(start());

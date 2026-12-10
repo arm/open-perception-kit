@@ -39,6 +39,29 @@ choosing the first or last.
 | Present `0`, `0.0`, or `false` | A real value, subject to that field's validity rules. |
 | Malformed structure or invalid semantic values | Invalid, not a synthetic empty success. |
 
+## Match metadata to a video frame
+<!-- SDK payloads: FrameIdentity -->
+
+`FrameIdentity.frame_id` identifies the video frame carrying this packet. Read it
+from that frame's attached FrameResults and use the same value when sending its
+image separately. It is an unsigned 64-bit sequence, starting at zero for each
+run of the first `opkinfer` in the stream. IDs are local to that stream run, not
+globally unique across sources or restarts. Use exact integers (or decimal strings
+in JavaScript), not floating-point conversions, when matching IDs.
+
+Every video frame reaching `opkinfer` receives an ID before inference, including
+inactive or skipped inference and empty detections. Later inference elements,
+buffer copies and repeated serialization preserve it; downstream drops leave
+gaps. Pause, seek and looping do not reset it; restarting the numbering element
+does. Put the first inference element before a split when both branches need
+the same identity. Numbering fails rather than wrapping at exhaustion.
+
+An identified packet has exactly one `FrameIdentity` with a present `frame_id`;
+zero is valid. A missing root means unavailable (including older packets and
+pipelines without video inference). A missing field or duplicate roots are invalid.
+This ID is separate from `ObjectMeta.id` and `ImageSpace.frame_id`, which identify
+observations and coordinate bases.
+
 ## Identities and references
 <!-- SDK payloads: FrameContext -->
 

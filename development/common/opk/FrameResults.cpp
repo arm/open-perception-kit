@@ -26,9 +26,22 @@
 #include <cstring>
 #include <format>
 #include <limits>
+#include <stdexcept>
 #include <utility>
 
 namespace open_perception_kit {
+
+std::optional<uint64_t> frameId(const FrameResults &results) {
+    const auto entries = results.count_entries<metadata::FrameIdentityT>();
+    if (entries == 0)
+        return std::nullopt;
+    if (entries != 1)
+        throw std::invalid_argument("Expected one FrameIdentity with a frame_id");
+    const auto identity = results.get<metadata::FrameIdentityT>();
+    if (!identity || !identity->value().frame_id)
+        throw std::invalid_argument("Unreadable FrameIdentity or missing frame_id");
+    return identity->value().frame_id;
+}
 
 std::unique_ptr<metadata::ObjectMetaT>
 makeObjectMeta(uint64_t id, uint64_t parentId, uint64_t creationTsNs) {

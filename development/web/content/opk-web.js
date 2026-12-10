@@ -6936,6 +6936,89 @@ var FrameContextT = class {
   }
 };
 
+// generated/open_perception_kit/ts/dist/open_perception_kit/fb/open-perception-kit/metadata/frame-identity.js
+var FrameIdentity = class _FrameIdentity {
+  constructor() {
+    this.bb = null;
+    this.bb_pos = 0;
+  }
+  __init(i, bb) {
+    this.bb_pos = i;
+    this.bb = bb;
+    return this;
+  }
+  static getRootAsFrameIdentity(bb, obj) {
+    return (obj || new _FrameIdentity()).__init(bb.readInt32(bb.position()) + bb.position(), bb);
+  }
+  static getSizePrefixedRootAsFrameIdentity(bb, obj) {
+    bb.setPosition(bb.position() + SIZE_PREFIX_LENGTH);
+    return (obj || new _FrameIdentity()).__init(bb.readInt32(bb.position()) + bb.position(), bb);
+  }
+  static bufferHasIdentifier(bb) {
+    return bb.__has_identifier("FRID");
+  }
+  schemaMajor() {
+    const offset = this.bb.__offset(this.bb_pos, 4);
+    return offset ? this.bb.readUint16(this.bb_pos + offset) : 1;
+  }
+  schemaMinor() {
+    const offset = this.bb.__offset(this.bb_pos, 6);
+    return offset ? this.bb.readUint16(this.bb_pos + offset) : 0;
+  }
+  frameId() {
+    const offset = this.bb.__offset(this.bb_pos, 8);
+    return offset ? this.bb.readUint64(this.bb_pos + offset) : null;
+  }
+  static startFrameIdentity(builder) {
+    builder.startObject(3);
+  }
+  static addSchemaMajor(builder, schemaMajor) {
+    builder.addFieldInt16(0, schemaMajor, 1);
+  }
+  static addSchemaMinor(builder, schemaMinor) {
+    builder.addFieldInt16(1, schemaMinor, 0);
+  }
+  static addFrameId(builder, frameId) {
+    builder.addFieldInt64(2, frameId, null);
+  }
+  static endFrameIdentity(builder) {
+    const offset = builder.endObject();
+    return offset;
+  }
+  static finishFrameIdentityBuffer(builder, offset) {
+    builder.finish(offset, "FRID");
+  }
+  static finishSizePrefixedFrameIdentityBuffer(builder, offset) {
+    builder.finish(offset, "FRID", true);
+  }
+  static createFrameIdentity(builder, schemaMajor, schemaMinor, frameId) {
+    _FrameIdentity.startFrameIdentity(builder);
+    _FrameIdentity.addSchemaMajor(builder, schemaMajor);
+    _FrameIdentity.addSchemaMinor(builder, schemaMinor);
+    if (frameId !== null)
+      _FrameIdentity.addFrameId(builder, frameId);
+    return _FrameIdentity.endFrameIdentity(builder);
+  }
+  unpack() {
+    return new FrameIdentityT(this.schemaMajor(), this.schemaMinor(), this.frameId());
+  }
+  unpackTo(_o) {
+    _o.schemaMajor = this.schemaMajor();
+    _o.schemaMinor = this.schemaMinor();
+    _o.frameId = this.frameId();
+  }
+};
+var FrameIdentityT = class {
+  constructor(schemaMajor = 1, schemaMinor = 0, frameId = null) {
+    this.schemaMajor = schemaMajor;
+    this.schemaMinor = schemaMinor;
+    this.frameId = frameId;
+  }
+  pack(builder) {
+    return FrameIdentity.createFrameIdentity(builder, this.schemaMajor, this.schemaMinor, this.frameId);
+  }
+};
+
 // generated/open_perception_kit/ts/dist/open_perception_kit/fb/open-perception-kit/metadata/gaze-angles.js
 var GazeAngles = class _GazeAngles {
   constructor() {
@@ -11079,6 +11162,8 @@ var decode_3375056508603945320 = (blob) => Classifications.getRootAsClassificati
 var verify_3375056508603945320 = (blob) => Classifications.bufferHasIdentifier(new ByteBuffer(blob));
 var decode_5246681475592864076 = (blob) => FrameContext.getRootAsFrameContext(new ByteBuffer(blob)).unpack();
 var verify_5246681475592864076 = (blob) => FrameContext.bufferHasIdentifier(new ByteBuffer(blob));
+var decode_2074688595509212520 = (blob) => FrameIdentity.getRootAsFrameIdentity(new ByteBuffer(blob)).unpack();
+var verify_2074688595509212520 = (blob) => FrameIdentity.bufferHasIdentifier(new ByteBuffer(blob));
 var decode_2646100978796938776 = (blob) => GazeMeasurements.getRootAsGazeMeasurements(new ByteBuffer(blob)).unpack();
 var verify_2646100978796938776 = (blob) => GazeMeasurements.bufferHasIdentifier(new ByteBuffer(blob));
 var decode_7634499802271603959 = (blob) => InstanceSegmentationMasks.getRootAsInstanceSegmentationMasks(new ByteBuffer(blob)).unpack();
@@ -11157,6 +11242,14 @@ var _TYPE_REGISTRY = /* @__PURE__ */ new Map([
     file_identifier: "FCTX",
     decode: decode_5246681475592864076,
     verify: verify_5246681475592864076
+  }],
+  [2074688595509212520n, {
+    name: "open_perception_kit::metadata::FrameIdentity",
+    root_type: "FrameIdentity",
+    qualified_root_type: "open_perception_kit.metadata.FrameIdentity",
+    file_identifier: "FRID",
+    decode: decode_2074688595509212520,
+    verify: verify_2074688595509212520
   }],
   [2646100978796938776n, {
     name: "open_perception_kit::metadata::GazeMeasurements",
@@ -11286,6 +11379,7 @@ var _CLASS_TO_ID = /* @__PURE__ */ new Map([
   [CameraContactsT, 7630654510173219138n],
   [ClassificationsT, 3375056508603945320n],
   [FrameContextT, 5246681475592864076n],
+  [FrameIdentityT, 2074688595509212520n],
   [GazeMeasurementsT, 2646100978796938776n],
   [InstanceSegmentationMasksT, 7634499802271603959n],
   [ObjectEmbeddingsT, 6121378805478677067n],
@@ -11317,8 +11411,8 @@ var __classPrivateFieldGet = function(receiver, state, kind, f) {
 };
 var _ExternalKey_value;
 var SDK_NAME = "open_perception_kit";
-var SDK_VERSION = "1.3.0";
-var SCHEMA_SET_SHA256 = "2e48ca4b9ae4c638d83aaf7bc7124ae24929ef4d568d7ec3b8f3fe2ce662bec7";
+var SDK_VERSION = "1.4.0";
+var SCHEMA_SET_SHA256 = "9907f6de19391ccd3152946c475a00ae4037ff671101d189d269d5314195eed9";
 var EXTERNAL_KEY_MIN = BigInt("9223372036854775808");
 var EXTERNAL_KEY_MASK = EXTERNAL_KEY_MIN - BigInt(1);
 var EXTERNAL_HASH_OFFSET = BigInt("14695981039346656037");
@@ -11841,6 +11935,18 @@ function decodeFrameResultsMessage(message) {
       `incompatible frame results producer identity: ${producerIdentity}`
     );
   }
+  const wire = WireEnvelope.getRootAsWireEnvelope(new ByteBuffer(packet));
+  let identityCount = 0;
+  for (let index = 0; index < wire.payloadsLength(); index++) {
+    const entry = wire.payloads(index);
+    if (entry && _TYPE_REGISTRY.get(entry.id())?.root_type === "FrameIdentity") identityCount++;
+  }
+  const identities = [...envelope.for_each(FrameIdentityT)];
+  if (identityCount > 1 || identities.length !== identityCount || identityCount === 1 && identities[0].frameId == null) {
+    throw new FrameResultsDecodeError("invalid FrameIdentity: expected one root with a frame_id");
+  }
+  const frameId = identityCount ? identities[0].frameId.toString() : null;
+  const frameCounter = frameId === null ? message.frame_counter : Number(frameId);
   const layers = [];
   const performance2 = [];
   addPayloadLayers(envelope, AudioWindowsT, "AudioWindows", (payload) => payload.windows.map((item) => ({
@@ -12019,8 +12125,13 @@ function decodeFrameResultsMessage(message) {
     item.data.subject = subject ? { type: subject.type, data: subject.data, valid: Boolean(valid) } : null;
   }
   return {
-    frame_counter: Number.isInteger(message.frame_counter) ? message.frame_counter : void 0,
-    frame_results: { layers, performance: performance2, unsupportedPayloadCount: envelope.size() - layers.length }
+    frame_counter: Number.isSafeInteger(frameCounter) ? frameCounter : void 0,
+    frame_results: {
+      frame_id: frameId,
+      layers,
+      performance: performance2,
+      unsupportedPayloadCount: envelope.size() - layers.length - identityCount
+    }
   };
 }
 

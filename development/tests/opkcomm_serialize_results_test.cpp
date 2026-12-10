@@ -165,12 +165,18 @@ TEST_F(SerializeResultsTest, WriterAndActionSharePacketInEitherOrder) {
     for (const bool actionFirst : {false, true}) {
         SCOPED_TRACE(actionFirst);
         // Begin a fresh metadata generation for each ordering.
-        Meta::mutate<bool>(buffer, [](auto &) { return true; });
+        Meta::mutate<bool>(buffer, [](auto &results) {
+            results = Results{};
+            open_perception_kit::metadata::FrameIdentityT identity;
+            identity.frame_id = 17;
+            results.add(std::move(identity));
+            return true;
+        });
         RecordingWriter writer;
         ASSERT_TRUE(writer.start());
         const auto snapshot = Meta::readCached(buffer);
         g_autoptr(GstStructure) response = actionFirst ? emit(buffer) : nullptr;
-        ASSERT_TRUE(writer.send({.frame_counter = 17, .frameResults = snapshot}));
+        ASSERT_TRUE(writer.send({.frameResults = snapshot}));
         const auto record = writer.waitForRecord();
         ASSERT_FALSE(record.empty());
         if (!actionFirst)
@@ -181,6 +187,7 @@ TEST_F(SerializeResultsTest, WriterAndActionSharePacketInEitherOrder) {
         EXPECT_EQ(packet(response), bytes.get());
         const auto json = nlohmann::json::parse(record);
         EXPECT_EQ(json["frame_counter"], 17);
+        EXPECT_EQ(snapshot->frameId(), 17);
         EXPECT_EQ(
             json["frame_results_packet_b64"],
             opk::base64Encode({static_cast<const uint8_t *>(g_bytes_get_data(bytes.get(), nullptr)),
@@ -216,12 +223,15 @@ TEST_F(SerializeResultsTest, WriterDropsInvalidRecordAndContinuesWithTheNextFram
     });
     auto invalid = Meta::readCached(buffer);
     const std::weak_ptr<const opk::FrameResultsPacket> failedSnapshot = invalid;
-    ASSERT_TRUE(writer.send({.frame_counter = 1, .frameResults = std::move(invalid)}));
+    ASSERT_TRUE(writer.send({.frameResults = std::move(invalid)}));
     Meta::mutate<bool>(buffer, [](auto &results) {
         results = Results{};
+        open_perception_kit::metadata::FrameIdentityT identity;
+        identity.frame_id = 2;
+        results.add(std::move(identity));
         return true;
     });
-    ASSERT_TRUE(writer.send({.frame_counter = 2, .frameResults = Meta::readCached(buffer)}));
+    ASSERT_TRUE(writer.send({.frameResults = Meta::readCached(buffer)}));
     const auto record = writer.waitForRecord();
     ASSERT_FALSE(record.empty());
     EXPECT_EQ(nlohmann::json::parse(record)["frame_counter"], 2);
@@ -235,8 +245,10 @@ TEST_F(SerializeResultsTest, IdleWriterDoesNotRetainCompletedSnapshotOrPacket) {
     const std::weak_ptr<const opk::FrameResultsPacket> snapshotOwner = snapshot;
     const std::weak_ptr<GBytes> packetOwner = snapshot->bytes();
     gst_clear_buffer(&buffer);
-    ASSERT_TRUE(writer.send({.frame_counter = 1, .frameResults = std::move(snapshot)}));
-    ASSERT_FALSE(writer.waitForRecord().empty());
+    ASSERT_TRUE(writer.send({.frameResults = std::move(snapshot)}));
+    const auto record = writer.waitForRecord();
+    ASSERT_FALSE(record.empty());
+    EXPECT_TRUE(nlohmann::json::parse(record)["frame_counter"].is_null());
 
     // publish() wakes the observer just before the worker finishes the iteration.
     // Wait for release, without supplying another frame or stopping the writer.

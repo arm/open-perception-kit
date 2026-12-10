@@ -57,6 +57,8 @@ mod embedding_space_generated;
 pub use self::embedding_space_generated::*;
 mod frame_context_generated;
 pub use self::frame_context_generated::*;
+mod frame_identity_generated;
+pub use self::frame_identity_generated::*;
 mod frame_rate_generated;
 pub use self::frame_rate_generated::*;
 mod gaze_angles_generated;

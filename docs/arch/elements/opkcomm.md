@@ -104,6 +104,12 @@ not acquire writer locks or wait for a network connection.
 
 ## Packet cache and mutation
 
+`opkcomm` does not assign frame identities. `opkinfer` attaches the canonical
+`FrameIdentity.frame_id`; the JSON writer's `frame_counter` mirrors that value
+from the same metadata snapshot, or is `null` when no identity is available.
+The `serialize-results` packet carries that payload unchanged. Read its ID to
+match the packet with the supplied sample. See [frame identity](../../public/sdk/results.md#match-metadata-to-a-video-frame).
+
 `FrameResultsMeta::readCached()` acquires a lazy `FrameResultsPacket` snapshot;
 its `bytes()` method serializes on first demand. Concurrent readers share one
 successful serialization. Exceptions leave no cached packet and can be retried.

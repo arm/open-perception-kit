@@ -23,6 +23,7 @@ import { BoxPromptInputs as BoxPromptInputs_2013649934701805985, BoxPromptInputs
 import { CameraContacts as CameraContacts_7630654510173219138, CameraContactsT as CameraContactsT_7630654510173219138 } from './fb/open-perception-kit/metadata/camera-contacts.js';
 import { Classifications as Classifications_3375056508603945320, ClassificationsT as ClassificationsT_3375056508603945320 } from './fb/open-perception-kit/metadata/classifications.js';
 import { FrameContext as FrameContext_5246681475592864076, FrameContextT as FrameContextT_5246681475592864076 } from './fb/open-perception-kit/metadata/frame-context.js';
+import { FrameIdentity as FrameIdentity_2074688595509212520, FrameIdentityT as FrameIdentityT_2074688595509212520 } from './fb/open-perception-kit/metadata/frame-identity.js';
 import { GazeMeasurements as GazeMeasurements_2646100978796938776, GazeMeasurementsT as GazeMeasurementsT_2646100978796938776 } from './fb/open-perception-kit/metadata/gaze-measurements.js';
 import { InstanceSegmentationMasks as InstanceSegmentationMasks_7634499802271603959, InstanceSegmentationMasksT as InstanceSegmentationMasksT_7634499802271603959 } from './fb/open-perception-kit/metadata/instance-segmentation-masks.js';
 import { ObjectEmbeddings as ObjectEmbeddings_6121378805478677067, ObjectEmbeddingsT as ObjectEmbeddingsT_6121378805478677067 } from './fb/open-perception-kit/metadata/object-embeddings.js';
@@ -61,6 +62,8 @@ const decode_3375056508603945320 = (blob: Uint8Array): unknown => Classification
 const verify_3375056508603945320 = (blob: Uint8Array): boolean => Classifications_3375056508603945320.bufferHasIdentifier(new ByteBuffer(blob));
 const decode_5246681475592864076 = (blob: Uint8Array): unknown => FrameContext_5246681475592864076.getRootAsFrameContext(new ByteBuffer(blob)).unpack();
 const verify_5246681475592864076 = (blob: Uint8Array): boolean => FrameContext_5246681475592864076.bufferHasIdentifier(new ByteBuffer(blob));
+const decode_2074688595509212520 = (blob: Uint8Array): unknown => FrameIdentity_2074688595509212520.getRootAsFrameIdentity(new ByteBuffer(blob)).unpack();
+const verify_2074688595509212520 = (blob: Uint8Array): boolean => FrameIdentity_2074688595509212520.bufferHasIdentifier(new ByteBuffer(blob));
 const decode_2646100978796938776 = (blob: Uint8Array): unknown => GazeMeasurements_2646100978796938776.getRootAsGazeMeasurements(new ByteBuffer(blob)).unpack();
 const verify_2646100978796938776 = (blob: Uint8Array): boolean => GazeMeasurements_2646100978796938776.bufferHasIdentifier(new ByteBuffer(blob));
 const decode_7634499802271603959 = (blob: Uint8Array): unknown => InstanceSegmentationMasks_7634499802271603959.getRootAsInstanceSegmentationMasks(new ByteBuffer(blob)).unpack();
@@ -140,6 +143,14 @@ export const _TYPE_REGISTRY = new Map<bigint, TypeInfo>([
     file_identifier: 'FCTX',
     decode: decode_5246681475592864076,
     verify: verify_5246681475592864076,
+  }],
+  [2074688595509212520n, {
+    name: 'open_perception_kit::metadata::FrameIdentity',
+    root_type: 'FrameIdentity',
+    qualified_root_type: 'open_perception_kit.metadata.FrameIdentity',
+    file_identifier: 'FRID',
+    decode: decode_2074688595509212520,
+    verify: verify_2074688595509212520,
   }],
   [2646100978796938776n, {
     name: 'open_perception_kit::metadata::GazeMeasurements',
@@ -270,6 +281,7 @@ export const _CLASS_TO_ID = new Map<PayloadClass, bigint>([
   [CameraContactsT_7630654510173219138, 7630654510173219138n],
   [ClassificationsT_3375056508603945320, 3375056508603945320n],
   [FrameContextT_5246681475592864076, 5246681475592864076n],
+  [FrameIdentityT_2074688595509212520, 2074688595509212520n],
   [GazeMeasurementsT_2646100978796938776, 2646100978796938776n],
   [InstanceSegmentationMasksT_7634499802271603959, 7634499802271603959n],
   [ObjectEmbeddingsT_6121378805478677067, 6121378805478677067n],

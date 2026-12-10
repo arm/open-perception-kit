@@ -72,8 +72,6 @@ struct _GstOpkComm {
     gchar *tcp_host;
     guint tcp_port;
 
-    uint64_t frame_counter;
-
     GstOpkCommPrivate *priv;
 };
 
@@ -230,7 +228,6 @@ static GstFlowReturn gst_opk_comm_transform_ip(GstBaseTransform *selfInParentTyp
     try {
         const std::scoped_lock lock(self->priv->writer_mutex);
         if (self->method == GST_OPK_COMM_METHOD_NONE) {
-            ++self->frame_counter;
             return GST_FLOW_OK;
         }
 
@@ -240,13 +237,11 @@ static GstFlowReturn gst_opk_comm_transform_ip(GstBaseTransform *selfInParentTyp
         if (self->priv->writer && self->priv->writer->check_running()) {
             const auto frameResults = opk::FrameResultsMeta::readCached(buffer);
             OpkCommJob job = {
-                .frame_counter = self->frame_counter,
                 .frameResults = frameResults,
             };
             self->priv->writer->send(std::move(job));
         }
 
-        ++self->frame_counter;
         /* passthrough: do not modify buffer */
         return GST_FLOW_OK;
     } catch (const std::exception &error) {
@@ -535,7 +530,6 @@ static void gst_opk_comm_init(GstOpkComm *self) {
     self->endpoint = g_strdup("/ws");
     self->tcp_host = g_strdup("127.0.0.1");
     self->tcp_port = 7001;
-    self->frame_counter = 0L;
 
     self->priv = new GstOpkCommPrivate{};
 
