@@ -133,6 +133,10 @@ apt-get install -y --no-install-recommends \
     tree-sitter-cli unzip v4l-utils vim wget wl-clipboard xz-utils \
     zip zsh
 
+# Debian's GI bindings are built for its own interpreter.
+distro_python=/usr/bin/python3
+"$OPK_PROJECT_ROOT/scripts/setup-python-ops-runtime.sh" --python "$distro_python" --dry-run > /dev/null
+
 log "Installing the pinned Node.js toolchain"
 bash "$OPK_PROJECT_ROOT/scripts/private/install-node.sh" "$OPK_PROJECT_ROOT/requirements/build.json"
 
@@ -248,17 +252,20 @@ log "Installing uv and the OPK development-tool environment"
 curl --proto '=https' --tlsv1.2 -LsSf \
     "https://releases.astral.sh/github/uv/releases/download/${UV_VERSION}/uv-installer.sh" |
     env UV_INSTALL_DIR=/usr/local/bin UV_NO_MODIFY_PATH=1 sh
-uv pip install --system --break-system-packages -r "$OPK_PROJECT_ROOT/requirements/common.txt"
-flatbuffers_wheel="$(python3 -c '
+uv pip install --python "$distro_python" --break-system-packages -r "$OPK_PROJECT_ROOT/requirements/common.txt"
+"$distro_python" - << 'PYWHEELS' > "${temporary_directory}/dev-wheels.txt"
 import json
 import os
+import platform
 from pathlib import Path
 
-descriptor = Path(os.environ["OPK_PROJECT_ROOT"]) / "tools/perception/sdk.json"
-wheel = json.load(descriptor.open(encoding="utf-8"))["flatbuffers"]["python_wheel"]
-print(wheel["url"] + "#sha256=" + wheel["sha256"])
-')"
-uv venv --clear --system-site-packages /opt/opk-venvs/devtools
+root = Path(os.environ["OPK_PROJECT_ROOT"])
+runtime = json.loads((root / "development/ops-python/runtime.json").read_text())
+sdk = json.loads((root / "tools/perception/sdk.json").read_text())
+for wheel in (runtime["numpy"]["wheels"][platform.machine()], sdk["flatbuffers"]["python_wheel"]):
+    print(wheel["url"] + "#sha256=" + wheel["sha256"])
+PYWHEELS
+uv venv --python "$distro_python" --clear --system-site-packages /opt/opk-venvs/devtools
 uv pip install --python /opt/opk-venvs/devtools/bin/python \
     -c "$OPK_PROJECT_ROOT/requirements/sdk.txt" \
     "$OPK_PROJECT_ROOT/tools/opk-ci" \
@@ -266,7 +273,7 @@ uv pip install --python /opt/opk-venvs/devtools/bin/python \
     --editable "$OPK_PROJECT_ROOT/tools/plumber" \
     -r "$OPK_PROJECT_ROOT/requirements/models.txt" \
     -r "$OPK_PROJECT_ROOT/requirements/meson.txt" \
-    "$flatbuffers_wheel"
+    -r "${temporary_directory}/dev-wheels.txt"
 env --chdir=/tmp \
     /opt/opk-venvs/devtools/bin/python -c 'import open_perception_kit, plumber'
 chown -R "$DEV_USER:$DEV_GROUP" /opt/opk-venvs/devtools

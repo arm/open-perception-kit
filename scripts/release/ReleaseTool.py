@@ -151,7 +151,6 @@ SYSTEM_LIBRARY_PREFIXES = (
     "liborc-0.4.so.",
     "libpcre2-8.so.",
     "libpthread.so.",
-    "libpython3.13.so.",
     "libresolv.so.",
     "librt.so.",
     "libselinux.so.",
@@ -990,18 +989,21 @@ def validate_mlwl_runtime(private_root: Path, repo_root: Path | None) -> None:
             fail("Packaged MLWL patches do not match the selected source")
 
 
-def validate_python_operation_runtime(private_root: Path) -> None:
-    python_operation = private_root / "opk-python-ops.so"
-    python_libraries = sorted(
-        library
-        for library in dynamic_values(python_operation, "NEEDED")
-        if library.startswith("libpython")
-    )
-    if python_libraries != ["libpython3.13.so.1.0"]:
-        fail(
-            "Python operation must depend on exactly libpython3.13.so.1.0: "
-            f"{python_libraries}"
-        )
+def validate_python_operation_runtime(private_root: Path, runtime: dict | None = None) -> str:
+    libraries = [
+        name for name in dynamic_values(private_root / "opk-python-ops.so", "NEEDED")
+        if name.startswith("libpython")
+    ]
+    if len(libraries) != 1 or not re.fullmatch(r"libpython[0-9]+\.[0-9]+\.so\.1\.0", libraries[0]):
+        fail(f"Python operation requires one versioned libpython SONAME, found {libraries}")
+    soname = libraries[0]
+    if runtime is not None:
+        expected_minor = runtime["python"]["version"]
+        if not isinstance(expected_minor, str) or not re.fullmatch(r"[0-9]+\.[0-9]+", expected_minor):
+            fail("development/ops-python/runtime.json requires a major.minor string for python.version")
+        if soname != f"libpython{expected_minor}.so.1.0":
+            fail(f"Python operation requires {soname}, but the selected Python is {expected_minor}")
+    return soname
 
 
 def validate_elf_dependency(
@@ -1009,10 +1011,11 @@ def validate_elf_dependency(
     library: str,
     packaged_library_paths: dict[str, list[Path]],
     internal_search_directories: set[Path],
+    python_soname: str | None,
 ) -> None:
     if library == "libfmt.so" or library.startswith("libfmt.so."):
         fail(f"{path} has forbidden dependency {library}")
-    if library not in packaged_library_paths and not library.startswith(
+    if library != python_soname and library not in packaged_library_paths and not library.startswith(
         SYSTEM_LIBRARY_PREFIXES
     ):
         fail(f"{path} has unresolved or unclassified dependency {library}")
@@ -1027,6 +1030,7 @@ def validate_elf(
     package_root: Path,
     expected_machine: str,
     packaged_library_paths: dict[str, list[Path]],
+    python_soname: str | None = None,
 ) -> None:
     header = read_elf(path, "-hW")
     machine = next(
@@ -1049,7 +1053,7 @@ def validate_elf(
     }
     for library in dynamic_values(path, "NEEDED"):
         validate_elf_dependency(
-            path, library, packaged_library_paths, internal_search_directories
+            path, library, packaged_library_paths, internal_search_directories, python_soname
         )
 
     relative = path.relative_to(package_root)
@@ -1079,7 +1083,8 @@ def validate_package(args: argparse.Namespace) -> None:
     validate_onnx_runtime(private_root)
     validate_onnxruntime_provenance(package_root, repo_root, architecture)
     validate_mlwl_runtime(private_root, repo_root)
-    validate_python_operation_runtime(private_root)
+    runtime = json_mapping(repo_root / "development/ops-python/runtime.json") if repo_root is not None else None
+    python_soname = validate_python_operation_runtime(private_root, runtime)
 
     elf_paths = [path for path in package_root.rglob("*") if is_elf(path)]
     if not elf_paths:
@@ -1092,7 +1097,7 @@ def validate_package(args: argparse.Namespace) -> None:
         "Advanced Micro Devices X86-64" if architecture == "x86_64" else "AArch64"
     )
     for path in elf_paths:
-        validate_elf(path, package_root, expected_machine, packaged_library_paths)
+        validate_elf(path, package_root, expected_machine, packaged_library_paths, python_soname)
 
 
 def read_version(repo_root: Path) -> str:

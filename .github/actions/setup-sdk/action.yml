@@ -22,7 +22,9 @@ runs:
     - name: Read dependency versions
       id: dependencies
       shell: bash
-      run: jq -r 'to_entries[] | "\(.key)=\(.value)"' requirements/build.json >> "$GITHUB_OUTPUT"
+      run: |
+        jq -r 'to_entries[] | "\(.key)=\(.value)"' requirements/build.json >> "$GITHUB_OUTPUT"
+        jq -r '"python=\(.python.version).\(.python.patch)"' development/ops-python/runtime.json >> "$GITHUB_OUTPUT"
 
     - name: Set up Python
       uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405

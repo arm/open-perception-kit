@@ -1,6 +1,7 @@
 {
   "python": {
-    "version": "3.13"
+    "version": "3.13",
+    "patch": 15
   },
   "numpy": {
     "version": "2.4.2",

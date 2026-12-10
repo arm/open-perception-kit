@@ -51,17 +51,19 @@ endlegend
 
 package "External Base Images" {
   database "debian:trixie-slim" as debian
-  database "python:3.13-slim-trixie" as py313
+  database "Astral uv (Trixie slim)" as uv
 }
 
 package "Dockerfile\ncore cross-lane stage graph" {
   package "Shared Artifact Stages\n(selected outputs copied into other lanes)" {
+    component "opk-python-tools\nselected CPython" as python_tools #bfdbfe
     component "opk-models\nHugging Face model artifact stage" as models #fed7aa
     component "opk-demo-media\ndemo video artifact stage" as demo_media #fed7aa
     component "opk-release-sources\nsources without model artifacts" as release_sources #fed7aa
 
-    py313 --> models : FROM
-    py313 --> release_sources : FROM
+    uv --> python_tools : FROM
+    python_tools --> models : FROM
+    python_tools --> release_sources : FROM
     debian --> demo_media : FROM
   }
 
@@ -73,7 +75,7 @@ package "Dockerfile\ncore cross-lane stage graph" {
     component "opk-dev-macos-cache-build\nnative Arm64 ccache seed" as dev_cache #fed7aa
     component "opk-dev-macos-ci\nArm64 development image + ccache seed" as dev_ci #bbf7d0
 
-    py313 --> build_base : FROM
+    python_tools --> build_base : FROM
     build_base --> dev_base : FROM
     dev_base --> dev_tools : FROM
     dev_tools --> dev_image : FROM
@@ -88,7 +90,7 @@ package "Dockerfile\ncore cross-lane stage graph" {
     component "opk-docs-prepare\npublic Markdown and diagrams" as docs_prepare #bbf7d0
     component "opk-docs\ndocs-focused target" as docs_image #bbf7d0
 
-    py313 --> docs_prepare : FROM
+    python_tools --> docs_prepare : FROM
     docs_prepare ..> docs_image : COPY PlantUML JAR
     dev_base --> docs_image : FROM
   }
@@ -96,6 +98,8 @@ package "Dockerfile\ncore cross-lane stage graph" {
   package "Deployment Build and Runtime Images" {
     component "opk-cross-build-base\ncross-build root" as cross_base #bfdbfe
     component "opk-deployment-build\nrelease toolchain and builder\ncollects app + SDK + tarball" as deployment_build #fed7aa
+    component "opk-gstreamer-runtime-base\nGStreamer runtime libraries" as gstreamer_base #bfdbfe
+    component "opk-python-ops-runtime\nPython Ops interpreter and embedded venv" as python_runtime #bfdbfe
     component "opk-deployment-base\nrunnable deployment image\nprebuilt OPK + tarball" as deployment_image #bbf7d0
 
     build_base --> cross_base : FROM
@@ -103,7 +107,12 @@ package "Dockerfile\ncore cross-lane stage graph" {
     release_sources ..> deployment_build : COPY filtered sources
     release_sources ..> deployment_image : COPY filtered runtime assets
     demo_media ..> deployment_build : COPY demo videos
-    py313 --> deployment_image : FROM
+    component "opk-gst-python\ntarget CPython and GI bindings" as gst_python #fed7aa
+    uv --> gst_python : FROM
+    gst_python ..> gstreamer_base : COPY /opt/python
+    debian --> gstreamer_base : FROM
+    gstreamer_base --> python_runtime : FROM
+    python_runtime --> deployment_image : FROM
     deployment_build ..> deployment_image : COPY selected outputs\n/opt/opk-app, release tarball, ONNX Runtime libs
   }
 }
@@ -111,7 +120,7 @@ package "Dockerfile\ncore cross-lane stage graph" {
 package "Helper Dockerfiles\nindependent workflow runtimes" {
   component "Dockerfile.pre-commit\nopk-pre-commit-runtime" as pre_commit #bbf7d0
 
-  py313 --> pre_commit : FROM
+  debian --> pre_commit : FROM
 }
 
 note right of dev_image

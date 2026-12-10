@@ -38,10 +38,10 @@ runs:
         path: |
           .cache/ccache
           development/subprojects/packagecache
-        key: opk-build-${{ runner.os }}-${{ runner.arch }}-ubuntu24-${{ hashFiles('.github/actions/setup-build/action.yml', 'requirements/**', 'scripts/setup-python-ops-runtime.sh', 'scripts/private/install-perception-flatbuffers.sh', 'scripts/private/install-onnxruntime.sh', 'tools/perception/sdk.json', 'development/ops-python/runtime.json', 'development/subprojects/*.wrap') }}-${{ github.job }}-${{ github.sha }}
+        key: opk-build-${{ runner.os }}-${{ runner.arch }}-ubuntu24-${{ hashFiles('.github/actions/setup-build/action.yml', 'requirements/**', 'scripts/setup-python-ops-runtime.sh', 'scripts/private/install-perception-flatbuffers.sh', 'scripts/private/install-onnxruntime.sh', 'scripts/private/install-gst-python.py', 'tools/perception/sdk.json', 'development/ops-python/runtime.json', 'development/subprojects/*.wrap') }}-${{ github.job }}-${{ github.sha }}
         restore-keys: |
-          opk-build-${{ runner.os }}-${{ runner.arch }}-ubuntu24-${{ hashFiles('.github/actions/setup-build/action.yml', 'requirements/**', 'scripts/setup-python-ops-runtime.sh', 'scripts/private/install-perception-flatbuffers.sh', 'scripts/private/install-onnxruntime.sh', 'tools/perception/sdk.json', 'development/ops-python/runtime.json', 'development/subprojects/*.wrap') }}-${{ github.job }}-
-          opk-build-${{ runner.os }}-${{ runner.arch }}-ubuntu24-${{ hashFiles('.github/actions/setup-build/action.yml', 'requirements/**', 'scripts/setup-python-ops-runtime.sh', 'scripts/private/install-perception-flatbuffers.sh', 'scripts/private/install-onnxruntime.sh', 'tools/perception/sdk.json', 'development/ops-python/runtime.json', 'development/subprojects/*.wrap') }}-
+          opk-build-${{ runner.os }}-${{ runner.arch }}-ubuntu24-${{ hashFiles('.github/actions/setup-build/action.yml', 'requirements/**', 'scripts/setup-python-ops-runtime.sh', 'scripts/private/install-perception-flatbuffers.sh', 'scripts/private/install-onnxruntime.sh', 'scripts/private/install-gst-python.py', 'tools/perception/sdk.json', 'development/ops-python/runtime.json', 'development/subprojects/*.wrap') }}-${{ github.job }}-
+          opk-build-${{ runner.os }}-${{ runner.arch }}-ubuntu24-${{ hashFiles('.github/actions/setup-build/action.yml', 'requirements/**', 'scripts/setup-python-ops-runtime.sh', 'scripts/private/install-perception-flatbuffers.sh', 'scripts/private/install-onnxruntime.sh', 'scripts/private/install-gst-python.py', 'tools/perception/sdk.json', 'development/ops-python/runtime.json', 'development/subprojects/*.wrap') }}-
 
     - name: Install build dependencies
       shell: bash
@@ -75,22 +75,8 @@ runs:
 
     - name: Build GStreamer bindings
       shell: bash
-      working-directory: ${{ runner.temp }}
-      env:
-        GST_PYTHON_VERSION: ${{ steps.dependencies.outputs.gst-python }}
-        GST_PYTHON_SHA256: ${{ steps.dependencies.outputs.gst-python-sha256 }}
       run: |
-        curl --fail --location --retry 3 --retry-all-errors \
-          "https://gstreamer.freedesktop.org/src/gst-python/gst-python-$GST_PYTHON_VERSION.tar.xz" \
-          --output gst-python.tar.xz
-        echo "$GST_PYTHON_SHA256  gst-python.tar.xz" | sha256sum -c -
-        tar -xf gst-python.tar.xz
-        overrides="$(python3 -c 'import gi.overrides; print(gi.overrides.__path__[0])')"
-        meson setup gst-python-build "gst-python-$GST_PYTHON_VERSION" \
-          --prefix="$RUNNER_TEMP/opk-python" -Dpython="$(command -v python3)" \
-          -Dpygi-overrides-dir="$overrides" -Dplugin=disabled -Dtests=disabled
-        meson compile -C gst-python-build
-        meson install -C gst-python-build
+        "$RUNNER_TEMP/opk-python/bin/python" scripts/private/install-gst-python.py requirements
         python3 -c 'import gi; gi.require_version("Gst", "1.0"); from gi.repository import Gst; from gi.overrides import _gi_gst; Gst.init(None)'
 
     - name: Configure build environment

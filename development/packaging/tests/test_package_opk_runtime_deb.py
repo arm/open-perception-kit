@@ -205,7 +205,6 @@ class PackageOpkRuntimeDebTests(unittest.TestCase):
                 "opk-runtime.so",
                 "opk-executorch-ops.so",
                 "opk-gpu-ops.so",
-                "opk-python-ops.so",
                 "opk-std-ops.so",
             ):
                 self.compile_library(
@@ -245,7 +244,8 @@ class PackageOpkRuntimeDebTests(unittest.TestCase):
                 "import json, os, pathlib, shutil, sys\n"
                 f"sys.path.insert(0, {str(REPO_ROOT)!r})\n"
                 "from scripts.release.ReleaseTool import (MLWL_RUNTIME_LIBRARY, MLWL_LEGAL_NOTICES,\n"
-                "                                         copy_legal_files, validate_mlwl_runtime)\n"
+                "                                         copy_legal_files, validate_mlwl_runtime,\n"
+                "                                         validate_python_operation_runtime)\n"
                 "if __name__ == '__main__':\n"
                 "    root = pathlib.Path(sys.argv[sys.argv.index('--stage-root') + 1])\n"
                 "    if sys.argv[1] == 'stage-legal':\n"
@@ -271,10 +271,18 @@ class PackageOpkRuntimeDebTests(unittest.TestCase):
             )
             (repo_root / "development/ops-python").mkdir(parents=True)
             (repo_root / "tools/perception").mkdir(parents=True)
+            lock = json.loads((REPO_ROOT / "development/ops-python/runtime.json").read_text())
+            # A fixed production package name must fail against this fixture.
+            major, minor = lock["python"]["version"].split(".")
+            python_minor = f"{major}.{int(minor) + 1}"
+            libpython = root / f"libpython{python_minor}.so.1.0"
+            self.compile_library(libpython, "", soname=libpython.name)
+            self.compile_library(private_root / "opk-python-ops.so", "$ORIGIN", link_library=libpython)
+            self.assertEqual(ReleaseTool.validate_python_operation_runtime(private_root), libpython.name)
             (repo_root / "development/ops-python/runtime.json").write_text(
                 json.dumps(
                     {
-                        "python": {"version": "3.13"},
+                        "python": {"version": python_minor},
                         **({"tokenizer": {
                             name: {"version": "1.2.3", "wheels": {
                                 arch: {"url": f"https://example.test/{name}-{arch}.whl", "sha256": "c" * 64}
@@ -327,6 +335,7 @@ class PackageOpkRuntimeDebTests(unittest.TestCase):
             fake_meson.chmod(0o755)
 
             environment = os.environ.copy()
+            environment["LD_LIBRARY_PATH"] = str(root)
             environment["OPK_TEST_INSTALL_FIXTURE"] = str(
                 root / "install-fixture"
             )
@@ -349,6 +358,16 @@ class PackageOpkRuntimeDebTests(unittest.TestCase):
                 "--multiarch", multiarch,
                 "--output", str(output),
             ]
+            descriptor_path = repo_root / "development/ops-python/runtime.json"
+            descriptor = descriptor_path.read_text()
+            stale = json.loads(descriptor)
+            stale["python"]["version"] = lock["python"]["version"]
+            descriptor_path.write_text(json.dumps(stale))
+            rejected = subprocess.run(package_command, env=environment, capture_output=True, text=True)
+            self.assertNotEqual(rejected.returncode, 0)
+            self.assertIn(f"Python operation requires {libpython.name}", rejected.stderr)
+            self.assertFalse(output.exists())
+            descriptor_path.write_text(descriptor)
             self.run_command(package_command, env=environment)
 
             self.assertTrue(output.is_file())
@@ -366,8 +385,9 @@ class PackageOpkRuntimeDebTests(unittest.TestCase):
             self.assertIn(f"Architecture: {architecture}", control)
             self.assertIn("ca-certificates", control)
             self.assertIn("gstreamer1.0-plugins-bad", control)
-            self.assertIn("libpython3.13", control)
-            self.assertIn("python3.13", control)
+            depends = self.run_command(["dpkg-deb", "--field", str(output), "Depends"]).stdout.strip().split(", ")
+            self.assertIn(f"libpython{python_minor}", depends)
+            self.assertIn(f"python{python_minor}", depends)
             self.assertIn("python3-pip", control)
             self.assertIn("libstdc++6", control)
             self.assertTrue((extracted / f"usr/lib/{multiarch}/opk/libopk-onnx.so").is_file())
@@ -429,7 +449,7 @@ class PackageOpkRuntimeDebTests(unittest.TestCase):
             )
             postinst = (control_root / "postinst").read_text(encoding="utf-8")
             self.run_command(["sh", "-n", str(control_root / "postinst")])
-            self.assertIn("/usr/bin/python3.13 -m pip install", postinst)
+            self.assertIn(f"/usr/bin/python{python_minor} -m pip install", postinst)
             expected_numpy_wheel = {
                 "amd64": "numpy-amd64.whl",
                 "arm64": "numpy-arm64.whl",

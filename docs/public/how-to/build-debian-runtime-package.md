@@ -126,9 +126,10 @@ meson setup "$PWD/development/build-deb" "$PWD/development" \
 ```
 
 The package revision is appended to the OPK product version using Debian's
-`<upstream>-<revision>` format. Python
-Ops uses Debian Trixie's Python 3.13 runtime and the locked environment selected
-through `OPK_PYTHON_RUNTIME_VENV` when Meson is configured.
+`<upstream>-<revision>` format. Meson builds Python Ops with the interpreter in
+`OPK_PYTHON_RUNTIME_VENV`. The target must provide the corresponding Debian
+`pythonX.Y` and `libpythonX.Y` packages, including when that minor differs
+from Trixie's default.
 
 ## Build the package
 

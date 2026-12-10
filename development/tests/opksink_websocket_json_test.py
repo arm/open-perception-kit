@@ -95,7 +95,8 @@ def check_runtime_logs(session, pipeline, gst):
             stage.set_property("infer-id", stage_id)
         stage.set_property("opchain-path", f"/nonexistent/opk-log-test/{marker}.json")
         stage.set_locked_state(True)
-        assert owner.add(stage)
+        owner.add(stage)
+        assert stage.get_parent() == owner
         try:
             assert stage.set_state(gst.State.PAUSED) == gst.StateChangeReturn.FAILURE
         finally:
@@ -124,7 +125,8 @@ def check_runtime_logs(session, pipeline, gst):
                 f'opkinfer name=inference-stage infer-id={canonical_stage} opchain-path="{descriptor}" ! '
                 "fakesink async=false", False
             )
-            assert pipeline.add(stage)
+            pipeline.add(stage)
+            assert stage.get_parent() == pipeline
             try:
                 assert stage.sync_state_with_parent()
                 wait_for(lambda: inference_errors(reports), "live inference error")
