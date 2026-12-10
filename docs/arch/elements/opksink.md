@@ -249,6 +249,9 @@ A later FrameResults association identifies the revision observed during
 inference. It may refer to an older buffer even after a replacement or clear.
 For runnable examples see [MobileSAM box prompts](../../public/how-to/box-prompts.md)
 and [YOLO-E text and visual prompts](../../public/how-to/query-prompts.md).
+Opening the ROI editor suspends live-video prompt drawing so the gestures cannot
+overlap. It does not cancel accepted prompts; numeric prompt controls and visual
+reference editing retain their existing behavior. Closing ROI restores live drawing.
 
 ### Browser Metadata Configuration
 
@@ -300,8 +303,11 @@ guard but do not depend on it. Media validation belongs exclusively to
 Requests are limited to 8192 bytes and 32 container nesting levels. Raw duplicate
 keys are rejected per object before reaching the DOM decoder; depth/syntax
 errors stop parsing. This validation runs before type dispatch on the original
-message, including legacy messages; duplicate `type` keys cannot redirect a
-request into a legacy handler. The legacy transport limit remains 1 MiB.
+text message, including legacy messages; duplicate `type` keys cannot redirect a
+request into a legacy handler. The legacy text transport limit remains 1 MiB.
+Prompt text commands retain their smaller prompt-specific bound; binary visual
+prompt packets bypass the ROI JSON parser and retain their larger bounded
+transport limit and separate prompt worker.
 Request IDs and path segments are nonempty strings of at
 most 128 characters without control characters; paths contain at most 16 segments.
 Unknown fields, ports, types, and versions are rejected. The compact ROI passed
@@ -348,7 +354,7 @@ mistake a unique control path for unambiguous frame metadata.
 
 ### Admission, backpressure and shutdown
 
-The existing worker admits at most 64 outstanding commands globally, including
+The playback/model/ROI worker admits at most 64 outstanding commands globally, including
 legacy commands and the executing command. Each connection may have at most 8
 outstanding pipeline-input requests. Overflow is rejected with `busy` before
 allocating a queue job. Completion, exceptions, disconnect-discard and shutdown
@@ -364,11 +370,12 @@ server generation. `pipeline_state.busy` continues to reflect outstanding work.
 Periodic authoritative snapshots expose successful input changes to all clients;
 input rejections do not overwrite the pipeline's shared error status.
 
-Outbound WebSocket buffering is bounded to 1 MiB per client. Messages waiting to
+Outbound playback/model/ROI buffering is bounded to 1 MiB per client. Messages waiting to
 be posted to the I/O thread have the same byte budget; buffered-amount checks run
 on that thread, not on the command worker. A client exceeding either budget is
 closed, with a one-second close-handshake deadline; shutdown does not wait for
 that client to consume queued data. No I/O locks are held while joining threads.
+Prompt notifications retain their own bounded admission and delivery policy.
 
 A disconnect may discard a queued request or lose the reply to a completed SET.
 The latter has an unknown outcome for the client: the server does not roll back

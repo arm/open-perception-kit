@@ -462,6 +462,11 @@ def process(env, tensors, context):
         self.assertEqual(invalidated(), [b"\x01"])
         other.set_property("roi", FULL)  # Same pixels, different published configuration.
         self.assertEqual(invalidated(), [b"\x01"])
+        # The native action shares property invalidation, including explicitness-only changes.
+        for value in ("null", FULL, ROI):
+            self.assertEqual(self.input_request(other, value).get_value("status"), "accepted")
+            self.assertEqual(invalidated(), [b"\x01"])
+            self.assertEqual(invalidated(), [b"\x00"])
 
     def test_custom_tensor_writer_input_changes_reach_parser_and_tracker(self):
         upstream = json.loads(self.descriptor.read_text())

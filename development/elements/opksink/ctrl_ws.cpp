@@ -1048,6 +1048,7 @@ void CtrlWebSocket::on_message(const BrowserSessionId &browserSessionId,
         } else {
             const auto parsed = input::parseControlMessage(payload);
             if (!parsed) {
+                opk::log::debug("Dropping invalid control message");
                 send_to(browserSessionId,
                         {{"type", kControlError},
                          {"code", parsed.error().code},

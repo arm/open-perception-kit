@@ -133,7 +133,7 @@ def check_runtime_logs(session, pipeline, gst):
                 pipeline.remove(stage)
 
     def send_overrun_burst(control, marker):
-        # Each malformed command emits two Debug records. The last command logs a
+        # Each malformed command emits a Debug record. The last command logs a
         # marker after those messages are handled, without changing pipeline state.
         for _ in range(1600):
             control.send_text("{")
