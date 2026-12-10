@@ -79,7 +79,8 @@ class CtrlWebSocket {
                         const size_t packetOffset);
     void schedule_report();
     void enqueue_command(const BrowserSessionId &browserSessionId, const nlohmann::json &message);
-    void execute_command(const BrowserSessionId &browserSessionId, const nlohmann::json &message);
+    std::string execute_command(const BrowserSessionId &browserSessionId,
+                                const nlohmann::json &message);
     void handle_edit_session(const BrowserSessionId &browserSessionId, const bool active);
     void clear_command_error();
     static void process_command(gpointer data, gpointer user_data);
@@ -97,6 +98,7 @@ class CtrlWebSocket {
     void edit_models(const nlohmann::json &message);
     void model_toggle(const nlohmann::json &jsn);
     void model_inputs(const nlohmann::json &jsn);
+    void model_adaptive_inference(const nlohmann::json &message);
 
     void send_to_all(const std::string &text);
     void send_to(const BrowserSessionId &browserSessionId, const nlohmann::json &message);
@@ -114,7 +116,7 @@ class CtrlWebSocket {
     CtrlSockerError start();
     CtrlSockerError stop();
 
-    void report();
+    void report(const bool force = false);
     bool available() const;
     void record_error(const std::string &message);
 };

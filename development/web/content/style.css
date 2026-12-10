@@ -343,13 +343,13 @@ summary:hover { color: var(--wfr-txt-interactive-hover); }
 /* Forms */
 .overlay-field { display: grid; gap: var(--wfr-margin-xs); margin-block: var(--wfr-margin-lg); min-width: 0; }
 .overlay-visibility { display: flex; align-items: center; gap: var(--wfr-margin-sm); margin-block: var(--wfr-margin-sm); }
-select, input[type="color"], .prompt-form :is(input, textarea) {
+select, input[type="color"], input[type="number"], .prompt-form :is(input, textarea) {
   background: var(--wfr-bg-input-default); color: var(--wfr-txt-interactive-default);
   border: 1px solid var(--wfr-bdr-input-default); border-radius: var(--wfr-rounded-md);
   min-height: var(--wfr-element-lg); padding: var(--wfr-padding-sm) var(--wfr-padding-md);
 }
-select:not(:disabled):hover, input[type="color"]:not(:disabled):hover { background: var(--wfr-bg-input-hover); border-color: var(--wfr-bdr-input-hover); }
-select:not(:disabled):active, input[type="color"]:not(:disabled):active { background: var(--wfr-bg-input-active); border-color: var(--wfr-bdr-input-active); }
+:is(select, input[type="color"], input[type="number"]):not(:disabled):hover { background: var(--wfr-bg-input-hover); border-color: var(--wfr-bdr-input-hover); }
+:is(select, input[type="color"], input[type="number"]):not(:disabled):active { background: var(--wfr-bg-input-active); border-color: var(--wfr-bdr-input-active); }
 select:disabled, input:disabled, .prompt-form textarea:disabled { background: var(--wfr-bg-input-disabled); color: var(--wfr-txt-disabled); border-color: var(--wfr-bdr-disabled); cursor: default; }
 .overlay-field select, .model-input-binding select, .log-stage-select select { width: 100%; min-width: 0; padding-inline-end: calc(var(--wfr-icon-md) + 2 * var(--wfr-padding-lg)); appearance: none; }
 .overlay-field:has(> select), .model-input-binding:has(> select), .log-stage-select:has(> select) { position: relative; }
@@ -400,6 +400,27 @@ input:disabled::file-selector-button { background: var(--wfr-bg-interactive-seco
 .model-input-binding select { width: 100%; min-width: 0; }
 .model-task, .model-details { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .model-details { color: var(--wfr-txt-secondary); }
+.model-adaptive {
+  grid-column: 1 / -1;
+  display: grid;
+  gap: var(--wfr-margin-sm);
+  min-width: 0;
+  margin: 0;
+  padding: var(--wfr-padding-md);
+  border: 1px solid var(--wfr-bdr-bounds);
+  border-radius: var(--wfr-rounded-md);
+}
+.model-adaptive-switch-row { display: flex; align-items: center; justify-content: space-between; gap: var(--wfr-margin-sm); }
+.model-adaptive-heading, .model-adaptive-label { display: flex; align-items: center; flex-wrap: wrap; gap: var(--wfr-margin-xs) var(--wfr-margin-sm); min-width: 0; }
+.model-adaptive-heading .model-adaptive-feedback { flex-basis: 100%; }
+.model-adaptive-feedback[role="alert"] { color: var(--wfr-txt-system-danger); }
+.model-adaptive-notice, .model-adaptive-runtime-notice { color: var(--wfr-txt-secondary); overflow-wrap: anywhere; }
+.model-adaptive-runtime-notice { margin-block: var(--wfr-margin-sm) 0; }
+.model-adaptive-cadence-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: end; gap: var(--wfr-margin-sm); }
+.model-adaptive-field { display: grid; gap: var(--wfr-margin-xs); min-width: 0; }
+.model-adaptive-field input { width: 100%; min-width: 0; }
+.model-adaptive-measurement { display: flex; align-items: center; gap: var(--wfr-margin-xs); }
+.model-adaptive-hint { color: var(--wfr-txt-secondary); margin: 0; overflow-wrap: anywhere; }
 .models-empty, .models-loading { padding-block: var(--wfr-padding-lg); color: var(--wfr-txt-secondary); }
 .models-loading { display: flex; align-items: center; gap: var(--wfr-margin-sm); }
 .model-toggle-switch { position: relative; display: inline-flex; align-items: center; justify-content: center; min-height: var(--wfr-element-lg); cursor: pointer; user-select: none; }
@@ -425,8 +446,8 @@ input:disabled::file-selector-button { background: var(--wfr-bg-interactive-seco
 .model-toggle-switch input:focus-visible + .model-toggle-track { outline: 2px solid var(--wfr-bdr-focus); outline-offset: 2px; }
 
 /* Tooltips and non-modal feedback */
-.video-control-button, .model-dependency-info { position: relative; }
-.model-dependency-info { display: grid; place-items: center; width: var(--wfr-element-md); height: var(--wfr-element-md); cursor: help; }
+.video-control-button, .model-dependency-info, .model-adaptive-help { position: relative; }
+.model-dependency-info, .model-adaptive-help { display: grid; place-items: center; width: var(--wfr-element-md); height: var(--wfr-element-md); cursor: help; }
 .video-control-button[data-tooltip]::after, .model-toggle-switch[data-tooltip]::after,
 .model-dependency-popup {
   position: absolute; right: 0; bottom: calc(100% + var(--wfr-margin-sm)); z-index: 20;
@@ -439,8 +460,9 @@ input:disabled::file-selector-button { background: var(--wfr-bg-interactive-seco
 .video-control-button[data-tooltip]::after, .model-toggle-switch[data-tooltip]::after { content: attr(data-tooltip); }
 .video-control-button[data-tooltip]:hover::after, .video-control-button[data-tooltip]:focus-visible::after,
 .model-toggle-switch[data-tooltip]:hover::after, .model-toggle-switch[data-tooltip]:focus-within::after,
-.model-dependency-info:hover .model-dependency-popup, .model-dependency-info:focus-visible .model-dependency-popup { opacity: 1; }
+:is(.model-dependency-info, .model-adaptive-help):is(:hover, :focus-visible) .model-dependency-popup { opacity: 1; }
 .model-dependency-popup ul { margin: var(--wfr-margin-xs) 0 0; padding-left: var(--wfr-padding-xl); }
+.model-adaptive-cadence-row > :first-child .model-dependency-popup { left: 0; right: auto; }
 .status-line { display: flex; align-items: center; gap: var(--wfr-margin-sm); color: var(--wfr-txt-secondary); }
 .status-line-dot { flex: 0 0 var(--wfr-icon-2xs); width: var(--wfr-icon-2xs); height: var(--wfr-icon-2xs); border-radius: var(--wfr-rounded-circle); background: var(--wfr-bg-accent-info); }
 .status-line.connected .status-line-dot { background: var(--wfr-bg-accent-success); }
@@ -651,7 +673,6 @@ body.is-resizing-sidebar, body.is-resizing-sidebar *, body.is-resizing-bottom-co
 
 /* Editing focuses on model composition; live input and activation controls return on exit. */
 .model-edit-mode .model-input-binding,
-.model-edit-mode .model-toggle-switch,
 .model-edit-mode .model-actions { display: none; }
 .model-edit-mode { grid-template-columns: minmax(0, 1fr); }
 

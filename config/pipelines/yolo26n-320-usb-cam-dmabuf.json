@@ -1,5 +1,5 @@
 {
-  "version": "1.0.3",
+  "version": "1.0.4",
   "description": "YOLO26n-320 on USB camera DMA-BUF input with WebRTC output.",
   "sourceInfo": "USB camera at /dev/video0: raw YUY2 640x480 at 30 fps, DMA-BUF export required",
   "pipeline": [
@@ -9,6 +9,6 @@
     "opktracker input-producers=\"[\\\"opkinfer0/opk-std-ops-GenericPostprocess-0\\\"]\" !",
     "opkperformance show-all-metrics=true update-interval=1 !",
     "opkcomm method=websocket endpoint=/ws !",
-    "opksink name=sink qos-enabled=false"
+    "opksink name=sink"
   ]
 }

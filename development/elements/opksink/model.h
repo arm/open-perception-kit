@@ -19,6 +19,7 @@
 
 #include "opk/OutputCapability.h"
 
+#include <cstdint>
 #include <gst/gst.h>
 #include <memory>
 #include <string>
@@ -56,6 +57,7 @@ class Model {
     const ModelInterface &getInterface() const;
     bool isConfigured() const;
     bool isActive() const;
+    std::uint64_t getRevision() const;
     std::string getOpChainPath() const;
     std::vector<opk::InputBinding> getRequiredInputs() const;
     void updateModelData(const ModelData &modelData);
@@ -67,6 +69,7 @@ class Model {
     std::shared_ptr<GstElement> m_element;
     OpChainMetadata m_metadata;
     ModelInterface m_interface;
+    std::uint64_t m_revision = 0;
     // Used only by registrations without a configured GStreamer element.
     bool m_registeredActive = false;
 };

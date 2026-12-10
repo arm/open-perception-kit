@@ -48,6 +48,7 @@ void Model::replaceOpChain(const std::string &path, const OpChainMetadata &metad
     g_object_set(m_element.get(), "input-bindings", "[]", nullptr);
     m_metadata = metadata;
     m_interface = {};
+    ++m_revision;
 }
 
 void Model::refreshRuntimeDataFrom(const Model &model) {
@@ -66,6 +67,10 @@ const ModelInterface &Model::getInterface() const {
 }
 bool Model::isConfigured() const {
     return m_element != nullptr;
+}
+
+std::uint64_t Model::getRevision() const {
+    return m_revision;
 }
 
 bool Model::isActive() const {

@@ -71,9 +71,37 @@ bool hasInstalledModels(const opk::op::OpChainDescriptor &descriptor) {
     return hasInference;
 }
 
+GstElement *upstreamElement(GstPad *const sinkPad) {
+    g_autoptr(GstPad) source = gst_pad_get_peer(sinkPad);
+    // Follow ghost pads across bin boundaries without including other sink branches.
+    while (source && GST_IS_PROXY_PAD(source)) {
+        GstPad *next = nullptr;
+        if (GST_IS_GHOST_PAD(source)) {
+            next = gst_ghost_pad_get_target(GST_GHOST_PAD(source));
+        } else {
+            g_autoptr(GstProxyPad) external = gst_proxy_pad_get_internal(GST_PROXY_PAD(source));
+            next = external ? gst_pad_get_peer(GST_PAD(external)) : nullptr;
+        }
+        gst_clear_object(&source);
+        source = next;
+    }
+    return source ? gst_pad_get_parent_element(source) : nullptr;
+}
+
+bool canCarryVideo(GstPad *const pad) {
+    g_autoptr(GstCaps) caps = gst_pad_get_current_caps(pad);
+    if (!caps) {
+        caps = gst_pad_get_pad_template_caps(pad);
+    }
+    g_autoptr(GstCaps) video = gst_caps_new_empty_simple("video/x-raw");
+    gst_caps_set_features(video, 0, gst_caps_features_new_any());
+    return !caps || gst_caps_can_intersect(caps, video);
+}
+
 void collectModels(GstElement *const element,
                    std::set<GstElement *> &visitedPipelineElements,
-                   std::vector<std::shared_ptr<GstElement>> &pipelineModelElements) {
+                   std::vector<std::shared_ptr<GstElement>> &pipelineModelElements,
+                   const bool videoOnly) {
     if (!visitedPipelineElements.insert(element).second) {
         return;
     }
@@ -81,23 +109,12 @@ void collectModels(GstElement *const element,
     GValue item = G_VALUE_INIT;
     auto iteration = gst_iterator_next(iterator, &item);
     while (iteration == GST_ITERATOR_OK) {
-        g_autoptr(GstPad) source = gst_pad_get_peer(GST_PAD(g_value_get_object(&item)));
+        auto *const pad = GST_PAD(g_value_get_object(&item));
+        g_autoptr(GstElement) upstream =
+            !videoOnly || canCarryVideo(pad) ? upstreamElement(pad) : nullptr;
         g_value_reset(&item);
-        // Follow ghost pads across bin boundaries without including other sink branches.
-        while (source && GST_IS_PROXY_PAD(source)) {
-            GstPad *next = nullptr;
-            if (GST_IS_GHOST_PAD(source)) {
-                next = gst_ghost_pad_get_target(GST_GHOST_PAD(source));
-            } else {
-                g_autoptr(GstProxyPad) external = gst_proxy_pad_get_internal(GST_PROXY_PAD(source));
-                next = external ? gst_pad_get_peer(GST_PAD(external)) : nullptr;
-            }
-            gst_clear_object(&source);
-            source = next;
-        }
-        g_autoptr(GstElement) upstream = source ? gst_pad_get_parent_element(source) : nullptr;
         if (upstream) {
-            collectModels(upstream, visitedPipelineElements, pipelineModelElements);
+            collectModels(upstream, visitedPipelineElements, pipelineModelElements, videoOnly);
         }
         iteration = gst_iterator_next(iterator, &item);
     }
@@ -110,6 +127,21 @@ void collectModels(GstElement *const element,
     if (isModel(element)) {
         pipelineModelElements.emplace_back(GST_ELEMENT(gst_object_ref(element)), gst_object_unref);
     }
+}
+
+std::set<GstElement *> discoverAdaptiveModels(GstElement *const sink) {
+    g_autoptr(GstPad) video = gst_element_get_static_pad(sink, "sink");
+    g_autoptr(GstElement) upstream = video ? upstreamElement(video) : nullptr;
+    std::set<GstElement *> models;
+    if (upstream) {
+        std::set<GstElement *> visited;
+        std::vector<std::shared_ptr<GstElement>> elements;
+        collectModels(upstream, visited, elements, true);
+        for (const auto &element : elements) {
+            models.insert(element.get());
+        }
+    }
+    return models;
 }
 
 void ensureStoppedPipeline(GstElement *const pipeline) {
@@ -135,7 +167,22 @@ struct ModelManager::PreparedChange {
 };
 
 ModelManager::ModelManager(GstElement *const sink)
-    : m_modelGroups(discoverInitialModelGroups(sink)) {}
+    : m_sink(sink), m_modelGroups(discoverInitialModelGroups(sink)),
+      m_adaptiveModels(discoverAdaptiveModels(sink)) {
+    for (const auto &group : m_modelGroups) {
+        for (const auto &model : group.getModels()) {
+            const auto &element = model.getElement();
+            if (!m_adaptiveModels.contains(element.get())) {
+                continue;
+            }
+            gboolean enabled = FALSE;
+            g_object_get(element.get(), "adaptive-enabled", &enabled, nullptr);
+            if (enabled) {
+                setAdaptiveEnabled(element, !m_adaptiveOwner && model.isActive());
+            }
+        }
+    }
+}
 
 Model ModelManager::readConfiguredModel(const std::shared_ptr<GstElement> &element) {
     OpChainMetadata metadata{GST_OBJECT_NAME(element.get()), {}, {}, {}};
@@ -151,7 +198,7 @@ Model ModelManager::readConfiguredModel(const std::shared_ptr<GstElement> &eleme
 std::vector<ModelGroup> ModelManager::discoverInitialModelGroups(GstElement *const sink) {
     std::vector<std::shared_ptr<GstElement>> pipelineModelElements;
     std::set<GstElement *> visitedPipelineElements;
-    collectModels(sink, visitedPipelineElements, pipelineModelElements);
+    collectModels(sink, visitedPipelineElements, pipelineModelElements, false);
     std::set<GstElement *> modelElementsAssignedToGroups;
     std::vector<ModelGroup> modelGroups;
     for (const auto &first : pipelineModelElements) {
@@ -183,7 +230,54 @@ std::vector<ModelGroup> ModelManager::discoverInitialModelGroups(GstElement *con
 
 ModelGroupsSnapshot ModelManager::getModelGroups() const {
     std::scoped_lock lock(m_modelChangeMutex);
-    return {m_modelGroups, m_configurationId};
+    return {m_modelGroups, m_configurationId, m_adaptiveModels};
+}
+
+std::shared_ptr<GstElement> ModelManager::getAdaptiveModel(const std::string &groupId,
+                                                           const std::string &elementName,
+                                                           const std::uint64_t configurationId) {
+    std::scoped_lock lock(m_modelChangeMutex);
+    if (configurationId != m_configurationId) {
+        throw std::runtime_error("The model list changed; retry with the current model settings");
+    }
+    const auto group = std::ranges::find(m_modelGroups, groupId, &ModelGroup::getId);
+    const auto *const model =
+        group == m_modelGroups.end() ? nullptr : group->findModel(elementName);
+    if (!model || !m_adaptiveModels.contains(model->getElement().get())) {
+        throw std::runtime_error("Adaptive inference is unavailable for this model");
+    }
+    return model->getElement();
+}
+
+void ModelManager::setAdaptiveEnabled(const std::shared_ptr<GstElement> &element,
+                                      const bool enabled) {
+    // The caller holds no model data lock while setting GObject properties.
+    if (enabled) {
+        gboolean active = FALSE;
+        g_object_get(element.get(), "active", &active, nullptr);
+        if (!active) {
+            throw std::runtime_error("Activate the model before enabling adaptive inference");
+        }
+        releaseInactiveAdaptiveOwner();
+        if (m_adaptiveOwner && m_adaptiveOwner != element) {
+            throw std::runtime_error("Adaptive inference is enabled for another model");
+        }
+        m_adaptiveOwner = element;
+    }
+    g_object_set(element.get(), "adaptive-enabled", enabled, nullptr);
+    if (!enabled && m_adaptiveOwner == element) {
+        m_adaptiveOwner.reset();
+    }
+}
+
+void ModelManager::releaseInactiveAdaptiveOwner() {
+    if (const auto owner = m_adaptiveOwner) {
+        gboolean active = FALSE;
+        g_object_get(owner.get(), "active", &active, nullptr);
+        if (!active) {
+            setAdaptiveEnabled(owner, false);
+        }
+    }
 }
 
 std::map<std::string, OpChainMetadata> ModelManager::getAvailableModels() const {
@@ -340,12 +434,20 @@ std::string ModelManager::applyChange(GstElement *const pipeline,
         error = failure.what();
     }
 
+    auto adaptiveModels = discoverAdaptiveModels(m_sink);
+    if (const auto owner = m_adaptiveOwner;
+        owner &&
+        (!adaptiveModels.contains(owner.get()) || (replacedElement == owner && error.empty()))) {
+        setAdaptiveEnabled(owner, false);
+    }
+
     std::scoped_lock lock(m_modelChangeMutex);
     auto &currentGroup = findModelGroup(request.m_modelGroupId);
     // Runtime notifications may have arrived while the data lock was released.
     editedGroup.refreshRuntimeDataFrom(m_modelGroups, replacedElement.get());
     // Retired elements stay pinned until edit() exits outside the data lock.
     std::swap(currentGroup, editedGroup);
+    m_adaptiveModels = std::move(adaptiveModels);
     ++m_configurationId;
     return error;
 }

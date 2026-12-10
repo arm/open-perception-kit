@@ -74,8 +74,8 @@ static GstPadProbeReturn count_video_input_buffers(GstPad *pad, GstPadProbeInfo 
 
 class VideoInputFpsSampler {
   public:
-    explicit VideoInputFpsSampler(GstPad *const pad)
-        : pad_(GST_PAD(gst_object_ref(pad)), gst_object_unref) {}
+    VideoInputFpsSampler(GstPad *const pad, const bool qosEnabled)
+        : pad_(GST_PAD(gst_object_ref(pad)), gst_object_unref), qosEnabled_(qosEnabled) {}
 
     ~VideoInputFpsSampler() {
         stop();
@@ -138,7 +138,7 @@ class VideoInputFpsSampler {
     std::mutex mutex_;
     std::condition_variable wake_;
     bool playing_ = false;
-    bool qosEnabled_ = false;
+    bool qosEnabled_;
     bool flushing_ = false;
     bool videoEos_ = false;
     bool stopping_ = false;
@@ -1138,7 +1138,7 @@ static bool init_video(GstOpkSink *self) {
 
     try {
         self->private_data->videoInputSampler =
-            std::make_unique<VideoInputFpsSampler>(video_ghost_pad);
+            std::make_unique<VideoInputFpsSampler>(video_ghost_pad, self->qos_enabled);
     } catch (const std::exception &error) {
         GST_ERROR_OBJECT(
             self, "Failed to initialize the video input FPS sampler: %s", error.what());
@@ -1309,7 +1309,7 @@ static void gst_opk_sink_init(GstOpkSink *self) {
     self->ctrl_port = 8001;
     self->runtime_log_port = 8005;
     self->metadata_port = 0;
-    self->qos_enabled = false;
+    self->qos_enabled = true;
 
     if (!init_video(self) || !init_audio(self)) {
         GST_ERROR_OBJECT(self, "OpkSink initialization failed");
@@ -1447,7 +1447,7 @@ static void gst_opk_sink_class_init(GstOpkSinkClass *sinkClass) {
                              "QoS enabled",
                              "Enable video drain lateness feedback and raw input FPS sampling. "
                              "Changeable while playing",
-                             false,
+                             true,
                              static_cast<GParamFlags>(kRW | GST_PARAM_MUTABLE_PLAYING)));
 
     /* pads */

@@ -53,8 +53,8 @@ The video path converts raw video, queues it, encodes VP8, synchronizes timing,
 and feeds a tee. One branch goes to WebRTC; another drain branch prevents stalls
 when no browser client is connected.
 
-Experimental QoS feedback is available through `qos-enabled=true` and is disabled
-by default. When enabled, the drain `fakesink` uses its normal clocked QoS behavior
+QoS feedback is enabled by default. Set `qos-enabled=false` to disable feedback.
+When enabled, the drain `fakesink` uses its normal clocked QoS behavior
 to provide feedback without a WebRTC client. Set `qos-enabled=true` on the active
 `opkinfer` to enable its experimental inference-skipping policy.
 
@@ -77,8 +77,8 @@ Setting `qos-enabled=false` on `opksink` stops new FPS windows and discards
 pending samples. An `opk-video-input-fps` event already selected for upstream
 dispatch can still reach `opkinfer` and change `current-inference-n` after the
 sink setter returns. To stop automatic cadence adjustments immediately, set
-`adaptive-enabled=false` on `opkinfer` before disabling sink QoS. Disabling
-adaptation sets `current-inference-n` to 1.
+`adaptive-enabled=false` on `opkinfer` before disabling sink QoS. The configured
+fixed interval, if one is set, still determines `current-inference-n`.
 
 The audio path always has a silence source available. If the `audiosink` request
 pad is used, an input selector switches from silence to real audio. A drain branch
@@ -180,6 +180,34 @@ Read-only snapshots pin element references and retain the matching configuration
 ID. Model getters read activation, OpChain paths and selected input bindings from
 the elements. The control boundary serializes those snapshots; the manager does
 not retain JSON reports or a separate registry.
+
+The model report includes `adaptiveInference.eligible` for stages upstream of
+the video input. For configured inference stages it also reports the native
+`enabled`, `targetFps`, `n`, `maxN`, and effective `currentN` values in the same object. The model card
+uses these reports to reconcile updates across browser sessions.
+
+`model_adaptive_inference` takes a model's `name` (element name), `modelGroup`,
+the current `configurationId`, and one `setting` with its `value`. The switch
+(`enabled`) can be turned on only for an active video model. One model can own
+adaptive inference at a time. The switch sets `adaptive-enabled` on that model.
+Each element's `qos-enabled` property is independent. Disabling adaptive
+inference, deactivating, removing or replacing the owner releases ownership.
+
+`targetFps` accepts a positive finite number and `maxN` accepts a positive
+integer in the native range. Both require stable READY. The switch and `n`
+are also editable in stable PAUSED and PLAYING. A positive integer `n` sets a
+fixed interval on an active video model, including when another model owns
+adaptive inference. A zero `n` selects automatic cadence capped by `maxN` when
+the switch is on and clears the fixed interval when it is off. An owner keeps
+ownership while using a fixed interval. Stop, Play, and switching adaptive
+inference off preserve numeric values on existing models.
+
+When a request includes a `requestId`, the server broadcasts the authoritative
+model report before sending `model_adaptive_inference_result` to the requesting
+connection. The result echoes the `requestId` and includes `error` if the update
+was rejected. Requests without a `requestId` keep the existing control error
+handling. The model report's `modelRevision` changes on replacement, so an
+earlier request's result can be discarded even if the OpChain path stays the same.
 
 `refresh_available_opchains` rebuilds the selectable model list from
 `config/models/**/opchain.json` below `OPK_PROJECT_ROOT` (the working directory
@@ -330,7 +358,7 @@ writes to those states. Read-only entries cannot be set.
 | `static-files` | Static content directory served over HTTP. | Resolved path; see below | Directory path; e.g. `development/web/content`. | NULL |
 | `webrtc-stun-server` | STUN URI passed to new WebRTC sessions. | Resolved URI; see below | URI; e.g. `stun://stun.example.com:3478`. | NULL |
 | `webrtc-turn-server` | TURN URI advertised to browsers. | Resolved URI or empty; see below | URI; e.g. `turn://user:password@turn.example.com:3478`. | NULL |
-| `qos-enabled` | Enable drain lateness feedback and raw video input throughput samples. | `false` | `true`, `false` | Live |
+| `qos-enabled` | Enable drain lateness feedback and raw video input throughput samples. | `true` | `true`, `false` | Live |
 
 An unset `static-files` property resolves to
 `<plugin-directory>/../../web/content` for development and archive layouts, or

@@ -91,6 +91,7 @@ TEST_F(AdaptiveInferenceTest, DefaultsAndManualStride) {
     EXPECT_FALSE(policy.skipFrame());
     EXPECT_FALSE(policy.skipFrame());
 
+    policy.enabled = false;
     policy.manualN = 5;
     policy.reset(start);
     EXPECT_EQ(policy.currentN(), 5u);
@@ -102,6 +103,7 @@ TEST_F(AdaptiveInferenceTest, DefaultsAndManualStride) {
 
     policy.manualN = 0;
     policy.reset(boundary(1));
+    EXPECT_FALSE(policy.controlsCadence());
     EXPECT_EQ(policy.currentN(), 1u);
     EXPECT_FALSE(policy.skipFrame());
     EXPECT_FALSE(policy.skipFrame());

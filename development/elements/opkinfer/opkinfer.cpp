@@ -348,8 +348,8 @@ static void gst_opkinfer_notify_stride_change(GstOpkInfer *self, const bool stri
         g_object_notify(G_OBJECT(self), "current-inference-n");
 }
 
-static guint gst_opkinfer_current_stride_unlocked(const GstOpkInfer *self) {
-    return g_atomic_int_get(&self->isAudio) ? 1u : self->adaptive.currentN();
+static guint gst_opkinfer_current_stride_unlocked(const GstOpkInfer *const self) {
+    return self->active && !g_atomic_int_get(&self->isAudio) ? self->adaptive.currentN() : 1u;
 }
 
 static bool gst_opkinfer_reset_qos_unlocked(GstOpkInfer *self) {
@@ -368,7 +368,8 @@ static void gst_opkinfer_reset_qos(GstOpkInfer *self) {
 
 static void gst_opkinfer_reset_cadence(GstOpkInfer *self) {
     GST_OBJECT_LOCK(self);
-    const bool strideChanged = self->adaptive.enabled && gst_opkinfer_reset_qos_unlocked(self);
+    const bool strideChanged =
+        self->adaptive.controlsCadence() && gst_opkinfer_reset_qos_unlocked(self);
     GST_OBJECT_UNLOCK(self);
     gst_opkinfer_notify_stride_change(self, strideChanged);
 }
@@ -523,7 +524,7 @@ static void gst_opkinfer_set_audio_mode(GstOpkInfer *self, const bool isAudio) {
     GST_OBJECT_LOCK(self);
     const guint previousN = gst_opkinfer_current_stride_unlocked(self);
     g_atomic_int_set(&self->isAudio, isAudio);
-    if (self->adaptive.enabled)
+    if (self->adaptive.controlsCadence())
         gst_opkinfer_reset_qos_unlocked(self);
     const bool strideChanged = gst_opkinfer_current_stride_unlocked(self) != previousN;
     GST_OBJECT_UNLOCK(self);
@@ -627,10 +628,9 @@ static gboolean gst_opkinfer_src_event(GstBaseTransform *selfInParentType, GstEv
         if (structure && gst_structure_has_name(structure, opk::video_input_fps::eventName)) {
             GST_OBJECT_LOCK(self);
             const bool consume =
-                self->active && self->adaptive.enabled && !g_atomic_int_get(&self->isAudio);
-            const auto sample = consume && self->adaptive.automatic()
-                                    ? opk::video_input_fps::readSample(structure)
-                                    : std::nullopt;
+                self->active && self->adaptive.automatic() && !g_atomic_int_get(&self->isAudio);
+            const auto sample =
+                consume ? opk::video_input_fps::readSample(structure) : std::nullopt;
             const guint previousN = gst_opkinfer_current_stride_unlocked(self);
             const auto adjustment = consume && sample
                                         ? self->adaptive.observe(*sample, gst_util_get_timestamp())
@@ -660,8 +660,8 @@ static gboolean gst_opkinfer_src_event(GstBaseTransform *selfInParentType, GstEv
     if (eventType == GST_EVENT_QOS) {
         GST_OBJECT_LOCK(self);
         const bool handleQos =
-            self->active &&
-            (self->qosEnabled || (self->adaptive.enabled && !g_atomic_int_get(&self->isAudio)));
+            self->active && (self->qosEnabled || (self->adaptive.controlsCadence() &&
+                                                  !g_atomic_int_get(&self->isAudio)));
         const guint64 qosGeneration = self->qosGeneration;
         GST_OBJECT_UNLOCK(self);
 
@@ -683,7 +683,8 @@ static gboolean gst_opkinfer_src_event(GstBaseTransform *selfInParentType, GstEv
         }
 
         GST_OBJECT_LOCK(self);
-        const bool controlsCadence = self->adaptive.enabled && !g_atomic_int_get(&self->isAudio);
+        const bool controlsCadence =
+            self->adaptive.controlsCadence() && !g_atomic_int_get(&self->isAudio);
         const bool publishQos = self->active && (self->qosEnabled || controlsCadence) &&
                                 qosGeneration == self->qosGeneration;
         if (publishQos) {
@@ -802,7 +803,7 @@ struct GstOpkInferFramePolicy {
 static GstOpkInferFramePolicy gst_opkinfer_get_frame_policy(GstOpkInfer *self,
                                                             GstClockTime runningTime) {
     GST_OBJECT_LOCK(self);
-    const bool controlsCadence = self->adaptive.enabled;
+    const bool controlsCadence = self->adaptive.controlsCadence();
     const bool legacyQos = self->active && self->qosEnabled && !controlsCadence;
     const bool qosSkip = legacyQos && GST_CLOCK_TIME_IS_VALID(runningTime) &&
                          GST_CLOCK_TIME_IS_VALID(self->qosEarliestTime) &&
@@ -1429,11 +1430,13 @@ static void gst_opkinfer_set_property(GObject *selfInParentType,
         gboolean emitContentRequirements = FALSE;
         const gboolean active = g_value_get_boolean(value);
         GST_OBJECT_LOCK(self);
+        const guint previousN = gst_opkinfer_current_stride_unlocked(self);
         activeChanged = self->active != active;
         emitContentRequirements = !self->active && active;
         self->active = active;
-        const bool resetQos = !active || (activeChanged && self->adaptive.enabled);
-        const bool strideChanged = resetQos && gst_opkinfer_reset_qos_unlocked(self);
+        if (activeChanged)
+            gst_opkinfer_reset_qos_unlocked(self);
+        const bool strideChanged = gst_opkinfer_current_stride_unlocked(self) != previousN;
         GST_OBJECT_UNLOCK(self);
         if (activeChanged)
             gst_opkinfer_push_model_registration(self);
@@ -1456,7 +1459,7 @@ static void gst_opkinfer_set_property(GObject *selfInParentType,
     case PropertyId::QosEnabled:
         GST_OBJECT_LOCK(self);
         self->qosEnabled = g_value_get_boolean(value);
-        if (!self->qosEnabled && !self->adaptive.enabled)
+        if (!self->qosEnabled && !self->adaptive.controlsCadence())
             gst_opkinfer_reset_qos_unlocked(self);
         GST_OBJECT_UNLOCK(self);
         break;
@@ -1493,9 +1496,10 @@ static void gst_opkinfer_set_property(GObject *selfInParentType,
         const auto manualN = g_value_get_uint(value);
         GST_OBJECT_LOCK(self);
         const guint previousN = gst_opkinfer_current_stride_unlocked(self);
-        if (self->adaptive.enabled && (self->adaptive.manualN != manualN || manualN == 0))
-            gst_opkinfer_reset_qos_unlocked(self);
+        const bool reset = self->adaptive.manualN != manualN || self->adaptive.automatic();
         self->adaptive.manualN = manualN;
+        if (reset)
+            gst_opkinfer_reset_qos_unlocked(self);
         const bool strideChanged = gst_opkinfer_current_stride_unlocked(self) != previousN;
         GST_OBJECT_UNLOCK(self);
         gst_opkinfer_notify_stride_change(self, strideChanged);
@@ -1798,22 +1802,22 @@ static void gst_opkinfer_class_init(GstOpkInferClass *inferClass) {
     g_object_class_install_property(
         objectClass,
         static_cast<guint>(PropertyId::ManualInferenceN),
-        g_param_spec_uint(
-            "manual-inference-n",
-            "Manual inference interval",
-            "Run on every Nth input frame in adaptive mode (0 restarts automatic cadence)"
-            ". Changeable while playing",
-            0,
-            G_MAXUINT,
-            0,
-            static_cast<GParamFlags>(G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS |
-                                     GST_PARAM_MUTABLE_PLAYING)));
+        g_param_spec_uint("manual-inference-n",
+                          "Manual inference interval",
+                          "Run on every Nth video frame. Zero uses automatic cadence if enabled"
+                          " or clears the fixed interval"
+                          ". Changeable while playing",
+                          0,
+                          G_MAXUINT,
+                          0,
+                          static_cast<GParamFlags>(G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS |
+                                                   GST_PARAM_MUTABLE_PLAYING)));
     g_object_class_install_property(
         objectClass,
         static_cast<guint>(PropertyId::CurrentInferenceN),
         g_param_spec_uint("current-inference-n",
                           "Current inference interval",
-                          "Effective video inference stride, or 1 for audio or disabled adaptation",
+                          "Effective video inference stride, or 1 when video cadence is inactive",
                           1,
                           G_MAXUINT,
                           1,

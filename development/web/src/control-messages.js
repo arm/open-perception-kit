@@ -41,7 +41,7 @@ export function parseControlMessage(raw) {
     if (['list_detection_filters', 'describe_filter_parameters', 'set_detection_filter'].includes(data.type)) {
         return {kind: 'filter', data};
     }
-    if (['model_edit_session', 'control_error'].includes(data.type)) {
+    if (['model_edit_session', 'control_error', 'model_adaptive_inference_result'].includes(data.type)) {
         return {kind: 'control', data};
     }
     if (data.type !== undefined) {

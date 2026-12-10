@@ -47,8 +47,12 @@ class AdaptiveInference {
         return rollbackCount_ >= maxTrialRollbacks;
     }
 
+    bool controlsCadence() const {
+        return enabled || manualN != 0;
+    }
+
     guint currentN() const {
-        return !enabled ? 1 : (manualN != 0 ? manualN : stride_);
+        return manualN != 0 ? manualN : (enabled ? stride_ : 1);
     }
 
     void reset(const GstClockTime now) {

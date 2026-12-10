@@ -1466,6 +1466,9 @@ window.addEventListener("pagehide", () => client2.stop());
 
 // development/web/src/models.js
 var MODEL_EDIT_ACK_TIMEOUT_MS = 15e3;
+var ADAPTIVE_ACK_TIMEOUT_MS = 5e3;
+var MAX_INFERENCE_N = 4294967295;
+var ADAPTIVE_LOCK_MESSAGE = "Stop the pipeline to edit Target FPS and Max automatic interval.";
 function readableText(value) {
   return String(value ?? "").trim();
 }
@@ -1501,12 +1504,55 @@ function resolveModelLabels(model) {
   const fullLabel = secondaryLabel ? `${primaryLabel} - ${secondaryLabel}` : primaryLabel;
   return { primaryLabel, secondaryLabel, fullLabel };
 }
+function createSwitch(checked, accessibleLabel, disabledReason) {
+  const label = document.createElement("label");
+  label.className = "model-toggle-switch";
+  const input = document.createElement("input");
+  input.type = "checkbox";
+  input.setAttribute("role", "switch");
+  input.setAttribute("aria-label", accessibleLabel);
+  input.checked = checked;
+  input.disabled = Boolean(disabledReason);
+  input.title = disabledReason;
+  const track = document.createElement("span");
+  track.className = "model-toggle-track";
+  track.setAttribute("aria-hidden", "true");
+  const thumb = document.createElement("span");
+  thumb.className = "model-toggle-thumb";
+  track.appendChild(thumb);
+  label.append(input, track);
+  return { label, input };
+}
+function adaptiveModelKey(model) {
+  return JSON.stringify([model.modelGroup, model.element_name, model.modelRevision, model.opchainPath]);
+}
+function createAdaptiveHelp(id, label, text2) {
+  const help = document.createElement("span");
+  help.className = "model-adaptive-help";
+  help.setAttribute("tabindex", "0");
+  help.setAttribute("aria-label", `Help for ${label}`);
+  help.setAttribute("aria-describedby", id);
+  const icon2 = document.createElement("span");
+  icon2.className = "icon";
+  icon2.setAttribute("data-icon", "info");
+  icon2.setAttribute("aria-hidden", "true");
+  const tooltip = document.createElement("span");
+  tooltip.className = "model-dependency-popup wfr-txt-caption";
+  tooltip.id = id;
+  tooltip.setAttribute("role", "tooltip");
+  tooltip.textContent = text2;
+  help.append(icon2, tooltip);
+  return help;
+}
 var ModelsManager = class {
   constructor() {
     this.container = document.getElementById("models-container");
     this.inputFilterTargets = [];
     this.models = [];
     this.serverModels = [];
+    this.adaptiveFeedback = /* @__PURE__ */ new Map();
+    this.nextAdaptiveRequestId = 0;
+    this.adaptiveRuntimeNotice = document.getElementById("modelAdaptiveRuntimeNotice");
     this.saveInProgress = false;
     this.pendingModelEdit = null;
     this.editor = null;
@@ -1544,6 +1590,10 @@ var ModelsManager = class {
     this.serverModels = models;
     this.editor = editor;
     this.pipelineState = pipelineState;
+    if (this.adaptiveRuntimeNotice) {
+      this.adaptiveRuntimeNotice.hidden = !(pipelineState && models.length && models.every((model) => !model.adaptiveInference));
+    }
+    this.reconcileAdaptiveFeedback(models, pipelineState);
     if (!pipelineState) this.editRequested = false;
     if (this.saveInProgress) {
       this.acceptSaveReport(models, editor, pipelineState);
@@ -1565,10 +1615,13 @@ var ModelsManager = class {
       this.editor?.modelGroups,
       this.editDisabledReason(),
       this.editMode,
+      this.editor?.configurationId,
       this.liveControlsDisabledReason(),
+      this.pipelineState?.state,
       this.promptPanels?.generation,
-      this.inputFilterTargets
-    ]);
+      this.inputFilterTargets,
+      [...this.adaptiveFeedback].map(([key, { requestId, error }]) => [key, requestId, error])
+    ], (key, value) => key === "currentN" ? void 0 : value);
     if (nextSignature === this._lastModelsSignature) return;
     this._lastModelsSignature = nextSignature;
     this.clearDragPreview();
@@ -2168,6 +2221,8 @@ var ModelsManager = class {
     }
     modelActions.appendChild(this.createModelToggle(model, item));
     item.append(modelInfo, modelActions);
+    const activeOnServer = model.active && (!this.editMode || this.serverModels.some((serverModel) => serverModel.active && adaptiveModelKey(serverModel) === adaptiveModelKey(model)));
+    if (activeOnServer) item.appendChild(this.createAdaptiveInferenceGroup(model, models));
     this.appendEditControls(item, model, models);
     this.promptPanels?.mount(item, model, this.liveControlsDisabledReason());
     return item;
@@ -2276,27 +2331,181 @@ var ModelsManager = class {
     return dependencyInfo;
   }
   createModelToggle(model, item) {
-    const toggleLabel = document.createElement("label");
-    toggleLabel.className = "model-toggle-switch";
-    const toggle = document.createElement("input");
-    toggle.type = "checkbox";
-    toggle.setAttribute("role", "switch");
-    toggle.checked = Boolean(model.active);
-    toggle.setAttribute("aria-label", `Toggle ${resolveModelLabels(model).fullLabel}`);
-    toggle.disabled = Boolean(this.liveControlsDisabledReason());
-    toggle.title = this.liveControlsDisabledReason();
-    const toggleTrack = document.createElement("span");
-    toggleTrack.className = "model-toggle-track";
-    toggleTrack.setAttribute("aria-hidden", "true");
-    const toggleThumb = document.createElement("span");
-    toggleThumb.className = "model-toggle-thumb";
-    toggleTrack.appendChild(toggleThumb);
-    toggleLabel.append(toggle, toggleTrack);
+    const { label, input: toggle } = createSwitch(
+      Boolean(model.active),
+      `Toggle ${resolveModelLabels(model).fullLabel}`,
+      this.liveControlsDisabledReason()
+    );
     toggle.addEventListener("change", () => {
       const shouldBeActive = toggle.checked;
       this.handleToggle(model, shouldBeActive, item, toggle);
     });
-    return toggleLabel;
+    return label;
+  }
+  createAdaptiveInferenceGroup(model, models) {
+    const settings = model.adaptiveInference ?? {};
+    const modelKey = adaptiveModelKey(model);
+    const feedback = this.adaptiveFeedback.get(modelKey);
+    const owner = models.find((candidate) => candidate.active && candidate.adaptiveInference?.eligible && candidate.adaptiveInference.enabled);
+    const modelLabel = resolveModelLabels(model).fullLabel;
+    const ownedElsewhere = owner && owner !== model;
+    const ownerName = owner && (readableText(owner.displayName) || readableText(owner.name) || owner.element_name);
+    const switchNotice = settings.eligible === false ? "Outside the video feedback path" : settings.eligible && ownedElsewhere ? `Enabled for ${ownerName}` : "";
+    const liveDisabled = this.liveControlsDisabledReason() || (feedback?.requestId ? "Applying\u2026" : "");
+    const fullyStopped = this.pipelineState?.state === "READY" && !this.pipelineState.pending;
+    const group = document.createElement("fieldset");
+    group.className = "model-adaptive";
+    group.setAttribute("aria-label", `Adaptive inference for ${modelLabel}`);
+    const switchRow = document.createElement("div");
+    switchRow.className = "model-adaptive-switch-row";
+    const heading = document.createElement("div");
+    heading.className = "model-adaptive-heading";
+    const title = document.createElement("span");
+    title.className = "wfr-txt-label";
+    title.textContent = "Adaptive inference";
+    heading.appendChild(title);
+    if (switchNotice) {
+      const notice2 = document.createElement("span");
+      notice2.className = "model-adaptive-notice wfr-txt-caption";
+      notice2.textContent = switchNotice;
+      heading.appendChild(notice2);
+    }
+    switchRow.appendChild(heading);
+    const { label, input } = createSwitch(
+      Boolean(settings.enabled),
+      `Adaptive inference for ${modelLabel}`,
+      liveDisabled || switchNotice || (!settings.eligible ? "Adaptive inference unavailable" : "")
+    );
+    switchRow.appendChild(label);
+    input.addEventListener("change", () => {
+      if (!input.disabled) this.sendAdaptiveSetting(model, "enabled", input.checked);
+    });
+    const numericField = (setting, caption, min, { stoppedOnly = false, help = "" } = {}) => {
+      const field = document.createElement("div");
+      field.className = "model-adaptive-field wfr-txt-caption";
+      const fieldHeading = document.createElement("div");
+      fieldHeading.className = "model-adaptive-label";
+      const id = `adaptive-${setting}-${encodeURIComponent(modelKey)}`;
+      const label2 = document.createElement("label");
+      label2.htmlFor = id;
+      label2.textContent = caption;
+      fieldHeading.appendChild(label2);
+      if (help) fieldHeading.appendChild(createAdaptiveHelp(`${id}-help`, caption, help));
+      const control = document.createElement("input");
+      control.id = id;
+      control.type = "number";
+      control.min = String(min);
+      control.step = setting === "targetFps" ? "any" : "1";
+      if (setting !== "targetFps") control.max = String(MAX_INFERENCE_N);
+      control.value = String(settings[setting] ?? "");
+      control.disabled = Boolean(!settings.eligible || liveDisabled || stoppedOnly && !fullyStopped);
+      control.addEventListener("keydown", (event) => {
+        if (event.key === "Enter") control.blur();
+      });
+      control.addEventListener("change", () => {
+        if (control.disabled) return;
+        const value = control.valueAsNumber;
+        const valid = setting === "targetFps" ? Number.isFinite(value) && value > 0 : Number.isInteger(value) && value >= min && value <= MAX_INFERENCE_N;
+        if (!valid) {
+          control.value = String(settings[setting] ?? "");
+          return;
+        }
+        if (value !== settings[setting]) this.sendAdaptiveSetting(model, setting, value);
+      });
+      field.appendChild(fieldHeading);
+      if (setting === "targetFps") {
+        field.appendChild(control);
+      } else {
+        const measurement = document.createElement("div");
+        measurement.className = "model-adaptive-measurement";
+        const unit = document.createElement("span");
+        unit.id = `${id}-unit`;
+        unit.textContent = "frames";
+        control.setAttribute("aria-describedby", unit.id);
+        measurement.append(control, unit);
+        field.appendChild(measurement);
+      }
+      return field;
+    };
+    const targetRow = numericField("targetFps", "Target FPS", 0, { stoppedOnly: true });
+    if (settings.eligible && this.pipelineState && !fullyStopped) {
+      const lock = document.createElement("p");
+      lock.className = "model-adaptive-lock model-adaptive-hint";
+      lock.textContent = ADAPTIVE_LOCK_MESSAGE;
+      targetRow.appendChild(lock);
+    }
+    const cadenceRow = document.createElement("div");
+    cadenceRow.className = "model-adaptive-cadence-row";
+    cadenceRow.append(
+      numericField("n", "Inference interval", 0, {
+        help: "0 adjusts the interval automatically. 3 runs inference every third frame. With Adaptive inference off, 0 clears the fixed interval."
+      }),
+      numericField("maxN", "Max automatic interval", 1, {
+        stoppedOnly: true,
+        help: "The largest interval automatic mode can select."
+      })
+    );
+    group.append(switchRow, targetRow, cadenceRow);
+    const feedbackText = feedback?.error || (feedback?.setting === "enabled" ? "Applying\u2026" : "");
+    if (feedbackText) {
+      const status3 = document.createElement("p");
+      status3.className = "model-adaptive-feedback model-adaptive-hint wfr-txt-caption";
+      status3.setAttribute("role", feedback.error ? "alert" : "status");
+      status3.textContent = feedbackText;
+      heading.appendChild(status3);
+    }
+    return group;
+  }
+  sendAdaptiveSetting(model, setting, value) {
+    const key = adaptiveModelKey(model);
+    if (this.adaptiveFeedback.get(key)?.requestId) return;
+    const requestId = ++this.nextAdaptiveRequestId;
+    const timeout = setTimeout(() => this.acceptAdaptiveResult({
+      requestId,
+      error: "Timed out waiting for the adaptive inference update."
+    }), ADAPTIVE_ACK_TIMEOUT_MS);
+    this.adaptiveFeedback.set(key, { requestId, setting, timeout });
+    try {
+      ctrlSend({
+        type: MODEL_ADAPTIVE_INFERENCE,
+        requestId,
+        name: model.element_name,
+        modelGroup: model.modelGroup,
+        configurationId: this.editor?.configurationId,
+        setting,
+        value
+      });
+    } catch (error) {
+      this.acceptAdaptiveResult({ requestId, error: error.message });
+    }
+    this.repaint();
+  }
+  reconcileAdaptiveFeedback(models, pipelineState) {
+    if (this.adaptiveFeedback.size === 0) return;
+    const keys = new Set(models.filter((model) => model.active).map(adaptiveModelKey));
+    for (const [key, feedback] of this.adaptiveFeedback) {
+      if (!keys.has(key)) {
+        clearTimeout(feedback.timeout);
+        this.adaptiveFeedback.delete(key);
+      } else if (!pipelineState && feedback.requestId) {
+        this.finishAdaptiveRequest(key, feedback, "Control connection lost before the update was confirmed.");
+      }
+    }
+  }
+  acceptAdaptiveResult({ requestId, error }) {
+    if (!requestId) return;
+    for (const [key, feedback] of this.adaptiveFeedback) {
+      if (feedback.requestId === requestId) {
+        this.finishAdaptiveRequest(key, feedback, error);
+        this.repaint();
+        return;
+      }
+    }
+  }
+  finishAdaptiveRequest(key, feedback, error) {
+    clearTimeout(feedback.timeout);
+    if (error) this.adaptiveFeedback.set(key, { error });
+    else this.adaptiveFeedback.delete(key);
   }
   liveControlsDisabledReason() {
     if (this.editMode) return "Save or discard model list edits before changing models or input connections.";
@@ -2313,15 +2522,12 @@ var ModelsManager = class {
     const hadFocus = document.activeElement === toggle;
     toggle.disabled = true;
     item.classList.add("model-pending");
-    model.active = shouldBeActive;
-    item.classList.toggle("model-active", shouldBeActive);
     try {
       ctrlSend({ type: "model_toggle", name: model.element_name });
+      this._lastModelsSignature = "";
     } catch (error) {
       console.error("Error toggling model:", error);
-      model.active = previousActive;
       toggle.checked = previousActive;
-      item.classList.toggle("model-active", previousActive);
     } finally {
       toggle.disabled = false;
       item.classList.remove("model-pending");
@@ -2356,7 +2562,7 @@ function parseControlMessage(raw) {
   if (["list_detection_filters", "describe_filter_parameters", "set_detection_filter"].includes(data.type)) {
     return { kind: "filter", data };
   }
-  if (["model_edit_session", "control_error"].includes(data.type)) {
+  if (["model_edit_session", "control_error", "model_adaptive_inference_result"].includes(data.type)) {
     return { kind: "control", data };
   }
   if (data.type !== void 0) {
@@ -2393,6 +2599,7 @@ var CTRL_HOST = location.hostname;
 var CTRL_PORT = window.OPK_CONFIG && window.OPK_CONFIG.ctrlPort || (location.port || (location.protocol === "https:" ? 443 : 80));
 var CTRL_URL = `${CTRL_PROTO}://${CTRL_HOST}:${CTRL_PORT}/ws`;
 var MODEL_EDIT_SESSION = "model_edit_session";
+var MODEL_ADAPTIVE_INFERENCE = "model_adaptive_inference";
 var ctrl = null;
 var ctrlReconnectDelay = 1e3;
 var CTRL_RECONNECT_DELAY_MAX = 15e3;
@@ -2428,6 +2635,10 @@ function connectCtrl(manual = false) {
     }
     if (data.type === "control_error") {
       modelsManager.showControlError(data.error);
+      return;
+    }
+    if (data.type === "model_adaptive_inference_result") {
+      modelsManager.acceptAdaptiveResult(data);
       return;
     }
     if (data.pipeline_state && typeof data.pipeline_state === "object") {

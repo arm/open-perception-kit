@@ -1,5 +1,5 @@
 {
-  "version": "1.0.11",
+  "version": "1.0.12",
   "description": "Selectable ONNX models on bundled video, with YOLO26n-320 enabled by default.",
   "sourceInfo": "bundled video file",
   "loop": true,

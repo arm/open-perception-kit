@@ -1,5 +1,5 @@
 {
-  "version": "1.0.3",
+  "version": "1.0.4",
   "description": "MLWL VGF demo: YOLO26n object detection and UltraFace face detection.",
   "sourceInfo": "bundled video file",
   "loop": true,
@@ -13,6 +13,6 @@
     "opktracker input-producers=\"[\\\"opkinfer1/opk-std-ops-GenericPostprocess-0\\\"]\" !",
     "opkperformance show-all-metrics=true update-interval=1 !",
     "opkcomm method=websocket endpoint=/ws !",
-    "opksink name=sink qos-enabled=false"
+    "opksink name=sink"
   ]
 }

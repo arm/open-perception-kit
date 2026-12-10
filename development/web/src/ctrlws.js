@@ -30,6 +30,7 @@ const CTRL_PORT = (window.OPK_CONFIG && window.OPK_CONFIG.ctrlPort) ||
 
 const CTRL_URL = `${CTRL_PROTO}://${CTRL_HOST}:${CTRL_PORT}/ws`;
 export const MODEL_EDIT_SESSION = 'model_edit_session';
+export const MODEL_ADAPTIVE_INFERENCE = 'model_adaptive_inference';
 
 let ctrl = null;
 
@@ -73,6 +74,10 @@ function connectCtrl(manual = false) {
         }
         if (data.type === 'control_error') {
             modelsManager.showControlError(data.error);
+            return;
+        }
+        if (data.type === 'model_adaptive_inference_result') {
+            modelsManager.acceptAdaptiveResult(data);
             return;
         }
         if (data.pipeline_state && typeof data.pipeline_state === 'object') {

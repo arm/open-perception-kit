@@ -1,5 +1,5 @@
 {
-  "version": "1.0.3",
+  "version": "1.0.4",
   "description": "YOLO26n-320 FP32 MLWL object detection on bundled video.",
   "sourceInfo": "bundled video file",
   "loop": true,
@@ -12,7 +12,7 @@
     "opktracker input-producers=\"[\\\"opkinfer0/opk-std-ops-GenericPostprocess-0\\\"]\" !",
     "opkperformance show-all-metrics=true update-interval=1 !",
     "opkcomm method=websocket endpoint=/ws !",
-    "opksink name=sink qos-enabled=false"
+    "opksink name=sink"
   ],
   "alternative-source-image": [
     "filesrc location=\"${OPK_PROJECT_ROOT:-/work}/data/images/GettyImages-1140581459-thumbnail.jpg\" !",
@@ -40,7 +40,7 @@
     "filesink location=\"${OPK_PROJECT_ROOT:-/work}/data/output/yolo26n-320.mp4\""
   ],
   "alternative-sink-opksink-with-audio": [
-    "opksink name=sink qos-enabled=false",
+    "opksink name=sink",
     "alsasrc device=hw:2,0 do-timestamp=true !",
     "audioconvert ! audioresample !",
     "audio/x-raw,rate=48000,channels=2 !",

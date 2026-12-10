@@ -18,6 +18,7 @@
 #include "glib.h"
 #include "gst/gstelement.h"
 #include <chrono>
+#include <cmath>
 #include <cstring>
 #include <functional>
 #include <nlohmann/json_fwd.hpp>
@@ -133,6 +134,8 @@ constexpr auto kConfigurationId = "configurationId";
 constexpr auto kPosition = "position";
 constexpr auto kProducerId = "producerId";
 constexpr auto kName = "name";
+constexpr auto kModelAdaptiveInference = "model_adaptive_inference";
+constexpr auto kModelAdaptiveInferenceResult = "model_adaptive_inference_result";
 
 template <typename Entry> json serializeInterfaceEntries(const std::vector<Entry> &outputs) {
     auto result = json::array();
@@ -161,7 +164,10 @@ json serializeMetadata(const OpChainMetadata &metadata) {
     return result;
 }
 
-json serializeModel(const Model &model, const std::string &groupId, const bool connected) {
+json serializeModel(const Model &model,
+                    const std::string &groupId,
+                    const bool connected,
+                    const bool adaptiveEligible) {
     auto result = serializeMetadata(model.getMetadata());
     const auto &modelInterface = model.getInterface();
     result["element_name"] = model.getElementName();
@@ -169,9 +175,34 @@ json serializeModel(const Model &model, const std::string &groupId, const bool c
     result["providedOutputs"] = serializeInterfaceEntries(modelInterface.m_providedOutputs);
     result["requiredInputs"] = serializeInterfaceEntries(model.getRequiredInputs());
     result["availableInputs"] = serializeInterfaceEntries(modelInterface.m_upstreamInputProviders);
+    result["adaptiveInference"] = {{"eligible", adaptiveEligible}};
     if (model.isConfigured()) {
+        result["modelRevision"] = model.getRevision();
         g_autofree gchar *stageId = nullptr;
-        g_object_get(model.getElement().get(), "infer-id", &stageId, nullptr);
+        gboolean enabled = FALSE;
+        double targetFps = 0.0;
+        guint n = 0;
+        guint maxN = 0;
+        guint currentN = 1;
+        g_object_get(model.getElement().get(),
+                     "infer-id",
+                     &stageId,
+                     "adaptive-enabled",
+                     &enabled,
+                     "target-fps",
+                     &targetFps,
+                     "manual-inference-n",
+                     &n,
+                     "max-inference-n",
+                     &maxN,
+                     "current-inference-n",
+                     &currentN,
+                     nullptr);
+        result["adaptiveInference"].update({{"enabled", enabled != FALSE},
+                                            {"targetFps", targetFps},
+                                            {"n", n},
+                                            {"maxN", maxN},
+                                            {"currentN", currentN}});
         if (stageId && *stageId) {
             result["stageId"] = stageId;
         }
@@ -227,7 +258,11 @@ json serializeModels(const ModelGroupsSnapshot &snapshot) {
     for (const auto &group : snapshot.m_modelGroups) {
         const bool connected = group.isConnected();
         for (const auto &model : group.getModels()) {
-            result.push_back(serializeModel(model, group.getId(), connected));
+            result.push_back(
+                serializeModel(model,
+                               group.getId(),
+                               connected,
+                               snapshot.m_adaptiveModels.contains(model.getElement().get())));
         }
     }
     return result;
@@ -268,6 +303,7 @@ CtrlWebSocket::CtrlWebSocket(_GstOpkSink *self) : self_(self) {
         {"model_edit", std::bind_front(&CtrlWebSocket::edit_models, this)},
         {"model_toggle", std::bind_front(&CtrlWebSocket::model_toggle, this)},
         {"model_inputs", std::bind_front(&CtrlWebSocket::model_inputs, this)},
+        {kModelAdaptiveInference, std::bind_front(&CtrlWebSocket::model_adaptive_inference, this)},
     };
 }
 
@@ -336,10 +372,15 @@ void CtrlWebSocket::process_command(gpointer data, gpointer) {
     if (request->m_server.expired() || !control->available()) {
         return;
     }
+    const auto &requestType = request->m_message.at("type");
+    const auto requestId = request->m_message.find("requestId");
+    const bool acknowledgeAdaptiveUpdate =
+        requestType == kModelAdaptiveInference && requestId != request->m_message.end();
+    std::string adaptiveError;
     try {
-        const auto &requestType = request->m_message.at("type");
         const bool requiresStablePipeline =
             requestType == kChangePipelineStateRequestType || requestType == "model_edit" ||
+            requestType == kModelAdaptiveInference ||
             (requestType == kModelEditSession && request->m_message.value("active", false));
         std::optional<PipelineStateLock> stateLock;
         if (requiresStablePipeline) {
@@ -351,9 +392,18 @@ void CtrlWebSocket::process_command(gpointer data, gpointer) {
                 return;
             }
         }
-        control->execute_command(request->m_browserSessionId, request->m_message);
+        const auto rejection =
+            control->execute_command(request->m_browserSessionId, request->m_message);
+        if (acknowledgeAdaptiveUpdate) {
+            adaptiveError = rejection;
+        } else if (!rejection.empty()) {
+            control->send_to(request->m_browserSessionId,
+                             {{"type", kControlError}, {"error", rejection}});
+        }
     } catch (const std::exception &error) {
-        if (request->m_message.at("type") == kModelEditSession) {
+        if (acknowledgeAdaptiveUpdate) {
+            adaptiveError = error.what();
+        } else if (requestType == kModelEditSession) {
             control->send_to(
                 request->m_browserSessionId,
                 {{"type", kModelEditSession}, {"active", false}, {"error", error.what()}});
@@ -368,11 +418,14 @@ void CtrlWebSocket::process_command(gpointer data, gpointer) {
         }
         --control->pending_commands;
     }
-    {
-        std::scoped_lock lock(control->reporter_lock);
-        control->last_report.clear();
+    control->report(true);
+    if (acknowledgeAdaptiveUpdate) {
+        json result{{"type", kModelAdaptiveInferenceResult}, {"requestId", *requestId}};
+        if (!adaptiveError.empty()) {
+            result["error"] = adaptiveError;
+        }
+        control->send_to(request->m_browserSessionId, result);
     }
-    control->report();
 }
 
 void CtrlWebSocket::enqueue_command(const BrowserSessionId &browserSessionId, const json &message) {
@@ -386,18 +439,19 @@ void CtrlWebSocket::enqueue_command(const BrowserSessionId &browserSessionId, co
     g_thread_pool_push(command_queue.get(), request.release(), nullptr);
 }
 
-void CtrlWebSocket::execute_command(const BrowserSessionId &browserSessionId, const json &message) {
+std::string CtrlWebSocket::execute_command(const BrowserSessionId &browserSessionId,
+                                           const json &message) {
     const auto type = message.at("type").get<std::string>();
     if (type == kModelEditSession) {
         handle_edit_session(browserSessionId, message.at("active").get<bool>());
-        return;
+        return {};
     }
     std::string rejection;
     {
         std::scoped_lock lock(browserSessionsMutex);
         if (!browserSessionIds.contains(browserSessionId)) {
             // An unrecognized browser session tries to edit
-            return;
+            return {};
         }
         const bool ownsEdit = !edit_owner.owner_before(browserSessionId) &&
                               !browserSessionId.owner_before(edit_owner);
@@ -436,14 +490,14 @@ void CtrlWebSocket::execute_command(const BrowserSessionId &browserSessionId, co
             reply["error"] = error.what();
         }
         send_to(browserSessionId, reply);
-        return;
+        return {};
     }
     if (!rejection.empty()) {
-        send_to(browserSessionId, {{"type", kControlError}, {"error", rejection}});
-        return;
+        return rejection;
     }
     clear_command_error();
     command_handlers.at(type)(message);
+    return {};
 }
 
 void CtrlWebSocket::handle_edit_session(const BrowserSessionId &browserSessionId,
@@ -717,11 +771,7 @@ void CtrlWebSocket::on_open(const BrowserSessionId &browserSessionId) {
         browserSessionIds.insert(browserSessionId);
     }
 
-    {
-        std::scoped_lock lock(reporter_lock);
-        last_report.clear();
-    }
-    report();
+    report(true);
     const json capabilities = prompt_control->open();
     const std::string session = capabilities.at("session_id");
     prompt_state->sessions.emplace(browserSessionId, session);
@@ -857,7 +907,7 @@ void CtrlWebSocket::on_message(const BrowserSessionId &browserSessionId,
     }
 }
 
-void CtrlWebSocket::report() {
+void CtrlWebSocket::report(const bool force) {
     std::shared_ptr<PromptControl> prompts;
     std::shared_ptr<CtrlPromptState> promptState;
     std::shared_ptr<ws_server> server;
@@ -910,7 +960,7 @@ void CtrlWebSocket::report() {
     }
     rep["pipeline_state"]["busy"] = pending_commands.load() != 0;
     const auto encoded = rep.dump();
-    if (encoded != last_report) {
+    if (force || encoded != last_report) {
         last_report = encoded;
         send_to_all(encoded);
     }
@@ -981,6 +1031,7 @@ void CtrlWebSocket::model_toggle(const json &jsn) {
             gboolean active = FALSE;
             g_object_get(target_element, "active", &active, nullptr);
             g_object_set(target_element, "active", !active, nullptr);
+            self_->private_data->modelManager->releaseInactiveAdaptiveOwner();
         }
         gst_object_unref(target_element);
     } catch (const json::exception &e) {
@@ -1013,5 +1064,64 @@ void CtrlWebSocket::model_inputs(const json &jsn) {
         gst_object_unref(target);
     } catch (const json::exception &error) {
         opk::log::debug("Dropping invalid model input connections: {}", error.what());
+    }
+}
+
+void CtrlWebSocket::model_adaptive_inference(const json &message) {
+    const auto name = message.at(kName).get<std::string>();
+    if (name.empty() || name.size() > kMaxElementNameBytes ||
+        name.find('\0') != std::string::npos ||
+        !message.at(kConfigurationId).is_number_unsigned()) {
+        throw std::runtime_error("Invalid adaptive inference model");
+    }
+    const auto setting = message.at("setting").get<std::string>();
+    const auto &value = message.at("value");
+    const auto &manager = self_->private_data->modelManager;
+    const auto element =
+        manager->getAdaptiveModel(message.at("modelGroup").get<std::string>(),
+                                  name,
+                                  message.at(kConfigurationId).get<std::uint64_t>());
+    g_autoptr(GstElement) pipeline = gst::Tools::topPipeline(GST_ELEMENT(self_));
+    GstState current = GST_STATE_NULL;
+    GstState pending = GST_STATE_VOID_PENDING;
+    if (!pipeline ||
+        gst_element_get_state(pipeline, &current, &pending, 0) == GST_STATE_CHANGE_FAILURE ||
+        current < GST_STATE_READY || pending != GST_STATE_VOID_PENDING) {
+        throw std::runtime_error("Wait for the current pipeline change to finish");
+    }
+    if ((setting == "targetFps" || setting == "maxN") && current != GST_STATE_READY) {
+        throw std::runtime_error(
+            "Stop the pipeline to edit Target FPS and Max automatic interval.");
+    }
+
+    if (setting == "enabled") {
+        if (!value.is_boolean()) {
+            throw std::runtime_error("Adaptive inference requires a boolean switch value");
+        }
+        manager->setAdaptiveEnabled(element, value.get<bool>());
+    } else if (setting == "targetFps") {
+        const auto *const property = G_PARAM_SPEC_DOUBLE(
+            g_object_class_find_property(G_OBJECT_GET_CLASS(element.get()), "target-fps"));
+        const auto fps = value.is_number() ? value.get<double>() : 0.0;
+        if (!std::isfinite(fps) || fps <= 0.0 || fps < property->minimum ||
+            fps > property->maximum) {
+            throw std::runtime_error("Target FPS must be a positive finite number in range");
+        }
+        g_object_set(element.get(), "target-fps", fps, nullptr);
+    } else if (setting == "n" || setting == "maxN") {
+        const auto *const propertyName = setting == "n" ? "manual-inference-n" : "max-inference-n";
+        const auto *const property = G_PARAM_SPEC_UINT(
+            g_object_class_find_property(G_OBJECT_GET_CLASS(element.get()), propertyName));
+        if (!value.is_number_integer() ||
+            (!value.is_number_unsigned() && value.get<std::int64_t>() < 0)) {
+            throw std::runtime_error("Inference intervals must be integers in range");
+        }
+        const auto stride = value.get<std::uint64_t>();
+        if (stride < property->minimum || stride > property->maximum) {
+            throw std::runtime_error("Inference interval is outside the supported range");
+        }
+        g_object_set(element.get(), propertyName, static_cast<guint>(stride), nullptr);
+    } else {
+        throw std::runtime_error("Unknown adaptive inference setting");
     }
 }

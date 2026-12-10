@@ -1,5 +1,5 @@
 {
-  "version": "1.0.4",
+  "version": "1.0.5",
   "description": "Text detection and recognition on a local image.",
   "sourceInfo": "GettyImages-2220092613-thumbnail.jpg; local PP-OCRv6_tiny_det.onnx and PP-OCRv6_tiny_rec.onnx required",
   "pipeline": [
@@ -9,7 +9,7 @@
     "opkinfer opchain-path=\"${OPK_PROJECT_ROOT:-/work}/config/opchains/pp-ocrv6-tiny/opchain.json\" active=true adaptive-enabled=false manual-inference-n=0 target-fps=20 max-inference-n=2 !",
     "opkperformance show-all-metrics=true update-interval=1 !",
     "opkcomm method=websocket endpoint=/ws !",
-    "opksink name=sink qos-enabled=false"
+    "opksink name=sink"
   ],
   "alternative-source-image": [
     "filesrc location=\"${OPK_PROJECT_ROOT:-/work}/data/images/my-text-image.jpg\" !",

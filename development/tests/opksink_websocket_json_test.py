@@ -26,6 +26,7 @@ import sys
 from tempfile import TemporaryDirectory
 from threading import Event
 from time import monotonic, sleep
+from unittest.mock import patch
 
 import gi
 from gi.repository import GLib, GObject
@@ -433,6 +434,232 @@ def check_control(session, pipeline, gst):
             websocket.close(1000, "done")
 
 
+def check_adaptive_controls(gst, port_properties):
+    from gi.repository import Soup
+
+    with TemporaryDirectory() as directory:
+        descriptor = write_test_opchain(directory, "adaptive-controls", {})
+        with ExitStack() as reservations:
+            ports, _ = reserve_ports(reservations, len(port_properties))
+            pipeline = gst.parse_launch(
+                "videotestsrc is-live=true ! video/x-raw,format=BGRA,width=64,height=48,framerate=15/1 ! "
+                f'opkinfer name=first opchain-path="{descriptor}" target-fps=20 max-inference-n=3 ! '
+                f'opkinfer name=second opchain-path="{descriptor}" target-fps=18 max-inference-n=4 qos-enabled=true '
+                "manual-inference-n=2 ! opksink name=sink"
+            )
+            sink = pipeline.get_by_name("sink")
+            for name, port in zip(port_properties, ports):
+                sink.set_property(name, port)
+        elements = {name: pipeline.get_by_name(name) for name in ("first", "second")}
+        reports = [[], []]
+        replies = [[], []]
+        messages = [[], []]
+        request_ids = [set(), set()]
+        session = Soup.Session()
+        sockets = []
+
+        def receive(_, _kind, data, index):
+            message = json.loads(data.get_data())
+            messages[index].append(message)
+            (replies if "type" in message else reports)[index].append(message)
+
+        def wait_reports(context, *, state=None, error=None, matches_report=lambda _: True):
+            def matches(entries):
+                if not entries:
+                    return False
+                pipeline_state = entries[-1]["pipeline_state"]
+                return (not pipeline_state["busy"] and not pipeline_state["pending"] and
+                        (state is None or pipeline_state["state"] == state) and
+                        (not pipeline_state["error"] if error is None else error in pipeline_state["error"]) and
+                        matches_report(entries[-1]))
+
+            wait_for(lambda: all(matches(entries) for entries in reports), context)
+            assert reports[0][-1]["models"] == reports[1][-1]["models"]
+            return {model["element_name"]: model for model in reports[0][-1]["models"]}
+
+        def clear_reports():
+            for entries in reports:
+                entries.clear()
+
+        def send(message, index=0, **expected):
+            clear_reports()
+            sockets[index].send_text(json.dumps(message))
+            return wait_reports(str(message), **expected)
+
+        def settings_request(name, setting, value):
+            return {"type": "model_adaptive_inference", "name": name, "modelGroup": group,
+                    "configurationId": configuration, "setting": setting, "value": value}
+
+        def send_ack(name, setting, value, *, state, index=0, error=None):
+            request_id = f"{state}-{name}-{setting}-{value}-{len(replies[index])}"
+            request_ids[index].add(request_id)
+            request = dict(settings_request(name, setting, value), requestId=request_id)
+            models = send(request, index=index, state=state)
+            wait_for(lambda: any(reply.get("requestId") == request_id for reply in replies[index]),
+                     f"adaptive result for {request_id}")
+            response = next(i for i, message in enumerate(messages[index])
+                            if message.get("requestId") == request_id)
+            result = messages[index][response]
+            assert result["type"] == "model_adaptive_inference_result"
+            assert "models" in messages[index][response - 1], "The report must precede the result"
+            assert messages[index][response - 1]["models"] == list(models.values())
+            assert "error" not in result if error is None else error in result.get("error", ""), result
+            assert not any(reply.get("requestId") == request_id for reply in replies[1 - index])
+            return models
+
+        def assert_owner(owner, *, sink_qos=True):
+            for name, element in elements.items():
+                assert element.get_property("adaptive-enabled") == (owner == name), name
+                assert element.get_property("qos-enabled") == (name == "second"), name
+            assert sink.get_property("qos-enabled") == sink_qos
+
+        try:
+            assert pipeline.set_state(gst.State.READY) != gst.StateChangeReturn.FAILURE
+            for index in range(len(reports)):
+                websocket = connect_websocket(session, sink.get_property("ctrl-port"))
+                websocket.connect("message", receive, index)
+                sockets.append(websocket)
+            models = wait_reports("initial adaptive settings", state="READY")
+            assert models["first"]["adaptiveInference"] == {
+                "eligible": True, "enabled": False, "targetFps": 20, "n": 0, "maxN": 3, "currentN": 1,
+            }
+            assert models["second"]["adaptiveInference"] == {
+                "eligible": True, "enabled": False, "targetFps": 18, "n": 2, "maxN": 4, "currentN": 2,
+            }
+            group = models["first"]["modelGroup"]
+            configuration = reports[0][-1]["model_editor"]["configurationId"]
+            assert_owner(None)
+            for name, setting, value, error in (
+                ("missing", "enabled", True, "unavailable"),
+                ("first", "enabled", "true", "boolean"),
+                ("first", "targetFps", 0, "positive finite"),
+                ("first", "targetFps", "24", "positive finite"),
+                ("first", "maxN", 0, "supported range"),
+                ("first", "n", -1, "integers"),
+                ("first", "n", 2.5, "integers"),
+                ("first", "n", 2**32, "supported range"),
+            ):
+                send(settings_request(name, setting, value), error=error)
+            send({"type": "model_toggle", "name": "second"})
+            send(settings_request("second", "enabled", True), error="Activate the model")
+            send({"type": "model_toggle", "name": "second"})
+            assert_owner(None)
+
+            send(settings_request("first", "targetFps", 23.5))
+            send(settings_request("first", "maxN", 5))
+            clear_reports()
+            for index, name in enumerate(elements):
+                sockets[index].send_text(json.dumps(settings_request(name, "enabled", True)))
+            models = wait_reports("competing browser enables", error="enabled for another model")
+            owners = [name for name, model in models.items() if model["adaptiveInference"]["enabled"]]
+            assert len(owners) == 1, models
+            owner, = owners
+            other = next(name for name in models if name != owner)
+            assert_owner(owner)
+
+            fps_seen = Event()
+
+            def on_feedback(_pad, info):
+                if info.get_event().has_name("opk-video-input-fps"):
+                    fps_seen.set()
+                return gst.PadProbeReturn.OK
+
+            elements[owner].get_static_pad("src").add_probe(gst.PadProbeType.EVENT_UPSTREAM, on_feedback)
+            send_ack(owner, "enabled", False, state="READY")
+            for state, stride in (("PLAYING", 6), ("PAUSED", 7)):
+                send({"type": "change_pipeline_state", "state": state}, state=state)
+                assert_owner(None)
+                send_ack(other, "n", 4, state=state)
+                models = send_ack(owner, "n", stride, state=state, index=1)
+                assert models[owner]["adaptiveInference"]["currentN"] == stride
+                assert models[other]["adaptiveInference"]["currentN"] == 4
+                assert_owner(None)
+                models = send_ack(owner, "enabled", True, state=state, index=1)
+                assert models[owner]["adaptiveInference"]["enabled"]
+                assert models[owner]["adaptiveInference"]["currentN"] == stride
+                models = send_ack(owner, "n", 0, state=state, index=1)
+                assert models[owner]["adaptiveInference"]["currentN"] == 1
+                models = send_ack(other, "enabled", True, state=state, error="enabled for another model")
+                assert not models[other]["adaptiveInference"]["enabled"]
+                assert_owner(owner)
+                for setting, prop, value in (("targetFps", "target-fps", 13.5),
+                                             ("maxN", "max-inference-n", 23),
+                                             ("n", "manual-inference-n", 2**32)):
+                    previous = elements[owner].get_property(prop)
+                    send_ack(owner, setting, value, state=state, index=1,
+                             error="Stop the pipeline" if setting != "n" else "supported range")
+                    assert elements[owner].get_property(prop) == previous
+                if state == "PLAYING":
+                    assert fps_seen.wait(3), "No sink FPS feedback reached the owning model"
+                models = send_ack(owner, "n", stride, state=state, index=1)
+                assert models[owner]["adaptiveInference"]["n"] == stride
+                assert elements[owner].get_property("current-inference-n") == stride
+                if state == "PLAYING":
+                    send_ack(owner, "enabled", False, state=state)
+            models = send({"type": "change_pipeline_state", "state": "READY"}, state="READY")
+            assert models[owner]["adaptiveInference"]["n"] == 7
+            assert models["first"]["adaptiveInference"]["targetFps"] == 23.5
+            assert models["first"]["adaptiveInference"]["maxN"] == 5
+            assert_owner(owner)
+            models = send({"type": "change_pipeline_state", "state": "PLAYING"}, state="PLAYING")
+            assert models[owner]["adaptiveInference"]["n"] == 7
+            assert_owner(owner)
+            models = send(settings_request(owner, "enabled", False), state="PLAYING")
+            assert models[owner]["adaptiveInference"]["n"] == 7
+            assert models[owner]["adaptiveInference"]["currentN"] == 7
+            assert_owner(None)
+
+            sink.set_property("qos-enabled", False)
+            send(settings_request(other, "enabled", True), state="PLAYING")
+            assert_owner(other, sink_qos=False)
+            models = send({"type": "model_toggle", "name": other}, state="PLAYING")
+            assert models[other]["adaptiveInference"]["currentN"] == 1
+            assert models[other]["adaptiveInference"]["n"] == 4
+            assert_owner(None, sink_qos=False)
+            send({"type": "change_pipeline_state", "state": "READY"}, state="READY")
+
+            # Replacement changes the OpChain on the same element and must retire its ownership.
+            replacement = Path(directory, "config", "models", "replacement")
+            replacement.mkdir(parents=True)
+            (replacement / "model.onnx").touch()
+            (replacement / "model.json").write_text(json.dumps({
+                "version": "2.0.0", "name": "replacement", "modelFile": "model.onnx",
+                "inputTensors": [{"shape": [1, 3, 4, 4], "dataKind": "ImageRgbChw"}],
+                "dynamicOutput": True,
+            }))
+            replacement_chain = replacement / "opchain.json"
+            replacement_chain.write_text(json.dumps({
+                "version": "3.1.0", "name": "replacement", "description": "Adaptive owner replacement test",
+                "ops": [{"id": "opk-onnx-ops/inference/Inference", "attributes": {"modelDescriptor": "model.json"}}],
+            }))
+            with patch.dict(os.environ, {"OPK_PROJECT_ROOT": directory}):
+                send({"type": "refresh_available_opchains"}, matches_report=lambda report: any(
+                    choice["path"] == str(replacement_chain) for choice in report["model_editor"]["availableOpChains"]
+                ))
+            send(settings_request(owner, "enabled", True))
+            sockets[0].send_text(json.dumps({"type": "model_edit_session", "active": True}))
+            wait_for(lambda: replies[0] and replies[0][-1].get("active"), "model edit permission")
+            send_ack(other, "enabled", True, state="READY", index=1, error="another session")
+            models = send({"type": "model_edit", "action": "replace", "name": owner,
+                           "modelGroup": group, "configurationId": configuration,
+                           "path": str(replacement_chain)},
+                          matches_report=lambda report: report["model_editor"]["configurationId"] > configuration)
+            assert models[owner]["opchainPath"] == str(replacement_chain)
+            assert models[owner]["modelRevision"] == 1
+            assert models[other]["modelRevision"] == 0
+            assert_owner(None, sink_qos=False)
+            send({"type": "model_edit_session", "active": False},
+                 matches_report=lambda report: not report["model_editor"]["editing"])
+            send(settings_request(owner, "enabled", True), error="model list changed")
+            for index, entries in enumerate(replies):
+                results = [reply["requestId"] for reply in entries
+                           if reply["type"] == "model_adaptive_inference_result"]
+                assert len(results) == len(request_ids[index]) and set(results) == request_ids[index]
+        finally:
+            session.abort()
+            release_pipeline(pipeline, gst)
+
+
 def check_webrtc_message(session, sink, message, *, expect_answer=False, offer_after=None):
     websocket = connect_websocket(
         session, sink.get_property("ws-port"), f"WebSocket connection for {message!r}"
@@ -535,7 +762,8 @@ def check_model_edit_lifecycle(gst, port_properties):
                 if stop_on_removal else
                 "bin.( name=first-group videotestsrc name=source ! opkinfer name=shared-model ! identity ) ! "
                 "bin.( name=second-group identity name=source ! opkinfer name=shared-model ! identity name=output ) ! "
-                "opksink name=sink"
+                "opksink name=sink "
+                "audiotestsrc ! opkinfer name=audio-model infer-id=audio-stage ! sink.audiosink"
             )
             model_parent = pipeline if stop_on_removal else pipeline.get_by_name("second-group")
             model = model_parent.get_by_name("shared-model")
@@ -567,12 +795,33 @@ def check_model_edit_lifecycle(gst, port_properties):
             wait_for(lambda: all(reports), "both browser snapshots")
             stage_ids = {model["stageId"] for model in reports[0][-1]["models"]}
             assert stage_ids == ({"edit-canonical-stage"} if stop_on_removal
-                                 else {"shared-model", "edit-canonical-stage"})
+                                 else {"shared-model", "edit-canonical-stage", "audio-stage"})
             editor = reports[0][-1]["model_editor"]
             group_ids = [group["id"] for group in editor["modelGroups"]]
             assert len(set(group_ids)) == len(group_ids), "Nested groups must have distinct IDs"
-            request = {"type": "model_edit", "action": "remove", "modelGroup": group_ids[-1],
+            model_group = next(entry["modelGroup"] for entry in reports[0][-1]["models"]
+                               if entry["stageId"] == "edit-canonical-stage")
+            request = {"type": "model_edit", "action": "remove", "modelGroup": model_group,
                        "name": "shared-model", "configurationId": editor["configurationId"]}
+            if not stop_on_removal:
+                audio, = (entry for entry in reports[0][-1]["models"] if entry["stageId"] == "audio-stage")
+                assert not audio["adaptiveInference"]["eligible"]
+                sockets[1].send_text(json.dumps({
+                    "type": "model_adaptive_inference", "setting": "enabled", "value": True,
+                    "name": audio["element_name"], "modelGroup": audio["modelGroup"],
+                    "configurationId": editor["configurationId"],
+                }))
+                wait_for(lambda: "unavailable" in reports[1][-1]["pipeline_state"]["error"],
+                         "audio model setting is unavailable")
+                assert not pipeline.get_by_name("audio-model").get_property("adaptive-enabled")
+            sockets[0].send_text(json.dumps({"type": "model_adaptive_inference", "setting": "enabled",
+                                             "value": True, "name": request["name"],
+                                             "modelGroup": request["modelGroup"],
+                                             "configurationId": request["configurationId"]}))
+            wait_for(lambda: any(entry["modelGroup"] == model_group and entry["adaptiveInference"]["enabled"]
+                                 for entry in reports[0][-1]["models"]),
+                     "adaptive owner before removal")
+            assert model.get_property("adaptive-enabled") and sink.get_property("qos-enabled")
 
             def request_session(index, active=True):
                 replies[index].clear()
@@ -645,11 +894,12 @@ def check_model_edit_lifecycle(gst, port_properties):
                     not report["pipeline_state"]["busy"] for report in reports[0]
                 ), "model removal")
                 assert model_parent.get_by_name("shared-model") is None
+                assert not model.get_property("adaptive-enabled") and sink.get_property("qos-enabled")
                 assert pipeline.get_by_name("first-group").get_by_name("shared-model") is not None
                 source = model_parent.get_by_name("source").get_static_pad("src")
                 assert source.get_peer() == model_parent.get_by_name("output").get_static_pad("sink")
                 remaining_models = reports[0][-1]["models"]
-                assert len(remaining_models) == 1 and remaining_models[0]["modelGroup"] == group_ids[0]
+                assert {entry["stageId"] for entry in remaining_models} == {"shared-model", "audio-stage"}
                 assert [group["id"] for group in reports[0][-1]["model_editor"]["modelGroups"]] == group_ids
                 request_session(0, False)
                 wait_for(lambda: not reports[0][-1]["model_editor"]["editing"], "save releases ownership")
@@ -718,6 +968,7 @@ def check_model_registration(session, pipeline, gst):
             "name": "YoloV11", "element_name": "reported-model", "active": True,
             "displayName": "YOLOv11n", "task": "Object detection", "runtime": "ONNX",
             "providedOutputs": provided, "requiredInputs": required, "availableInputs": [],
+            "adaptiveInference": {"eligible": False},
         }]
 
         # Malformed lists are ignored; absent metadata stays absent in the wire report.
@@ -734,6 +985,7 @@ def check_model_registration(session, pipeline, gst):
         assert reports[-1] == [{
             "name": "Custom", "element_name": "reported-model", "active": False,
             "providedOutputs": [], "requiredInputs": [], "availableInputs": [],
+            "adaptiveInference": {"eligible": False},
         }]
     finally:
         websocket.close(1000, "done")
@@ -792,8 +1044,13 @@ def check_messages():
         os.environ["OPK_LOG_LEVEL"] = "5"
         os.environ["OPK_LOG_TARGETS"] = "none"
         ctypes.CDLL(test_op)
+    elif endpoint == "adaptive-controls":
+        ctypes.CDLL(test_op)
     gst = load_gstreamer_plugins([Path(path) for path in (plugin, inference_plugin, *extra_plugins)])
     port_properties = PORT_PROPERTIES
+    if endpoint == "adaptive-controls":
+        check_adaptive_controls(gst, port_properties)
+        return
     with ExitStack() as reservations:
         ports, _ = reserve_ports(reservations, len(port_properties))
         pipeline = gst.parse_launch(

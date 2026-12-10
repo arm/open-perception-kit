@@ -26,6 +26,7 @@
 #include <memory>
 #include <mutex>
 #include <optional>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -33,6 +34,7 @@
 struct ModelGroupsSnapshot {
     std::vector<ModelGroup> m_modelGroups;
     std::uint64_t m_configurationId;
+    std::set<GstElement *> m_adaptiveModels;
 };
 
 enum class ChangeAction { Add, Replace, Remove, Move };
@@ -57,15 +59,24 @@ class ModelManager {
 
     // The caller serializes commands and holds the pipeline's state-transition lock.
     void edit(GstElement *const pipeline, const ChangeRequest &request);
+    std::shared_ptr<GstElement> getAdaptiveModel(const std::string &groupId,
+                                                 const std::string &elementName,
+                                                 const std::uint64_t configurationId);
+    void setAdaptiveEnabled(const std::shared_ptr<GstElement> &element, const bool enabled);
+    void releaseInactiveAdaptiveOwner();
 
   private:
     struct PreparedChange;
 
     mutable std::mutex m_modelChangeMutex;
+    GstElement *const m_sink;
     std::vector<ModelGroup> m_modelGroups;
+    std::set<GstElement *> m_adaptiveModels;
     std::map<std::string, OpChainMetadata> m_availableModels;
     std::uint64_t m_configurationId = 0;
     std::uint64_t m_nextModelId = 0;
+    // Ownership changes are serialized with the control commands.
+    std::shared_ptr<GstElement> m_adaptiveOwner;
 
     static std::vector<ModelGroup> discoverInitialModelGroups(GstElement *const sink);
     static Model readConfiguredModel(const std::shared_ptr<GstElement> &element);

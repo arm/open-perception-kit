@@ -246,8 +246,8 @@ QoS-aware inference skipping is experimental and disabled by default. Set
 and disable native `qos` dropping on intervening transforms to try it.
 
 An active `opkinfer` consumes upstream `GST_EVENT_QOS` events with
-`qos-enabled=true`. Active video instances with `adaptive-enabled=true` also
-consume these events even with their own `qos-enabled=false`. Other `opkinfer`
+`qos-enabled=true`. Active video instances using fixed or automatic cadence
+also consume these events even with their own `qos-enabled=false`. Other `opkinfer`
 instances forward them upstream. Lateness feedback stops at the first instance
 that consumes it, preventing earlier decoders from dropping buffers in response.
 
@@ -267,14 +267,14 @@ ratio against the negotiated framerate determines how many following buffers
 skip inference. Counting buffers keeps dropped-frame timestamps and durations
 from resuming inference prematurely.
 
-Pipelines with multiple active inference elements need further scheduling work
-before this feature can be enabled by default.
+Legacy QoS remains off by default on model stages.
 
 ### Adaptive video inference
 
-Set `adaptive-enabled=true` on one active video `opkinfer` and `qos-enabled=true`
-on the downstream `opksink`. Configure the source capture rate through GStreamer
-caps. Set `target-fps` to the desired FPS at the raw `opksink` input, within any
+Set `adaptive-enabled=true` on one active video `opkinfer`. The downstream
+`opksink` sends FPS samples when its `qos-enabled` property is true, the default.
+Configure the source capture rate through GStreamer caps. Set `target-fps` to
+the desired FPS at the raw `opksink` input, within any
 intervening frame rate cap. The default is 24 FPS. Adaptation skips only OpChain
 work and forwards every buffer with its `FrameResultsMeta`.
 
@@ -301,22 +301,27 @@ includes both below-target and inconclusive trials. On the second rollback,
 the controller restores the previous stride, logs the freeze, and holds that
 stride until a lifecycle or mode reset.
 
-With adaptation enabled, a positive `manual-inference-n` selects an exact stride
-even after automatic cadence freezes.
-Set it to zero to restart automatic mode at N=1. Each stride starts with an
-inference, followed by N−1 skips. `adaptive-enabled` and `manual-inference-n` can
-change during playback. Pause, downstream flush and segment events, stream and
-caps changes, activation, and mode changes reset cadence and timing state and
-clear both trial history and the rollback count. Windows overlapping a reset or a
-stride change are discarded along with stale, duplicate, and out-of-order
-samples. Each automatic adjustment logs the previous and new stride, measured
-sink FPS, and reason.
+A positive `manual-inference-n` selects an exact stride on an active video
+stage, including after automatic cadence freezes. Each stride starts with an
+inference, followed by N−1 skips. Multiple stages can use fixed strides at the
+same time. Set the interval to zero to
+restart automatic mode at N=1 when `adaptive-enabled` is true or to clear the
+fixed stride when it is false. Only an active video stage in automatic mode
+consumes FPS samples. Fixed intervals forward samples upstream.
 
-Adaptive mode suppresses both short-term QoS skip mechanisms in `opkinfer`.
-Standard QoS lateness remains visible in debug logging. With adaptation disabled,
-`opkinfer` uses its existing inference behavior, including short-term skips when
-its own `qos-enabled` property is enabled. Keep native QoS dropping disabled on
-intervening transforms when measuring throughput.
+`adaptive-enabled` and `manual-inference-n` can change during playback. Pause,
+downstream flush and segment events, stream and caps changes, activation, and
+interval or mode changes reset cadence and timing state and clear trial history
+and the rollback count. Windows overlapping a reset or a stride change are
+discarded along with stale, duplicate, and out-of-order samples. Each automatic
+adjustment logs the previous and new stride, measured sink FPS, and reason.
+
+Automatic and fixed cadence suppress both short-term QoS skip mechanisms in
+`opkinfer`. Standard QoS lateness remains visible in debug logging. With the
+adaptive switch off and the interval set to zero, `opkinfer` uses its existing
+inference policy, including short-term skips when its own `qos-enabled` property
+is enabled. Keep native QoS dropping disabled on intervening transforms when
+measuring throughput.
 
 The controlled comparison reports sink-input FPS, completed inferences per second,
 and stride for overload, recovery, and a workload that stays below the FPS goal.
@@ -404,8 +409,8 @@ writes to those states. Read-only entries cannot be set.
 | `adaptive-enabled` | Enable adaptive video inference cadence. | `false` | `true`, `false` | Live |
 | `target-fps` | Desired video throughput at the raw `opksink` input. | `24` | Finite positive FPS | NULL/READY |
 | `max-inference-n` | Maximum automatic stride. | `8` | Positive integer | NULL/READY |
-| `manual-inference-n` | Override the stride while adaptive mode is enabled. Zero restarts automatic cadence. | `0` | Nonnegative integer | Live |
-| `current-inference-n` | Effective video inference stride. Reads as 1 on negotiated audio or when adaptation is disabled. | `1` | Positive integer | Read-only |
+| `manual-inference-n` | Set the fixed video stride. Zero selects automatic cadence when enabled or clears the fixed stride. | `0` | Nonnegative integer | Live |
+| `current-inference-n` | Effective fixed or automatic video stride. Reads as 1 on inactive stages and when audio caps are negotiated. | `1` | Positive integer | Read-only |
 | `copy-input` | Copy video into CPU memory instead of retaining the input DMA-BUF. | `false` | `true`, `false` | NULL/READY |
 | `audio-hop-samples` | New mono 16 kHz samples between audio windows. | `0` | Unsigned integer, 0–4294967295; `0` uses the model PCM window size. A nonzero value must not exceed that window; e.g. `160` for a window of at least 160 samples. | NULL/READY |
 

@@ -14,11 +14,12 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-"""Verify opt-in QoS feedback, inference skipping, recovery, and state reset."""
+"""Verify QoS feedback, inference skipping, recovery, and state reset."""
 
 from __future__ import annotations
 
 from bisect import bisect_left
+from contextlib import ExitStack
 import csv
 import ctypes
 import gc
@@ -33,6 +34,7 @@ import time
 import unittest
 from typing import Any
 
+from opksink_configured_ports_test import PORT_PROPERTIES, reserve_ports
 from pipeline_test_utils import (
     load_gstreamer_plugins,
     release_pipeline,
@@ -235,7 +237,8 @@ class EventFlowMonitor:
 class QosPipelineTest(unittest.TestCase):
     OPKSINK_TESTS = {
         "test_adaptive_defaults_and_live_mode_switch",
-        "test_qos_is_disabled_by_default",
+        "test_sink_qos_is_enabled_by_default",
+        "test_fixed_cadence_and_fps_feedback",
         "test_enabling_opksink_uses_only_drain_native_qos",
         "test_opksink_feedback_reaches_opkinfer",
         "test_sink_publishes_completed_input_windows",
@@ -253,6 +256,8 @@ class QosPipelineTest(unittest.TestCase):
         self.uses_opksink = self._testMethodName in self.OPKSINK_TESTS
         self.delay_op = DelayOpController(DELAY_OP_PATH)
         self.addCleanup(self.delay_op.close)
+        self.upstream_delay = DelayOpController(DELAY_OP_PATH)
+        self.addCleanup(self.upstream_delay.close)
         self.directory = tempfile.TemporaryDirectory(prefix="opk-qos-")
         self.addCleanup(self.directory.cleanup)
 
@@ -260,13 +265,9 @@ class QosPipelineTest(unittest.TestCase):
             control_id: write_test_opchain(
                 self.directory.name,
                 control_id,
-                (
-                    {"control-handle": self.delay_op.handle}
-                    if control_id == "infer"
-                    else {}
-                ),
+                {"control-handle": controller.handle},
             )
-            for control_id in ("inactive", "infer")
+            for control_id, controller in (("inactive", self.upstream_delay), ("infer", self.delay_op))
         }
 
         output = (
@@ -304,10 +305,13 @@ class QosPipelineTest(unittest.TestCase):
         }
         self.assertIsNotNone(self.elements["source"])
         if self.uses_opksink:
-            self.elements["drain_fakesink"] = self.elements["output"].get_by_name(
-                "drain_fakesink"
-            )
-            self.elements["vconv"] = self.elements["output"].get_by_name("vconv")
+            sink = self.elements["output"]
+            with ExitStack() as reservations:
+                ports, _ = reserve_ports(reservations, len(PORT_PROPERTIES))
+                for name, port in zip(PORT_PROPERTIES, ports):
+                    sink.set_property(name, port)
+            self.elements["drain_fakesink"] = sink.get_by_name("drain_fakesink")
+            self.elements["vconv"] = sink.get_by_name("vconv")
             self.assertIsNotNone(self.elements["drain_fakesink"])
         self.flow_monitor = EventFlowMonitor(
             self.elements["source"], self.elements["infer"], self.Gst, self.GObject
@@ -419,8 +423,12 @@ class QosPipelineTest(unittest.TestCase):
             failure_message,
         )
 
-    def test_qos_is_disabled_by_default(self) -> None:
+    def test_sink_qos_is_enabled_by_default(self) -> None:
         self.assertFalse(self.elements["infer"].get_property("qos-enabled"))
+        self.assertTrue(self.elements["output"].get_property("qos-enabled"))
+        self.assertTrue(self.elements["drain_fakesink"].get_property("sync"))
+        self.assertTrue(self.elements["drain_fakesink"].get_property("qos"))
+        self.elements["output"].set_property("qos-enabled", False)
         self.assertFalse(self.elements["output"].get_property("qos-enabled"))
         self.assertFalse(self.elements["drain_fakesink"].get_property("sync"))
         self.assertFalse(self.elements["drain_fakesink"].get_property("qos"))
@@ -495,6 +503,8 @@ class QosPipelineTest(unittest.TestCase):
 
         infer.set_property("manual-inference-n", 3)
         infer.set_property("adaptive-enabled", False)
+        self.assertEqual(infer.get_property("current-inference-n"), 3)
+        infer.set_property("manual-inference-n", 0)
         self.assertEqual(infer.get_property("current-inference-n"), 1)
         for stride in (3, 1, 3, 1):
             self.assertEqual(stride_changes.get_nowait(), stride)
@@ -539,6 +549,59 @@ class QosPipelineTest(unittest.TestCase):
                 )
             self.flow_monitor.push_buffer(frame_index * self.frame_duration)
             self.assertEqual(self.delay_op.completed_executions() - before, count)
+
+    def test_fixed_cadence_and_fps_feedback(self) -> None:
+        upstream = self.elements["inactive"]
+        downstream = self.elements["infer"]
+        sink = self.elements["output"]
+        sink.set_property("qos-enabled", False)
+        self.start_pipeline()
+        self.flow_monitor.push_buffer(0)
+        upstream.set_property("active", True)
+        upstream.set_property("manual-inference-n", 2)
+        downstream.set_property("manual-inference-n", 3)
+        for element in (upstream, downstream):
+            self.assertFalse(element.get_property("adaptive-enabled"))
+            self.assertFalse(element.get_property("qos-enabled"))
+        self.assertFalse(sink.get_property("qos-enabled"))
+        self.assertEqual(upstream.get_property("current-inference-n"), 2)
+        self.assertEqual(downstream.get_property("current-inference-n"), 3)
+        before = self.delay_op.completed_executions()
+        for frame in range(7):
+            self.flow_monitor.push_buffer((frame + 1) * self.frame_duration)
+            self.assertEqual(self.upstream_delay.completed_executions(), 1 + frame // 2)
+            self.assertEqual(self.delay_op.completed_executions() - before, 1 + frame // 3)
+
+        upstream.set_property("active", False)
+        self.assertEqual(upstream.get_property("current-inference-n"), 1)
+        upstream.set_property("active", True)
+        self.flow_monitor.push_buffer(8 * self.frame_duration)
+        self.assertEqual(self.upstream_delay.completed_executions(), 5)
+
+        # A fixed downstream stage forwards samples even with its adaptive switch on.
+        downstream.set_property("adaptive-enabled", True)
+        upstream.set_property("adaptive-enabled", True)
+        upstream.set_property("manual-inference-n", 0)
+        observed = []
+
+        def observe_sample(pad: Any, info: Any) -> Any:
+            if info.get_event().has_name("opk-video-input-fps"):
+                observed.append(pad.get_parent_element().name)
+            return self.Gst.PadProbeReturn.OK
+
+        for element in (self.elements["source"], upstream):
+            pad = element.get_static_pad("src")
+            probe = pad.add_probe(self.Gst.PadProbeType.EVENT_UPSTREAM, observe_sample)
+            self.addCleanup(pad.remove_probe, probe)
+        sample = self.Gst.Structure.new_empty("opk-video-input-fps")
+        end = self.Gst.util_get_timestamp()
+        for name, value in (("buffer-count", 30), ("window-start", end - self.Gst.SECOND),
+                            ("window-end", end)):
+            sample.set_value(name, self.GObject.Value(self.GObject.TYPE_UINT64, value))
+        event = self.Gst.Event.new_custom(self.Gst.EventType.CUSTOM_UPSTREAM, sample)
+        self.assertTrue(downstream.get_static_pad("src").send_event(event))
+        self.assertEqual(observed, ["inactive"])
+        self.assertEqual(downstream.get_property("current-inference-n"), 3)
 
     def observe_sink_windows(self) -> queue.Queue[tuple[int, int, int]]:
         samples: queue.Queue[tuple[int, int, int]] = queue.Queue()
