@@ -164,7 +164,15 @@ json serializeMetadata(const OpChainMetadata &metadata) {
 
 tl::expected<input::InputSnapshot, input::InputError>
 requestInput(GstElement *const element, const input::InputRequest *const inputRequest = nullptr) {
-    GSignalQuery query{};
+    GSignalQuery query{
+        .signal_id = 0,
+        .signal_name = nullptr,
+        .itype = G_TYPE_INVALID,
+        .signal_flags = G_SIGNAL_RUN_LAST,
+        .return_type = G_TYPE_INVALID,
+        .n_params = 0,
+        .param_types = nullptr,
+    };
     if (element)
         g_signal_query(g_signal_lookup("input-request", G_OBJECT_TYPE(element)), &query);
     if (!(query.signal_flags & G_SIGNAL_ACTION) || query.return_type != GST_TYPE_STRUCTURE ||
@@ -373,7 +381,7 @@ namespace {
 constexpr auto kReportInterval = std::chrono::milliseconds(250);
 constexpr unsigned kMaxPendingCommands = 64;
 constexpr unsigned kMaxPendingInputsPerSession = 8;
-constexpr std::size_t kMaxSendBytes = 1024 * 1024;
+constexpr std::size_t kMaxSendBytes = std::size_t{1024} * 1024;
 constexpr std::size_t kMaxElementNameBytes = 1024;
 constexpr std::size_t kMaxInputBindings = 128;
 constexpr std::size_t kMaxInputBindingsBytes = 65536;

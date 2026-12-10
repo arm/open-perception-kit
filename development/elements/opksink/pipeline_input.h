@@ -27,7 +27,7 @@
 namespace opk::pipeline_input {
 
 inline constexpr size_t MaxRequestBytes = 8192;
-inline constexpr size_t MaxControlMessageBytes = 1024 * 1024;
+inline constexpr size_t MaxControlMessageBytes = size_t{1024} * 1024;
 inline constexpr size_t MaxRoiBytes = 4096;
 inline constexpr int MaxNestingDepth = 32;
 inline constexpr std::string_view Version = "1.0.0";

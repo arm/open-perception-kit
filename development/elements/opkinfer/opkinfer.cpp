@@ -1573,7 +1573,9 @@ static GstStructure *gst_opkinfer_input_request(GstOpkInfer *const self,
                 return gst_opkinfer_input_error("invalid-value",
                                                 "ROI does not fit the negotiated source");
         }
-        return g_steal_pointer(&response);
+        GstStructure *const result = response;
+        response = nullptr;
+        return result;
     } catch (...) {
         return gst_opkinfer_input_error("internal-error", "Input request failed");
     }
