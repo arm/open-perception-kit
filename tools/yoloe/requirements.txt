@@ -74,7 +74,7 @@ setuptools==78.1.0
 supervision==0.32.0
 sympy==1.14.0
 timm==0.9.5
-torch==2.9.1+cpu
+torch==2.12.1+cpu
 torchvision==0.24.1+cpu
 tqdm==4.70.1
 truststore==0.10.5
