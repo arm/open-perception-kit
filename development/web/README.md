@@ -356,6 +356,75 @@ control path. An addressable control target does not make ambiguous IREG metadat
 renderable. No ROI configuration, editing draft or frame geometry is persisted
 by this overlay.
 
+### Editing the runtime region
+
+Choose **ROI…** on an inference stage to open the non-modal editor in the controls
+sidebar. The target's pipeline-relative name segments and negotiated source size
+are shown explicitly. Opening the editor reads the current runtime value; it
+does not reset a configured startup region. Normalized or source-pixel X, Y,
+Width and Height fields support independent extents. Invalid numbers, rectangles
+outside the source, fractional pixel values and selections rounding to zero
+pixels have associated field errors and cannot be applied.
+
+- **Apply ROI** sends one versioned input request with the current configuration
+  ID and source dimensions. The readback is accepted configuration, not proof of
+  execution or application to a displayed frame. While paused, the effective
+  outline remains the old frame's IREG until matching metadata for a new frame arrives.
+- **Cancel** or Escape discards unapplied edits and returns focus to the stage
+  button (or Overlays if that stage is no longer available). Escape does not close
+  this editor underneath another open dialog. Cancelling an already-sent Apply
+  does not undo a runtime change.
+- **Full frame** makes the draft `null`; only Apply commits that reset.
+- **Draw new** clears the draft selection. Drag inside the image to create a new
+  rectangle, move its interior, or resize any handle. There is no aspect lock.
+  The numeric fields are keyboard equivalents of these gestures.
+- **Show effective ROI** uses the existing Inference region overlay preference,
+  not a second visibility setting or an inference switch. It creates an overlay
+  only when explicitly enabled and a unique metadata source is known. If several
+  manually added ROI overlays select that same source, this switch controls them
+  together without replacing their individual styles.
+
+Dashed white handles and the **Draft ROI** / **Draft: Full frame** label belong to
+a separate, temporary interactive canvas. The regular OSD never captures input.
+Pointer capture follows a drag outside the image; pointer cancellation restores
+the pre-gesture draft. Layout changes or missing matching metadata cancel an
+active gesture. A change of target, configuration, source dimensions or producer
+identity discards the stale draft and requires fresh readback. Stop and control
+disconnect also clear readiness; reconnect may query but never replays a SET.
+
+Editing requires a supporting, connected control service, current ROI readback,
+known negotiated video dimensions and stable PAUSED/PLAYING state. READY permits
+readback but not editor mutation. Numeric editing does not require an RTP match.
+Pointer editing additionally requires a currently matched, uniquely validated
+IREG for the selected output identity, with the same source dimensions and a
+visible video. A unique control path does not disambiguate duplicate metadata
+producers. The source is the current stream, not a historical captured frame;
+dimension guards do not distinguish a same-size camera replacement.
+
+Pointer mapping inverts the existing centered `object-fit: contain` image
+rectangle using canvas CSS bounds. DPR affects backing pixels, not coordinates;
+encoded dimensions determine display fit, never source-pixel units. The normal
+presentation is unmirrored. A shared ancestor's horizontal CSS reflection is
+supported because video, effective OSD and draft reflect together. Video-only
+transforms, rotation, skew, perspective and other custom transforms disable
+pointer editing rather than guessing. Numeric editing remains available. PAUSED
+uses the actual last decoded video frame instead of an older screenshot so
+matched metadata and the visible image retain the same basis.
+
+Another client's same-configuration reports do not overwrite an active draft or
+its focused controls. A notice identifies differences from the last read or
+acknowledgement without assuming report revision ordering. **Read current**
+explicitly reloads the runtime value. A timeout, cancelled sent SET or disconnect
+may leave the operation's outcome unknown: query before further changes, rather
+than retrying automatically. The browser tracks at most eight input requests,
+with a ten-second reply deadline, and ignores late or retired-connection replies.
+Uncorrelated legacy `control_error` messages never settle an arbitrary input request.
+Unsafe JavaScript configuration IDs are rejected rather than rounded.
+
+Only presentation preferences are stored in `opk-overlays:v3`. Runtime ROI values,
+numeric drafts, gesture state and pending requests are never written to browser
+storage. No startup, reconnect or reload automatically writes a runtime region.
+
 ## Plugin contract
 
 Plugins are ordinary checked-in modules under `src/features/`, registered in
@@ -678,6 +747,28 @@ drive its event listeners through first miss, 99/100 ms expiry, independent
 discovery, style redraw, paused video, resets and unsupported frame-callback
 browsers. These Node DOM/canvas doubles verify dispatch and geometry, not actual
 browser rasterization or live WebRTC alignment.
+
+The **ROI editor** Playwright tests add real Chromium checks. The live test uses
+the existing native smoke pipeline, actual control sockets and RTP-matched
+WebRTC metadata; it covers readback without startup writes, numeric Apply,
+Cancel/Full frame, effective-versus-draft rendering while paused, gestures,
+keyboard focus, visibility, reconnect, Stop and reload. A separate controlled
+fixture checks non-square source/encoded bases, CSS reflection, cancellation,
+external reports, stale revisions and server rejection. It is not live-stream
+evidence. Run the existing owner inside the development container:
+
+```sh
+OPK_SMOKE_NATIVE=1 OPK_SMOKE_ROI='{"x":0.1,"y":0.2,"width":0.7,"height":0.6}' \
+  .github/scripts/quick-start-smoke/node_modules/.bin/playwright test \
+  --config .github/scripts/quick-start-smoke/playwright.config.js --grep 'ROI editor'
+```
+
+`OPK_SMOKE_ROI` modifies only a temporary copy of the checked-in smoke pipeline
+to exercise the existing `opkinfer.roi` startup property. The original pipeline
+and model artifacts are reused. The native-mode supervisor retains EOF-driven
+shutdown; host mode defaults to its original container and supports an explicit
+`OPK_CONTAINER` override. Screenshots and traces stay in the smoke owner's ignored
+test-results directory.
 
 The semantic feature tests cover zero/unknown IDs, palette stability, malformed
 maps, declared image-space geometry, source isolation, and cached colorization. The controlled
