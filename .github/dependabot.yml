@@ -19,6 +19,10 @@ updates:
     directories:
       - "/"
       - "/tools/opk-ci"
+    ignore:
+      # PyGObject 3.58.1 holds the GIL during property setters and can deadlock a live WebSocket endpoint change.
+      # Resume updates when an upstream fix passes the websocket_shutdown test.
+      - dependency-name: "pygobject"
     groups:
       python-minor-and-patch:
         patterns:
