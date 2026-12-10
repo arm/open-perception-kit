@@ -17,6 +17,7 @@
 
 #include <gtest/gtest.h>
 
+#include <array>
 #include <filesystem>
 #include <fstream>
 #include <utility>
@@ -57,7 +58,7 @@ TEST(OpChainDescriptor, ResolvesModelDescriptorRelativeToSource) {
 
     ASSERT_TRUE(result.has_value());
     const auto resolved = result->ops[0].attributes.getString("modelDescriptor");
-    EXPECT_EQ(resolved, (directory / "linked/../model.json").string());
+    EXPECT_EQ(resolved, (std::filesystem::absolute(directory) / "linked/../model.json").string());
     std::string marker;
     std::ifstream(resolved) >> marker;
     EXPECT_EQ(marker, "target");
@@ -86,7 +87,7 @@ TEST(OpChainDescriptor, ResolvesCustomOpModelDescriptorAttributes) {
 
     ASSERT_TRUE(result.has_value());
     EXPECT_EQ(result->ops[0].attributes.getString("modelDescriptor"),
-              (directory / "model.json").string());
+              (std::filesystem::absolute(directory) / "model.json").string());
 
     const auto absolute = std::filesystem::absolute("encoder/model.json").string();
     std::ofstream(descriptorPath) << descriptor(absolute,
@@ -103,6 +104,60 @@ TEST(OpChainDescriptor, ResolvesCustomOpModelDescriptorAttributes) {
         EXPECT_FALSE(opk::op::OpChainDescriptor::fromFile(descriptorPath.string())) << invalidPath;
     }
     std::filesystem::remove_all(directory.parent_path());
+}
+
+TEST(OpChainDescriptor, ResolvesOnlyFileAttributesDeclaredByTheOperation) {
+    struct CustomOp final : opk::op::Op, opk::op::OpInterfaceDescriptorFiles {
+        std::span<const std::string_view> descriptorFileAttributes() const override {
+            static constexpr std::array<std::string_view, 3> files{
+                "script", "vocabulary", "modelDescriptor"};
+            return files;
+        }
+
+        opk::Result<void> configure(const opk::AttributeMap &attributes) override {
+            configured = attributes;
+            return {};
+        }
+
+        opk::Result<void> bind(size_t, const std::vector<opk::op::Op *> &) override {
+            return {};
+        }
+
+        opk::Result<opk::op::OpSignal> process(opk::op::OpChainContext &) override {
+            return opk::op::OpSignal::Continue;
+        }
+
+        opk::AttributeMap configured;
+    } operation;
+
+    const auto directory = std::filesystem::path("opk_opchain_descriptor_test") / "custom-files";
+    std::filesystem::create_directories(directory);
+    const auto file = directory / "opchain.json";
+    const auto absolute = std::filesystem::absolute("vocabulary.gz").string();
+    auto chain = descriptor("unused", "vendor/intermediate-process/CustomOp");
+    chain["ops"][0]["attributes"] = {{"modelDescriptor", "backend.json"},
+                                     {"script", "scripts/tokenizer.py"},
+                                     {"vocabulary", absolute},
+                                     {"label", "leave/as-is"}};
+    std::ofstream(file) << chain;
+    const auto parsed = opk::op::OpChainDescriptor::fromFile(file.string());
+    ASSERT_TRUE(parsed);
+    const auto &attributes = parsed->ops.front().attributes;
+    ASSERT_TRUE(operation.configureFromDescriptor(attributes, parsed->directory));
+    EXPECT_EQ(operation.configured.getString("script"),
+              (std::filesystem::absolute(directory) / "scripts/tokenizer.py").string());
+    EXPECT_EQ(operation.configured.getString("vocabulary"), absolute);
+    EXPECT_EQ(operation.configured.getString("modelDescriptor"),
+              (std::filesystem::absolute(directory) / "backend.json").string());
+    EXPECT_EQ(operation.configured.getString("label"), "leave/as-is");
+    EXPECT_EQ(attributes.getString("script"), "scripts/tokenizer.py");
+
+    auto invalid = attributes;
+    invalid.set("script", std::int64_t{7});
+    const auto rejected = operation.configureFromDescriptor(invalid, parsed->directory);
+    ASSERT_FALSE(rejected);
+    EXPECT_EQ(rejected.error().flag, opk::ErrorFlag::InvalidData);
+    std::filesystem::remove_all(directory);
 }
 
 TEST(OpChainDescriptor, PreservesCanonicalJsonAndAbsolutePaths) {
@@ -184,10 +239,12 @@ TEST(OpChainDescriptor, ResolvesPythonScriptPathsRelativeToModelDescriptor) {
 
     ASSERT_TRUE(result.has_value());
     EXPECT_EQ(result->ops[1].attributes.getString("script"),
-              (opchainDirectory / "../models/example/scripts/process.py").string());
+              (std::filesystem::absolute(opchainDirectory) / "../models/example/scripts/process.py")
+                  .string());
     const auto &paths = result->ops[1].attributes.getArray("pythonPaths");
     ASSERT_EQ(paths.size(), 2U);
-    EXPECT_EQ(paths[0].asString(), (opchainDirectory / "../models/example/modules").string());
+    EXPECT_EQ(paths[0].asString(),
+              (std::filesystem::absolute(opchainDirectory) / "../models/example/modules").string());
     EXPECT_EQ(paths[1].asString(), std::filesystem::absolute("shared").string());
     std::filesystem::remove_all(root.parent_path());
 }

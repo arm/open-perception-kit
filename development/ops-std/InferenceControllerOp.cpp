@@ -38,13 +38,20 @@ opk::Result<void> InferenceControllerOp::bind(size_t index, const std::vector<op
 }
 
 opk::Result<void> InferenceControllerOp::configure(const opk::AttributeMap &attributes) {
-    for (const auto &[key, value] : attributes.raw())
-        if (key != "sourceOp" && key != "sourceProducer")
+    for (const auto &[key, value] : attributes.raw()) {
+        if (key != "sourceOp" && key != "sourceProducer" && key != "requirePrompt") {
             return tl::unexpected(OPK_ERROR(opk::ErrorFlag::InvalidOpChain,
                                             "Unknown InferenceController attribute: " + key));
+        }
+    }
     if (attributes.contains("sourceOp") && attributes.contains("sourceProducer"))
         return tl::unexpected(OPK_ERROR(opk::ErrorFlag::InvalidOpChain,
                                         "Choose sourceOp or sourceProducer, not both"));
+    if (attributes.contains("requirePrompt") && !attributes.at("requirePrompt").isBool()) {
+        return tl::unexpected(
+            OPK_ERROR(opk::ErrorFlag::InvalidOpChain, "requirePrompt must be boolean"));
+    }
+    requirePrompt = attributes.getBoolOrDefault("requirePrompt", false);
     useBoxes = attributes.contains("sourceOp") || attributes.contains("sourceProducer");
     input = {"input",
              opk::outputCapability<open_perception_kit::metadata::BoxDetectionsT>().payloadType,
@@ -62,6 +69,10 @@ std::vector<opk::InputReference> InferenceControllerOp::getRequiredInputs() cons
 
 opk::Result<opk::op::OpSignal>
 InferenceControllerOp::process(opk::op::OpChainContext &opChainContext) {
+    // Idle prompt-only chains must skip image conversion as well as inference.
+    if (requirePrompt && (!opChainContext.prompt || !opChainContext.prompt->payload)) {
+        return opk::op::OpSignal::SkipStage;
+    }
     auto *pipelineVideoFrame = opChainContext.getVideoFrame("pipelineVideoFrame");
 
     // TODO: later it can be also audio data not video only

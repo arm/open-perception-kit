@@ -187,6 +187,19 @@ use the mono 16 kHz processing timeline. A turn-context history gap can mark a
 discontinuity without restarting the source sample counter. Do not infer a shared
 reset group from missing producer provenance.
 
+## Continuing prompts
+<!-- SDK payloads: BoxPromptInputs TextPromptInputs VisualPromptInputs PromptAssociation -->
+
+`BoxPromptInputs`, `TextPromptInputs`, and `VisualPromptInputs` carry input
+metadata addressed to an inference instance and source. A box uses normalized
+coordinates in the target image. Text groups identify categories by description.
+Visual groups refer to boxes in their supplied reference images.
+
+In output packets, `PromptAssociation` identifies the controlling session,
+request and revision that produced a layer's results on the parent frame. Use
+its explicit object-to-group matches to associate boxes and masks with prompt
+groups. A successful prompted inference can return an empty match list.
+
 ## Performance and validation boundaries
 <!-- SDK payloads: PerformanceMeasurements -->
 

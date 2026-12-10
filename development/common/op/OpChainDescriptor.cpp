@@ -75,15 +75,21 @@ bool hasRelativePathArrayAttribute(const OpChainDescriptor::Op &op, std::string_
 
 opk::Result<void> resolveDescriptorPaths(OpChainDescriptor &descriptor,
                                          const std::filesystem::path &source) {
-    const auto descriptorDirectory = source.parent_path();
+    // Absolute resolved attributes remain idempotent when a plugin declares them as
+    // files.
+    std::error_code error;
+    descriptor.directory = std::filesystem::absolute(source, error).parent_path();
+    if (error) {
+        return tl::unexpected(OPK_ERROR(opk::ErrorFlag::InvalidData, error.message()));
+    }
     std::set<std::filesystem::path> modelDirectories;
 
     for (auto &op : descriptor.ops) {
         if (op.id == "opk-std-ops/GenericPostprocess" &&
             op.attributes.getStringOrDefault("parser", "") == "PaddleOcrRecognitionParser") {
-            resolvePathAttribute(op, "dictionaryFile", descriptorDirectory);
+            resolvePathAttribute(op, "dictionaryFile", descriptor.directory);
         }
-        resolvePathAttribute(op, "modelDescriptor", descriptorDirectory);
+        resolvePathAttribute(op, "modelDescriptor", descriptor.directory);
         if (op.role != StageRole::Inference || !op.attributes.contains("modelDescriptor")) {
             continue;
         }

@@ -28,6 +28,7 @@
 namespace opk::op {
 
 class ExecutionSelection;
+struct PromptCacheOwner;
 
 /**
  * @brief Container and executor for a chain of operations.
@@ -43,8 +44,17 @@ class OpChain {
     std::string runtime;
     std::vector<opk::op::OpRef> opRefs;
     std::vector<opk::op::Op *> opPtrs;
+    std::vector<PromptCacheOwner *> promptCaches;
+    std::vector<std::optional<StageRole>> roles;
+    Result<void> validateWritersBeforeInference(const size_t index,
+                                                const OpInterfaceInference &inference) const;
     std::unique_ptr<ExecutionSelection> executionSelection;
     void clear();
+    size_t firstWorkerIndexForLoop(const size_t index, const size_t loopId) const;
+    size_t nextControllerIndex(size_t index) const;
+    size_t nextIndexAfterLoop(size_t index, const size_t loopId) const;
+    static opk::Result<OpSignal>
+    executeStage(Op &op, OpChainContext &context, const bool inference);
 
   public:
     OpChain();
@@ -84,6 +94,13 @@ class OpChain {
     getRequiredInputs(const std::string_view inferId,
                       const std::vector<opk::InputBinding> &bindings = {}) const;
     opk::Result<void> validateInputBindings(const std::vector<opk::InputBinding> &bindings) const;
+    /// Copies configured restrictions; contained identifiers have static storage duration.
+    std::vector<PromptConsumerCapability>
+    promptCapabilities(const std::string_view instanceId, const std::string_view sourceName) const;
+    Result<void> validatePromptEdit(const PromptSnapshot &snapshot) const;
+    bool acceptsPrompt(const opk::PromptFormat format,
+                       const std::string_view instanceId,
+                       const std::string_view sourceName) const;
     /// PCM window required by the bound inference inputs; zero means no audio input.
     /// PCM and preprocessed log-mel inputs require static, agreeing PCM windows.
     /// Audio chains must be unlooped.
@@ -95,7 +112,7 @@ class OpChain {
      *
      * @param opRef Reference to a dynamically-loaded operation.
      */
-    void add(opk::op::OpRef &opRef);
+    void add(opk::op::OpRef &opRef, const std::optional<StageRole> role = std::nullopt);
 
     /**
      * @brief Binds all operations together and resolves inter-operation dependencies.

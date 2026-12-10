@@ -19,6 +19,7 @@
 #include "opk/BilinearImageTensor.h"
 
 #include <algorithm>
+#include <array>
 #include <cstdint>
 #include <fmt/core.h>
 #include <magic_enum/magic_enum.hpp>
@@ -38,8 +39,7 @@
 using namespace opk::stdop;
 
 opk::op::InferenceInputBinding GenericImagePreprocessOp::getImageInputBinding() const {
-    // An empty target selects the adjacent inference operation.
-    return {{}, inputImageSourceName, {&inputImageTensorIndex, 1}};
+    return {inferenceInstance(), imageSourceName(), {&inputImageTensorIndex, 1}};
 }
 
 namespace {
@@ -166,7 +166,7 @@ opk::ImageInferenceMetadata imageMetadata(const opk::PixelRect &cropRect,
 GenericImagePreprocessOp::GenericImagePreprocessOp() = default;
 GenericImagePreprocessOp::~GenericImagePreprocessOp() = default;
 
-opk::Result<void> GenericImagePreprocessOp::bind(size_t index,
+opk::Result<void> GenericImagePreprocessOp::bind(const size_t index,
                                                  const std::vector<opk::op::Op *> &ops) {
     // sanity check
     if (index >= ops.size() || ops.size() - index <= 1) {
@@ -174,8 +174,20 @@ opk::Result<void> GenericImagePreprocessOp::bind(size_t index,
                                         "GenericImagePreprocessOp cannot be the last Op"));
     }
 
-    // sanity check (later maybe other ops will be valid between them)
-    upcomingInference = ops[index + 1]->as<opk::op::OpInterfaceInference>();
+    size_t inferenceIndex = index + 1;
+    if (!inferenceInstanceId.empty()) {
+        const auto destination = std::find_if(
+            ops.begin() + static_cast<std::ptrdiff_t>(index + 1),
+            ops.end(),
+            [&](const auto *const op) { return op->instanceId == inferenceInstanceId; });
+        if (destination == ops.end() || loopId != 0 || (*destination)->loopId != 0) {
+            return tl::unexpected(OPK_ERROR(
+                opk::ErrorFlag::InvalidOpChain,
+                "GenericImagePreprocess explicit inference must follow it in an unlooped chain"));
+        }
+        inferenceIndex = static_cast<size_t>(destination - ops.begin());
+    }
+    upcomingInference = ops[inferenceIndex]->as<opk::op::OpInterfaceInference>();
     if (!upcomingInference) {
         return tl::unexpected(
             OPK_ERROR(opk::ErrorFlag::InvalidOpChain,
@@ -184,7 +196,7 @@ opk::Result<void> GenericImagePreprocessOp::bind(size_t index,
 
     // --- grab infos about the upcoming inference
     upcomingInferenceModel = upcomingInference->getModel();
-    sharedInput = ops[index + 1]->as<opk::op::OpInterfaceSharedInput>();
+    sharedInput = ops[inferenceIndex]->as<opk::op::OpInterfaceSharedInput>();
 
     // Image-shaped tensors are candidates only if this writer supports their layout.
     const auto writable = [this](const opk::ModelInput &input) {
@@ -206,25 +218,61 @@ opk::Result<void> GenericImagePreprocessOp::bind(size_t index,
                                         "No writable image tensor at the selected input index"));
     }
 
+    if (!inferenceInstanceId.empty()) {
+        const opk::op::InferenceInputBinding imageBinding{
+            inferenceInstanceId, inputImageSourceName, {&inputImageTensorIndex, 1}};
+        const std::span<opk::op::Op *const> intermediates{ops.data() + index + 1,
+                                                          inferenceIndex - index - 1};
+        return opk::op::validateInputPreprocessors(
+            intermediates, imageBinding, upcomingInferenceModel.inputs.size());
+    }
     return {};
 }
 
 opk::Result<void> GenericImagePreprocessOp::configure(const opk::AttributeMap &attributes) {
+    for (const auto *const name : {"inputImageSourceName", "inferenceInstance", "sampling"}) {
+        if (attributes.contains(name) && !attributes.at(name).isString()) {
+            return tl::unexpected(
+                OPK_ERROR(opk::ErrorFlag::InvalidData, std::string(name) + " must be a string"));
+        }
+    }
+    if (attributes.contains("inputImageTensorIndex") &&
+        (!attributes.at("inputImageTensorIndex").isInt() ||
+         attributes.getInt("inputImageTensorIndex") < 0 ||
+         attributes.getInt("inputImageTensorIndex") >= static_cast<int64_t>(opk::MaxTensorCount))) {
+        return tl::unexpected(
+            OPK_ERROR(opk::ErrorFlag::InvalidData, "inputImageTensorIndex must be in [0,15]"));
+    }
     // --- get config info from the json attributes
     inputImageSourceName =
         attributes.getStringOrDefault("inputImageSourceName", "pipelineVideoFrame");
     inputImageTensorIndex =
         attributes.getIntOrDefault("inputImageTensorIndex", opk::InvalidTensorIndex);
-    if (attributes.contains("sampling") && !attributes.at("sampling").isString()) {
-        return tl::unexpected(OPK_ERROR(opk::ErrorFlag::InvalidData, "sampling must be a string"));
-    }
     const auto sampling = attributes.getStringOrDefault("sampling", "nearest");
     if (sampling != "nearest" && sampling != "bilinear") {
         return tl::unexpected(
             OPK_ERROR(opk::ErrorFlag::InvalidData, "sampling must be nearest or bilinear"));
     }
     bilinear = sampling == "bilinear";
+    inferenceInstanceId = attributes.getStringOrDefault("inferenceInstance", "");
+    if (inputImageSourceName.empty() ||
+        (attributes.contains("inferenceInstance") && inferenceInstanceId.empty())) {
+        return tl::unexpected(OPK_ERROR(opk::ErrorFlag::InvalidData,
+                                        "Image source and explicit destination must be nonempty"));
+    }
     return {};
+}
+
+const std::string &GenericImagePreprocessOp::inferenceInstance() const {
+    return inferenceInstanceId;
+}
+
+size_t GenericImagePreprocessOp::imageTensorIndex() const {
+    return inputImageTensorIndex;
+}
+
+const std::string &GenericImagePreprocessOp::imageSourceName() const {
+    return inputImageSourceName;
 }
 
 opk::Result<opk::ImageOpDesc>
@@ -273,6 +321,10 @@ GenericImagePreprocessOp::process(opk::op::OpChainContext &opChainContext) {
 
     if (opChainContext.inferenceImageCrops.size() == 0) {
         return opk::op::OpSignal::BreakLoop;
+    }
+    if (opChainContext.inferenceImageCropIds.size() != opChainContext.inferenceImageCrops.size()) {
+        return tl::unexpected(OPK_ERROR(opk::ErrorFlag::InvalidData,
+                                        "GenericImagePreprocess crop IDs are inconsistent"));
     }
 
     const opk::PixelRect cropRect{opChainContext.inferenceImageCrops.back()};

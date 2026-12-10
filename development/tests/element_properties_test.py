@@ -125,12 +125,16 @@ class ElementPropertiesTest(unittest.TestCase):
             factory = path.stem.removeprefix("lib")
             element = self.Gst.ElementFactory.make(factory)
             self.assertIsNotNone(element, factory)
-            for prop in self.own_properties(element):
+            properties = self.own_properties(element)
+            # Installing an OpChain changes its generation, even when restoring the path.
+            for prop in properties:
                 with self.subTest(factory=factory, property=prop.name):
                     self.assertTrue(prop.flags & self.GObject.ParamFlags.READABLE)
-                    current = element.get_property(prop.name)
                     if (factory, prop.name) not in dynamic_defaults:
-                        self.assertEqual(current, prop.default_value)
+                        self.assertEqual(element.get_property(prop.name), prop.default_value)
+            for prop in properties:
+                with self.subTest(factory=factory, property=prop.name):
+                    current = element.get_property(prop.name)
                     if not prop.flags & self.GObject.ParamFlags.WRITABLE:
                         with self.assertRaises(TypeError):
                             element.set_property(prop.name, current)

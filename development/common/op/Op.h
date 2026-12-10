@@ -18,6 +18,7 @@
 #pragma once
 
 #include <cstdint>
+#include <filesystem>
 #include <memory>
 #include <span>
 #include <string>
@@ -39,9 +40,10 @@ enum class StageRole;
  * @brief Scheduler signal returned by an operation after process() completes.
  */
 enum class OpSignal {
-    Continue,  ///< Continue with the next operation in the chain.
-    BreakLoop, ///< Skip the rest of the current loop group.
-    AbortChain ///< Stop executing the current chain without reporting an error.
+    Continue,   ///< Continue with the next operation in the chain.
+    BreakLoop,  ///< Skip the rest of the current loop group.
+    AbortChain, ///< Stop executing the current chain without reporting an error.
+    SkipStage   ///< Resume at the next controller, or finish if this is the last stage.
 };
 
 /**
@@ -63,6 +65,12 @@ struct OpInterfaceInference {
      * @return Pointer to tensor data at the specified index.
      */
     virtual uint8_t *getTensorDataAddress(size_t index) const = 0;
+};
+
+/// Optional string attributes whose file paths are relative to the OpChain descriptor.
+struct OpInterfaceDescriptorFiles {
+    virtual ~OpInterfaceDescriptorFiles() = default;
+    virtual std::span<const std::string_view> descriptorFileAttributes() const = 0;
 };
 
 /// Marks an operation that selects work and controls execution of an inference stage.
@@ -100,6 +108,36 @@ struct OpInterfaceInferenceInputPreprocessor {
     /// Available after configure(), before bind() is called on this operation.
     virtual InferenceInputBinding getInputBinding() const = 0;
 };
+
+/// Configured model-adapter restrictions, distinct from ingress decoder limits.
+/// Zero numeric limits mean unspecified; an empty capability list means not advertised.
+/// Format and contract strings have static storage duration.
+struct PromptConsumerCapability {
+    opk::PromptFormat format;
+    std::string_view contract;
+    opk::PromptLimits limits;
+    size_t maxTokens = 0;
+    bool operator==(const PromptConsumerCapability &) const = default;
+};
+
+/// Format support published by an input writer or one of its preparation providers.
+struct PromptFormatSupport {
+    virtual ~PromptFormatSupport() = default;
+    /// Model-specific admission checks must be read-only with respect to streaming inference.
+    virtual Result<void> validatePromptEdit(const PromptSnapshot &) const {
+        return {};
+    }
+    /// Borrowed list valid until reconfiguration/destruction; empty means not advertised.
+    virtual std::span<const PromptConsumerCapability> promptCapabilities() const {
+        return {};
+    }
+    virtual bool acceptsPrompt(const opk::PromptFormat format,
+                               const std::string_view inferenceInstance,
+                               const std::string_view sourceName) const = 0;
+};
+
+/// Only a destination consuming the prompt can advertise a complete input route.
+struct OpInterfacePromptConsumer : PromptFormatSupport {};
 
 /** @brief Identifies a preprocessing Op that has only a CPU implementation. */
 struct OpInterfaceCpuPreprocessor {
@@ -176,6 +214,10 @@ struct Op {
      */
     virtual Result<void> configure(const AttributeMap &attributes) = 0;
 
+    /// Resolves declared file attributes before calling configure().
+    Result<void> configureFromDescriptor(const AttributeMap &attributes,
+                                         const std::filesystem::path &directory);
+
     /**
      * @brief Binds the operation to its position in the chain and to other operations.
      *
@@ -232,5 +274,10 @@ struct Op {
         return dynamic_cast<const T *>(this);
     }
 };
+
+/// Checks source/destination agreement and exclusive tensor writers before inference.
+Result<void> validateInputPreprocessors(const std::span<Op *const> operations,
+                                        const InferenceInputBinding &imageBinding,
+                                        const size_t inputCount);
 
 } // namespace opk::op

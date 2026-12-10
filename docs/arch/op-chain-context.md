@@ -51,7 +51,9 @@ copying frame memory.
 executor runs the group's first Op once, then repeats its remaining Ops.
 
 `OpSignal::BreakLoop` lets an Op stop the active loop early. `GenericImagePreprocess`,
-for example, returns it when there are no more crops to process.
+for example, returns it when there are no more crops to process. A controller can
+return `OpSignal::SkipStage` to resume at the next controller. The prompt-gated
+inference controller uses it on an idle frame before any image conversion.
 
 ## Inference Crops
 
