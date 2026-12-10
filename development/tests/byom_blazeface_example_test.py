@@ -118,11 +118,13 @@ class ByomBlazeFaceExampleTest(unittest.TestCase):
         scores[0, 400, 0] = 10.0
         envelope = FakeEnvelope()
 
-        postprocess.process(
-            envelope,
-            (FakeTensor("classificators", scores), FakeTensor("regressors", boxes)),
-            image_context(),
-        )
+        with mock.patch.object(postprocess, "_validate_image", wraps=postprocess._validate_image) as validate:
+            postprocess.process(
+                envelope,
+                (FakeTensor("classificators", scores), FakeTensor("regressors", boxes)),
+                image_context(),
+            )
+            validate.assert_called_once()
 
         self.assertEqual(len(envelope.payloads), 1)
         key, payload = envelope.payloads[0]
@@ -193,7 +195,10 @@ class ByomBlazeFaceExampleTest(unittest.TestCase):
                       image_context(crop_x=1).image, image_context(model_width=256).image,
                       image_context(letterbox_top=128).image, image_context(width=True).image):
             with self.subTest(image=image), self.assertRaisesRegex(RuntimeError, "image geometry"):
-                postprocess._source_faces([], image)
+                boxes = numpy.zeros(postprocess.BOX_SHAPE, dtype=numpy.float32)
+                scores = numpy.zeros(postprocess.SCORE_SHAPE, dtype=numpy.float32)
+                postprocess.process(FakeEnvelope(), (FakeTensor("regressors", boxes),
+                                    FakeTensor("classificators", scores)), types.SimpleNamespace(image=image))
 
     def test_padding_candidates_do_not_exhaust_face_limit(self):
         for side in ("top", "bottom", "left", "right"):

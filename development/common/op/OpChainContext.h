@@ -49,7 +49,7 @@ struct OpChainContext {
     opk::FiltersSnapshot runtimeFilterUpdates;
 
     /// Per-frame snapshot of explicit external input connections.
-    std::vector<opk::InputBinding> inputBindings;
+    opk::InputBindingSnapshot inputBindings;
 
     /// Immutable selection for this execution; absent for direct-runtime full-frame callers.
     std::optional<opk::PixelRect> inferenceRegion;
@@ -60,8 +60,10 @@ struct OpChainContext {
 
     std::string inputProducerId(const std::string_view consumerId,
                                 const opk::InputReference &input) const {
-        return opk::resolveInputProducerId(
-            input, consumerId, inferenceInfo.inferElementId, inputBindings);
+        return opk::resolveInputProducerId(input,
+                                           consumerId,
+                                           inferenceInfo.inferElementId,
+                                           opk::inputBindingValues(inputBindings));
     }
     /// Optional immutable prompt pinned to this invocation; no GStreamer dependency.
     std::shared_ptr<const opk::PromptSnapshot> prompt;

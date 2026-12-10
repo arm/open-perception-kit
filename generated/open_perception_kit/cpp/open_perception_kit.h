@@ -66,7 +66,7 @@ namespace open_perception_kit {
 inline constexpr std::string_view OPEN_PERCEPTION_KIT_VERSION = "1.6.0";
 inline constexpr std::string_view OPEN_PERCEPTION_KIT_NAME = "open_perception_kit";
 inline constexpr std::string_view OPEN_PERCEPTION_KIT_SCHEMA_SET_SHA256 =
-    "f377b189539ff98dbb5f04ea51e68a0d4936b51c79ec2242425107494bdfd44b";
+    "4f68d654678f160debd017f164ae5fc0ce4b3ef09a22fd92ad34ee586af6fe5f";
 inline constexpr std::string_view OPEN_PERCEPTION_KIT_FLATBUFFERS_VERSION_REQUIREMENT =
     "==25.12.19";
 

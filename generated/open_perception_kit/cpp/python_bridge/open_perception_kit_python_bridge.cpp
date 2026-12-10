@@ -5995,6 +5995,24 @@ get_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e436c6173736966696
     return py_long_from_unsigned(*(value->subject_id));
 }
 
+PyObject *
+get_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e436c617373696669636174696f6e_n6f627365727665645f696d616765(
+    PyObject *self, void *) {
+    const auto *proxy = reinterpret_cast<
+        const native_proxy_object<open_perception_kit::metadata::ClassificationT> *>(self);
+    const auto *value = proxy->value;
+    if (value == nullptr) {
+        PyErr_SetString(PyExc_RuntimeError, "open_perception_kit payload proxy is invalid");
+        return nullptr;
+    }
+    const auto *nested = value->observed_image.get();
+    if (nested == nullptr) {
+        Py_RETURN_NONE;
+    }
+    return make_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e496d6167655370616365_proxy(
+        nested, proxy_anchor<open_perception_kit::metadata::ClassificationT>(self));
+}
+
 PyGetSetDef *
 getsets_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e436c617373696669636174696f6e() {
     static PyGetSetDef definitions[] = {
@@ -6027,6 +6045,12 @@ getsets_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e436c617373696
              get_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e436c617373696669636174696f6e_n7375626a6563745f6964),
          nullptr,
          "read-only subject_id",
+         nullptr},
+        {"observedImage",
+         reinterpret_cast<getter>(
+             get_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e436c617373696669636174696f6e_n6f627365727665645f696d616765),
+         nullptr,
+         "read-only observed_image",
          nullptr},
         {nullptr, nullptr, nullptr, nullptr, nullptr},
     };
@@ -9990,6 +10014,24 @@ get_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e506572736f6e50726
     return py_long_from_unsigned(*(value->subject_id));
 }
 
+PyObject *
+get_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e506572736f6e50726573656e6365_n6f627365727665645f696d616765(
+    PyObject *self, void *) {
+    const auto *proxy = reinterpret_cast<
+        const native_proxy_object<open_perception_kit::metadata::PersonPresenceT> *>(self);
+    const auto *value = proxy->value;
+    if (value == nullptr) {
+        PyErr_SetString(PyExc_RuntimeError, "open_perception_kit payload proxy is invalid");
+        return nullptr;
+    }
+    const auto *nested = value->observed_image.get();
+    if (nested == nullptr) {
+        Py_RETURN_NONE;
+    }
+    return make_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e496d6167655370616365_proxy(
+        nested, proxy_anchor<open_perception_kit::metadata::PersonPresenceT>(self));
+}
+
 PyGetSetDef *
 getsets_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e506572736f6e50726573656e6365() {
     static PyGetSetDef definitions[] = {
@@ -10010,6 +10052,12 @@ getsets_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e506572736f6e5
              get_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e506572736f6e50726573656e6365_n7375626a6563745f6964),
          nullptr,
          "read-only subject_id",
+         nullptr},
+        {"observedImage",
+         reinterpret_cast<getter>(
+             get_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e506572736f6e50726573656e6365_n6f627365727665645f696d616765),
+         nullptr,
+         "read-only observed_image",
          nullptr},
         {nullptr, nullptr, nullptr, nullptr, nullptr},
     };

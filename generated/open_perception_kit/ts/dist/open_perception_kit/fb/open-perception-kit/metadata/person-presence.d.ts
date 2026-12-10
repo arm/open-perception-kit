@@ -17,6 +17,7 @@
 // Generated file. Do not edit.
 // SDK users: change schemas or generator inputs, then regenerate this file.
 import * as flatbuffers from 'flatbuffers';
+import { ImageSpace, ImageSpaceT } from '../../open-perception-kit/metadata/image-space.js';
 import { ObjectMeta, ObjectMetaT } from '../../open-perception-kit/metadata/object-meta.js';
 import { PersonPresenceResult, PersonPresenceResultT } from '../../open-perception-kit/metadata/person-presence-result.js';
 export declare class PersonPresence implements flatbuffers.IUnpackableObject<PersonPresenceT> {
@@ -28,10 +29,12 @@ export declare class PersonPresence implements flatbuffers.IUnpackableObject<Per
     object(obj?: ObjectMeta): ObjectMeta | null;
     result(obj?: PersonPresenceResult): PersonPresenceResult | null;
     subjectId(): bigint | null;
+    observedImage(obj?: ImageSpace): ImageSpace | null;
     static startPersonPresence(builder: flatbuffers.Builder): void;
     static addObject(builder: flatbuffers.Builder, objectOffset: flatbuffers.Offset): void;
     static addResult(builder: flatbuffers.Builder, resultOffset: flatbuffers.Offset): void;
     static addSubjectId(builder: flatbuffers.Builder, subjectId: bigint): void;
+    static addObservedImage(builder: flatbuffers.Builder, observedImageOffset: flatbuffers.Offset): void;
     static endPersonPresence(builder: flatbuffers.Builder): flatbuffers.Offset;
     unpack(): PersonPresenceT;
     unpackTo(_o: PersonPresenceT): void;
@@ -40,6 +43,7 @@ export declare class PersonPresenceT implements flatbuffers.IGeneratedObject {
     object: ObjectMetaT | null;
     result: PersonPresenceResultT | null;
     subjectId: bigint | null;
-    constructor(object?: ObjectMetaT | null, result?: PersonPresenceResultT | null, subjectId?: bigint | null);
+    observedImage: ImageSpaceT | null;
+    constructor(object?: ObjectMetaT | null, result?: PersonPresenceResultT | null, subjectId?: bigint | null, observedImage?: ImageSpaceT | null);
     pack(builder: flatbuffers.Builder): flatbuffers.Offset;
 }

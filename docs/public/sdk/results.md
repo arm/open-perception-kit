@@ -156,6 +156,22 @@ Contact and gaze subjects identify box or track observations. Classifications
 also support video-frame and audio-window observations; presence supports
 video-frame observations. Follow the subject's own validity rules.
 
+`Classification.observed_image` and `PersonPresence.observed_image` record the
+actual source image region assessed, including a cascade's clipped crop. They are
+independent of `subject_id`, derivation, producer names, inference aliases and
+configured `InferenceRegion` snapshots. A negative person decision applies only
+to this observed area, never to the surrounding scene. Absence means unknown or
+not applicable, not the whole frame or subject box; audio leaves it absent.
+
+Validate it as an `ImageSpace`. Coverage is self-contained even when its source
+frame observation is no longer retained. If a matching frame observation is
+present, require a unique match and identical source dimensions. Declared subjects
+still require their normal unique, valid resolution; their frame IDs may differ
+from the observed receiving frame's ID. Preserve original coverage when forwarding
+cached results. Do not substitute the current crop or infer coverage from an
+element's configured ROI. Render unknown coverage as unknown or omit spatial
+verdicts rather than asserting a whole-scene result.
+
 Gaze uses unmirrored image axes: x right, y down. Its image-plane projection is
 `dx = -sin(yaw) * cos(pitch)`, `dy = -sin(pitch)`, with degree angles converted to
 radians for trigonometry. Positive yaw projects left; positive pitch projects up

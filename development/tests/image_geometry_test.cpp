@@ -425,11 +425,13 @@ TEST(ImageGeometry, InputSwitchingSelectsOnlyTheConnectedProducerAndClearsOldCro
     EXPECT_TRUE(context.inferenceImageCrops.empty());
     context.inferenceRegion.reset();
     const auto type = opk::outputCapability<BoxDetectionsT>().payloadType;
-    context.inputBindings = {{"crop", "input", type, "second"}};
+    context.inputBindings = std::make_shared<const std::vector<opk::InputBinding>>(
+        std::vector<opk::InputBinding>{{"crop", "input", type, "second"}});
     ASSERT_TRUE(controller.process(context));
     EXPECT_EQ(context.inferenceImageCropIds, std::vector<uint64_t>{8});
     for (const auto &source : {std::string{}, std::string{"unavailable"}}) {
-        context.inputBindings[0].producerId = source;
+        context.inputBindings = std::make_shared<const std::vector<opk::InputBinding>>(
+            std::vector<opk::InputBinding>{{"crop", "input", type, source}});
         ASSERT_TRUE(controller.process(context));
         EXPECT_TRUE(context.inferenceImageCrops.empty());
         EXPECT_TRUE(context.inferenceImageCropIds.empty());

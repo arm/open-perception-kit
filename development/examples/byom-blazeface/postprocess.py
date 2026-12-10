@@ -221,7 +221,6 @@ def _weighted_nms(
 
 
 def _decode_faces(boxes: numpy.ndarray, scores: numpy.ndarray, image) -> list[dict[str, float]]:
-    _validate_image(image)
     left = image["letterbox_left"] / INPUT_SIZE
     top = image["letterbox_top"] / INPUT_SIZE
     right = 1.0 - image["letterbox_right"] / INPUT_SIZE
@@ -291,9 +290,9 @@ def _validate_image(image) -> tuple[int, int]:
     return inner_width, inner_height
 
 
-def _source_faces(faces: list[dict[str, float]], image) -> list[dict[str, float]]:
+def _source_faces(faces: list[dict[str, float]], image, inner_size: tuple[int, int]) -> list[dict[str, float]]:
     # faces.v1 uses full-source fractions, not model or crop coordinates.
-    inner_width, inner_height = _validate_image(image)
+    inner_width, inner_height = inner_size
     width, height = image["width"], image["height"]
     frame_width, frame_height = image["frame_width"], image["frame_height"]
     projected = []
@@ -321,8 +320,9 @@ def process(
     context: Context,
 ) -> None:
     boxes, scores = _validated_outputs(tensors)
+    inner_size = _validate_image(context.image)
     json_bytes = json.dumps(
-        {"faces": _source_faces(_decode_faces(boxes, scores, context.image), context.image)},
+        {"faces": _source_faces(_decode_faces(boxes, scores, context.image), context.image, inner_size)},
         ensure_ascii=False,
         separators=(",", ":"),
     ).encode("utf-8")

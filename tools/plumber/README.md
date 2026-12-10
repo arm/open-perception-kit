@@ -17,6 +17,19 @@ limitations under the License.
 
 # OpkComm / Plumber
 
+## Video baseline migration
+
+Regenerate saved video baselines with the upgraded producer before comparing
+ROI-aware runs. Video packets now include `InferenceRegion`, even for default
+full-frame or inactive inference. Classification/presence results retain explicit
+assessed coverage when supplied. Older snapshots lack these observations; strict
+payload-key and coverage mismatches are intentional. Do not ignore the new payload
+or treat missing coverage as full-frame to make an old baseline pass.
+Comparing explicit assessed coverage requires the referenced source frame with a
+producer identity and media PTS. Packet-local IDs do not establish cross-run
+correspondence; missing source/timing information fails that comparison even
+though the self-contained geometry can still be displayed.
+
 ## Overview
 
 This system is used to record and compare pipeline metadata output from an Open Perception Kit pipeline.

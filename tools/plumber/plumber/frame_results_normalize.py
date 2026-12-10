@@ -251,6 +251,7 @@ def _normalize_classification(classification: Any) -> dict[str, Any]:
     data["labelSet"] = _text(classification.labelSet)
     data["kind"] = int(classification.kind)
     data["subjectId"] = None if classification.subjectId is None else int(classification.subjectId)
+    data["observedImage"] = _observed_image_data(classification.observedImage)
     data["candidates"] = [
         _candidate_data(candidate)
         for candidate in classification.candidates or []
@@ -276,6 +277,7 @@ def _normalize_camera_contact(contact: Any) -> dict[str, Any]:
 
 def _normalize_person_presence(person_presence: Any) -> dict[str, Any]:
     data = _object_data(person_presence.object)
+    data["observedImage"] = _observed_image_data(person_presence.observedImage)
     data.update(
         {
             "result": None if person_presence.result is None else {
@@ -551,6 +553,13 @@ def _normalize_audio_window(window: Any) -> dict[str, Any]:
     }}
 
 
+def _observed_image_data(space):
+    if space is None:
+        return None
+    return {**_image_space_data(space), "frameId": space.frameId,
+            "x": space.originX, "y": space.originY, "width": space.extentWidth, "height": space.extentHeight}
+
+
 def _resolve_subjects(snapshot: FrameResultsSnapshot) -> None:
     subjects = {}
     frame_counts = {}
@@ -566,6 +575,18 @@ def _resolve_subjects(snapshot: FrameResultsSnapshot) -> None:
                 item["data"]["ambiguousSubject"] = len(candidates) != 1
     for payload in snapshot.payloads.values():
         for item in payload.items:
+            observed = item["data"].get("observedImage")
+            if observed is not None:
+                frames = subjects.get(observed["frameId"], [])
+                observed["source"] = None
+                if len(frames) == 1 and frames[0][1]["item_type"] == "VideoFrame":
+                    source, frame = frames[0][0], frames[0][1]["data"]
+                    observed["source"] = astuple(source) if source.producer_instance_id else None
+                    observed["presentationTsNs"] = frame["presentationTsNs"]
+                    observed["spatialValid"] &= (observed["frameWidth"] == frame["originalWidth"]
+                                                 and observed["frameHeight"] == frame["originalHeight"])
+                elif frames:
+                    observed["spatialValid"] = False
             if item["item_type"] not in ("Classification", "CameraContact", "PersonPresence", "GazeMeasurement", "ObjectEmbedding", "ObjectTrack"):
                 continue
             candidates = subjects.get(item["data"]["subjectId"], [])

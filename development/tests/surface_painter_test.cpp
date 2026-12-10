@@ -415,6 +415,8 @@ open_perception_kit::FrameResults makePersonClassificationFrameResults(const flo
 
     auto presence = std::make_unique<open_perception_kit::metadata::PersonPresenceT>();
     presence->subject_id = 7U;
+    presence->observed_image = open_perception_kit::makeImageSpace(
+        {.width = 640, .height = 480, .frameId = 7, .frameWidth = 640, .frameHeight = 480});
     presence->object = open_perception_kit::makeObjectMeta(21U);
     presence->result = std::make_unique<open_perception_kit::metadata::PersonPresenceResultT>();
     presence->result->person_present = yes > no;
@@ -1004,10 +1006,10 @@ TEST(DebugOverlayRendererTest, DrawsPersonClassificationInAllSupportedFormats) {
     }
 }
 
-TEST(DebugOverlayRendererTest, PersonPresenceIsLimitedToUniqueObservedCoverage) {
+TEST(DebugOverlayRendererTest, PersonPresenceUsesExplicitCoverageNotRegionProvenance) {
     using namespace open_perception_kit::metadata;
     const auto base = makePersonClassificationFrameResults(.1f, .9f);
-    for (int variant = 0; variant < 14; ++variant) {
+    for (int variant = 0; variant < 15; ++variant) {
         SCOPED_TRACE(variant);
         PersonPresencesT presences;
         FrameContextT frame;
@@ -1023,6 +1025,8 @@ TEST(DebugOverlayRendererTest, PersonPresenceIsLimitedToUniqueObservedCoverage) 
                                                             .cropX = 20,
                                                             .cropY = 40});
         region.explicitly_configured = true;
+        auto &observed = presences.presences[0]->observed_image;
+        observed = std::make_unique<ImageSpaceT>(*region.space);
         // A person outside the analyzed ROI must not turn NON-PERSON into a
         // whole-frame claim. Hide box decorations to isolate verdict pixels.
         BoxDetectionsT boxes;
@@ -1036,27 +1040,39 @@ TEST(DebugOverlayRendererTest, PersonPresenceIsLimitedToUniqueObservedCoverage) 
         if (variant == 1) {
             region.space = std::make_unique<ImageSpaceT>(*boxes.detections[0]->box->space);
             region.explicitly_configured = false;
+            observed = std::make_unique<ImageSpaceT>(*region.space);
         }
         if (variant == 2) {
             presences.presences[0]->subject_id = 88U;
             presences.layer->infer_element_id.clear(); // Ordinary, non-inference box verdict.
+            observed->origin_x = 400;
+            observed->origin_y = 100;
+            observed->extent_width = 100;
+            observed->extent_height = 200;
         }
         if (variant == 3)
-            region.space->frame_id = 99;
+            observed->frame_id = 99; // Retained source frame is optional for coverage.
         if (variant == 4)
             region.layer->infer_element_id = "other";
         if (variant == 5)
-            region.layer->producer->component = "wrong";
+            observed.reset();
         if (variant == 6)
-            region.space->origin_x = .5;
+            observed->origin_x = -.5;
         if (variant == 7)
-            region.space->width = 641;
+            observed->width = 641;
         if (variant == 8)
-            region.explicitly_configured = flatbuffers::nullopt;
+            observed->extent_width = 0;
         if (variant == 9)
             presences.layer->producer->instance_id = "other/parser";
         if (variant == 10)
             presences.presences[0]->subject_id = flatbuffers::nullopt;
+        if (variant == 14) {
+            // A pre-controller result can assess the whole frame even though its
+            // element's configured ROI and producer namespace match a later crop.
+            observed->origin_x = observed->origin_y = 0;
+            observed->extent_width = 640;
+            observed->extent_height = 480;
+        }
         open_perception_kit::FrameResults results;
         results.add(frame);
         if (variant == 11)
@@ -1081,14 +1097,19 @@ TEST(DebugOverlayRendererTest, PersonPresenceIsLimitedToUniqueObservedCoverage) 
         request.options.boxProducers.emplace();
         waitForPersonClassificationBlinkOn();
         ASSERT_EQ(opk::osd::drawDebugOverlay(request), opk::osd::DebugOverlayStatus::Drawn);
-        EXPECT_EQ(activeAreaChanged(surface), variant <= 2);
+        EXPECT_EQ(activeAreaChanged(surface),
+                  variant <= 4 || variant == 9 || variant == 10 || variant >= 12);
+        if (variant == 14) {
+            EXPECT_NE(planeRow(surface, 0, 240)[size_t{320} * 4], Sentinel);
+            EXPECT_EQ(planeRow(surface, 0, 40)[size_t{20} * 4], Sentinel);
+        }
         if (variant == 0 || variant == 2) {
             const int left = variant == 0 ? 20 : 400, top = variant == 0 ? 40 : 100;
             const int right = variant == 0 ? 220 : 500, bottom = variant == 0 ? 160 : 300;
             for (int y = 0; y < 480; ++y) {
                 for (int x = 0; x < 640; ++x) {
                     if (x < left || x >= right || y < top || y >= bottom) {
-                        EXPECT_EQ(planeRow(surface, 0, y)[x * 4], Sentinel);
+                        EXPECT_EQ(planeRow(surface, 0, y)[static_cast<size_t>(x) * 4], Sentinel);
                     }
                 }
             }
@@ -1097,7 +1118,7 @@ TEST(DebugOverlayRendererTest, PersonPresenceIsLimitedToUniqueObservedCoverage) 
     }
 }
 
-TEST(DebugOverlayRendererTest, CascadePersonPresenceUsesReceivingFrameCropIntersection) {
+TEST(DebugOverlayRendererTest, CascadePersonPresenceKeepsActualObservedImageIndependentOfSubject) {
     using namespace open_perception_kit::metadata;
     const auto base = makePersonClassificationFrameResults(.1f, .9f);
     for (int variant = 0; variant < 14; ++variant) {
@@ -1113,6 +1134,8 @@ TEST(DebugOverlayRendererTest, CascadePersonPresenceUsesReceivingFrameCropInters
         region.space->origin_x = region.space->origin_y = 100;
         region.space->extent_width = 100;
         region.space->extent_height = 200;
+        auto &observed = presences.presences[0]->observed_image;
+        observed = std::make_unique<ImageSpaceT>(*region.space);
         BoxDetectionsT boxes;
         auto person = std::make_unique<BoxDetectionT>();
         person->object = open_perception_kit::makeObjectMeta(88);
@@ -1132,13 +1155,14 @@ TEST(DebugOverlayRendererTest, CascadePersonPresenceUsesReceivingFrameCropInters
             region.space->extent_width = 640;
             region.space->extent_height = 480;
             region.explicitly_configured = false;
+            observed->extent_width = 400;
         }
         if (variant == 3)
-            region.space->origin_x = 520;
+            observed->extent_width = 0;
         if (variant == 5)
             region.layer->infer_element_id = "other";
         if (variant == 6)
-            region.space->origin_x = .5;
+            observed->origin_x = -.5;
         if (variant == 8)
             boxes.detections.push_back(std::make_unique<BoxDetectionT>(*boxes.detections[0]));
         if (variant == 11)
@@ -1158,6 +1182,7 @@ TEST(DebugOverlayRendererTest, CascadePersonPresenceUsesReceivingFrameCropInters
         if (variant != 9)
             results.add(region);
         if (variant == 13) {
+            observed->extent_width = 400;
             presences.layer->infer_element_id.clear();
             ObjectTracksT tracks;
             auto track = std::make_unique<ObjectTrackT>();
@@ -1181,16 +1206,17 @@ TEST(DebugOverlayRendererTest, CascadePersonPresenceUsesReceivingFrameCropInters
         request.options.boxProducers.emplace();
         waitForPersonClassificationBlinkOn();
         ASSERT_EQ(opk::osd::drawDebugOverlay(request), opk::osd::DebugOverlayStatus::Drawn);
-        const bool valid = variant <= 2 || variant == 13;
+        const bool valid = variant <= 2 || variant == 4 || variant == 5 || variant >= 9;
         EXPECT_EQ(activeAreaChanged(surface), valid);
         if (valid) {
             const int right = variant == 2 || variant == 13 ? 500 : 200;
-            EXPECT_NE(planeRow(surface, 0, 100)[100 * 4], Sentinel);
+            EXPECT_NE(planeRow(surface, 0, 100)[size_t{100} * 4], Sentinel);
             for (int y = 0; y < 480; ++y) {
                 for (int x = 0; x < 640; ++x) {
                     if (x < 100 || x >= right || y < 100 || y >= 300) {
                         for (int channel = 0; channel < 4; ++channel) {
-                            EXPECT_EQ(planeRow(surface, 0, y)[x * 4 + channel], Sentinel);
+                            EXPECT_EQ(planeRow(surface, 0, y)[static_cast<size_t>(x) * 4 + channel],
+                                      Sentinel);
                         }
                     }
                 }

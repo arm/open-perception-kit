@@ -25,6 +25,9 @@ table Classification {
   // unique VideoFrameContext, BoxDetection or ObjectTrack in this packet.
   // Audio consumers resolve an AudioWindow observation in the same packet.
   subject_id:ulong = null;
+  // Actual source image region assessed. Independent of subject, parent and ROI.
+  // Absent means unknown/not applicable (including audio), never full-frame.
+  observed_image:open_perception_kit.metadata.ImageSpace;
 }
 
 table Classifications {

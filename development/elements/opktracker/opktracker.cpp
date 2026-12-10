@@ -301,12 +301,11 @@ gst_opktracker_set_caps(GstBaseTransform *selfInParentType, GstCaps *inCaps, Gst
     return TRUE;
 }
 
-static GstFlowReturn gst_opktracker_deliver_invalidation(GstOpkTracker *const self) {
+static GstFlowReturn gst_opktracker_publish_invalidation(GstOpkTracker *const self) {
     auto &pending = self->runtimeMembers->pendingInvalidation;
     if (pending.empty())
         return GST_FLOW_OK;
-    if (!gst_pad_push_event(GST_BASE_TRANSFORM_SRC_PAD(self),
-                            opk::result_invalidation_event::create(pending))) {
+    if (!opk::result_invalidation_event::publish(GST_BASE_TRANSFORM_SRC_PAD(self), pending)) {
         if (gst::Tools::padIsFlushing(GST_BASE_TRANSFORM_SRC_PAD(self)) ||
             gst::Tools::padIsFlushing(GST_BASE_TRANSFORM_SINK_PAD(self)))
             return GST_FLOW_FLUSHING;
@@ -314,7 +313,7 @@ static GstFlowReturn gst_opktracker_deliver_invalidation(GstOpkTracker *const se
             self, STREAM, FAILED, ("Failed to deliver result invalidation"), (nullptr));
         return GST_FLOW_ERROR;
     }
-    pending.clear();
+    pending.clear(); // GstPad now owns replay and the buffer barrier.
     return GST_FLOW_OK;
 }
 
@@ -349,7 +348,7 @@ static gboolean gst_opktracker_sink_event(GstBaseTransform *const base, GstEvent
                 opk::result_invalidation_event::append(self->runtimeMembers->pendingInvalidation,
                                                        output);
             gst_event_unref(event);
-            return gst_opktracker_deliver_invalidation(self) == GST_FLOW_OK;
+            return gst_opktracker_publish_invalidation(self) == GST_FLOW_OK;
         }
     }
     const auto type = GST_EVENT_TYPE(event);
@@ -375,9 +374,9 @@ static GstFlowReturn gst_opktracker_transform_ip(GstBaseTransform *selfInParentT
             return GST_FLOW_ERROR;
         }
 
-        // A queue may have accepted the upstream event before a downstream sink
-        // rejected it. Never forward its following buffer without delivery.
-        if (const auto delivered = gst_opktracker_deliver_invalidation(self);
+        // Publish before preparing data; GstPad prevents the following buffer
+        // from passing an undelivered sticky invalidation, including across queues.
+        if (const auto delivered = gst_opktracker_publish_invalidation(self);
             delivered != GST_FLOW_OK)
             return delivered;
 

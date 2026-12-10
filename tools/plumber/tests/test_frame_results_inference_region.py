@@ -23,6 +23,12 @@ from open_perception_kit.fb.open_perception_kit.metadata.LayerInfo import LayerI
 from open_perception_kit.fb.open_perception_kit.metadata.ProducerInfo import ProducerInfoT
 from open_perception_kit.fb.open_perception_kit.metadata.ImageSpace import ImageSpaceT
 from open_perception_kit.fb.open_perception_kit.metadata.InferenceRegion import InferenceRegionT
+from open_perception_kit.fb.open_perception_kit.metadata.PersonPresence import PersonPresenceT
+from open_perception_kit.fb.open_perception_kit.metadata.PersonPresenceResult import PersonPresenceResultT
+from open_perception_kit.fb.open_perception_kit.metadata.PersonPresences import PersonPresencesT
+from open_perception_kit.fb.open_perception_kit.metadata.Classification import ClassificationT
+from open_perception_kit.fb.open_perception_kit.metadata.Classifications import ClassificationsT
+from open_perception_kit.fb.open_perception_kit.metadata.ClassificationKind import ClassificationKind
 from plumber.frame_results_decode import FrameResultsFrame
 from plumber.frame_results_compare import compare_frame_results_frame
 from plumber.frame_results_normalize import normalize_frame_results
@@ -55,6 +61,65 @@ class InferenceRegionComparisonTest(unittest.TestCase):
         self.assertTrue(self.compare(packet(*fixture(1)), packet(*fixture(876))))
         for changed in (fixture(x=11), fixture(source_width=101), fixture(producer="other"), fixture(explicit=None)):
             self.assertFalse(self.compare(packet(*fixture()), packet(*changed)))
+
+    def test_observed_coverage_compares_source_time_and_geometry_not_packet_ids(self):
+        for presence in (True, False):
+            def observation(frame_id, x=10, missing=False, pts=0):
+                source, region = fixture(frame_id, x=x)
+                source.video.presentationTsNs = pts
+                image = None if missing else region.space
+                item = (PersonPresenceT(subjectId=frame_id, observedImage=image,
+                                        result=PersonPresenceResultT(personPresent=False)) if presence else
+                        ClassificationT(subjectId=frame_id, observedImage=image,
+                                        kind=ClassificationKind.Categorical, labelSet="test:labels", candidates=[]))
+                payload = PersonPresencesT(presences=[item]) if presence else ClassificationsT(classifications=[item])
+                return source, payload
+            valid = packet(*observation(71))
+            self.assertTrue(self.compare(valid, packet(*observation(92))))
+            for args in ({"x": 11}, {"missing": True}, {"pts": 1}):
+                self.assertFalse(self.compare(valid, packet(*observation(71, **args))))
+            source, payload = observation(71)
+            item = payload.presences[0] if presence else payload.classifications[0]
+            item.observedImage.extentWidth = 0
+            invalid = packet(source, payload)
+            self.assertFalse(self.compare(invalid, invalid))
+            for unknown in ("source", "timestamp"):
+                source, payload = observation(71)
+                if unknown == "source":
+                    source.layer = None
+                else:
+                    source.video.presentationTsNs = None
+                uncertain = packet(source, payload)
+                self.assertFalse(self.compare(uncertain, uncertain))
+
+    def test_old_presence_table_decodes_unknown_coverage(self):
+        # The pre-1.3 item table had exactly three slots. Serialize that layout,
+        # not a new object with observedImage=None, to exercise old wire bytes.
+        class OldPresence:
+            def Pack(self, builder):
+                result = PersonPresenceResultT(personPresent=False).Pack(builder)
+                builder.StartObject(3)
+                builder.PrependUOffsetTRelativeSlot(1, result, 0)
+                builder.PrependUint64Slot(2, 71, None)
+                return builder.EndObject()
+        source, _ = fixture(71)
+        decoded = packet(source, PersonPresencesT(presences=[OldPresence()]))
+        item = next(decoded.for_each(PersonPresencesT)).presences[0]
+        self.assertIsNone(item.observedImage)
+        self.assertFalse(item.result.personPresent)
+
+        class OldClassification:
+            def Pack(self, builder):
+                label = builder.CreateString("test:labels")
+                builder.StartObject(5)
+                builder.PrependUOffsetTRelativeSlot(2, label, 0)
+                builder.PrependUint8Slot(3, ClassificationKind.Categorical, 0)
+                builder.PrependUint64Slot(4, 71, None)
+                return builder.EndObject()
+        decoded = packet(source, ClassificationsT(classifications=[OldClassification()]))
+        item = next(decoded.for_each(ClassificationsT)).classifications[0]
+        self.assertIsNone(item.observedImage)
+        self.assertEqual(item.subjectId, 71)
 
     def test_unknown_false_missing_duplicate_and_invalid_geometry_are_distinct(self):
         for explicit in (False, True):

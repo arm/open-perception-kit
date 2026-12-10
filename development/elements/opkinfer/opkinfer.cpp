@@ -84,7 +84,7 @@ struct GstOpkInferMembers {
     opk::FiltersSnapshot runtimeFilterUpdates;
     std::map<std::string, std::vector<opk::OutputReference>> upstreamOutputs;
     std::optional<bool> inputIsLive;
-    std::vector<opk::InputBinding> appliedInputBindings;
+    opk::InputBindingSnapshot appliedInputBindings;
     std::vector<opk::OutputReference> pendingInvalidation;
 
     opk::Result<void> executeOpChain(opk::op::OpChainContext &opChainContext,
@@ -118,6 +118,7 @@ struct GstOpkInferRegionControl {
     uint32_t height = 0;
     bool audio = false;
     bool roiGeometryChanged = false;
+    bool regionSnapshotChanged = false;
     bool sourceBasisChanged = false;
     std::vector<std::string> changedConsumers;
 };
@@ -126,7 +127,7 @@ struct GstOpkInferRegionSnapshot {
     opk::PixelRect rect;
     bool explicitlyConfigured;
     bool active;
-    std::vector<opk::InputBinding> bindings;
+    opk::InputBindingSnapshot bindings;
 };
 
 #ifndef PACKAGE
@@ -170,7 +171,7 @@ struct _GstOpkInfer {
 
     // a safe place for c++ stuff
     std::shared_ptr<GstOpkInferMembers> runtimeMembers;
-    std::vector<opk::InputBinding> inputBindings;
+    opk::InputBindingSnapshot inputBindings;
     GstOpkInferRegionControl region;
 };
 
@@ -261,9 +262,23 @@ static gchar *gst_opkinfer_prompt_capabilities(GstOpkInfer *const self,
     return g_strdup(serialized.c_str());
 }
 
-static std::vector<opk::InputBinding> gst_opkinfer_input_bindings(GstOpkInfer *const self) {
+static opk::InputBindingSnapshot gst_opkinfer_input_bindings(GstOpkInfer *const self) {
     g_autoptr(GMutexLocker) objectLock = g_mutex_locker_new(GST_OBJECT_GET_LOCK(self));
     return self->inputBindings;
+}
+
+static opk::OutputReference gst_opkinfer_region_output(GstOpkInfer *const self) {
+    return {opk::outputCapability<open_perception_kit::metadata::InferenceRegionT>().payloadType,
+            GST_OBJECT_NAME(self)};
+}
+
+static std::vector<opk::OutputReference> gst_opkinfer_outputs(GstOpkInfer *const self,
+                                                              const GstOpkInferMembers &members) {
+    auto outputs = members.opChain.getProvidedOutputs(gst_opkinfer_get_effective_inferId(self));
+    g_autoptr(GMutexLocker) objectLock = g_mutex_locker_new(GST_OBJECT_GET_LOCK(self));
+    if (!self->region.audio)
+        outputs.push_back(gst_opkinfer_region_output(self));
+    return outputs;
 }
 
 static void gst_opkinfer_emit_result_requirements(GstOpkInfer *self) {
@@ -274,8 +289,8 @@ static void gst_opkinfer_emit_result_requirements(GstOpkInfer *self) {
         return;
 
     const auto bindings = gst_opkinfer_input_bindings(self);
-    for (const auto &required :
-         members->opChain.getRequiredInputs(gst_opkinfer_get_effective_inferId(self), bindings)) {
+    for (const auto &required : members->opChain.getRequiredInputs(
+             gst_opkinfer_get_effective_inferId(self), opk::inputBindingValues(bindings))) {
         if (required.producerId.empty())
             continue;
         GstStructure *structure = opk::result_requirement_event::structure(
@@ -289,8 +304,7 @@ static bool gst_opkinfer_provides_result(GstOpkInfer *self, const opk::OutputRef
     const auto members = gst_opkinfer_get_members(self);
     if (members == nullptr)
         return false;
-    const auto outputs =
-        members->opChain.getProvidedOutputs(gst_opkinfer_get_effective_inferId(self));
+    const auto outputs = gst_opkinfer_outputs(self, *members);
     return std::ranges::any_of(outputs,
                                [&](const auto &output) { return opk::provides(output, required); });
 }
@@ -338,14 +352,13 @@ static void gst_opkinfer_push_model_registration(GstOpkInfer *self) {
             structure, "runtime", G_TYPE_STRING, members->opChain.getRuntime().c_str(), nullptr);
     }
     opk::result_requirement_event::writeList(
-        structure,
-        "provided-outputs",
-        members->opChain.getProvidedOutputs(gst_opkinfer_get_effective_inferId(self)));
+        structure, "provided-outputs", gst_opkinfer_outputs(self, *members));
     opk::result_requirement_event::writeList(
         structure,
         "required-inputs",
-        members->opChain.getRequiredInputs(gst_opkinfer_get_effective_inferId(self),
-                                           gst_opkinfer_input_bindings(self)));
+        members->opChain.getRequiredInputs(
+            gst_opkinfer_get_effective_inferId(self),
+            opk::inputBindingValues(gst_opkinfer_input_bindings(self))));
     std::vector<opk::OutputReference> available;
     GST_OBJECT_LOCK(self);
     for (const auto &[element, outputs] : members->upstreamOutputs)
@@ -491,7 +504,9 @@ static gboolean gst_opkinfer_start(GstBaseTransform *selfInParentType) {
             self, RESOURCE, SETTINGS, ("Invalid startup ROI: %s", error.c_str()), (nullptr));
         return FALSE;
     }
-    if (const auto valid = members->opChain.validateInputBindings(self->inputBindings); !valid) {
+    if (const auto valid =
+            members->opChain.validateInputBindings(opk::inputBindingValues(self->inputBindings));
+        !valid) {
         GST_OBJECT_UNLOCK(self);
         opk::log::error("Invalid input connections: {}\n", valid.error().info);
         GST_ELEMENT_ERROR(self,
@@ -618,6 +633,7 @@ gst_opkinfer_set_caps(GstBaseTransform *selfInParentType, GstCaps *inCaps, GstCa
         self->runtimeMembers->audioWindowSamples = window;
         self->runtimeMembers->audioHopSamples = hopSamples;
         gst_opkinfer_set_audio_mode(self, true);
+        gst_opkinfer_push_model_registration(self);
         return TRUE;
     }
 
@@ -669,6 +685,7 @@ gst_opkinfer_set_caps(GstBaseTransform *selfInParentType, GstCaps *inCaps, GstCa
     }
 
     gst_opkinfer_set_audio_mode(self, false);
+    gst_opkinfer_push_model_registration(self);
     return TRUE;
 }
 
@@ -702,7 +719,8 @@ static gboolean gst_opkinfer_src_event(GstBaseTransform *selfInParentType, GstEv
         if (structure != nullptr &&
             gst_structure_has_name(structure, opk::result_requirement_event::k_name)) {
             const auto required = opk::result_requirement_event::read(structure);
-            if (required && gst_opkinfer_provides_result(self, *required))
+            if (required && *required != gst_opkinfer_region_output(self) &&
+                gst_opkinfer_provides_result(self, *required))
                 gst_opkinfer_activate_for_result_requirement(self);
         }
 
@@ -816,21 +834,19 @@ static gboolean gst_opkinfer_sink_event(GstBaseTransform *selfInParentType, GstE
             return FALSE;
         }
         if (members) {
-            affected =
-                members->opChain.invalidateImageState(std::move(affected),
-                                                      gst_opkinfer_get_effective_inferId(infer),
-                                                      members->appliedInputBindings);
+            affected = members->opChain.invalidateImageState(
+                std::move(affected),
+                gst_opkinfer_get_effective_inferId(infer),
+                opk::inputBindingValues(members->appliedInputBindings));
             for (const auto &output : affected)
                 opk::result_invalidation_event::append(members->pendingInvalidation, output);
-            if (!gst_pad_push_event(
-                    GST_BASE_TRANSFORM_SRC_PAD(infer),
-                    opk::result_invalidation_event::create(members->pendingInvalidation)))
+            if (!opk::result_invalidation_event::publish(GST_BASE_TRANSFORM_SRC_PAD(infer),
+                                                         members->pendingInvalidation))
                 return FALSE;
             members->pendingInvalidation.clear();
             return TRUE;
         }
-        return gst_pad_push_event(GST_BASE_TRANSFORM_SRC_PAD(infer),
-                                  opk::result_invalidation_event::create(affected));
+        return opk::result_invalidation_event::publish(GST_BASE_TRANSFORM_SRC_PAD(infer), affected);
     }
     if (eventType == GST_EVENT_CUSTOM_DOWNSTREAM_OOB) {
         const auto *const structure = gst_event_get_structure(event);
@@ -840,8 +856,7 @@ static gboolean gst_opkinfer_sink_event(GstBaseTransform *selfInParentType, GstE
             if (element && members) {
                 const auto outputs =
                     opk::result_requirement_event::readOutputs(structure, "provided-outputs");
-                const auto own =
-                    members->opChain.getProvidedOutputs(gst_opkinfer_get_effective_inferId(self));
+                const auto own = gst_opkinfer_outputs(self, *members);
                 if (std::ranges::any_of(outputs, [&](const auto &upstream) {
                         return std::ranges::any_of(own, [&](const auto &output) {
                             return upstream.producerId == output.producerId;
@@ -984,12 +999,13 @@ static GstFlowReturn gst_opkinfer_prepare_output_buffer(GstBaseTransform *const 
 static GstFlowReturn
 gst_opkinfer_process_audio_window(GstOpkInfer *self,
                                   const opk::PcmRingBuffer::View &window,
+                                  const opk::InputBindingSnapshot &bindings,
                                   open_perception_kit::FrameResults &frameResults,
                                   std::string &opChainError) {
     auto &members = *self->runtimeMembers;
     opk::op::OpChainContext context;
     context.frameResults = &frameResults;
-    context.inputBindings = gst_opkinfer_input_bindings(self);
+    context.inputBindings = bindings;
     context.inferenceInfo.inferElementId = gst_opkinfer_get_effective_inferId(self);
     context.pcmViews.emplace("pipelineAudioData", window);
     auto &audio = context.inferenceInfo.audio;
@@ -1253,14 +1269,16 @@ static GstFlowReturn gst_opkinfer_process_audio_buffer(GstOpkInfer *self, GstBuf
         return GST_FLOW_ERROR;
     // Consume complete windows in order, including multiple windows from one input buffer.
     // Audio scheduling deliberately bypasses the video QoS frame-dropping policy.
+    const auto bindings = gst_opkinfer_input_bindings(self);
     while (pcmBuffer.endPosition() - members.nextAudioPosition >= members.audioWindowSamples) {
         const auto window = pcmBuffer.window(members.nextAudioPosition, members.audioWindowSamples);
         if (!window)
             return GST_FLOW_ERROR;
         std::string opChainError;
         const auto result = opk::FrameResultsMeta::mutate<GstFlowReturn>(
-            buffer, [self, window = *window, &opChainError](auto &frameResults) {
-                return gst_opkinfer_process_audio_window(self, window, frameResults, opChainError);
+            buffer, [self, window = *window, &bindings, &opChainError](auto &frameResults) {
+                return gst_opkinfer_process_audio_window(
+                    self, window, bindings, frameResults, opChainError);
             });
         if (!std::holds_alternative<GstFlowReturn>(result) ||
             std::get<GstFlowReturn>(result) != GST_FLOW_OK) {
@@ -1363,6 +1381,7 @@ static GstFlowReturn gst_opkinfer_process_video_buffer(GstOpkInfer *self, GstBuf
     const auto active = framePolicy.active;
     const auto bindings = self->inputBindings;
     const auto roiGeometryChanged = std::exchange(self->region.roiGeometryChanged, false);
+    const auto regionSnapshotChanged = std::exchange(self->region.regionSnapshotChanged, false);
     const auto sourceBasisChanged = std::exchange(self->region.sourceBasisChanged, false);
     auto changedConsumers = std::move(self->region.changedConsumers);
     self->region.changedConsumers.clear();
@@ -1420,17 +1439,20 @@ static GstFlowReturn gst_opkinfer_process_video_buffer(GstOpkInfer *self, GstBuf
     const auto scope = sourceBasisChanged   ? opk::op::ImageInvalidationScope::SourceBasis
                        : roiGeometryChanged ? opk::op::ImageInvalidationScope::LocalRoi
                                             : opk::op::ImageInvalidationScope::DependenciesOnly;
-    if (sourceBasisChanged || roiGeometryChanged || !changedConsumers.empty())
+    if (sourceBasisChanged || roiGeometryChanged || regionSnapshotChanged)
+        opk::result_invalidation_event::append(members.pendingInvalidation,
+                                               gst_opkinfer_region_output(self));
+    if (sourceBasisChanged || roiGeometryChanged || regionSnapshotChanged ||
+        !changedConsumers.empty())
         members.pendingInvalidation =
             members.opChain.invalidateImageState(std::move(members.pendingInvalidation),
                                                  gst_opkinfer_get_effective_inferId(self),
-                                                 snapshot.bindings,
+                                                 opk::inputBindingValues(snapshot.bindings),
                                                  scope,
                                                  changedConsumers);
     if (!members.pendingInvalidation.empty()) {
-        if (!gst_pad_push_event(
-                GST_BASE_TRANSFORM_SRC_PAD(self),
-                opk::result_invalidation_event::create(members.pendingInvalidation))) {
+        if (!opk::result_invalidation_event::publish(GST_BASE_TRANSFORM_SRC_PAD(self),
+                                                     members.pendingInvalidation)) {
             if (gst::Tools::padIsFlushing(GST_BASE_TRANSFORM_SRC_PAD(self)) ||
                 gst::Tools::padIsFlushing(GST_BASE_TRANSFORM_SINK_PAD(self)))
                 return GST_FLOW_FLUSHING;
@@ -1438,7 +1460,7 @@ static GstFlowReturn gst_opkinfer_process_video_buffer(GstOpkInfer *self, GstBuf
                 self, STREAM, FAILED, ("Failed to deliver result invalidation"), (nullptr));
             return GST_FLOW_ERROR;
         }
-        members.pendingInvalidation.clear();
+        members.pendingInvalidation.clear(); // GstPad now owns replay and the buffer barrier.
     }
     if (!opk::FrameResultsMeta::has(buffer) && !opk::FrameResultsMeta::add(buffer)) {
         GST_ELEMENT_ERROR(self, RESOURCE, FAILED, ("Failed to attach FrameResultsMeta"), (nullptr));
@@ -1515,7 +1537,8 @@ static GstFlowReturn gst_opkinfer_process_video_buffer(GstOpkInfer *self, GstBuf
 
     std::string opChainError;
     const auto mutationResult = opk::FrameResultsMeta::mutate<GstFlowReturn>(
-        buffer, [self, buffer, &snapshot, &sharedMediaFrame, &prompt, &opChainError](auto &frameResults) {
+        buffer,
+        [self, buffer, &snapshot, &sharedMediaFrame, &prompt, &opChainError](auto &frameResults) {
             return gst_opkinfer_process_video_frame(
                 self, buffer, snapshot, sharedMediaFrame, prompt, frameResults, opChainError);
         });
@@ -1644,6 +1667,8 @@ static void gst_opkinfer_set_property(GObject *selfInParentType,
                           pixels->width != previous->width || pixels->height != previous->height;
         }
         if (error.empty()) {
+            control.regionSnapshotChanged |=
+                changed || control.accepted.explicitlyConfigured != requested->explicitlyConfigured;
             control.accepted = *requested;
             control.startupError.clear();
             control.roiGeometryChanged |= changed;
@@ -1678,7 +1703,8 @@ static void gst_opkinfer_set_property(GObject *selfInParentType,
         if (self->runtimeMembers) {
             const auto &chain = self->runtimeMembers->opChain;
             const auto inferId = gst_opkinfer_get_effective_inferId(self);
-            const auto oldInputs = chain.getRequiredInputs(inferId, self->inputBindings);
+            const auto oldInputs =
+                chain.getRequiredInputs(inferId, opk::inputBindingValues(self->inputBindings));
             const auto newInputs = chain.getRequiredInputs(inferId, *bindings);
             for (size_t index = 0; index < oldInputs.size(); ++index)
                 if (oldInputs[index].producerId != newInputs[index].producerId &&
@@ -1686,7 +1712,9 @@ static void gst_opkinfer_set_property(GObject *selfInParentType,
                         self->region.changedConsumers.end())
                     self->region.changedConsumers.push_back(oldInputs[index].consumerId);
         }
-        self->inputBindings = std::move(*bindings);
+        if (opk::inputBindingValues(self->inputBindings) != *bindings)
+            self->inputBindings =
+                std::make_shared<const std::vector<opk::InputBinding>>(std::move(*bindings));
         GST_OBJECT_UNLOCK(self);
         gst_opkinfer_push_model_registration(self);
         if (gst_opkinfer_is_active(self))
@@ -1822,7 +1850,8 @@ static void gst_opkinfer_get_property(GObject *selfInParentType,
         break;
     case PropertyId::InputBindings: {
         auto encoded = nlohmann::json::array();
-        for (const auto &binding : gst_opkinfer_input_bindings(self))
+        const auto bindings = gst_opkinfer_input_bindings(self);
+        for (const auto &binding : opk::inputBindingValues(bindings))
             encoded.push_back({{"consumerId", binding.consumerId},
                                {"inputId", binding.inputId},
                                {"payloadType", binding.payloadType},

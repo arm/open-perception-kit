@@ -19,6 +19,7 @@
 #include "op/OpRef.h"
 #include "opk/InputBindings.h"
 #include <array>
+#include <filesystem>
 #include <gtest/gtest.h>
 
 namespace {
@@ -163,8 +164,14 @@ TEST(OutputCapabilities,
          std::array{std::tuple{"first", "upstream/boxes", "YoloParser"},
                     std::tuple{"derived", "first", "ObjectEmbeddingParser"},
                     std::tuple{"independent", "other/boxes", "YoloParser"}}) {
-        opk::op::OpRef controller, output;
+        opk::op::OpRef controller, inference, output;
         ASSERT_TRUE(controller.bind(OPK_STDOPS_PATH, "InferenceController"));
+        ASSERT_TRUE(inference.bind(
+            (std::filesystem::path(OPK_STDOPS_PATH).parent_path() / "opk-test-qos-delay.so")
+                .string(),
+            "Inference"));
+        const opk::AttributeMap empty;
+        ASSERT_TRUE(inference->configure(empty));
         ASSERT_TRUE(output.bind(OPK_STDOPS_PATH, "GenericPostprocess"));
         controller->libName = "opk-std-ops";
         controller->opName = "InferenceController";
@@ -175,6 +182,7 @@ TEST(OutputCapabilities,
             input.set(std::string_view(id) == "derived" ? "sourceOp" : "sourceProducer", source)));
         ASSERT_TRUE(output->configure(attributes.set("parser", parser)));
         chain.add(controller, opk::op::StageRole::Controller);
+        chain.add(inference); // A controller alone does not replace output tensors.
         chain.add(output);
     }
     ASSERT_TRUE(chain.bind());

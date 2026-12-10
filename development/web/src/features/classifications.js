@@ -17,31 +17,17 @@
 
 import {defineFeature} from '../overlay-feature.js';
 import {validClassificationContext} from '../classification-results.js';
-import {inferenceCrop} from '../image-geometry.js';
 import {classificationHeading, drawClassification, drawPersonClassification} from '../overlay-drawing.js';
 
 export default defineFeature({
     id: 'classifications', label: 'Classifications',
     accepts: (source) => ['Classifications', 'PersonPresences'].includes(source.payloadType),
-    resolve(result, index) {
+    resolve(result) {
         const items = result.items.map(item => {
             if (item.type !== 'PersonClassification') return item;
-            const {subject} = item.data;
-            const inferId = item.layer.inferElementId;
-            let coverage = null;
-            if (subject?.valid && subject.type === 'Rect' && !inferId) coverage = subject.data;
-            if (subject?.valid && inferId && ['VideoFrame', 'Rect'].includes(subject.type)) {
-                // Match the effective infer ID, not the region's GStreamer name:
-                // explicit infer-id aliases also namespace the Op producer IDs.
-                const regions = (index.byPayload.get('InferenceRegion') || []).flatMap(output => output.items)
-                    .filter(region => inferId && region.layer.inferElementId === inferId);
-                if (item.layer.producer?.instanceId?.startsWith(`${inferId}/`) && regions.length === 1
-                    && regions[0].data.spatialValid === true) {
-                    const region = regions[0].data;
-                    if (subject.type === 'Rect') coverage = inferenceCrop(subject.data, region);
-                    else if (region.frameId === item.data.subjectUuid) coverage = region;
-                }
-            }
+            const {subject, observedImage} = item.data;
+            const coverage = validClassificationContext(item.data) && subject?.type !== 'AudioWindow'
+                && observedImage?.spatialValid === true ? observedImage : null;
             return {...item, coverage};
         });
         return {...result, items, ...(items.some(item => item.type === 'PersonClassification' && !item.coverage)
@@ -53,10 +39,20 @@ export default defineFeature({
                 drawPersonClassification(ctx, data, mapper.rect(coverage), now, settings.color, mapper.display);
             if (type !== 'Classification') continue;
             if (!validClassificationContext(data)) continue;
+            const observed = data.observedImage;
+            if (observed && !observed.spatialValid) continue;
+            let heading = classificationHeading(layer);
+            if (observed) {
+                const box = mapper.rect(observed);
+                ctx.strokeStyle = settings.color;
+                ctx.lineWidth = 2;
+                ctx.strokeRect(box.x, box.y, box.width, box.height);
+                heading += ` [area ${observed.x},${observed.y} ${observed.width}x${observed.height} of ${observed.frameWidth}x${observed.frameHeight}]`;
+            } else if (data.subject && data.subject.type !== 'AudioWindow') heading += ' [coverage unknown]';
             const right = layer.compositingMode === 'bottomRight';
             const side = right ? 'right' : 'left';
             layout[side] += drawClassification(ctx, data, mapper.display, settings.color,
-                classificationHeading(layer), right, layout[side]);
+                heading, right, layout[side]);
         }
     },
 });

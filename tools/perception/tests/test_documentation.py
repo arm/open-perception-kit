@@ -268,6 +268,42 @@ class ConsumerExamples(unittest.TestCase):
         self.assertEqual(run(["node", str(script), installed_example, "detector0"],
                          work).stdout.strip(), "1 detection(s)")
         self.check_reader(["node", str(script)], work)
+        # Reuse the locked compiler supplied by the SDK generation environment.
+        compiler = Path(run(["npm", "root", "--global"], work).stdout.strip()) / "typescript"
+        compiler_version = json.loads((compiler / "package.json").read_text())["version"]
+        self.assertEqual(compiler_version, CONFIG.typescript_compiler.version)
+        builder_test = work / "classification-builder.mts"
+        builder_test.write_text('''import {Builder, ByteBuffer} from 'flatbuffers';
+import {Classification} from 'open-perception-kit/fb/open-perception-kit/metadata/classification.js';
+import {ClassificationKind} from 'open-perception-kit/fb/open-perception-kit/metadata/classification-kind.js';
+import {ImageSpaceT} from 'open-perception-kit/fb/open-perception-kit/metadata/image-space.js';
+
+function expect(value: boolean): void { if (!value) throw new Error('factory compatibility'); }
+for (const withCoverage of [false, true]) {
+  const builder = new Builder(128);
+  const objectOffset = 0;
+  const candidatesOffset = Classification.createCandidatesVector(builder, []);
+  const labelSetOffset = builder.createString('test:labels');
+  const kind = ClassificationKind.Categorical;
+  const subjectId = 71n;
+  const observed = withCoverage ? new ImageSpaceT(99n, 640, 480, 20, 30, 100, 80).pack(builder) : 0;
+  // Unchanged SDK 1.2-style call must still compile and execute via the public subpath.
+  const offset = withCoverage
+    ? Classification.createClassification(builder, objectOffset, candidatesOffset, labelSetOffset, kind, subjectId, observed)
+    : Classification.createClassification(builder, objectOffset, candidatesOffset, labelSetOffset, kind, subjectId);
+  builder.finish(offset);
+  const value = Classification.getRootAsClassification(new ByteBuffer(builder.asUint8Array()));
+  expect(value.subjectId() === 71n && value.kind() === kind && value.labelSet() === 'test:labels');
+  if (withCoverage) {
+    expect(value.observedImage()?.frameId() === 99n);
+    expect(value.observedImage()?.originX() === 20 && value.observedImage()?.extentWidth() === 100);
+  } else expect(value.observedImage() === null);
+}
+console.log('factory-compatible');
+''')
+        run(["node", str(compiler / "bin/tsc"), builder_test.name, "--strict",
+             "--target", "ES2020", "--module", "NodeNext", "--moduleResolution", "NodeNext"], work)
+        self.assertEqual(run(["node", "classification-builder.mjs"], work).stdout.strip(), "factory-compatible")
 
 
 if __name__ == "__main__":

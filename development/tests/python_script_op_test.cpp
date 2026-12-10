@@ -339,9 +339,13 @@ TEST(PythonScriptOp, ExposesImmutableConnectionsFromEachFrameSnapshot) {
     opk::op::OpChainContext context;
     context.frameResults = &results;
     ASSERT_TRUE(script.process(context));
-    context.inputBindings = {{"reader", "input", type, "second/output"}};
+    context.inputBindings = std::make_shared<const std::vector<opk::InputBinding>>(
+        std::vector<opk::InputBinding>{{"reader", "input", type, "second/output"}});
+    const auto retained = context.inputBindings;
     ASSERT_TRUE(script.process(context));
-    context.inputBindings[0].producerId.clear();
+    context.inputBindings = std::make_shared<const std::vector<opk::InputBinding>>(
+        std::vector<opk::InputBinding>{{"reader", "input", type, ""}});
+    EXPECT_EQ(retained->front().producerId, "second/output");
     ASSERT_TRUE(script.process(context));
 }
 
