@@ -106,11 +106,12 @@ class ModelsManager {
         this._lastModelsSignature = '';
     }
 
-    render(models, editor = null, pipelineState = null) {
+    render(models, editor = null, pipelineState = null, control = null) {
         if (!this.container) return;
         this.serverModels = models;
         this.editor = editor;
         this.pipelineState = pipelineState;
+        this.control = control;
         if (!pipelineState) this.editRequested = false;
         if (this.saveInProgress) {
             this.acceptSaveReport(models, editor, pipelineState);
@@ -130,8 +131,9 @@ class ModelsManager {
         this.updatePicker();
         this.updateEditorControls();
         const nextSignature = JSON.stringify([
-            this.models, this.editor?.modelGroups, this.editDisabledReason(), this.editMode,
-            this.liveControlsDisabledReason(), this.promptPanels?.generation
+            this.models.map(model => ({...model, inputPorts: model.inputPorts?.map(({value, source, ...port}) => port)})),
+            this.editor?.modelGroups, this.editDisabledReason(), this.editMode,
+            this.liveControlsDisabledReason(), this.control?.pipelineInputVersion, this.promptPanels?.generation
         ]);
         if (nextSignature === this._lastModelsSignature) return;
         this._lastModelsSignature = nextSignature;
@@ -710,6 +712,24 @@ class ModelsManager {
             modelActions.appendChild(this.createDependencyInfo(model, models));
         }
         modelActions.appendChild(this.createModelToggle(model, item));
+        const roi = model.inputPorts?.find(port => port.port === 'roi');
+        if (roi) {
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.className = 'control-button model-roi-button';
+            button.textContent = 'ROI…';
+            const path = JSON.stringify(roi.target?.elementPath || []);
+            button.setAttribute('data-roi-target', path);
+            button.setAttribute('aria-controls', 'roiEditor');
+            button.setAttribute('aria-label', `Edit ROI for ${resolveModelLabels(model).fullLabel} ${path}`);
+            button.disabled = !this.pipelineState || this.editMode || this.editor?.editing || !roi.supported
+                || roi.version !== '1.0.0' || this.control?.pipelineInputVersion !== '1.0.0';
+            button.title = button.disabled ? 'ROI control unavailable; connect to a supporting server outside pipeline edit mode.' : 'Edit inference region';
+            button.addEventListener('click', () => window.dispatchEvent(new CustomEvent('roi-editor-open', {
+                detail: {target: roi.target, label: resolveModelLabels(model).fullLabel, opener: button},
+            })));
+            modelActions.appendChild(button);
+        }
         item.append(modelInfo, modelActions);
         this.appendEditControls(item, model, models);
         this.promptPanels?.mount(item, model, this.liveControlsDisabledReason());

@@ -44,6 +44,7 @@ const renderPlayPause = () => {
 
     const isPaused = !isPipelinePlaying;
     document.body.classList.toggle("is-feed-paused", isPaused);
+    if (currentPipelineState) document.body.classList.toggle("is-feed-stopped", ['READY', 'NULL'].includes(currentPipelineState.state));
     playIcon.dataset.icon = isPaused ? 'play' : 'pause';
     const action = isPaused ? 'Play' : 'Pause';
     playText.textContent = action;
@@ -121,9 +122,11 @@ export const setPipelineState = (state) => {
     const wasPlaying = isPipelinePlaying;
     isPipelinePlaying = Boolean(state?.playing);
     window.OPK_FEED_PAUSED = !isPipelinePlaying;
-    const pauseStateNeedsSync = !previousState || wasPlaying !== isPipelinePlaying;
+    const pauseStateNeedsSync = !previousState || wasPlaying !== isPipelinePlaying || previousState.state !== state.state;
     if (pauseStateNeedsSync) {
-        if (isPipelinePlaying) void resumeFeedFrame();
+        // PAUSED keeps the actual decoded frame visible so RTP-matched overlays and pointer
+        // geometry refer to the image on screen, not an earlier screenshot of that video.
+        if (isPipelinePlaying || state.state === 'PAUSED') void resumeFeedFrame();
         else freezeFeedFrame();
         dispatchPauseState();
     }

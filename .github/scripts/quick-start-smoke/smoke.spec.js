@@ -21,6 +21,321 @@ const MIN_OBSERVED_FRAMES = 3;
 const MIN_FRAMES_DURING_ICE_SETUP = 10;
 const NORMAL_WEBSOCKET_CLOSE = 1000;
 
+test.describe('ROI editor', () => {
+  test.use({deviceScaleFactor: 2});
+
+  test('controlled source geometry, pointer cancellation, shared mirror and stale readback fail closed', async ({page}) => {
+    const target = {port: 'roi', elementPath: ['right', 'same']};
+    const port = {port: 'roi', supported: true, version: '1.0.0', target, configurationId: 1,
+      value: {x: 16, y: 12, width: 33, height: 23, units: 'pixels'}, source: {available: true, width: 65, height: 47},
+      outputIdentity: {producerId: 'same', inferId: 'R'}};
+    let control, holdReads = false, held = null, rejectSet = false;
+    const requests = [];
+    const report = () => ({pipeline_state: {state: 'PAUSED', playing: false, pending: '', busy: false},
+      model_editor: {modelGroups: [], configurationId: port.configurationId}, control: {pipelineInputVersion: '1.0.0'},
+      models: [{name: 'Same label', element_name: 'same', inputPorts: [{...port, target: {port: 'roi', elementPath: ['left', 'same']}, outputIdentity: {producerId: 'same', inferId: 'L'}}]},
+        {name: 'Same label', element_name: 'same', inputPorts: [port]}]});
+    const reply = request => ({type: 'pipeline_input_result', version: '1.0.0', requestId: request.requestId,
+      target: request.target, operation: request.operation, configurationId: request.configurationId,
+      status: request.operation === 'get' ? 'snapshot' : 'accepted', value: port.value, source: port.source, outputIdentity: port.outputIdentity});
+    await page.routeWebSocket('**/ws', ws => {
+      if (new URL(ws.url()).port !== '8001') return;
+      control = ws;
+      ws.onMessage(raw => {
+        const request = JSON.parse(raw);
+        if (request.type !== 'pipeline_input') return;
+        requests.push(request);
+        if (request.operation === 'get' && holdReads) { held = request; return; }
+        if (request.operation === 'set' && rejectSet) {
+          const {value, source, outputIdentity, ...response} = reply(request);
+          ws.send(JSON.stringify({...response, status: 'rejected', error: {code: 'invalid-value', message: 'Fixture rejection'}}));
+          return;
+        }
+        if (request.operation === 'set') port.value = request.value;
+        ws.send(JSON.stringify(reply(request)));
+        ws.send(JSON.stringify(report()));
+      });
+      ws.send(JSON.stringify(report()));
+    });
+    await page.goto('/', {waitUntil: 'domcontentloaded'});
+    const emit = () => page.evaluate(({source, identity}) => {
+      const video = document.getElementById('video');
+      Object.defineProperties(video, {videoWidth: {configurable: true, value: 200}, videoHeight: {configurable: true, value: 100},
+        readyState: {configurable: true, value: 2}});
+      const frame = {layers: [
+        {payloadType: 'FrameContext', detections: [{type: 'VideoFrame', data: {uuid: '99', originalWidth: 999, originalHeight: 999}}]},
+        {payloadType: 'FrameContext', detections: [{type: 'VideoFrame', data: {uuid: '7', originalWidth: source.width, originalHeight: source.height}}]},
+        {payloadType: 'InferenceRegion', inferElementId: identity.inferId,
+          producer: {instanceId: identity.producerId, component: 'gstreamer/opkinfer'}, detections: [{type: 'InferenceRegion',
+            data: {spatialValid: true, explicitlyConfigured: true, frameId: '7', frameWidth: source.width, frameHeight: source.height,
+              x: 1, y: 2, width: 20, height: 10}}]},
+      ]};
+      window.dispatchEvent(new CustomEvent('video-frame-results', {detail: frame}));
+    }, {source: port.source, identity: port.outputIdentity});
+    await emit();
+    const button = page.getByRole('button', {name: /Edit ROI.*\["right","same"\]/});
+    await button.click();
+    const panel = page.locator('#roiEditor'), canvas = page.locator('#roiDraftCanvas');
+    await expect(panel.locator('#roiApply')).toBeEnabled();
+    expect(requests[0].target).toEqual(target);
+    await expect(canvas).toBeVisible();
+    const position = async (x, y) => {
+      const bounds = await canvas.boundingBox();
+      const width = Math.min(bounds.width, bounds.height * 2), height = width / 2;
+      return {x: bounds.x + (bounds.width - width) / 2 + x * width, y: bounds.y + (bounds.height - height) / 2 + y * height};
+    };
+    await panel.locator('#roiDrawNew').click();
+    let start = await position(.2, .2), end = await position(.8, .6);
+    await page.mouse.move(start.x, start.y); await page.mouse.down(); await page.mouse.move(end.x, end.y, {steps: 4}); await page.mouse.up();
+    await expect(panel.locator('#roiX')).toHaveValue('13');
+    await expect(panel.locator('#roiY')).toHaveValue('9');
+    await expect(panel.locator('#roiWidth')).toHaveValue('39');
+    await expect(panel.locator('#roiHeight')).toHaveValue('19');
+    expect(requests.filter(request => request.operation === 'set')).toHaveLength(0);
+
+    // Outside-canvas drag remains captured and bounded, and pointercancel discards that gesture.
+    const before = await panel.locator('#roiWidth').inputValue();
+    start = await position(.5, .4);
+    await page.mouse.move(start.x, start.y); await page.mouse.down();
+    const bounds = await canvas.boundingBox();
+    await page.mouse.move(bounds.x + bounds.width + 100, bounds.y + bounds.height + 100);
+    expect(await canvas.evaluate(element => element.hasPointerCapture(1))).toBe(true);
+    await canvas.dispatchEvent('pointercancel', {pointerId: 1}); await page.mouse.up();
+    await expect(panel.locator('#roiWidth')).toHaveValue(before);
+    expect(await canvas.evaluate(element => element.hasPointerCapture(1))).toBe(false);
+
+    // A second client's same-revision report never overwrites an active draft or its input node.
+    await panel.locator('#roiWidth').fill('10'); await panel.locator('#roiWidth').focus();
+    port.value = {x: 1, y: 2, width: 20, height: 10, units: 'pixels'};
+    for (let index = 0; index < 25; index++) control.send(JSON.stringify(report()));
+    await expect(panel.locator('#roiWidth')).toHaveValue('10'); await expect(panel.locator('#roiWidth')).toBeFocused();
+    await expect(panel.locator('#roiReportNotice')).toContainText('draft is unchanged');
+    rejectSet = true;
+    await panel.locator('#roiApply').click();
+    await expect(panel.locator('#roiError')).toHaveText('Fixture rejection');
+    await expect(panel.locator('#roiWidth')).toHaveValue('10');
+    expect(port.value.width).toBe(20);
+    rejectSet = false;
+
+    // New source dimensions/configuration invalidate even an actively captured gesture.
+    start = await position(.25, .25);
+    await page.mouse.move(start.x, start.y); await page.mouse.down();
+    holdReads = true;
+    port.configurationId++; port.source = {available: true, width: 80, height: 60};
+    control.send(JSON.stringify(report()));
+    await expect.poll(() => held?.configurationId).toBe(2);
+    await expect(panel.locator('#roiX')).toBeDisabled();
+    expect(await canvas.evaluate(element => element.hasPointerCapture(1))).toBe(false);
+    await page.mouse.up();
+    control.send(JSON.stringify(reply(requests[0]))); // Late old request cannot enable the new editor.
+    await expect(panel.locator('#roiX')).toBeDisabled();
+    control.send(JSON.stringify(reply(held))); holdReads = false;
+    await expect(panel.locator('#roiX')).toHaveValue('1');
+    await expect(panel.locator('#roiApply')).toBeEnabled();
+    await expect(panel.locator('#roiStatus')).toContainText('previous draft discarded');
+    await expect(canvas).toBeHidden(); // The old displayed dimensions are still 65 × 47.
+    await emit(); await expect(canvas).toBeVisible();
+
+    await page.locator('.video-wrapper').evaluate(element => { element.style.transform = 'scaleX(-1)'; });
+    await panel.locator('#roiDrawNew').click();
+    start = await position(.2, .2); end = await position(.6, .5);
+    await page.mouse.move(start.x, start.y); await page.mouse.down(); await page.mouse.move(end.x, end.y, {steps: 4}); await page.mouse.up();
+    await expect(panel.locator('#roiX')).toHaveValue('32');
+    await expect(panel.locator('#roiWidth')).toHaveValue('32');
+    await page.locator('.video-wrapper').evaluate(element => { element.style.transform = 'rotate(5deg)'; });
+    await expect(canvas).toBeHidden();
+    await expect(panel.locator('#roiApply')).toBeEnabled(); // Numeric editing is independent of pointer layout.
+    await page.locator('.video-wrapper').evaluate(element => { element.style.transform = ''; });
+    await canvas.evaluate(element => { element.style.scale = '-1 1'; });
+    await expect(canvas).toBeHidden();
+    await canvas.evaluate(element => { element.style.scale = ''; });
+    await expect(canvas).toBeVisible();
+    await page.getByRole('button', {name: 'Overlays', exact: true}).click();
+    await page.locator('#addOverlayBtn').click();
+    await page.keyboard.press('Escape');
+    await expect(page.locator('#overlayDialog')).not.toBeVisible();
+    await expect(panel).toBeVisible();
+    await panel.locator('#roiCancel').click();
+    await expect(button).toBeFocused();
+  });
+
+  test('live control readback, matched outlines, draft gestures and lifecycle never replay runtime writes', async ({page}) => {
+    test.setTimeout(120000);
+    await page.addInitScript(() => {
+      if (!localStorage.getItem('opk-overlays:v3')) localStorage.setItem('opk-overlays:v3', JSON.stringify({version: 3, overlays: []}));
+      const Native = window.WebSocket;
+      window.roiNativeSocket = Native;
+      window.roiRequests = [];
+      window.roiControlSockets = [];
+      window.roiFrameCount = 0;
+      window.WebSocket = class extends Native {
+        constructor(...args) {
+          super(...args);
+          if (new URL(args[0]).port === '8001') {
+            window.roiControlSockets.push(this);
+            this.addEventListener('message', event => {
+              const message = JSON.parse(event.data);
+              if (message.pipeline_state) window.roiReport = message;
+            });
+          }
+        }
+        send(data) {
+          const message = JSON.parse(data);
+          if (message.type === 'pipeline_input') window.roiRequests.push(message);
+          super.send(data);
+        }
+      };
+      window.addEventListener('video-frame-results', event => {
+        const layer = event.detail?.layers.find(layer => layer.payloadType === 'InferenceRegion' && layer.producer?.instanceId === 'opkinfer0');
+        const region = layer?.detections[0]?.data;
+        if (region?.spatialValid) { window.roiFrameCount++; window.roiFrame = region; }
+      });
+    });
+    await page.goto('/', {waitUntil: 'domcontentloaded'});
+    await expect.poll(() => page.evaluate(() => window.roiFrameCount)).toBeGreaterThan(3);
+    await expect.poll(() => page.locator('#video').evaluate(video => video.videoWidth)).toBe(320);
+    const panel = page.locator('#roiEditor');
+    const open = () => page.getByRole('button', {name: /^Edit ROI for/}).click();
+    const sets = () => page.evaluate(() => window.roiRequests.filter(request => request.operation === 'set').length);
+    const runtime = () => page.evaluate(() => new Promise((resolve, reject) => {
+      const port = window.roiReport.models.flatMap(model => model.inputPorts || []).find(port => port.supported && port.port === 'roi');
+      const socket = new window.roiNativeSocket('ws://127.0.0.1:8001/ws');
+      const timeout = setTimeout(() => { socket.close(); reject(new Error('Runtime GET timed out')); }, 10000);
+      socket.onopen = () => socket.send(JSON.stringify({type: 'pipeline_input', version: '1.0.0', requestId: 'browser-oracle',
+        operation: 'get', target: port.target, configurationId: port.configurationId}));
+      socket.onmessage = event => {
+        const result = JSON.parse(event.data);
+        if (result.type !== 'pipeline_input_result' || result.requestId !== 'browser-oracle') return;
+        clearTimeout(timeout); socket.close(); resolve(result);
+      };
+      socket.onerror = () => { clearTimeout(timeout); socket.close(); reject(new Error('Runtime oracle disconnected')); };
+    }));
+    const initial = await runtime();
+    expect(initial.status).toBe('snapshot');
+    // OPK_SMOKE_ROI supplies a real startup property, not a browser SET.
+    const configured = JSON.parse(process.env.OPK_SMOKE_ROI || 'null');
+    expect(initial.value).toEqual(configured);
+    await open();
+    await expect(panel.locator('#roiApply')).toBeEnabled();
+    await expect(panel.locator('#roiX')).toHaveValue(String(configured?.x || 0));
+    await expect(panel.locator('#roiWidth')).toHaveValue(String(configured?.width || 1));
+    expect(await sets()).toBe(0);
+    await panel.locator('#roiX').fill('0.9');
+    await expect(panel.locator('#roiApply')).toBeDisabled();
+    await expect(panel.locator('#roiWidthError')).toContainText('fit');
+    await expect(panel.locator('#roiWidth')).toHaveAttribute('aria-invalid', 'true');
+    expect((await runtime()).value).toEqual(initial.value);
+    await panel.locator('#roiCancel').click();
+    await expect(panel).toBeHidden();
+    await expect(page.getByRole('button', {name: /^Edit ROI for/})).toBeFocused();
+    await open();
+    await expect(panel.locator('#roiApply')).toBeEnabled();
+    await panel.locator('#roiShow').check();
+    expect(await sets()).toBe(0);
+    await expect.poll(() => page.locator('#clientOsdCanvas').evaluate(canvas =>
+      canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data.some((value, index) => index % 4 === 3 && value > 0))).toBe(true);
+    await panel.locator('#roiUnits').selectOption('pixels');
+    await expect(panel.locator('#roiX')).toHaveValue(String(Math.round((configured?.x || 0) * 320)));
+    await panel.locator('#roiX').fill('32');
+    await panel.locator('#roiY').fill('16');
+    await panel.locator('#roiWidth').fill('128');
+    await panel.locator('#roiHeight').fill('96');
+    await panel.locator('#roiX').focus();
+    await runtime(); // Real status reports must not replace focused controls or draft text.
+    await expect(panel.locator('#roiX')).toBeFocused();
+    await expect(panel.locator('#roiWidth')).toHaveValue('128');
+    await panel.locator('#roiApply').click();
+    await expect(panel.locator('#roiStatus')).toContainText('Configuration accepted');
+    expect((await runtime()).value).toEqual({x: 32, y: 16, width: 128, height: 96, units: 'pixels'});
+    await expect.poll(() => page.evaluate(() => [window.roiFrame.x, window.roiFrame.y, window.roiFrame.width, window.roiFrame.height]))
+      .toEqual([32, 16, 128, 96]);
+    expect(await sets()).toBe(1);
+    expect(await page.evaluate(() => window.roiRequests.find(request => request.operation === 'set').expectedSource))
+      .toEqual({width: 320, height: 320});
+
+    // Pausing keeps the actual last decoded image, not a hidden video behind an older screenshot.
+    await page.getByRole('button', {name: 'Pause pipeline', exact: true}).click();
+    await expect(page.locator('#pipelineStatus')).toHaveText('Paused');
+    await expect(panel.locator('#roiApply')).toBeEnabled();
+    await expect(page.locator('#roiDraftCanvas')).toBeVisible();
+    expect(await page.locator('.video-wrapper').evaluate(element => getComputedStyle(element, '::before').opacity)).toBe('0');
+    const draw = async (from, to) => {
+      const box = await page.locator('#roiDraftCanvas').boundingBox();
+      const fit = Math.min(box.width, box.height);
+      const x = box.x + (box.width - fit) / 2, y = box.y + (box.height - fit) / 2;
+      await page.mouse.move(x + from[0] * fit, y + from[1] * fit);
+      await page.mouse.down();
+      await page.mouse.move(x + to[0] * fit, y + to[1] * fit, {steps: 5});
+      await page.mouse.up();
+    };
+    await panel.locator('#roiDrawNew').click();
+    await draw([.1, .2], [.6, .4]);
+    await expect(panel.locator('#roiX')).toHaveValue('32');
+    await expect(panel.locator('#roiY')).toHaveValue('64');
+    await expect(panel.locator('#roiWidth')).toHaveValue('160');
+    await expect(panel.locator('#roiHeight')).toHaveValue('64');
+    await draw([.35, .3], [.45, .4]);
+    await expect(panel.locator('#roiX')).toHaveValue('64');
+    await expect(panel.locator('#roiY')).toHaveValue('96');
+    await draw([.7, .5], [.8, .7]);
+    await expect(panel.locator('#roiWidth')).toHaveValue('192');
+    await expect(panel.locator('#roiHeight')).toHaveValue('128');
+    expect(await sets()).toBe(1, 'gestures change only the draft');
+    await panel.locator('#roiX').focus();
+    await page.keyboard.press('Escape');
+    await expect(panel).toBeHidden();
+    expect((await runtime()).value).toEqual({x: 32, y: 16, width: 128, height: 96, units: 'pixels'});
+    await open();
+    await expect(panel.locator('#roiApply')).toBeEnabled();
+    await panel.locator('#roiFullFrame').click();
+    expect((await runtime()).value).not.toBeNull();
+    const displayedBeforeApply = await page.evaluate(() => [window.roiFrame.x, window.roiFrame.width]);
+    const outline = () => page.locator('#clientOsdCanvas').evaluate(canvas => {
+      const data = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data;
+      let count = 0, signature = 0;
+      for (let index = 3; index < data.length; index += 4) if (data[index]) { count++; signature += index * data[index]; }
+      return [count, signature];
+    });
+    const outlineBeforeApply = await outline();
+    expect(outlineBeforeApply[0]).toBeGreaterThan(0);
+    await panel.locator('#roiApply').click();
+    await expect(panel.locator('#roiStatus')).toContainText('Configuration accepted');
+    expect((await runtime()).value).toBeNull();
+    expect(await page.evaluate(() => [window.roiFrame.x, window.roiFrame.width])).toEqual(displayedBeforeApply);
+    expect(await outline()).toEqual(outlineBeforeApply, 'paused acceptance cannot redraw the effective outline from configuration');
+    await page.getByRole('button', {name: 'Play pipeline', exact: true}).click();
+    await expect.poll(() => page.evaluate(() => window.roiFrame.explicitlyConfigured)).toBe(false);
+    await expect.poll(() => page.evaluate(() => window.roiFrame.width)).toBe(320);
+    const committedSets = await sets();
+    await panel.locator('#roiShow').uncheck();
+    await expect.poll(() => page.locator('#clientOsdCanvas').evaluate(canvas =>
+      canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data.every((value, index) => index % 4 !== 3 || value === 0))).toBe(true);
+    expect(await sets()).toBe(committedSets);
+
+    await panel.locator('#roiWidth').fill('0.25');
+    await page.evaluate(() => window.roiControlSockets.at(-1).close(1000, 'test reconnect'));
+    await expect(panel.locator('#roiX')).toBeDisabled();
+    await expect(panel.locator('#roiApply')).toBeEnabled();
+    await expect(panel.locator('#roiWidth')).toHaveValue('1');
+    expect(await sets()).toBe(committedSets);
+    await page.getByRole('button', {name: 'Stop pipeline', exact: true}).click();
+    await expect(page.locator('#pipelineStatus')).toHaveText('Stopped');
+    await expect(panel.locator('#roiX')).toBeDisabled();
+    await expect(panel.locator('#roiStatus')).toContainText('Waiting for video');
+    await page.getByRole('button', {name: 'Play pipeline', exact: true}).click();
+    await expect(panel.locator('#roiApply')).toBeEnabled();
+    expect(await sets()).toBe(committedSets);
+    await page.reload({waitUntil: 'domcontentloaded'});
+    await open();
+    await expect(panel.locator('#roiApply')).toBeEnabled();
+    expect(await sets()).toBe(0, 'reload never replays a persisted ROI write');
+    expect((await runtime()).value).toBeNull();
+    expect(await page.evaluate(() => Object.keys(localStorage).filter(key => /roi/i.test(key)))).toEqual([]);
+    await expect.poll(() => page.evaluate(() => window.roiFrameCount)).toBeGreaterThan(1);
+    await page.screenshot({path: test.info().outputPath('roi-editor.png')});
+  });
+});
+
 // These transport assertions apply to real connections, not the UI fixtures below.
 test.describe('live WebRTC', () => {
 test.beforeEach(async ({ page }) => {

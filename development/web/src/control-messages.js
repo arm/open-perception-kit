@@ -28,7 +28,7 @@ export function parseControlMessage(raw) {
     if (['prompt_capabilities', 'prompt_ack', 'prompt_error', 'prompt_failure'].includes(data.type)) {
         return data.version === 1 ? {kind: 'prompt', data} : null;
     }
-    if (['model_edit_session', 'control_error'].includes(data.type)) {
+    if (['model_edit_session', 'control_error', 'pipeline_input_result'].includes(data.type)) {
         return {kind: 'control', data};
     }
     if (data.type !== undefined) {

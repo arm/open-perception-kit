@@ -70,6 +70,29 @@ export function getDisplayedFrameIndex() {
     return displayedFrameMatched ? displayedFrameIndex : null;
 }
 
+export function getInferenceRegionPresentation(identity) {
+    const sources = [...knownOutputs.values()].filter(source => source.payloadType === 'InferenceRegion'
+        && source.producerComponent === 'gstreamer/opkinfer' && source.producerInstanceId === identity?.producerId
+        && source.inferElementId === identity?.inferId);
+    if (sources.length !== 1) return null;
+    const source = sources[0];
+    const matches = overlays.filter(overlay => overlay.featureId === 'inference-region'
+        && overlay.selection.primary && selectionKey(overlay) === sourceKey(source));
+    return {source, enabled: matches.some(overlay => overlay.enabled)};
+}
+
+export function setInferenceRegionVisible(identity, enabled) {
+    const presentation = getInferenceRegionPresentation(identity);
+    if (!presentation || typeof enabled !== 'boolean') return false;
+    const matches = overlays.filter(overlay => overlay.featureId === 'inference-region'
+        && overlay.selection.primary && selectionKey(overlay) === sourceKey(presentation.source));
+    if (!matches.length && enabled) overlays.push(createOverlay('inference-region', presentation.source));
+    else for (const overlay of matches) overlay.enabled = enabled;
+    persist();
+    renderList();
+    return true;
+}
+
 function node(tag, className, text) {
     const result = document.createElement(tag);
     if (className) result.className = className;
@@ -79,6 +102,7 @@ function node(tag, className, text) {
 
 function persist() {
     notice.textContent = saveOverlays(storage, overlays, restored.defaultSources);
+    window.dispatchEvent?.(new Event('overlay-preferences-change'));
 }
 
 function setPanelOpen(open) {
@@ -443,6 +467,7 @@ function updateLegends() {
 
 function updateStatuses() {
     for (const [overlay, row] of cardNodes) {
+        row.checkbox.checked = overlay.enabled;
         const index = featureFor(overlay.featureId)?.requiresFreshMatch ? displayedFrameIndex : frameIndex;
         const resolved = resolveOverlay(index, overlay, {displayedFrameMatched});
         const state = overlayStatus(index, overlay, knownOutputs, resolved);

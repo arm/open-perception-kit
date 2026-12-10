@@ -165,8 +165,8 @@ var WebRtcClient = class {
     this.session = session;
     this.resetVideoElement(remoteStream);
     this.log(`Starting WebRTC session generation ${generation}: ${reason}`);
-    const message = this.statusError || "Connecting\u2026";
-    this.onStatus("connecting", "Connecting", message);
+    const message2 = this.statusError || "Connecting\u2026";
+    this.onStatus("connecting", "Connecting", message2);
     session.pc = this.createPeerConnection(session);
     session.ws = this.createSignalingSocket(session);
   }
@@ -222,9 +222,9 @@ var WebRtcClient = class {
           });
         }
       }, 3e3);
-      const state = pc.iceConnectionState;
-      this.log(`ICE connection state: ${state}`);
-      if (state === "connected" || state === "completed") {
+      const state2 = pc.iceConnectionState;
+      this.log(`ICE connection state: ${state2}`);
+      if (state2 === "connected" || state2 === "completed") {
         if (session.iceDisconnectTimer) {
           this.clearTimeout(session.iceDisconnectTimer);
           session.iceDisconnectTimer = null;
@@ -233,7 +233,7 @@ var WebRtcClient = class {
         if (!session.hasVideoFrame && !this.statusError) {
           this.onStatus("connecting", "Connecting", "Waiting for video\u2026");
         }
-      } else if (state === "disconnected") {
+      } else if (state2 === "disconnected") {
         if (!session.iceDisconnectTimer) {
           this.log(`ICE disconnected; waiting ${ICE_DISCONNECT_GRACE_MS}ms for recovery.`);
           session.iceDisconnectTimer = this.setTimeout(() => {
@@ -242,8 +242,8 @@ var WebRtcClient = class {
               this.scheduleRestart(session, "ICE disconnected");
           }, ICE_DISCONNECT_GRACE_MS);
         }
-      } else if (state === "failed") {
-        this.scheduleRestart(session, `ICE ${state}`);
+      } else if (state2 === "failed") {
+        this.scheduleRestart(session, `ICE ${state2}`);
       }
     };
     pc.onicegatheringstatechange = () => {
@@ -334,8 +334,8 @@ var WebRtcClient = class {
     if (!this.isCurrent(session) || !session.ws || session.ws.readyState !== this.openState)
       return;
     try {
-      const message = this.statusError || "Negotiating\u2026";
-      this.onStatus("connecting", "Connecting", message);
+      const message2 = this.statusError || "Negotiating\u2026";
+      this.onStatus("connecting", "Connecting", message2);
       const offer = await session.pc.createOffer();
       if (!this.isCurrent(session))
         return;
@@ -565,8 +565,8 @@ var WebRtcClient = class {
   isCurrent(session) {
     return Boolean(session) && this.session === session && !session.closed && session.generation === this.generation;
   }
-  log(message, type = "info") {
-    this.logger(message, type);
+  log(message2, type = "info") {
+    this.logger(message2, type);
   }
 };
 function requireConfig(config, key) {
@@ -609,16 +609,16 @@ function resolveWebRtcIceConfig(opkConfig = {}) {
 }
 
 // development/web/src/copy-utils.js?v=icon-copy-buttons-20260608
-async function writeClipboard(text2) {
+async function writeClipboard(text3) {
   if (navigator.clipboard?.writeText) {
     try {
-      await navigator.clipboard.writeText(text2);
+      await navigator.clipboard.writeText(text3);
       return;
     } catch {
     }
   }
   const buffer = document.createElement("textarea");
-  buffer.value = text2;
+  buffer.value = text3;
   buffer.readOnly = true;
   buffer.style.position = "fixed";
   buffer.style.opacity = "0";
@@ -641,15 +641,15 @@ function setButtonIcon(button2, iconName) {
     return;
   icon2.dataset.icon = iconName;
 }
-function setButtonFeedback(button2, state, label) {
-  button2.dataset.copyState = state;
+function setButtonFeedback(button2, state2, label) {
+  button2.dataset.copyState = state2;
   button2.setAttribute("aria-label", label);
   button2.title = label;
-  setButtonIcon(button2, state === "copied" ? "check" : "copy");
+  setButtonIcon(button2, state2 === "copied" ? "check" : "copy");
 }
-async function copyTextWithFeedback(button2, text2, emptyText = "Empty") {
+async function copyTextWithFeedback(button2, text3, emptyText = "Empty") {
   if (!button2) return;
-  if (!String(text2 || "").trim()) return;
+  if (!String(text3 || "").trim()) return;
   const originalLabel = button2.getAttribute("aria-label") || button2.title || "Copy";
   if (button2.copyFeedbackTimer) {
     clearTimeout(button2.copyFeedbackTimer);
@@ -657,10 +657,10 @@ async function copyTextWithFeedback(button2, text2, emptyText = "Empty") {
   }
   button2.dataset.copyState = "copying";
   try {
-    await writeClipboard(text2);
-    setButtonFeedback(button2, text2 ? "copied" : "empty", text2 ? "Copied" : emptyText);
-  } catch (error) {
-    console.debug("Clipboard copy failed", error);
+    await writeClipboard(text3);
+    setButtonFeedback(button2, text3 ? "copied" : "empty", text3 ? "Copied" : emptyText);
+  } catch (error2) {
+    console.debug("Clipboard copy failed", error2);
     setButtonFeedback(button2, "failed", "Copy failed");
   }
   button2.copyFeedbackTimer = setTimeout(() => {
@@ -734,7 +734,7 @@ function applyRowVisibility(row) {
   const { source, severity, stageId } = row.dataset;
   row.hidden = excludedSources.has(source) || excludedSeverities.has(severity) || selectedStageId !== "" && !excludedSources.has("OPK runtime") && stageId !== selectedStageId;
 }
-function appendLogLine(container, { source, severity, message, timestampMs, stageId, sequence }) {
+function appendLogLine(container, { source, severity, message: message2, timestampMs, stageId, sequence }) {
   const line = document.createElement("div");
   line.className = "log-line";
   line.dataset.source = source;
@@ -759,7 +759,7 @@ function appendLogLine(container, { source, severity, message, timestampMs, stag
     stage.textContent = ` \xB7 ${stageLabels.get(stageId) || stageId}`;
     tag.append(stage);
   }
-  line.append(timestamp, " ", tag, " ", message);
+  line.append(timestamp, " ", tag, " ", message2);
   applyRowVisibility(line);
   container.append(line);
   return line;
@@ -801,15 +801,15 @@ function setModelStages(event) {
   }
   refreshStages();
 }
-function appendWebRtcLog(message, type = "info") {
+function appendWebRtcLog(message2, type = "info") {
   if (logEl) {
     const followTail = isFollowingTail(logEl);
     const severity = type === "error" ? "Error" : "Info";
-    const row = appendLogLine(logEl, { source: "WebRTC", severity, message: String(message), timestampMs: Date.now() });
+    const row = appendLogLine(logEl, { source: "WebRTC", severity, message: String(message2), timestampMs: Date.now() });
     finishLogUpdate(followTail, !row.hidden);
     updateCopyButtonState();
   }
-  console[type === "error" ? "error" : "log"]("[WebRTC UI]", message);
+  console[type === "error" ? "error" : "log"]("[WebRTC UI]", message2);
 }
 function readRuntimeRows(records, droppedRecords) {
   const rows = [];
@@ -823,11 +823,11 @@ function readRuntimeRows(records, droppedRecords) {
   }
   for (const record of records.slice(-MAX_RUNTIME_ROWS)) {
     if (!record || typeof record.timestampMs !== "number" || typeof record.message !== "string" || !["Error", "Warn", "Notice", "Info", "Debug"].includes(record.severity)) continue;
-    const { severity, timestampMs, message } = record;
+    const { severity, timestampMs, message: message2 } = record;
     if (!Number.isFinite(new Date(timestampMs).getTime())) continue;
     const stageId = typeof record.stageId === "string" ? record.stageId : void 0;
     const sequence = typeof record.sequence === "string" ? record.sequence : void 0;
-    rows.push({ severity, timestampMs, message, stageId, sequence });
+    rows.push({ severity, timestampMs, message: message2, stageId, sequence });
   }
   return rows;
 }
@@ -876,8 +876,8 @@ function createRuntimeLogReceiver() {
 }
 async function copyLog() {
   const visible = logEl?.querySelectorAll(".log-line:not([hidden])") || [];
-  const text2 = Array.from(visible, (line) => line.textContent.trim()).join("\n");
-  await copyTextWithFeedback(copyButton, text2, "Copy");
+  const text3 = Array.from(visible, (line) => line.textContent.trim()).join("\n");
+  await copyTextWithFeedback(copyButton, text3, "Copy");
 }
 function updateCopyButtonState() {
   setCopyButtonAvailable(copyButton, !!logEl?.querySelector(".log-line:not([hidden])"));
@@ -953,19 +953,19 @@ var statusSubtextEl = document.getElementById("status-subtext");
 var statusLineEl = document.getElementById("status-line");
 var overlay = document.getElementById("video-overlay");
 var overlayText = document.getElementById("overlay-text");
-function setStatus(state, label, subtext) {
+function setStatus(state2, label, subtext) {
   if (statusPill) {
     statusPill.classList.remove("connecting", "connected", "reconnecting", "disconnected", "stopped");
-    statusPill.classList.add(state);
+    statusPill.classList.add(state2);
   }
   statusLineEl.classList.remove("connecting", "connected", "reconnecting", "disconnected", "stopped");
-  statusLineEl.classList.add(state);
+  statusLineEl.classList.add(state2);
   if (statusLabelEl)
     statusLabelEl.textContent = label.toUpperCase();
   if (subtext && statusSubtextEl)
     statusSubtextEl.textContent = subtext;
   setStatusLine(subtext || label);
-  switch (state) {
+  switch (state2) {
     case "connecting":
     case "reconnecting":
     case "disconnected":
@@ -978,13 +978,13 @@ function setStatus(state, label, subtext) {
       break;
   }
 }
-function setStatusLine(text2) {
-  console.log("setStatusLine: " + text2);
+function setStatusLine(text3) {
+  console.log("setStatusLine: " + text3);
   const textEl = statusLineEl.querySelector(".status-line-text");
   if (textEl) {
-    textEl.textContent = text2;
+    textEl.textContent = text3;
   } else {
-    statusLineEl.textContent = text2;
+    statusLineEl.textContent = text3;
   }
 }
 var WS_PROTO = location.protocol === "https:" ? "wss" : "ws";
@@ -1000,8 +1000,8 @@ var client = createWebRtcClient({
   ...WEBRTC_ICE_CONFIG,
   logger: appendWebRtcLog,
   onStatus: setStatus,
-  onVideoFrame: (message) => {
-    window.dispatchEvent(new CustomEvent("video-frame-metadata", { detail: message }));
+  onVideoFrame: (message2) => {
+    window.dispatchEvent(new CustomEvent("video-frame-metadata", { detail: message2 }));
   },
   onRemoteTrack: (track) => {
     if (track.kind === "audio")
@@ -1019,12 +1019,12 @@ window.addEventListener("feed-pause-change", (event) => {
   client.setPaused(event.detail?.paused);
 });
 window.addEventListener("pipeline-state-change", (event) => {
-  const state = event.detail;
-  if (!state || state.pending) return;
-  if (state.state === "READY") {
+  const state2 = event.detail;
+  if (!state2 || state2.pending) return;
+  if (state2.state === "READY") {
     client.stop();
     setStatus("stopped", "WebRTC stopped");
-  } else if (state.state === "PLAYING" || state.state === "PAUSED") client.start();
+  } else if (state2.state === "PLAYING" || state2.state === "PAUSED") client.start();
 });
 client.start();
 
@@ -1049,6 +1049,7 @@ var renderPlayPause = () => {
   if (!playBtn || !playIcon || !playText) return;
   const isPaused = !isPipelinePlaying;
   document.body.classList.toggle("is-feed-paused", isPaused);
+  if (currentPipelineState) document.body.classList.toggle("is-feed-stopped", ["READY", "NULL"].includes(currentPipelineState.state));
   playIcon.dataset.icon = isPaused ? "play" : "pause";
   const action = isPaused ? "Play" : "Pause";
   playText.textContent = action;
@@ -1065,70 +1066,70 @@ var freezeFeedFrame = () => {
   if (!video2) return;
   const wrapper = video2.closest(".video-wrapper");
   if (!wrapper) return;
-  let canvas2 = document.getElementById("videoFreezeFrame");
-  if (!canvas2) {
-    canvas2 = document.createElement("canvas");
-    canvas2.id = "videoFreezeFrame";
-    canvas2.className = "video-freeze-frame";
-    canvas2.setAttribute("aria-hidden", "true");
-    wrapper.appendChild(canvas2);
+  let canvas3 = document.getElementById("videoFreezeFrame");
+  if (!canvas3) {
+    canvas3 = document.createElement("canvas");
+    canvas3.id = "videoFreezeFrame";
+    canvas3.className = "video-freeze-frame";
+    canvas3.setAttribute("aria-hidden", "true");
+    wrapper.appendChild(canvas3);
   }
   const width = video2.videoWidth || Math.max(1, Math.round(video2.clientWidth || wrapper.clientWidth || 1280));
   const height = video2.videoHeight || Math.max(1, Math.round(video2.clientHeight || wrapper.clientHeight || 720));
-  canvas2.width = width;
-  canvas2.height = height;
+  canvas3.width = width;
+  canvas3.height = height;
   try {
-    const context = canvas2.getContext("2d");
+    const context = canvas3.getContext("2d");
     context?.drawImage(video2, 0, 0, width, height);
-  } catch (error) {
-    console.warn("Video freeze frame failed", error);
+  } catch (error2) {
+    console.warn("Video freeze frame failed", error2);
   }
-  canvas2.classList.add("is-visible");
+  canvas3.classList.add("is-visible");
 };
 var resumeFeedFrame = async () => {
-  const canvas2 = document.getElementById("videoFreezeFrame");
-  canvas2?.classList.remove("is-visible");
+  const canvas3 = document.getElementById("videoFreezeFrame");
+  canvas3?.classList.remove("is-visible");
   try {
     if (video2?.paused) {
       await video2.play();
     }
-  } catch (error) {
-    console.warn("Video resume failed", error);
+  } catch (error2) {
+    console.warn("Video resume failed", error2);
   }
 };
-var setPipelineState = (state) => {
+var setPipelineState = (state2) => {
   const previousState = currentPipelineState;
-  currentPipelineState = state;
-  const isChanging = Boolean(state?.busy || state?.pending);
+  currentPipelineState = state2;
+  const isChanging = Boolean(state2?.busy || state2?.pending);
   const labels = { PLAYING: "Running", PAUSED: "Paused", READY: "Stopped" };
-  if (pipelineStatus) pipelineStatus.textContent = !state ? "Disconnected" : isChanging ? "Changing\u2026" : state.error ? "Error" : labels[state.state] || state.state;
+  if (pipelineStatus) pipelineStatus.textContent = !state2 ? "Disconnected" : isChanging ? "Changing\u2026" : state2.error ? "Error" : labels[state2.state] || state2.state;
   if (pipelineError) {
-    pipelineError.textContent = state?.error || "";
-    pipelineError.hidden = !state?.error;
+    pipelineError.textContent = state2?.error || "";
+    pipelineError.hidden = !state2?.error;
   }
-  if (!state) {
+  if (!state2) {
     renderPlayPause();
     return;
   }
   const wasPlaying = isPipelinePlaying;
-  isPipelinePlaying = Boolean(state?.playing);
+  isPipelinePlaying = Boolean(state2?.playing);
   window.OPK_FEED_PAUSED = !isPipelinePlaying;
-  const pauseStateNeedsSync = !previousState || wasPlaying !== isPipelinePlaying;
+  const pauseStateNeedsSync = !previousState || wasPlaying !== isPipelinePlaying || previousState.state !== state2.state;
   if (pauseStateNeedsSync) {
-    if (isPipelinePlaying) void resumeFeedFrame();
+    if (isPipelinePlaying || state2.state === "PAUSED") void resumeFeedFrame();
     else freezeFeedFrame();
     dispatchPauseState();
   }
-  if (state?.state === "READY" && previousState?.state !== "READY") {
+  if (state2?.state === "READY" && previousState?.state !== "READY") {
     window.dispatchEvent(new CustomEvent("pipeline-stopped"));
   }
   renderPlayPause();
 };
-var requestState = (state) => {
+var requestState = (state2) => {
   setBusy(true);
   try {
-    ctrlSend({ type: "change_pipeline_state", state });
-  } catch (error) {
+    ctrlSend({ type: "change_pipeline_state", state: state2 });
+  } catch (error2) {
     setPipelineState(null);
   }
 };
@@ -1188,9 +1189,9 @@ var MicrophoneClient = class {
     this.session = null;
     this.devices = /* @__PURE__ */ new Map();
   }
-  stop(message = "Microphone off") {
+  stop(message2 = "Microphone off") {
     for (const kind of [...this.devices.keys()])
-      this.release(kind, message);
+      this.release(kind, message2);
     const session = this.session;
     this.session = null;
     if (session) {
@@ -1199,7 +1200,7 @@ var MicrophoneClient = class {
       session.ws?.close();
     }
   }
-  release(kind, message) {
+  release(kind, message2) {
     const device = this.devices.get(kind);
     if (!device) return;
     this.devices.delete(kind);
@@ -1212,11 +1213,11 @@ var MicrophoneClient = class {
         device.transceiver.direction = "sendonly";
       });
     }
-    this.onStatus(false, message, kind);
+    this.onStatus(false, message2, kind);
   }
-  stopTrack(kind, message = `${kind === "audio" ? "Microphone" : "Camera"} off`) {
+  stopTrack(kind, message2 = `${kind === "audio" ? "Microphone" : "Camera"} off`) {
     const attached = Boolean(this.devices.get(kind)?.transceiver);
-    this.release(kind, message);
+    this.release(kind, message2);
     if (!this.devices.size) this.stop();
     else if (attached) this.session?.negotiate();
   }
@@ -1263,9 +1264,9 @@ var MicrophoneClient = class {
       };
       this.onStatus(true, `Connecting ${label.toLowerCase()}\u2026`, kind);
       this.session.negotiate();
-    } catch (error) {
+    } catch (error2) {
       if (this.devices.get(kind) === device)
-        this.stopTrack(kind, `${label}: ${error.message || String(error)}`);
+        this.stopTrack(kind, `${label}: ${error2.message || String(error2)}`);
     }
   }
   connect() {
@@ -1279,26 +1280,26 @@ var MicrophoneClient = class {
     };
     this.session = session;
     const current = () => this.session === session;
-    const fail = (error) => {
+    const fail = (error2) => {
       if (current())
-        this.stop("Capture: " + (error.message || String(error)));
+        this.stop("Capture: " + (error2.message || String(error2)));
     };
     try {
       const pc = session.pc = this.createPeer({ iceServers: this.iceServers });
       const ws = session.ws = this.createSocket(this.signalingUrl);
       session.timer = setTimeout(() => fail(new Error("Connection timed out")), this.timeoutMs);
-      const send = (message) => ws.send(JSON.stringify(message));
+      const send = (message2) => ws.send(JSON.stringify(message2));
       pc.onicecandidate = (event) => {
         if (!current() || !event.candidate)
           return;
-        const message = { type: "candidate", ice: event.candidate };
+        const message2 = { type: "candidate", ice: event.candidate };
         try {
           if (session.offered)
-            send(message);
+            send(message2);
           else
-            session.localIce.push(message);
-        } catch (error) {
-          fail(error);
+            session.localIce.push(message2);
+        } catch (error2) {
+          fail(error2);
         }
       };
       pc.onconnectionstatechange = () => {
@@ -1335,11 +1336,11 @@ var MicrophoneClient = class {
             return;
           send({ type: "offer", sdp: pc.localDescription.sdp, capture });
           session.offered = true;
-          for (const message of session.localIce)
-            send(message);
+          for (const message2 of session.localIce)
+            send(message2);
           session.localIce = [];
-        } catch (error) {
-          fail(error);
+        } catch (error2) {
+          fail(error2);
         }
       };
       ws.onopen = () => {
@@ -1350,11 +1351,11 @@ var MicrophoneClient = class {
         session.messages = session.messages.then(async () => {
           if (!current())
             return;
-          const message = JSON.parse(event.data);
-          if (message.type === "answer" && typeof message.sdp === "string") {
+          const message2 = JSON.parse(event.data);
+          if (message2.type === "answer" && typeof message2.sdp === "string") {
             if (!session.negotiating || !session.offered)
               throw new Error("Unexpected answer");
-            await pc.setRemoteDescription({ type: "answer", sdp: message.sdp });
+            await pc.setRemoteDescription({ type: "answer", sdp: message2.sdp });
             if (!current()) return;
             for (const candidate of session.remoteIce) {
               if (!current())
@@ -1371,11 +1372,11 @@ var MicrophoneClient = class {
               }
             }
             if (session.dirty) await session.negotiate();
-          } else if (message.type === "candidate" && message.ice) {
+          } else if (message2.type === "candidate" && message2.ice) {
             if (pc.remoteDescription)
-              await pc.addIceCandidate(message.ice);
+              await pc.addIceCandidate(message2.ice);
             else
-              session.remoteIce.push(message.ice);
+              session.remoteIce.push(message2.ice);
           } else {
             throw new Error("Invalid signaling response");
           }
@@ -1383,8 +1384,8 @@ var MicrophoneClient = class {
       };
       ws.onerror = () => fail(new Error("Signaling unavailable"));
       ws.onclose = () => fail(new Error("Signaling disconnected"));
-    } catch (error) {
-      fail(error);
+    } catch (error2) {
+      fail(error2);
     }
   }
 };
@@ -1410,7 +1411,7 @@ var client2 = new MicrophoneClient({
   createSocket: (url) => new WebSocket(url),
   signalingUrl: signalingUrl.href,
   ...resolveWebRtcIceConfig(microphoneConfig),
-  onStatus: (active, message, kind) => {
+  onStatus: (active, message2, kind) => {
     if (kind === "audio")
       window.dispatchEvent(new CustomEvent("microphone-state", { detail: { active } }));
     const control = kind === "video" ? cameraButton : button;
@@ -1424,7 +1425,7 @@ var client2 = new MicrophoneClient({
     if (kind === "audio") control.querySelector(".video-control-text").textContent = action;
     control.title = action;
     indicator.dataset.icon = active ? glyph : `${glyph}-off`;
-    output.textContent = ["Microphone off", "Camera off", "Microphone sharing", "Camera sharing"].includes(message) ? "" : message;
+    output.textContent = ["Microphone off", "Camera off", "Microphone sharing", "Camera sharing"].includes(message2) ? "" : message2;
     output.hidden = !microphoneAvailable || !output.textContent;
   }
 });
@@ -1475,10 +1476,10 @@ function outputs(value) {
 function inputs(value) {
   return outputs(value).filter((item) => typeof item.consumerId === "string" && item.consumerId.length > 0 && typeof item.inputId === "string" && item.inputId.length > 0);
 }
-function dependencyProviderTasks(model, models) {
+function dependencyProviderTasks(model, models2) {
   return [...new Set(inputs(model.requiredInputs).flatMap((input) => {
     if (!input.producerId) return ["No input connected"];
-    const providers = models.filter((candidate) => candidate.element_name !== model.element_name && outputs(candidate.providedOutputs).some((output) => output.payloadType === input.payloadType && output.producerId === input.producerId));
+    const providers = models2.filter((candidate) => candidate.element_name !== model.element_name && outputs(candidate.providedOutputs).some((output) => output.payloadType === input.payloadType && output.producerId === input.producerId));
     if (!providers.length) return ["Selected source unavailable"];
     return providers.map((candidate) => {
       const label = readableText(candidate.task) || readableText(candidate.name) || "Unknown model";
@@ -1537,14 +1538,15 @@ var ModelsManager = class {
     });
     this._lastModelsSignature = "";
   }
-  render(models, editor = null, pipelineState = null) {
+  render(models2, editor = null, pipelineState = null, control = null) {
     if (!this.container) return;
-    this.serverModels = models;
+    this.serverModels = models2;
     this.editor = editor;
     this.pipelineState = pipelineState;
+    this.control = control;
     if (!pipelineState) this.editRequested = false;
     if (this.saveInProgress) {
-      this.acceptSaveReport(models, editor, pipelineState);
+      this.acceptSaveReport(models2, editor, pipelineState);
     } else if (this.editMode) {
       const draftInvalidated = editor?.configurationId !== this.draftConfigurationId || pipelineState?.state !== "READY";
       if (draftInvalidated) {
@@ -1552,18 +1554,19 @@ var ModelsManager = class {
         this.editNotice = "The pipeline changed outside this editor. The unsaved draft was discarded.";
       }
     }
-    if (!this.editMode) this.models = models;
+    if (!this.editMode) this.models = models2;
     this.repaint();
   }
   repaint() {
     this.updatePicker();
     this.updateEditorControls();
     const nextSignature = JSON.stringify([
-      this.models,
+      this.models.map((model) => ({ ...model, inputPorts: model.inputPorts?.map(({ value, source, ...port2 }) => port2) })),
       this.editor?.modelGroups,
       this.editDisabledReason(),
       this.editMode,
       this.liveControlsDisabledReason(),
+      this.control?.pipelineInputVersion,
       this.promptPanels?.generation
     ]);
     if (nextSignature === this._lastModelsSignature) return;
@@ -1631,18 +1634,18 @@ var ModelsManager = class {
     this.editNotice = "";
     try {
       ctrlSend({ type: MODEL_EDIT_SESSION, active: true });
-    } catch (error) {
+    } catch (error2) {
       this.editRequested = false;
-      this.showControlError(error.message);
+      this.showControlError(error2.message);
     }
     this.updateEditorControls();
   }
-  acceptEditSession({ active, error }) {
+  acceptEditSession({ active, error: error2 }) {
     if (!this.editRequested) return;
     this.editRequested = false;
     if (!active || !this.pipelineState || this.pipelineState.state !== "READY") {
       if (active) this.releaseEditSession();
-      this.showControlError(error || "Stop the pipeline before editing models.");
+      this.showControlError(error2 || "Stop the pipeline before editing models.");
       return;
     }
     this.editMode = true;
@@ -1652,12 +1655,12 @@ var ModelsManager = class {
     this.models = structuredClone(this.serverModels);
     this.repaint();
   }
-  showControlError(message) {
+  showControlError(message2) {
     if (this.saveInProgress) {
-      this.failSave(message);
+      this.failSave(message2);
       return;
     }
-    this.editNotice = message;
+    this.editNotice = message2;
     this.updateEditorControls();
   }
   discardEdits() {
@@ -1673,8 +1676,8 @@ var ModelsManager = class {
     if (!this.pipelineState) return;
     try {
       ctrlSend({ type: MODEL_EDIT_SESSION, active: false });
-    } catch (error) {
-      this.editNotice = error.message;
+    } catch (error2) {
+      this.editNotice = error2.message;
     }
   }
   saveEdits() {
@@ -1705,25 +1708,25 @@ var ModelsManager = class {
     try {
       ctrlSend({ type: "model_edit", ...change, configurationId: this.editor.configurationId });
       this.saveTimeout = setTimeout(() => this.failSave("The server did not confirm the save. Reconnect and check the model list before retrying."), MODEL_EDIT_ACK_TIMEOUT_MS);
-    } catch (error) {
-      this.failSave(error.message);
+    } catch (error2) {
+      this.failSave(error2.message);
     }
     this.updateEditorControls();
   }
-  acceptSaveReport(models, editor, state) {
-    if (!this.pendingModelEdit || state?.busy || state?.pending) return;
-    if (!state || state.state !== "READY" || state.error) {
-      this.failSave(state?.error || "The pipeline is no longer stopped.");
+  acceptSaveReport(models2, editor, state2) {
+    if (!this.pendingModelEdit || state2?.busy || state2?.pending) return;
+    if (!state2 || state2.state !== "READY" || state2.error) {
+      this.failSave(state2?.error || "The pipeline is no longer stopped.");
       return;
     }
     if (editor?.configurationId === this.pendingModelEdit.configurationId) return;
-    if (editor?.configurationId !== this.pendingModelEdit.configurationId + 1 || !this.savedEditMatchesReport(models)) {
+    if (editor?.configurationId !== this.pendingModelEdit.configurationId + 1 || !this.savedEditMatchesReport(models2)) {
       this.failSave("The pipeline changed in another client.");
       return;
     }
     clearTimeout(this.saveTimeout);
     if (this.pendingModelEdit.draftName) {
-      const added = models.find((model) => model.modelGroup === this.pendingModelEdit.change.modelGroup && !this.pendingModelEdit.modelNames.includes(model.element_name));
+      const added = models2.find((model) => model.modelGroup === this.pendingModelEdit.change.modelGroup && !this.pendingModelEdit.modelNames.includes(model.element_name));
       if (!added) {
         this.failSave("The added model could not be identified.");
         return;
@@ -1734,9 +1737,9 @@ var ModelsManager = class {
     this.remainingModelEdits.shift();
     this.sendNextEdit();
   }
-  savedEditMatchesReport(models) {
+  savedEditMatchesReport(models2) {
     const { change, modelNames } = this.pendingModelEdit;
-    const groupModels = models.filter((model) => model.modelGroup === change.modelGroup);
+    const groupModels = models2.filter((model) => model.modelGroup === change.modelGroup);
     const expectedNames = [...modelNames];
     const targetIndex = expectedNames.indexOf(change.name);
     if (change.action === "add") {
@@ -1754,11 +1757,11 @@ var ModelsManager = class {
     }
     return JSON.stringify(expectedNames) === JSON.stringify(groupModels.map((model) => model.element_name));
   }
-  failSave(message) {
+  failSave(message2) {
     clearTimeout(this.saveTimeout);
     this.pendingModelEdit = null;
     this.saveInProgress = false;
-    this.editNotice = `Save stopped: ${message} Showing the server model list; earlier saved changes may have applied.`;
+    this.editNotice = `Save stopped: ${message2} Showing the server model list; earlier saved changes may have applied.`;
     this.discardEdits();
   }
   appendInsertionButton(modelGroup, position) {
@@ -1787,11 +1790,11 @@ var ModelsManager = class {
   editDisabledReason() {
     if (this.editRequested) return "Requesting permission to edit the pipeline\u2026";
     if (this.saveInProgress) return "Saving pipeline edits\u2026";
-    const state = this.pipelineState;
-    if (!state) return "Reconnect to the pipeline to edit models.";
-    const serverCommandBlocksEditing = state.busy && !this.editMode;
-    if (serverCommandBlocksEditing || state.pending) return "Wait for the current pipeline change to finish.";
-    if (state.state !== "READY") return "Stop the pipeline to add, replace, remove or reorder models.";
+    const state2 = this.pipelineState;
+    if (!state2) return "Reconnect to the pipeline to edit models.";
+    const serverCommandBlocksEditing = state2.busy && !this.editMode;
+    if (serverCommandBlocksEditing || state2.pending) return "Wait for the current pipeline change to finish.";
+    if (state2.state !== "READY") return "Stop the pipeline to add, replace, remove or reorder models.";
     if (!this.editor?.modelGroups?.length) return "This pipeline has no editable model group.";
     return "";
   }
@@ -1855,16 +1858,16 @@ var ModelsManager = class {
       hint.textContent = reason || (staleSelection ? "The model list changed. Close this dialog and select again." : this.pickerRequest?.action === "replace" ? "Replace reloads the selected JSON and clears this model\u2019s input connections, including for the same file." : "Only OpChains with model files already installed on the server are listed.");
     }
   }
-  updateDisabledTooltip(anchorId, tooltipId, button2, message) {
+  updateDisabledTooltip(anchorId, tooltipId, button2, message2) {
     const anchor = document.getElementById(anchorId);
     const tooltip = document.getElementById(tooltipId);
     if (!anchor || !tooltip || !button2) return;
-    tooltip.textContent = message;
-    anchor.classList.toggle("has-tooltip", Boolean(message));
-    anchor.tabIndex = message ? 0 : -1;
+    tooltip.textContent = message2;
+    anchor.classList.toggle("has-tooltip", Boolean(message2));
+    anchor.tabIndex = message2 ? 0 : -1;
     anchor.setAttribute("aria-label", button2.getAttribute("aria-label"));
     anchor.setAttribute("aria-describedby", tooltipId);
-    if (message) button2.title = "";
+    if (message2) button2.title = "";
   }
   submitEdit(change) {
     if (!this.editMode || this.editDisabledReason() || !this.editor.modelGroups.some((group) => group.id === change.modelGroup)) {
@@ -1937,8 +1940,8 @@ var ModelsManager = class {
     this.dialog.showModal();
     try {
       ctrlSend({ type: "refresh_available_opchains" });
-    } catch (error) {
-      document.getElementById("modelPickerHint").textContent = error.message;
+    } catch (error2) {
+      document.getElementById("modelPickerHint").textContent = error2.message;
       this.modelPickerSaveButton.disabled = true;
     }
   }
@@ -1964,17 +1967,17 @@ var ModelsManager = class {
     }
     if (availableOpChains.some((opChain) => opChain.path === selection)) this.modelChoice.value = selection;
   }
-  appendEditControls(item, model, models) {
+  appendEditControls(item, model, models2) {
     const toolbar = document.createElement("div");
     toolbar.className = "model-edit-actions";
-    const modelGroupModels = models.filter((candidate) => candidate.modelGroup === model.modelGroup);
+    const modelGroupModels = models2.filter((candidate) => candidate.modelGroup === model.modelGroup);
     const position = modelGroupModels.indexOf(model);
     const modelLabel = resolveModelLabels(model).fullLabel;
-    const addButton2 = (label, text2, action, limitation = "") => {
+    const addButton2 = (label, text3, action, limitation = "") => {
       const button2 = document.createElement("button");
       button2.type = "button";
       button2.className = "control-button";
-      button2.textContent = text2;
+      button2.textContent = text3;
       button2.setAttribute("aria-label", `${label} ${modelLabel}`);
       button2.setAttribute("aria-describedby", "modelEditHint");
       button2.addEventListener("click", action);
@@ -2013,10 +2016,10 @@ var ModelsManager = class {
     remove.appendChild(icon2);
     item.appendChild(toolbar);
     if (model.modelGroup && model.connected === false) {
-      const error = document.createElement("p");
-      error.className = "model-link-error wfr-txt-body--sm";
-      error.textContent = "Links incomplete. Edit this model group to reconnect its models.";
-      item.appendChild(error);
+      const error2 = document.createElement("p");
+      error2.className = "model-link-error wfr-txt-body--sm";
+      error2.textContent = "Links incomplete. Edit this model group to reconnect its models.";
+      item.appendChild(error2);
     }
   }
   clearDropTarget() {
@@ -2051,8 +2054,8 @@ var ModelsManager = class {
     this.dragPreview = preview;
     return preview;
   }
-  bindModelDropTarget(element, modelGroup, boundaryAt) {
-    element.addEventListener("dragover", (event) => {
+  bindModelDropTarget(element2, modelGroup, boundaryAt) {
+    element2.addEventListener("dragover", (event) => {
       this.clearDropTarget();
       const boundary = boundaryAt(event);
       if (this.dropDestination(modelGroup, boundary) === null) return;
@@ -2060,7 +2063,7 @@ var ModelsManager = class {
       event.dataTransfer.dropEffect = "move";
       this.showDropTarget(modelGroup, boundary);
     });
-    element.addEventListener("drop", (event) => {
+    element2.addEventListener("drop", (event) => {
       event.preventDefault();
       const destination = this.dropDestination(modelGroup, boundaryAt(event));
       this.clearDragPreview();
@@ -2103,13 +2106,13 @@ var ModelsManager = class {
       if (!item.contains(event.relatedTarget)) this.clearDropTarget();
     });
   }
-  updateDependencyInfo(info, model, models) {
+  updateDependencyInfo(info, model, models2) {
     if (!info) return;
     const requiredInputs = inputs(model.requiredInputs);
-    const descriptions = dependencyProviderTasks(model, models);
+    const descriptions = dependencyProviderTasks(model, models2);
     const items = descriptions.length ? descriptions : ["No input connected"];
     info.setAttribute("aria-label", `Depends on: ${items.join(", ")}`);
-    const inactiveSource = model.active === true && models.some((candidate) => candidate.element_name !== model.element_name && candidate.active === false && outputs(candidate.providedOutputs).some((output) => requiredInputs.some((input) => input.producerId && input.producerId === output.producerId && input.payloadType === output.payloadType)));
+    const inactiveSource = model.active === true && models2.some((candidate) => candidate.element_name !== model.element_name && candidate.active === false && outputs(candidate.providedOutputs).some((output) => requiredInputs.some((input) => input.producerId && input.producerId === output.producerId && input.payloadType === output.payloadType)));
     info.classList.toggle("model-dependency-warning", inactiveSource);
     const list2 = info.querySelector("ul");
     list2.innerHTML = "";
@@ -2119,7 +2122,7 @@ var ModelsManager = class {
       list2.appendChild(entry);
     }
   }
-  createModelItem(model, models) {
+  createModelItem(model, models2) {
     const item = document.createElement("div");
     item.className = "model-item";
     item.classList.toggle("model-edit-mode", this.editMode);
@@ -2127,15 +2130,32 @@ var ModelsManager = class {
     item.setAttribute("data-model-element-name", model.element_name || "");
     item.classList.toggle("model-active", Boolean(model.active));
     const modelInfo = this.createModelInfo(model);
-    this.appendInputSelectors(modelInfo.querySelector(".model-copy"), item, model, models);
+    this.appendInputSelectors(modelInfo.querySelector(".model-copy"), item, model, models2);
     const modelActions = document.createElement("div");
     modelActions.className = "model-actions";
     if (inputs(model.requiredInputs).length) {
-      modelActions.appendChild(this.createDependencyInfo(model, models));
+      modelActions.appendChild(this.createDependencyInfo(model, models2));
     }
     modelActions.appendChild(this.createModelToggle(model, item));
+    const roi = model.inputPorts?.find((port2) => port2.port === "roi");
+    if (roi) {
+      const button2 = document.createElement("button");
+      button2.type = "button";
+      button2.className = "control-button model-roi-button";
+      button2.textContent = "ROI\u2026";
+      const path = JSON.stringify(roi.target?.elementPath || []);
+      button2.setAttribute("data-roi-target", path);
+      button2.setAttribute("aria-controls", "roiEditor");
+      button2.setAttribute("aria-label", `Edit ROI for ${resolveModelLabels(model).fullLabel} ${path}`);
+      button2.disabled = !this.pipelineState || this.editMode || this.editor?.editing || !roi.supported || roi.version !== "1.0.0" || this.control?.pipelineInputVersion !== "1.0.0";
+      button2.title = button2.disabled ? "ROI control unavailable; connect to a supporting server outside pipeline edit mode." : "Edit inference region";
+      button2.addEventListener("click", () => window.dispatchEvent(new CustomEvent("roi-editor-open", {
+        detail: { target: roi.target, label: resolveModelLabels(model).fullLabel, opener: button2 }
+      })));
+      modelActions.appendChild(button2);
+    }
     item.append(modelInfo, modelActions);
-    this.appendEditControls(item, model, models);
+    this.appendEditControls(item, model, models2);
     this.promptPanels?.mount(item, model, this.liveControlsDisabledReason());
     return item;
   }
@@ -2159,7 +2179,7 @@ var ModelsManager = class {
     modelInfo.appendChild(modelCopy);
     return modelInfo;
   }
-  appendInputSelectors(modelCopy, item, model, models) {
+  appendInputSelectors(modelCopy, item, model, models2) {
     const modelLabels = resolveModelLabels(model);
     const requiredInputs = inputs(model.requiredInputs);
     const inputSelectors = /* @__PURE__ */ new Map();
@@ -2172,15 +2192,15 @@ var ModelsManager = class {
       select.disabled = Boolean(this.liveControlsDisabledReason());
       select.title = this.liveControlsDisabledReason();
       select.setAttribute("aria-label", `Input source for ${modelLabels.fullLabel}, ${input.consumerId}/${input.inputId}, ${input.payloadType}`);
-      const addOption = (id, text2, disabled = false) => {
+      const addOption = (id, text3, disabled = false) => {
         const option = document.createElement("option");
         option.value = id;
-        option.textContent = text2;
+        option.textContent = text3;
         option.disabled = disabled;
         select.appendChild(option);
       };
       addOption("", "Not connected");
-      const candidates = models.filter((candidate) => candidate.element_name !== model.element_name).flatMap((candidate) => outputs(candidate.providedOutputs).filter((output) => output.producerId && output.payloadType === input.payloadType && outputs(model.availableInputs).some((upstream) => upstream.payloadType === output.payloadType && upstream.producerId === output.producerId)).map((output) => ({ ...output, label: resolveModelLabels(candidate).fullLabel })));
+      const candidates = models2.filter((candidate) => candidate.element_name !== model.element_name).flatMap((candidate) => outputs(candidate.providedOutputs).filter((output) => output.producerId && output.payloadType === input.payloadType && outputs(model.availableInputs).some((upstream) => upstream.payloadType === output.payloadType && upstream.producerId === output.producerId)).map((output) => ({ ...output, label: resolveModelLabels(candidate).fullLabel })));
       const counts = /* @__PURE__ */ new Map();
       for (const candidate of candidates) {
         counts.set(candidate.producerId, (counts.get(candidate.producerId) || 0) + 1);
@@ -2210,18 +2230,18 @@ var ModelsManager = class {
           this.updateDependencyInfo(
             item.querySelector(".model-dependency-info"),
             { ...model, requiredInputs: bindings },
-            models
+            models2
           );
-        } catch (error) {
+        } catch (error2) {
           select.value = input.producerId;
-          console.error("Error connecting model input:", error);
+          console.error("Error connecting model input:", error2);
         }
       });
       label.appendChild(select);
       modelCopy.appendChild(label);
     }
   }
-  createDependencyInfo(model, models) {
+  createDependencyInfo(model, models2) {
     const dependencyInfo = document.createElement("div");
     dependencyInfo.className = "model-dependency-info";
     dependencyInfo.setAttribute("tabindex", "0");
@@ -2239,7 +2259,7 @@ var ModelsManager = class {
     const dependencyList = document.createElement("ul");
     dependencyPopup.appendChild(dependencyList);
     dependencyInfo.append(dependencyIcon, dependencyPopup);
-    this.updateDependencyInfo(dependencyInfo, model, models);
+    this.updateDependencyInfo(dependencyInfo, model, models2);
     return dependencyInfo;
   }
   createModelToggle(model, item) {
@@ -2284,8 +2304,8 @@ var ModelsManager = class {
     item.classList.toggle("model-active", shouldBeActive);
     try {
       ctrlSend({ type: "model_toggle", name: model.element_name });
-    } catch (error) {
-      console.error("Error toggling model:", error);
+    } catch (error2) {
+      console.error("Error toggling model:", error2);
       model.active = previousActive;
       toggle.checked = previousActive;
       item.classList.toggle("model-active", previousActive);
@@ -2297,6 +2317,544 @@ var ModelsManager = class {
   }
 };
 var modelsManager = new ModelsManager();
+
+// generated/open_perception_kit/ts/dist/open_perception_kit/fb/open-perception-kit/metadata/classification-kind.js
+var ClassificationKind;
+(function(ClassificationKind2) {
+  ClassificationKind2[ClassificationKind2["Unspecified"] = 0] = "Unspecified";
+  ClassificationKind2[ClassificationKind2["Categorical"] = 1] = "Categorical";
+  ClassificationKind2[ClassificationKind2["RecognizedText"] = 2] = "RecognizedText";
+})(ClassificationKind || (ClassificationKind = {}));
+
+// development/web/src/classification-results.js
+var validProbability = (value) => typeof value === "number" && Number.isFinite(value) && value >= 0 && value <= 1;
+var validClassificationContext = (value) => value.subjectUuid == null || value.subject?.valid === true;
+var validEmptyClassification = (value) => validClassificationContext(value) && (value.kind === ClassificationKind.Categorical && Boolean(value.labelSet) || value.kind === ClassificationKind.RecognizedText && !value.labelSet);
+function validCandidate(classification, candidate) {
+  if (!candidate || candidate.confidence != null && !validProbability(candidate.confidence)) return false;
+  if (classification.kind === ClassificationKind.Categorical)
+    return Boolean(classification.labelSet) && Number.isInteger(candidate.classId) && candidate.classId >= 0;
+  if (classification.kind === ClassificationKind.RecognizedText)
+    return !classification.labelSet && candidate.classId == null;
+  return false;
+}
+function presenceOutcome(data) {
+  const result = data?.result;
+  if (!result || typeof result.personPresent !== "boolean") return null;
+  if (result.yesScore == null && result.noScore == null) return result.personPresent;
+  return Number.isFinite(result.yesScore) && Number.isFinite(result.noScore) ? result.personPresent : null;
+}
+function contactOutcome(data) {
+  const result = data?.result;
+  if (!result || typeof result.inContact !== "boolean" || result.confidence != null && !validProbability(result.confidence)) return null;
+  return result.inContact;
+}
+
+// development/web/src/gaze-results.js
+function validGaze(data) {
+  return Boolean(data?.angles) && Number.isFinite(data.angles.yawDegrees) && Number.isFinite(data.angles.pitchDegrees) && (data.confidence == null || validProbability(data.confidence));
+}
+function wrapDegrees(value) {
+  const angle = value % 360;
+  return angle > 180 ? angle - 360 : angle < -180 ? angle + 360 : angle;
+}
+
+// development/web/src/overlay-drawing.js
+function createCoordinateMapper({ canvasWidth, canvasHeight, videoWidth, videoHeight, perception }) {
+  const frame = findVideoFrame(perception);
+  const sourceWidth = positiveNumber(frame?.originalWidth) || positiveNumber(videoWidth) || canvasWidth;
+  const sourceHeight = positiveNumber(frame?.originalHeight) || positiveNumber(videoHeight) || canvasHeight;
+  const display = calculateContainedRect(canvasWidth, canvasHeight, positiveNumber(videoWidth) || sourceWidth, positiveNumber(videoHeight) || sourceHeight);
+  const scaleX = display.width / sourceWidth;
+  const scaleY = display.height / sourceHeight;
+  return {
+    sourceWidth,
+    sourceHeight,
+    display,
+    point(x, y, basis) {
+      return {
+        x: display.x + Number(x || 0) * (positiveNumber(basis?.frameWidth) ? display.width / basis.frameWidth : scaleX),
+        y: display.y + Number(y || 0) * (positiveNumber(basis?.frameHeight) ? display.height / basis.frameHeight : scaleY)
+      };
+    },
+    lengthX(value) {
+      return Number(value || 0) * scaleX;
+    },
+    lengthY(value) {
+      return Number(value || 0) * scaleY;
+    },
+    rect(rect) {
+      if (rect.spatialValid === false) return null;
+      const origin = this.point(rect.x, rect.y, rect);
+      return {
+        x: origin.x,
+        y: origin.y,
+        width: positiveNumber(rect.frameWidth) ? rect.width * display.width / rect.frameWidth : this.lengthX(rect.width ?? rect.w),
+        height: positiveNumber(rect.frameHeight) ? rect.height * display.height / rect.frameHeight : this.lengthY(rect.height ?? rect.h)
+      };
+    }
+  };
+}
+function calculateContainedRect(canvasWidth, canvasHeight, videoWidth, videoHeight) {
+  if (!positiveNumber(videoWidth) || !positiveNumber(videoHeight)) {
+    return { x: 0, y: 0, width: canvasWidth, height: canvasHeight };
+  }
+  const canvasRatio = canvasWidth / canvasHeight;
+  const videoRatio = videoWidth / videoHeight;
+  if (canvasRatio > videoRatio) {
+    const height2 = canvasHeight;
+    const width2 = height2 * videoRatio;
+    return { x: (canvasWidth - width2) / 2, y: 0, width: width2, height: height2 };
+  }
+  const width = canvasWidth;
+  const height = width / videoRatio;
+  return { x: 0, y: (canvasHeight - height) / 2, width, height };
+}
+function findVideoFrame(perception) {
+  for (const layer2 of perception?.layers || []) {
+    for (const detection of layer2.detections || []) {
+      if (detection?.type === "VideoFrame" && detection.data) {
+        return detection.data;
+      }
+    }
+  }
+  return null;
+}
+function drawObjectBox(ctx, rect, mapper, color) {
+  const box = mapper.rect(rect);
+  if (!box || box.width <= 0 || box.height <= 0) {
+    return;
+  }
+  ctx.save();
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 2;
+  ctx.strokeRect(box.x, box.y, box.width, box.height);
+  const label = rect.displayText || rect.label || rect.text || confidenceLabel(rect.confidence);
+  if (label) {
+    drawTextChip(ctx, label, box.x, Math.max(2, box.y - 22), 13, color);
+  }
+  ctx.restore();
+}
+function drawFace(ctx, rect, mapper, color) {
+  const box = mapper.rect(rect);
+  if (!box) return;
+  const cx = box.x + box.width / 2;
+  const cy = box.y + box.height / 2;
+  const radius = Math.abs(box.width) / 2;
+  ctx.save();
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.restore();
+}
+function drawClassification(ctx, classification, display, color, heading, alignRight = false, bottomOffset = 0) {
+  const candidates = Array.isArray(classification?.candidates) ? classification.candidates : [];
+  if (candidates.length === 0) {
+    return 0;
+  }
+  const fontSize = 14;
+  const lineHeight = fontSize * 1.5;
+  const padding = 10;
+  const startY = display.y + display.height - bottomOffset - candidates.length * lineHeight - 2 * padding;
+  const textX = classificationTextX(display, padding, alignRight);
+  if (heading) {
+    drawTextChip(
+      ctx,
+      heading,
+      textX,
+      Math.max(display.y + padding, startY - lineHeight),
+      fontSize,
+      color,
+      alignRight
+    );
+  }
+  candidates.forEach((candidate, index) => {
+    if (!validCandidate(classification, candidate)) return;
+    const score = candidate.confidence == null ? "" : ` (${(candidate.confidence * 100).toFixed(1)}%)`;
+    const text3 = `#${index + 1}: ${candidate.text || (candidate.classId ?? "")}${score}`;
+    drawTextChip(
+      ctx,
+      text3,
+      textX,
+      startY + index * lineHeight,
+      fontSize,
+      color,
+      alignRight
+    );
+  });
+  return classificationPanelHeight(candidates.length, heading);
+}
+function classificationHeading(layer2) {
+  return layer2?.producer?.implementation || "";
+}
+function classificationTextX(display, padding, alignRight) {
+  if (!alignRight) {
+    return display.x + padding;
+  }
+  return display.x + display.width - padding;
+}
+function classificationPanelHeight(candidateCount, heading) {
+  const fontSize = 14;
+  const lineHeight = fontSize * 1.5;
+  const padding = 10;
+  return candidateCount * lineHeight + (heading ? lineHeight : 0) + 2 * padding;
+}
+function drawPersonClassification(ctx, personClassification, display, now, color, fullDisplay) {
+  const isPerson = presenceOutcome(personClassification);
+  if (!display || display.width <= 0 || display.height <= 0 || now % 1e3 >= 800 || isPerson === null) {
+    return;
+  }
+  const label = isPerson ? "PERSON" : "NON-PERSON";
+  const fontSize = Math.max(28, Math.min(64, display.width / 12));
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(display.x, display.y, display.width, display.height);
+  ctx.clip();
+  if (display.x !== fullDisplay.x || display.y !== fullDisplay.y || display.width !== fullDisplay.width || display.height !== fullDisplay.height) {
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 2;
+    ctx.strokeRect(display.x, display.y, display.width, display.height);
+  }
+  ctx.font = `700 ${fontSize}px monospace`;
+  const metrics = ctx.measureText(label);
+  const fittedSize = Math.min(fontSize, fontSize * (display.width - 8) / metrics.width, display.height - 4);
+  if (fittedSize >= 1) {
+    ctx.font = `${fittedSize}px monospace`;
+    const x = display.x + (display.width - ctx.measureText(label).width - 8) / 2;
+    const y = display.y + (display.height - fittedSize - 4) / 2;
+    drawTextChip(ctx, label, x, y, fittedSize, color);
+  }
+  ctx.restore();
+}
+function drawTrackTrace(ctx, trace, mapper, color) {
+  const points = Array.isArray(trace?.points) ? trace.points : [];
+  if (trace.trackingValid !== true || trace.spatialValid === false || points.length < 2) {
+    return;
+  }
+  const segments = points.length - 1;
+  for (let i = 0; i < segments; i += 1) {
+    if (!points[i] || !points[i + 1]) continue;
+    const from = mapper.point(points[i].x, points[i].y, trace);
+    const to = mapper.point(points[i + 1].x, points[i + 1].y, trace);
+    const alpha = 0.35 + 0.65 * ((i + 1) / segments);
+    drawArrow(ctx, from, to, hexToRgba(color, alpha), 4, 0);
+  }
+}
+function drawGazeVector(ctx, gaze, parent, mapper, color) {
+  if (!validGaze(gaze)) return;
+  const yawDegrees = wrapDegrees(gaze.angles.yawDegrees);
+  const pitchDegrees = wrapDegrees(gaze.angles.pitchDegrees);
+  if (nearZero(yawDegrees) && nearZero(pitchDegrees)) return;
+  const parentBox = mapper.rect(parent);
+  if (!parentBox) return;
+  const start = { x: parentBox.x + parentBox.width / 2, y: parentBox.y + parentBox.height / 2 };
+  drawArrow(ctx, start, gazeEndpoint(start, yawDegrees, pitchDegrees, 120), color, 3, 10);
+}
+function drawCameraContactMarker(ctx, classification, face, mapper, color) {
+  const hasContact = contactOutcome(classification);
+  if (hasContact === null || !face) {
+    return;
+  }
+  const box = mapper.rect(face);
+  if (!box) return;
+  const cx = box.x + box.width / 2;
+  const cy = box.y + box.height / 2;
+  const radiusBase = Math.min(Math.abs(box.width), Math.abs(box.height)) * 0.5;
+  const radius = hasContact ? clamp(radiusBase * 0.65, 18, 80) : clamp(radiusBase * 1.15, 28, 140);
+  ctx.save();
+  ctx.strokeStyle = color;
+  ctx.fillStyle = color;
+  ctx.lineWidth = hasContact ? 5 : 8;
+  ctx.setLineDash(hasContact ? [] : [6, 4]);
+  ctx.beginPath();
+  ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(cx, cy, hasContact ? 5 : 7, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+}
+function drawTextChip(ctx, text3, x, y, fontSize, color = "#ffffff", alignRight = false) {
+  ctx.save();
+  ctx.font = `${fontSize}px monospace`;
+  ctx.textBaseline = "top";
+  const paddingX = 4;
+  const paddingY = 2;
+  const metrics = ctx.measureText(text3);
+  const width = metrics.width + paddingX * 2;
+  const height = fontSize + paddingY * 2;
+  const drawX = alignRight ? x - width : x;
+  ctx.fillStyle = "rgba(0, 0, 0, 0.78)";
+  ctx.fillRect(drawX, y, width, height);
+  ctx.fillStyle = color;
+  ctx.fillText(text3, drawX + paddingX, y + paddingY);
+  ctx.restore();
+}
+function drawArrow(ctx, from, to, color, width = 3, headSize = 10) {
+  ctx.save();
+  ctx.strokeStyle = color;
+  ctx.fillStyle = color;
+  ctx.lineWidth = width;
+  ctx.lineCap = "round";
+  ctx.beginPath();
+  ctx.moveTo(from.x, from.y);
+  ctx.lineTo(to.x, to.y);
+  ctx.stroke();
+  if (headSize > 0) {
+    const angle = Math.atan2(to.y - from.y, to.x - from.x);
+    ctx.beginPath();
+    ctx.moveTo(to.x, to.y);
+    ctx.lineTo(to.x - headSize * Math.cos(angle - Math.PI / 6), to.y - headSize * Math.sin(angle - Math.PI / 6));
+    ctx.lineTo(to.x - headSize * Math.cos(angle + Math.PI / 6), to.y - headSize * Math.sin(angle + Math.PI / 6));
+    ctx.closePath();
+    ctx.fill();
+  }
+  ctx.restore();
+}
+function gazeEndpoint(start, yawDeg, pitchDeg, lengthPx) {
+  const yaw = wrapDegrees(yawDeg) * Math.PI / 180;
+  const pitch = wrapDegrees(pitchDeg) * Math.PI / 180;
+  return {
+    x: start.x - Math.sin(yaw) * Math.cos(pitch) * lengthPx,
+    y: start.y - Math.sin(pitch) * lengthPx
+  };
+}
+function confidenceLabel(confidence) {
+  return Number.isFinite(confidence) ? `${(confidence * 100).toFixed(1)}%` : "";
+}
+function positiveNumber(value) {
+  return Number.isFinite(Number(value)) && Number(value) > 0 ? Number(value) : 0;
+}
+function nearZero(value) {
+  return Number(value) < 0.1 && Number(value) > -0.1;
+}
+function clamp(value, min, max) {
+  return Math.min(max, Math.max(min, value));
+}
+function hexToRgba(hex, alpha) {
+  const clean = hex.replace("#", "");
+  const r = parseInt(clean.slice(0, 2), 16);
+  const g = parseInt(clean.slice(2, 4), 16);
+  const b = parseInt(clean.slice(4, 6), 16);
+  return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+}
+
+// development/web/src/roi-geometry.js
+var ROI_FIELDS = ["x", "y", "width", "height"];
+var validSourceSize = (source) => Number.isInteger(source?.width) && source.width > 0 && source.width <= 4294967295 && Number.isInteger(source?.height) && source.height > 0 && source.height <= 4294967295;
+function roiErrors(value, source = null) {
+  if (value === null) return {};
+  if (!value || typeof value !== "object" || Array.isArray(value)) return { width: "Enter a rectangle or choose Full frame." };
+  const errors = {};
+  const pixels = value.units === "pixels";
+  if (Object.keys(value).some((key) => ![...ROI_FIELDS, "units"].includes(key)) || value.units !== void 0 && !["normalized", "pixels"].includes(value.units)) {
+    return { width: "Unsupported ROI fields or units." };
+  }
+  for (const key of ROI_FIELDS) {
+    const number2 = value[key];
+    const extent = key === "width" || key === "height";
+    if (!Number.isFinite(number2) || pixels && !Number.isInteger(number2))
+      errors[key] = pixels ? "Enter an integer number of source pixels." : "Enter a finite number.";
+    else if (number2 < 0 || extent && number2 === 0)
+      errors[key] = extent ? "Extent must be greater than zero." : "Coordinate must not be negative.";
+  }
+  const limits = pixels ? source || { width: 4294967295, height: 4294967295 } : { width: 1, height: 1 };
+  for (const [origin, extent] of [["x", "width"], ["y", "height"]]) {
+    if (errors[origin] || errors[extent]) continue;
+    if (value[origin] >= limits[extent]) errors[origin] = "Coordinate must be inside the source image.";
+    if (value[origin] + value[extent] > limits[extent]) errors[extent] = "Rectangle must fit inside the source image.";
+    if (!pixels && source && Math.round((value[origin] + value[extent]) * source[extent]) <= Math.round(value[origin] * source[extent]))
+      errors[extent] = "Region must cover at least one source pixel.";
+  }
+  return errors;
+}
+function roiPixels(value, source) {
+  if (!validSourceSize(source) || Object.keys(roiErrors(value, source)).length) return null;
+  if (value === null) return { x: 0, y: 0, width: source.width, height: source.height };
+  if (value.units === "pixels") return Object.fromEntries(ROI_FIELDS.map((key) => [key, value[key]]));
+  const x = Math.round(value.x * source.width), y = Math.round(value.y * source.height);
+  return {
+    x,
+    y,
+    width: Math.round((value.x + value.width) * source.width) - x,
+    height: Math.round((value.y + value.height) * source.height) - y
+  };
+}
+function pixelsToRoi(rect, units, source) {
+  if (units === "pixels") return { ...rect, units };
+  const x = rect.x / source.width, y = rect.y / source.height;
+  return {
+    x,
+    y,
+    width: (rect.x + rect.width) / source.width - x,
+    height: (rect.y + rect.height) / source.height - y
+  };
+}
+function roiKey(value) {
+  return value === null ? "null" : JSON.stringify([value?.units || "normalized", ...ROI_FIELDS.map((key) => value?.[key])]);
+}
+function pointerPosition(clientX, clientY, bounds, cssWidth, cssHeight, videoWidth, videoHeight, source, mirrorX = false) {
+  if (![bounds.width, bounds.height, cssWidth, cssHeight, videoWidth, videoHeight].every((value) => Number.isFinite(value) && value > 0) || !validSourceSize(source)) return null;
+  const display = calculateContainedRect(cssWidth, cssHeight, videoWidth, videoHeight);
+  let x = (clientX - bounds.left) * cssWidth / bounds.width;
+  if (mirrorX) x = cssWidth - x;
+  const y = (clientY - bounds.top) * cssHeight / bounds.height;
+  const sourceX = (x - display.x) * source.width / display.width;
+  const sourceY = (y - display.y) * source.height / display.height;
+  return {
+    x: Math.max(0, Math.min(source.width, sourceX)),
+    y: Math.max(0, Math.min(source.height, sourceY)),
+    cssX: x,
+    cssY: y,
+    inside: sourceX >= 0 && sourceY >= 0 && sourceX <= source.width && sourceY <= source.height
+  };
+}
+function dragRegion(mode, start, end, base, source) {
+  const clamp3 = (value, max) => Math.max(0, Math.min(max, Math.round(value)));
+  if (mode === "move") return {
+    ...base,
+    x: clamp3(base.x + end.x - start.x, source.width - base.width),
+    y: clamp3(base.y + end.y - start.y, source.height - base.height)
+  };
+  let left = mode === "draw" ? clamp3(start.x, source.width) : base.x;
+  let top = mode === "draw" ? clamp3(start.y, source.height) : base.y;
+  let right = mode === "draw" ? clamp3(end.x, source.width) : base.x + base.width;
+  let bottom = mode === "draw" ? clamp3(end.y, source.height) : base.y + base.height;
+  if (mode !== "draw") {
+    if (mode.includes("w")) left = clamp3(base.x + end.x - start.x, source.width);
+    if (mode.includes("e")) right = clamp3(base.x + base.width + end.x - start.x, source.width);
+    if (mode.includes("n")) top = clamp3(base.y + end.y - start.y, source.height);
+    if (mode.includes("s")) bottom = clamp3(base.y + base.height + end.y - start.y, source.height);
+  }
+  return { x: Math.min(left, right), y: Math.min(top, bottom), width: Math.abs(right - left), height: Math.abs(bottom - top) };
+}
+function regionHandles(box) {
+  return [
+    ["nw", 0, 0],
+    ["n", 0.5, 0],
+    ["ne", 1, 0],
+    ["e", 1, 0.5],
+    ["se", 1, 1],
+    ["s", 0.5, 1],
+    ["sw", 0, 1],
+    ["w", 0, 0.5]
+  ].map(([mode, x, y]) => ({ mode, x: box.x + x * box.width, y: box.y + y * box.height }));
+}
+function hitRegion(point, box) {
+  if (!box) return "draw";
+  const handle = regionHandles(box).find((handle2) => Math.abs(handle2.x - point.cssX) <= 8 && Math.abs(handle2.y - point.cssY) <= 8);
+  if (handle) return handle.mode;
+  return point.cssX >= box.x && point.cssX <= box.x + box.width && point.cssY >= box.y && point.cssY <= box.y + box.height ? "move" : "draw";
+}
+
+// development/web/src/pipeline-input-client.js
+var INPUT_VERSION = "1.0.0";
+var targetKey = (target) => JSON.stringify([target?.port, target?.elementPath]);
+var validTarget = (target) => target?.port === "roi" && Array.isArray(target.elementPath) && Object.keys(target).every((key) => ["port", "elementPath"].includes(key)) && target.elementPath.length > 0 && target.elementPath.length <= 16 && target.elementPath.every((name) => typeof name === "string" && name.length > 0 && [...name].length <= 128 && !/[\x00-\x1f\x7f]/.test(name));
+var InputRequestError = class extends Error {
+  constructor(code, message2, outcomeUnknown = false) {
+    super(message2);
+    this.code = code;
+    this.outcomeUnknown = outcomeUnknown;
+  }
+};
+var PipelineInputClient = class {
+  constructor({
+    timeoutMs = 1e4,
+    setTimer = (callback, delay) => globalThis.setTimeout(callback, delay),
+    clearTimer = (timer) => globalThis.clearTimeout(timer)
+  } = {}) {
+    Object.assign(this, { timeoutMs, setTimer, clearTimer });
+    this.pending = /* @__PURE__ */ new Map();
+    this.sequence = 0n;
+    this.supported = false;
+    this.socket = null;
+  }
+  bind(socket2) {
+    this.disconnect(this.socket);
+    this.socket = socket2;
+  }
+  disconnect(socket2) {
+    if (socket2 !== this.socket) return;
+    this.supported = false;
+    for (const entry of this.pending.values()) this.finish(
+      entry,
+      null,
+      new InputRequestError("disconnected", "Control disconnected. Read current state after reconnecting.", entry.sent && entry.request.operation === "set")
+    );
+    this.socket = null;
+  }
+  available() {
+    return this.supported && this.socket?.readyState === 1;
+  }
+  finish(entry, result, error2) {
+    if (!this.pending.delete(entry.request.requestId)) return;
+    this.clearTimer(entry.timer);
+    entry.signal?.removeEventListener("abort", entry.abort);
+    if (error2) entry.reject(error2);
+    else entry.resolve(result);
+  }
+  async request(input, { signal } = {}) {
+    if (!this.available()) throw new InputRequestError("unavailable", "Connect to a server supporting ROI inputs first.");
+    if (this.pending.size >= 8) throw new InputRequestError("busy", "Eight input requests are already pending.");
+    if (!validTarget(input.target) || !Number.isSafeInteger(input.configurationId) || input.configurationId < 0 || !["get", "set"].includes(input.operation) || input.operation === "get" && (Object.hasOwn(input, "value") || Object.hasOwn(input, "expectedSource")) || input.operation === "set" && (!Object.hasOwn(input, "value") || Object.keys(roiErrors(input.value)).length) || input.expectedSource !== void 0 && !validSourceSize(input.expectedSource) || input.value?.units === "pixels" && !validSourceSize(input.expectedSource)) {
+      throw new InputRequestError("invalid-request", "Invalid ROI input request.");
+    }
+    if (signal?.aborted) throw new InputRequestError("cancelled", "Input request cancelled.");
+    const request2 = {
+      type: "pipeline_input",
+      version: INPUT_VERSION,
+      requestId: `roi-${++this.sequence}`,
+      operation: input.operation,
+      configurationId: input.configurationId,
+      target: structuredClone(input.target),
+      ...input.operation === "set" ? { value: structuredClone(input.value) } : {},
+      ...input.expectedSource ? { expectedSource: { width: input.expectedSource.width, height: input.expectedSource.height } } : {}
+    };
+    const encoded = JSON.stringify(request2);
+    if (new TextEncoder().encode(encoded).length > 8192) throw new InputRequestError("invalid-request", "Input request exceeds 8192 bytes.");
+    return new Promise((resolve5, reject) => {
+      const entry = { request: request2, resolve: resolve5, reject, signal, sent: false };
+      entry.abort = () => this.finish(entry, null, new InputRequestError(
+        "cancelled",
+        "Request no longer tracked. Read current state before making further changes.",
+        entry.sent && request2.operation === "set"
+      ));
+      entry.timer = this.setTimer(() => this.finish(entry, null, new InputRequestError(
+        "timeout",
+        "No input reply received. Read current state before making further changes.",
+        request2.operation === "set"
+      )), this.timeoutMs);
+      this.pending.set(request2.requestId, entry);
+      signal?.addEventListener("abort", entry.abort, { once: true });
+      try {
+        entry.sent = true;
+        this.socket.send(encoded);
+      } catch {
+        this.finish(entry, null, new InputRequestError("send-failed", "Input delivery failed. Read current state after reconnecting.", request2.operation === "set"));
+      }
+    });
+  }
+  receive(result, socket2) {
+    if (result?.type !== "pipeline_input_result" || socket2 !== this.socket) return false;
+    const entry = this.pending.get(result.requestId);
+    if (!entry) return true;
+    const request2 = entry.request;
+    const fail = (message2) => this.finish(entry, null, new InputRequestError("invalid-response", message2, request2.operation === "set"));
+    const common = ["type", "version", "requestId", "operation", "configurationId", "target", "status"];
+    const allowed = [...common, ...result.status === "rejected" ? ["error"] : ["value", "source", "outputIdentity"]];
+    if (!validTarget(result.target) || Object.keys(result).some((key) => !allowed.includes(key)) || result.version !== INPUT_VERSION || result.operation !== request2.operation || result.configurationId !== request2.configurationId || targetKey(result.target) !== targetKey(request2.target)) {
+      fail("Input reply identity does not match the request. Read current state.");
+    } else if (result.status === "rejected" && typeof result.error?.code === "string" && /^[a-z][a-z-]{0,63}$/.test(result.error.code) && typeof result.error?.message === "string" && result.error.message.length > 0 && result.error.message.length <= 256 && Object.keys(result.error).every((key) => ["code", "message"].includes(key))) {
+      this.finish(entry, null, new InputRequestError(result.error.code, result.error.message));
+    } else if (result.status !== (request2.operation === "get" ? "snapshot" : "accepted") || !Object.hasOwn(result, "value") || Object.keys(roiErrors(result.value, result.source?.available ? result.source : null)).length || typeof result.source?.available !== "boolean" || result.source.available && !validSourceSize(result.source) || Object.keys(result.source).some((key) => !(result.source.available ? ["available", "width", "height"] : ["available"]).includes(key)) || !result.outputIdentity?.producerId || !result.outputIdentity?.inferId || typeof result.outputIdentity.producerId !== "string" || typeof result.outputIdentity.inferId !== "string" || Object.keys(result.outputIdentity).some((key) => !["producerId", "inferId"].includes(key))) {
+      fail("Invalid input reply. Read current state.");
+    } else this.finish(entry, result);
+    return true;
+  }
+};
 
 // development/web/src/control-messages.js
 function parseControlMessage(raw) {
@@ -2312,7 +2870,7 @@ function parseControlMessage(raw) {
   if (["prompt_capabilities", "prompt_ack", "prompt_error", "prompt_failure"].includes(data.type)) {
     return data.version === 1 ? { kind: "prompt", data } : null;
   }
-  if (["model_edit_session", "control_error"].includes(data.type)) {
+  if (["model_edit_session", "control_error", "pipeline_input_result"].includes(data.type)) {
     return { kind: "control", data };
   }
   if (data.type !== void 0) {
@@ -2320,13 +2878,13 @@ function parseControlMessage(raw) {
   }
   return { kind: "status", data };
 }
-function sendConnected(socket2, message, openState) {
+function sendConnected(socket2, message2, openState) {
   if (!socket2 || socket2.readyState !== openState) {
     return false;
   }
   try {
-    if (message.binaryPayload instanceof Uint8Array) {
-      const { binaryPayload, ...command } = message;
+    if (message2.binaryPayload instanceof Uint8Array) {
+      const { binaryPayload, ...command } = message2;
       const header = new TextEncoder().encode(JSON.stringify(command));
       if (header.length > 1024 || (socket2.bufferedAmount || 0) !== 0) {
         return false;
@@ -2335,7 +2893,7 @@ function sendConnected(socket2, message, openState) {
       new DataView(prefix.buffer).setUint32(0, header.length, true);
       socket2.send(new Blob([prefix, header, binaryPayload]));
     } else {
-      socket2.send(JSON.stringify(message));
+      socket2.send(JSON.stringify(message2));
     }
     return true;
   } catch {
@@ -2350,6 +2908,9 @@ var CTRL_PORT = window.OPK_CONFIG && window.OPK_CONFIG.ctrlPort || (location.por
 var CTRL_URL = `${CTRL_PROTO}://${CTRL_HOST}:${CTRL_PORT}/ws`;
 var MODEL_EDIT_SESSION = "model_edit_session";
 var ctrl = null;
+var inputClient = new PipelineInputClient();
+var requestPipelineInput = (request2, options) => inputClient.request(request2, options);
+var roiInputsAvailable = () => inputClient.available();
 var ctrlReconnectDelay = 1e3;
 var CTRL_RECONNECT_DELAY_MAX = 15e3;
 var CTRL_BACKOFF_FACTOR = 1.1;
@@ -2360,18 +2921,26 @@ function connectCtrl(manual = false) {
   if (manual) {
     ctrlReconnectDelay = 1e3;
   }
-  ctrl = new WebSocket(CTRL_URL);
-  ctrl.onopen = () => {
+  const socket2 = new WebSocket(CTRL_URL);
+  ctrl = socket2;
+  inputClient.bind(socket2);
+  socket2.onopen = () => {
+    if (ctrl !== socket2) return;
     ctrlReconnectDelay = 1e3;
   };
-  ctrl.onmessage = (event) => {
-    const message = parseControlMessage(event.data);
-    if (!message) {
+  socket2.onmessage = (event) => {
+    if (ctrl !== socket2) return;
+    const message2 = parseControlMessage(event.data);
+    if (!message2) {
       return;
     }
-    const { data } = message;
-    if (message.kind === "prompt") {
+    const { data } = message2;
+    if (message2.kind === "prompt") {
       modelsManager.promptPanels?.receive(data);
+      return;
+    }
+    if (data.type === "pipeline_input_result") {
+      inputClient.receive(data, socket2);
       return;
     }
     if (data.type === MODEL_EDIT_SESSION) {
@@ -2382,6 +2951,7 @@ function connectCtrl(manual = false) {
       modelsManager.showControlError(data.error);
       return;
     }
+    inputClient.supported = data.control?.pipelineInputVersion === INPUT_VERSION;
     if (data.pipeline_state && typeof data.pipeline_state === "object") {
       enableAudioButton(data.pipeline_state.audio);
       enableMicrophoneButton(data.pipeline_state.microphone);
@@ -2393,19 +2963,22 @@ function connectCtrl(manual = false) {
         modelsManager.promptPanels?.inventory(data.prompt_targets, data.model_editor?.configurationId);
       }
       window.dispatchEvent(new CustomEvent("models-change", { detail: data.models }));
-      modelsManager.render(data.models, data.model_editor, data.pipeline_state);
+      modelsManager.render(data.models, data.model_editor, data.pipeline_state, data.control);
     }
   };
-  ctrl.onerror = () => {
+  socket2.onerror = () => {
     ;
   };
-  ctrl.onclose = () => {
+  socket2.onclose = () => {
+    if (ctrl !== socket2) return;
+    inputClient.disconnect(socket2);
     modelsManager.promptPanels?.disconnect();
     setPipelineState(null);
     modelsManager.render(modelsManager.serverModels, modelsManager.editor, null);
     window.dispatchEvent(new CustomEvent("pipeline-state-change", { detail: null }));
     enableMicrophoneButton(false);
     setTimeout(() => {
+      if (ctrl !== socket2) return;
       ctrlReconnectDelay = Math.min(ctrlReconnectDelay * CTRL_BACKOFF_FACTOR, CTRL_RECONNECT_DELAY_MAX);
       connectCtrl();
     }, ctrlReconnectDelay);
@@ -2420,8 +2993,8 @@ function ctrlSend(obj) {
   connectCtrl();
   throw new Error("Control connection lost; reconnect before making changes");
 }
-function ctrlSendPrompt(message) {
-  return sendConnected(ctrl, message, WebSocket.OPEN);
+function ctrlSendPrompt(message2) {
+  return sendConnected(ctrl, message2, WebSocket.OPEN);
 }
 connectCtrl();
 
@@ -2475,23 +3048,23 @@ function persistVisibility() {
 function visiblePanelKeys() {
   return panelKeys.filter((key) => visibility[key] !== false);
 }
-function setPanelSectionVisibility(panel2, visible) {
-  if (panel2.section) {
-    panel2.section.hidden = !visible;
+function setPanelSectionVisibility(panel3, visible) {
+  if (panel3.section) {
+    panel3.section.hidden = !visible;
   }
 }
-function setPanelButtonState(panel2, visible) {
-  if (!panel2.button) {
+function setPanelButtonState(panel3, visible) {
+  if (!panel3.button) {
     return;
   }
-  panel2.button.setAttribute("aria-pressed", visible ? "true" : "false");
-  panel2.button.setAttribute("aria-label", (visible ? "Hide " : "Show ") + panel2.label);
+  panel3.button.setAttribute("aria-pressed", visible ? "true" : "false");
+  panel3.button.setAttribute("aria-label", (visible ? "Hide " : "Show ") + panel3.label);
 }
 function applyPanelState(key) {
-  const panel2 = panels[key];
+  const panel3 = panels[key];
   const visible = visibility[key] !== false;
-  setPanelSectionVisibility(panel2, visible);
-  setPanelButtonState(panel2, visible);
+  setPanelSectionVisibility(panel3, visible);
+  setPanelButtonState(panel3, visible);
 }
 function dispatchVisibilityChange(visiblePanels) {
   document.body.classList.toggle("output-panels-empty", visiblePanels.length === 0);
@@ -2557,7 +3130,7 @@ function px(value) {
   const parsed = Number.parseFloat(value);
   return Number.isFinite(parsed) ? parsed : null;
 }
-function clamp(value, min, max) {
+function clamp2(value, min, max) {
   return Math.min(Math.max(value, min), max);
 }
 function sidebarLimits() {
@@ -2628,11 +3201,11 @@ function dockColumnAvailableWidth() {
   return Math.max(0, dockPanels.getBoundingClientRect().width - handleSpace);
 }
 function debugFilterMinimumWidth() {
-  const panel2 = dockSections.debug;
-  if (!panel2 || !panel2.getBoundingClientRect().width) return 0;
-  const filters = panel2.querySelector(".debug-log-filters");
+  const panel3 = dockSections.debug;
+  if (!panel3 || !panel3.getBoundingClientRect().width) return 0;
+  const filters = panel3.querySelector(".debug-log-filters");
   const groups = filters.querySelectorAll('[role="group"]');
-  const inset = panel2.getBoundingClientRect().width - filters.getBoundingClientRect().width;
+  const inset = panel3.getBoundingClientRect().width - filters.getBoundingClientRect().width;
   const widest = Math.max(...Array.from(groups, (group) => group.getBoundingClientRect().width));
   return Math.ceil(inset + widest);
 }
@@ -2753,7 +3326,7 @@ function fitDockColumnsDuringTransition(duration = 260) {
 }
 function setSidebarWidth(width, persist2 = false) {
   const { min, max } = sidebarLimits();
-  const nextWidth = clamp(width, min, max);
+  const nextWidth = clamp2(width, min, max);
   root.style.setProperty("--sidebar-width", `${nextWidth}px`);
   scheduleDockColumnFit(persist2);
   if (persist2) {
@@ -2762,7 +3335,7 @@ function setSidebarWidth(width, persist2 = false) {
 }
 function setDockHeight(height, persist2 = false) {
   const { min, max } = dockLimits();
-  const nextHeight = clamp(height, min, max);
+  const nextHeight = clamp2(height, min, max);
   root.style.setProperty("--bottom-dock-height", `${nextHeight}px`);
   if (persist2) {
     localStorage.setItem(dockStorageKey, String(Math.round(nextHeight)));
@@ -2802,7 +3375,7 @@ function animateBottomDockHeightChange(change) {
   const startedAt = performance.now();
   const duration = 220;
   const step = (now) => {
-    const progress = clamp((now - startedAt) / duration, 0, 1);
+    const progress = clamp2((now - startedAt) / duration, 0, 1);
     const nextHeight = startHeight + (endHeight - startHeight) * easeOutCubic(progress);
     mainContent.style.setProperty("--bottom-dock-current-height", `${nextHeight}px`);
     if (progress < 1) {
@@ -2900,7 +3473,7 @@ function startDockColumnResize(event) {
   event.currentTarget.setPointerCapture?.(event.pointerId);
   const move = (moveEvent) => {
     const delta = moveEvent.clientX - startX;
-    const nextLeft = clamp(startWidths[leftKey] + delta, minLeft, pairWidth - minRight);
+    const nextLeft = clamp2(startWidths[leftKey] + delta, minLeft, pairWidth - minRight);
     const nextWidths = {
       ...startWidths,
       [leftKey]: nextLeft,
@@ -3132,12 +3705,12 @@ var body = document.getElementById("performanceMetricsBody");
 var copyButton2 = document.getElementById("copyPerformanceMetricsBtn");
 var currentRows = [];
 var filterMetrics = createPerformanceLowPass();
-function createCell(text2, className) {
+function createCell(text3, className) {
   const cell = document.createElement("td");
   if (className) {
     cell.className = className;
   }
-  cell.textContent = String(text2 ?? "");
+  cell.textContent = String(text3 ?? "");
   return cell;
 }
 function renderEmptyRow() {
@@ -3278,8 +3851,8 @@ function validTrace(trace) {
   return true;
 }
 function trackLabel(track, displayIdentity) {
-  const text2 = track.text || "";
-  if (!displayIdentity || !trackKey(track.identity)) return text2;
+  const text3 = track.text || "";
+  if (!displayIdentity || !trackKey(track.identity)) return text3;
   let diagnostic = "IOU:N/A";
   if (track.sample?.state === TrackObservationState.Predicted) diagnostic = "PRED";
   else if (validAssociation(track.association)) {
@@ -3292,7 +3865,7 @@ function trackLabel(track, displayIdentity) {
     }
   }
   const suffix = `ID:${track.identity.trackId} ${diagnostic}`;
-  return text2 ? `${text2} [${suffix}]` : suffix;
+  return text3 ? `${text3} [${suffix}]` : suffix;
 }
 var identityData = (value) => value ? { trackerId: value.trackerId, sessionId: value.sessionId, trackId: String(value.trackId) } : null;
 var sampleData = (value) => value ? { ...value, frameIndex: String(value.frameIndex) } : null;
@@ -3365,15 +3938,15 @@ function sourceLabels(sources, groupByPayload = true) {
       labels.set(sourceKey(group[0]), sourceLabel(group[0]));
       continue;
     }
-    const fields = SOURCE_FIELDS.filter((field) => new Set(group.map((source) => source[field])).size > 1);
+    const fields2 = SOURCE_FIELDS.filter((field) => new Set(group.map((source) => source[field])).size > 1);
     const qualify = (source, selected) => selected.map((field) => source[field] || `${SOURCE_FIELD_LABELS[field]} not provided`).join(" \xB7 ");
     const choices = [[]];
-    for (const field of fields) choices.push(...choices.map((choice2) => [...choice2, field]));
+    for (const field of fields2) choices.push(...choices.map((choice2) => [...choice2, field]));
     const length = (choice2) => group.reduce((total, source) => total + qualify(source, choice2).length, 0);
     choices.sort((a, b) => a.length - b.length || length(a) - length(b));
     const choice = choices.find((candidate) => new Set(group.map((source) => qualify(source, candidate))).size === group.length);
     for (const source of group) {
-      const qualifier = choice ? qualify(source, choice) : JSON.stringify(Object.fromEntries(fields.map((field) => [SOURCE_FIELD_LABELS[field], source[field]])));
+      const qualifier = choice ? qualify(source, choice) : JSON.stringify(Object.fromEntries(fields2.map((field) => [SOURCE_FIELD_LABELS[field], source[field]])));
       labels.set(sourceKey(source), `${sourceLabel(source)} (${qualifier})`);
     }
   }
@@ -3413,47 +3986,6 @@ function indexFrame(frame) {
     }
   }
   return index;
-}
-
-// generated/open_perception_kit/ts/dist/open_perception_kit/fb/open-perception-kit/metadata/classification-kind.js
-var ClassificationKind;
-(function(ClassificationKind2) {
-  ClassificationKind2[ClassificationKind2["Unspecified"] = 0] = "Unspecified";
-  ClassificationKind2[ClassificationKind2["Categorical"] = 1] = "Categorical";
-  ClassificationKind2[ClassificationKind2["RecognizedText"] = 2] = "RecognizedText";
-})(ClassificationKind || (ClassificationKind = {}));
-
-// development/web/src/classification-results.js
-var validProbability = (value) => typeof value === "number" && Number.isFinite(value) && value >= 0 && value <= 1;
-var validClassificationContext = (value) => value.subjectUuid == null || value.subject?.valid === true;
-var validEmptyClassification = (value) => validClassificationContext(value) && (value.kind === ClassificationKind.Categorical && Boolean(value.labelSet) || value.kind === ClassificationKind.RecognizedText && !value.labelSet);
-function validCandidate(classification, candidate) {
-  if (!candidate || candidate.confidence != null && !validProbability(candidate.confidence)) return false;
-  if (classification.kind === ClassificationKind.Categorical)
-    return Boolean(classification.labelSet) && Number.isInteger(candidate.classId) && candidate.classId >= 0;
-  if (classification.kind === ClassificationKind.RecognizedText)
-    return !classification.labelSet && candidate.classId == null;
-  return false;
-}
-function presenceOutcome(data) {
-  const result = data?.result;
-  if (!result || typeof result.personPresent !== "boolean") return null;
-  if (result.yesScore == null && result.noScore == null) return result.personPresent;
-  return Number.isFinite(result.yesScore) && Number.isFinite(result.noScore) ? result.personPresent : null;
-}
-function contactOutcome(data) {
-  const result = data?.result;
-  if (!result || typeof result.inContact !== "boolean" || result.confidence != null && !validProbability(result.confidence)) return null;
-  return result.inContact;
-}
-
-// development/web/src/gaze-results.js
-function validGaze(data) {
-  return Boolean(data?.angles) && Number.isFinite(data.angles.yawDegrees) && Number.isFinite(data.angles.pitchDegrees) && (data.confidence == null || validProbability(data.confidence));
-}
-function wrapDegrees(value) {
-  const angle = value % 360;
-  return angle > 180 ? angle - 360 : angle < -180 ? angle + 360 : angle;
 }
 
 // development/web/src/audio-data.js
@@ -3621,18 +4153,18 @@ function detectionSummary(detection) {
 function layerTitle(layer2) {
   return layer2.model || layer2.payloadType || layer2.engine || "Layer";
 }
-function createNode(tag, className, text2) {
+function createNode(tag, className, text3) {
   const node2 = document.createElement(tag);
   if (className) {
     node2.className = className;
   }
-  if (text2 !== void 0) {
-    node2.textContent = String(text2);
+  if (text3 !== void 0) {
+    node2.textContent = String(text3);
   }
   return node2;
 }
-function renderEmpty(message) {
-  return createNode("div", "inference-output-empty wfr-txt-empty-state", message);
+function renderEmpty(message2) {
+  return createNode("div", "inference-output-empty wfr-txt-empty-state", message2);
 }
 function renderDetection(row) {
   const item = createNode("div", "inference-detection");
@@ -5587,24 +6119,24 @@ var BoxDetection = class _BoxDetection {
   }
 };
 var BoxDetectionT = class {
-  constructor(object = null, box = null, confidence = 0, classId = null, text2 = null) {
+  constructor(object = null, box = null, confidence = 0, classId = null, text3 = null) {
     this.object = object;
     this.box = box;
     this.confidence = confidence;
     this.classId = classId;
-    this.text = text2;
+    this.text = text3;
   }
   pack(builder) {
     const object = this.object !== null ? this.object.pack(builder) : 0;
     const box = this.box !== null ? this.box.pack(builder) : 0;
-    const text2 = this.text !== null ? builder.createString(this.text) : 0;
+    const text3 = this.text !== null ? builder.createString(this.text) : 0;
     BoxDetection.startBoxDetection(builder);
     BoxDetection.addObject(builder, object);
     BoxDetection.addBox(builder, box);
     BoxDetection.addConfidence(builder, this.confidence);
     if (this.classId !== null)
       BoxDetection.addClassId(builder, this.classId);
-    BoxDetection.addText(builder, text2);
+    BoxDetection.addText(builder, text3);
     return BoxDetection.endBoxDetection(builder);
   }
 };
@@ -6076,19 +6608,19 @@ var BoxPromptInputs = class _BoxPromptInputs {
   }
 };
 var BoxPromptInputsT = class {
-  constructor(schemaMajor = 1, schemaMinor = 0, request = null, payload = null) {
+  constructor(schemaMajor = 1, schemaMinor = 0, request2 = null, payload = null) {
     this.schemaMajor = schemaMajor;
     this.schemaMinor = schemaMinor;
-    this.request = request;
+    this.request = request2;
     this.payload = payload;
   }
   pack(builder) {
-    const request = this.request !== null ? this.request.pack(builder) : 0;
+    const request2 = this.request !== null ? this.request.pack(builder) : 0;
     const payload = this.payload !== null ? this.payload.pack(builder) : 0;
     BoxPromptInputs.startBoxPromptInputs(builder);
     BoxPromptInputs.addSchemaMajor(builder, this.schemaMajor);
     BoxPromptInputs.addSchemaMinor(builder, this.schemaMinor);
-    BoxPromptInputs.addRequest(builder, request);
+    BoxPromptInputs.addRequest(builder, request2);
     BoxPromptInputs.addPayload(builder, payload);
     return BoxPromptInputs.endBoxPromptInputs(builder);
   }
@@ -6412,14 +6944,14 @@ var ClassificationCandidate = class _ClassificationCandidate {
   }
 };
 var ClassificationCandidateT = class {
-  constructor(confidence = null, classId = null, text2 = null) {
+  constructor(confidence = null, classId = null, text3 = null) {
     this.confidence = confidence;
     this.classId = classId;
-    this.text = text2;
+    this.text = text3;
   }
   pack(builder) {
-    const text2 = this.text !== null ? builder.createString(this.text) : 0;
-    return ClassificationCandidate.createClassificationCandidate(builder, this.confidence, this.classId, text2);
+    const text3 = this.text !== null ? builder.createString(this.text) : 0;
+    return ClassificationCandidate.createClassificationCandidate(builder, this.confidence, this.classId, text3);
   }
 };
 
@@ -6939,22 +7471,22 @@ var FrameContext = class _FrameContext {
   }
 };
 var FrameContextT = class {
-  constructor(schemaMajor = 1, schemaMinor = 0, layer2 = null, video5 = null, audio = null) {
+  constructor(schemaMajor = 1, schemaMinor = 0, layer2 = null, video6 = null, audio = null) {
     this.schemaMajor = schemaMajor;
     this.schemaMinor = schemaMinor;
     this.layer = layer2;
-    this.video = video5;
+    this.video = video6;
     this.audio = audio;
   }
   pack(builder) {
     const layer2 = this.layer !== null ? this.layer.pack(builder) : 0;
-    const video5 = this.video !== null ? this.video.pack(builder) : 0;
+    const video6 = this.video !== null ? this.video.pack(builder) : 0;
     const audio = this.audio !== null ? this.audio.pack(builder) : 0;
     FrameContext.startFrameContext(builder);
     FrameContext.addSchemaMajor(builder, this.schemaMajor);
     FrameContext.addSchemaMinor(builder, this.schemaMinor);
     FrameContext.addLayer(builder, layer2);
-    FrameContext.addVideo(builder, video5);
+    FrameContext.addVideo(builder, video6);
     FrameContext.addAudio(builder, audio);
     return FrameContext.endFrameContext(builder);
   }
@@ -8116,19 +8648,19 @@ var TrackingSample = class _TrackingSample {
   static addTimeSource(builder, timeSource) {
     builder.addFieldInt8(2, timeSource, TrackingTimeSource.Unspecified);
   }
-  static addState(builder, state) {
-    builder.addFieldInt8(3, state, TrackObservationState.Unspecified);
+  static addState(builder, state2) {
+    builder.addFieldInt8(3, state2, TrackObservationState.Unspecified);
   }
   static endTrackingSample(builder) {
     const offset = builder.endObject();
     return offset;
   }
-  static createTrackingSample(builder, frameIndex2, elapsedMs, timeSource, state) {
+  static createTrackingSample(builder, frameIndex2, elapsedMs, timeSource, state2) {
     _TrackingSample.startTrackingSample(builder);
     _TrackingSample.addFrameIndex(builder, frameIndex2);
     _TrackingSample.addElapsedMs(builder, elapsedMs);
     _TrackingSample.addTimeSource(builder, timeSource);
-    _TrackingSample.addState(builder, state);
+    _TrackingSample.addState(builder, state2);
     return _TrackingSample.endTrackingSample(builder);
   }
   unpack() {
@@ -8142,11 +8674,11 @@ var TrackingSample = class _TrackingSample {
   }
 };
 var TrackingSampleT = class {
-  constructor(frameIndex2 = BigInt("0"), elapsedMs = 0, timeSource = TrackingTimeSource.Unspecified, state = TrackObservationState.Unspecified) {
+  constructor(frameIndex2 = BigInt("0"), elapsedMs = 0, timeSource = TrackingTimeSource.Unspecified, state2 = TrackObservationState.Unspecified) {
     this.frameIndex = frameIndex2;
     this.elapsedMs = elapsedMs;
     this.timeSource = timeSource;
-    this.state = state;
+    this.state = state2;
   }
   pack(builder) {
     return TrackingSample.createTrackingSample(builder, this.frameIndex, this.elapsedMs, this.timeSource, this.state);
@@ -8265,14 +8797,14 @@ var ObjectTrack = class _ObjectTrack {
   }
 };
 var ObjectTrackT = class {
-  constructor(object = null, sourceId = null, identity = null, box = null, sourceConfidence = null, classId = null, text2 = null, association = null, sample = null, sourceFrameIndex = null) {
+  constructor(object = null, sourceId = null, identity = null, box = null, sourceConfidence = null, classId = null, text3 = null, association = null, sample = null, sourceFrameIndex = null) {
     this.object = object;
     this.sourceId = sourceId;
     this.identity = identity;
     this.box = box;
     this.sourceConfidence = sourceConfidence;
     this.classId = classId;
-    this.text = text2;
+    this.text = text3;
     this.association = association;
     this.sample = sample;
     this.sourceFrameIndex = sourceFrameIndex;
@@ -8281,7 +8813,7 @@ var ObjectTrackT = class {
     const object = this.object !== null ? this.object.pack(builder) : 0;
     const identity = this.identity !== null ? this.identity.pack(builder) : 0;
     const box = this.box !== null ? this.box.pack(builder) : 0;
-    const text2 = this.text !== null ? builder.createString(this.text) : 0;
+    const text3 = this.text !== null ? builder.createString(this.text) : 0;
     const association = this.association !== null ? this.association.pack(builder) : 0;
     const sample = this.sample !== null ? this.sample.pack(builder) : 0;
     ObjectTrack.startObjectTrack(builder);
@@ -8294,7 +8826,7 @@ var ObjectTrackT = class {
       ObjectTrack.addSourceConfidence(builder, this.sourceConfidence);
     if (this.classId !== null)
       ObjectTrack.addClassId(builder, this.classId);
-    ObjectTrack.addText(builder, text2);
+    ObjectTrack.addText(builder, text3);
     ObjectTrack.addAssociation(builder, association);
     ObjectTrack.addSample(builder, sample);
     if (this.sourceFrameIndex !== null)
@@ -9369,25 +9901,25 @@ var PromptAssociation = class _PromptAssociation {
   }
 };
 var PromptAssociationT = class {
-  constructor(schemaMajor = 1, schemaMinor = 0, layer2 = null, request = null, sessionId = null, parentId = BigInt("0"), matches = []) {
+  constructor(schemaMajor = 1, schemaMinor = 0, layer2 = null, request2 = null, sessionId = null, parentId = BigInt("0"), matches = []) {
     this.schemaMajor = schemaMajor;
     this.schemaMinor = schemaMinor;
     this.layer = layer2;
-    this.request = request;
+    this.request = request2;
     this.sessionId = sessionId;
     this.parentId = parentId;
     this.matches = matches;
   }
   pack(builder) {
     const layer2 = this.layer !== null ? this.layer.pack(builder) : 0;
-    const request = this.request !== null ? this.request.pack(builder) : 0;
+    const request2 = this.request !== null ? this.request.pack(builder) : 0;
     const sessionId = this.sessionId !== null ? builder.createString(this.sessionId) : 0;
     const matches = PromptAssociation.createMatchesVector(builder, builder.createObjectOffsetList(this.matches));
     PromptAssociation.startPromptAssociation(builder);
     PromptAssociation.addSchemaMajor(builder, this.schemaMajor);
     PromptAssociation.addSchemaMinor(builder, this.schemaMinor);
     PromptAssociation.addLayer(builder, layer2);
-    PromptAssociation.addRequest(builder, request);
+    PromptAssociation.addRequest(builder, request2);
     PromptAssociation.addSessionId(builder, sessionId);
     PromptAssociation.addParentId(builder, this.parentId);
     PromptAssociation.addMatches(builder, matches);
@@ -9986,19 +10518,19 @@ var TextPromptInputs = class _TextPromptInputs {
   }
 };
 var TextPromptInputsT = class {
-  constructor(schemaMajor = 1, schemaMinor = 0, request = null, payload = null) {
+  constructor(schemaMajor = 1, schemaMinor = 0, request2 = null, payload = null) {
     this.schemaMajor = schemaMajor;
     this.schemaMinor = schemaMinor;
-    this.request = request;
+    this.request = request2;
     this.payload = payload;
   }
   pack(builder) {
-    const request = this.request !== null ? this.request.pack(builder) : 0;
+    const request2 = this.request !== null ? this.request.pack(builder) : 0;
     const payload = this.payload !== null ? this.payload.pack(builder) : 0;
     TextPromptInputs.startTextPromptInputs(builder);
     TextPromptInputs.addSchemaMajor(builder, this.schemaMajor);
     TextPromptInputs.addSchemaMinor(builder, this.schemaMinor);
-    TextPromptInputs.addRequest(builder, request);
+    TextPromptInputs.addRequest(builder, request2);
     TextPromptInputs.addPayload(builder, payload);
     return TextPromptInputs.endTextPromptInputs(builder);
   }
@@ -10952,19 +11484,19 @@ var VisualPromptInputs = class _VisualPromptInputs {
   }
 };
 var VisualPromptInputsT = class {
-  constructor(schemaMajor = 1, schemaMinor = 0, request = null, payload = null) {
+  constructor(schemaMajor = 1, schemaMinor = 0, request2 = null, payload = null) {
     this.schemaMajor = schemaMajor;
     this.schemaMinor = schemaMinor;
-    this.request = request;
+    this.request = request2;
     this.payload = payload;
   }
   pack(builder) {
-    const request = this.request !== null ? this.request.pack(builder) : 0;
+    const request2 = this.request !== null ? this.request.pack(builder) : 0;
     const payload = this.payload !== null ? this.payload.pack(builder) : 0;
     VisualPromptInputs.startVisualPromptInputs(builder);
     VisualPromptInputs.addSchemaMajor(builder, this.schemaMajor);
     VisualPromptInputs.addSchemaMinor(builder, this.schemaMinor);
-    VisualPromptInputs.addRequest(builder, request);
+    VisualPromptInputs.addRequest(builder, request2);
     VisualPromptInputs.addPayload(builder, payload);
     return VisualPromptInputs.endVisualPromptInputs(builder);
   }
@@ -11452,16 +11984,16 @@ var _CLASS_TO_ID = /* @__PURE__ */ new Map([
 ]);
 
 // generated/open_perception_kit/ts/dist/open_perception_kit/envelope.js
-var __classPrivateFieldSet = function(receiver, state, value, kind, f) {
+var __classPrivateFieldSet = function(receiver, state2, value, kind, f) {
   if (kind === "m") throw new TypeError("Private method is not writable");
   if (kind === "a" && !f) throw new TypeError("Private accessor was defined without a setter");
-  if (typeof state === "function" ? receiver !== state || !f : !state.has(receiver)) throw new TypeError("Cannot write private member to an object whose class did not declare it");
-  return kind === "a" ? f.call(receiver, value) : f ? f.value = value : state.set(receiver, value), value;
+  if (typeof state2 === "function" ? receiver !== state2 || !f : !state2.has(receiver)) throw new TypeError("Cannot write private member to an object whose class did not declare it");
+  return kind === "a" ? f.call(receiver, value) : f ? f.value = value : state2.set(receiver, value), value;
 };
-var __classPrivateFieldGet = function(receiver, state, kind, f) {
+var __classPrivateFieldGet = function(receiver, state2, kind, f) {
   if (kind === "a" && !f) throw new TypeError("Private accessor was defined without a getter");
-  if (typeof state === "function" ? receiver !== state || !f : !state.has(receiver)) throw new TypeError("Cannot read private member from an object whose class did not declare it");
-  return kind === "m" ? f : kind === "a" ? f.call(receiver) : f ? f.value : state.get(receiver);
+  if (typeof state2 === "function" ? receiver !== state2 || !f : !state2.has(receiver)) throw new TypeError("Cannot read private member from an object whose class did not declare it");
+  return kind === "m" ? f : kind === "a" ? f.call(receiver) : f ? f.value : state2.get(receiver);
 };
 var _ExternalKey_value;
 var SDK_NAME = "open_perception_kit";
@@ -11610,9 +12142,9 @@ var Envelope = class {
         });
       }
       this.validEnvelope = true;
-    } catch (error) {
+    } catch (error2) {
       this.payloadEntries = [];
-      this.errorMessage = `invalid ${SDK_NAME} envelope: ${String(error)}`;
+      this.errorMessage = `invalid ${SDK_NAME} envelope: ${String(error2)}`;
     }
   }
   // state
@@ -11977,20 +12509,20 @@ function decodeBase64(value) {
   let decoded;
   try {
     decoded = atob(value);
-  } catch (error) {
-    throw new FrameResultsDecodeError("invalid frame_results_packet_b64", { cause: error });
+  } catch (error2) {
+    throw new FrameResultsDecodeError("invalid frame_results_packet_b64", { cause: error2 });
   }
   const bytes = new Uint8Array(decoded.length);
   for (let index = 0; index < decoded.length; index++) bytes[index] = decoded.charCodeAt(index);
   return bytes;
 }
-function decodeFrameResultsMessage(message) {
-  if (message?.frame_results_encoding !== FRAME_RESULTS_ENCODING) {
+function decodeFrameResultsMessage(message2) {
+  if (message2?.frame_results_encoding !== FRAME_RESULTS_ENCODING) {
     throw new FrameResultsDecodeError(
-      `unsupported frame_results_encoding: ${String(message?.frame_results_encoding)}`
+      `unsupported frame_results_encoding: ${String(message2?.frame_results_encoding)}`
     );
   }
-  const packet = decodeBase64(message.frame_results_packet_b64);
+  const packet = decodeBase64(message2.frame_results_packet_b64);
   const envelope = new Envelope(packet);
   if (!envelope.valid()) {
     throw new FrameResultsDecodeError(
@@ -12213,7 +12745,7 @@ function decodeFrameResultsMessage(message) {
     item.data.subject = subject ? { type: subject.type, data: subject.data, valid: Boolean(valid) } : null;
   }
   return {
-    frame_counter: Number.isInteger(message.frame_counter) ? message.frame_counter : void 0,
+    frame_counter: Number.isInteger(message2.frame_counter) ? message2.frame_counter : void 0,
     frame_results: { layers, performance: performance2, unsupportedPayloadCount: envelope.size() - layers.length }
   };
 }
@@ -12265,24 +12797,24 @@ function publishMetadata(frameCounter, frameResults, decodeError = null) {
   }));
 }
 function handleMetadataMessage(raw) {
-  let message;
+  let message2;
   try {
-    message = JSON.parse(String(raw).trim());
-  } catch (error) {
-    console.warn("Invalid metadata WebSocket message", error);
+    message2 = JSON.parse(String(raw).trim());
+  } catch (error2) {
+    console.warn("Invalid metadata WebSocket message", error2);
     publishMetadata(void 0, null, "Invalid metadata JSON");
     return;
   }
-  if (message?.frame_results_encoding == null && message?.frame_results_packet_b64 == null) {
-    publishMetadata(message?.frame_counter, null);
+  if (message2?.frame_results_encoding == null && message2?.frame_results_packet_b64 == null) {
+    publishMetadata(message2?.frame_counter, null);
     return;
   }
   let decoded;
   try {
-    decoded = decodeFrameResultsMessage(message);
-  } catch (error) {
-    console.warn("Invalid FrameResults metadata message", error);
-    publishMetadata(message?.frame_counter, null, error instanceof Error ? error.message : String(error));
+    decoded = decodeFrameResultsMessage(message2);
+  } catch (error2) {
+    console.warn("Invalid FrameResults metadata message", error2);
+    publishMetadata(message2?.frame_counter, null, error2 instanceof Error ? error2.message : String(error2));
     return;
   }
   publishMetadata(decoded.frame_counter, decoded.frame_results);
@@ -12292,8 +12824,8 @@ window.addEventListener("video-frame-metadata", (event) => {
   if (event.detail) {
     try {
       frame = decodeFrameResultsMessage(event.detail).frame_results;
-    } catch (error) {
-      console.warn("Invalid video frame metadata", error);
+    } catch (error2) {
+      console.warn("Invalid video frame metadata", error2);
       window.dispatchEvent(new CustomEvent("video-frame-reset", { detail: null }));
     }
   }
@@ -12326,288 +12858,6 @@ function connect2() {
 }
 connect2();
 
-// development/web/src/overlay-drawing.js
-function createCoordinateMapper({ canvasWidth, canvasHeight, videoWidth, videoHeight, perception }) {
-  const frame = findVideoFrame(perception);
-  const sourceWidth = positiveNumber(frame?.originalWidth) || positiveNumber(videoWidth) || canvasWidth;
-  const sourceHeight = positiveNumber(frame?.originalHeight) || positiveNumber(videoHeight) || canvasHeight;
-  const display = calculateContainedRect(canvasWidth, canvasHeight, positiveNumber(videoWidth) || sourceWidth, positiveNumber(videoHeight) || sourceHeight);
-  const scaleX = display.width / sourceWidth;
-  const scaleY = display.height / sourceHeight;
-  return {
-    sourceWidth,
-    sourceHeight,
-    display,
-    point(x, y, basis) {
-      return {
-        x: display.x + Number(x || 0) * (positiveNumber(basis?.frameWidth) ? display.width / basis.frameWidth : scaleX),
-        y: display.y + Number(y || 0) * (positiveNumber(basis?.frameHeight) ? display.height / basis.frameHeight : scaleY)
-      };
-    },
-    lengthX(value) {
-      return Number(value || 0) * scaleX;
-    },
-    lengthY(value) {
-      return Number(value || 0) * scaleY;
-    },
-    rect(rect) {
-      if (rect.spatialValid === false) return null;
-      const origin = this.point(rect.x, rect.y, rect);
-      return {
-        x: origin.x,
-        y: origin.y,
-        width: positiveNumber(rect.frameWidth) ? rect.width * display.width / rect.frameWidth : this.lengthX(rect.width ?? rect.w),
-        height: positiveNumber(rect.frameHeight) ? rect.height * display.height / rect.frameHeight : this.lengthY(rect.height ?? rect.h)
-      };
-    }
-  };
-}
-function calculateContainedRect(canvasWidth, canvasHeight, videoWidth, videoHeight) {
-  if (!positiveNumber(videoWidth) || !positiveNumber(videoHeight)) {
-    return { x: 0, y: 0, width: canvasWidth, height: canvasHeight };
-  }
-  const canvasRatio = canvasWidth / canvasHeight;
-  const videoRatio = videoWidth / videoHeight;
-  if (canvasRatio > videoRatio) {
-    const height2 = canvasHeight;
-    const width2 = height2 * videoRatio;
-    return { x: (canvasWidth - width2) / 2, y: 0, width: width2, height: height2 };
-  }
-  const width = canvasWidth;
-  const height = width / videoRatio;
-  return { x: 0, y: (canvasHeight - height) / 2, width, height };
-}
-function findVideoFrame(perception) {
-  for (const layer2 of perception?.layers || []) {
-    for (const detection of layer2.detections || []) {
-      if (detection?.type === "VideoFrame" && detection.data) {
-        return detection.data;
-      }
-    }
-  }
-  return null;
-}
-function drawObjectBox(ctx, rect, mapper, color) {
-  const box = mapper.rect(rect);
-  if (!box || box.width <= 0 || box.height <= 0) {
-    return;
-  }
-  ctx.save();
-  ctx.strokeStyle = color;
-  ctx.lineWidth = 2;
-  ctx.strokeRect(box.x, box.y, box.width, box.height);
-  const label = rect.displayText || rect.label || rect.text || confidenceLabel(rect.confidence);
-  if (label) {
-    drawTextChip(ctx, label, box.x, Math.max(2, box.y - 22), 13, color);
-  }
-  ctx.restore();
-}
-function drawFace(ctx, rect, mapper, color) {
-  const box = mapper.rect(rect);
-  if (!box) return;
-  const cx = box.x + box.width / 2;
-  const cy = box.y + box.height / 2;
-  const radius = Math.abs(box.width) / 2;
-  ctx.save();
-  ctx.strokeStyle = color;
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.arc(cx, cy, radius, 0, Math.PI * 2);
-  ctx.stroke();
-  ctx.restore();
-}
-function drawClassification(ctx, classification, display, color, heading, alignRight = false, bottomOffset = 0) {
-  const candidates = Array.isArray(classification?.candidates) ? classification.candidates : [];
-  if (candidates.length === 0) {
-    return 0;
-  }
-  const fontSize = 14;
-  const lineHeight = fontSize * 1.5;
-  const padding = 10;
-  const startY = display.y + display.height - bottomOffset - candidates.length * lineHeight - 2 * padding;
-  const textX = classificationTextX(display, padding, alignRight);
-  if (heading) {
-    drawTextChip(
-      ctx,
-      heading,
-      textX,
-      Math.max(display.y + padding, startY - lineHeight),
-      fontSize,
-      color,
-      alignRight
-    );
-  }
-  candidates.forEach((candidate, index) => {
-    if (!validCandidate(classification, candidate)) return;
-    const score = candidate.confidence == null ? "" : ` (${(candidate.confidence * 100).toFixed(1)}%)`;
-    const text2 = `#${index + 1}: ${candidate.text || (candidate.classId ?? "")}${score}`;
-    drawTextChip(
-      ctx,
-      text2,
-      textX,
-      startY + index * lineHeight,
-      fontSize,
-      color,
-      alignRight
-    );
-  });
-  return classificationPanelHeight(candidates.length, heading);
-}
-function classificationHeading(layer2) {
-  return layer2?.producer?.implementation || "";
-}
-function classificationTextX(display, padding, alignRight) {
-  if (!alignRight) {
-    return display.x + padding;
-  }
-  return display.x + display.width - padding;
-}
-function classificationPanelHeight(candidateCount, heading) {
-  const fontSize = 14;
-  const lineHeight = fontSize * 1.5;
-  const padding = 10;
-  return candidateCount * lineHeight + (heading ? lineHeight : 0) + 2 * padding;
-}
-function drawPersonClassification(ctx, personClassification, display, now, color, fullDisplay) {
-  const isPerson = presenceOutcome(personClassification);
-  if (!display || display.width <= 0 || display.height <= 0 || now % 1e3 >= 800 || isPerson === null) {
-    return;
-  }
-  const label = isPerson ? "PERSON" : "NON-PERSON";
-  const fontSize = Math.max(28, Math.min(64, display.width / 12));
-  ctx.save();
-  ctx.beginPath();
-  ctx.rect(display.x, display.y, display.width, display.height);
-  ctx.clip();
-  if (display.x !== fullDisplay.x || display.y !== fullDisplay.y || display.width !== fullDisplay.width || display.height !== fullDisplay.height) {
-    ctx.strokeStyle = color;
-    ctx.lineWidth = 2;
-    ctx.strokeRect(display.x, display.y, display.width, display.height);
-  }
-  ctx.font = `700 ${fontSize}px monospace`;
-  const metrics = ctx.measureText(label);
-  const fittedSize = Math.min(fontSize, fontSize * (display.width - 8) / metrics.width, display.height - 4);
-  if (fittedSize >= 1) {
-    ctx.font = `${fittedSize}px monospace`;
-    const x = display.x + (display.width - ctx.measureText(label).width - 8) / 2;
-    const y = display.y + (display.height - fittedSize - 4) / 2;
-    drawTextChip(ctx, label, x, y, fittedSize, color);
-  }
-  ctx.restore();
-}
-function drawTrackTrace(ctx, trace, mapper, color) {
-  const points = Array.isArray(trace?.points) ? trace.points : [];
-  if (trace.trackingValid !== true || trace.spatialValid === false || points.length < 2) {
-    return;
-  }
-  const segments = points.length - 1;
-  for (let i = 0; i < segments; i += 1) {
-    if (!points[i] || !points[i + 1]) continue;
-    const from = mapper.point(points[i].x, points[i].y, trace);
-    const to = mapper.point(points[i + 1].x, points[i + 1].y, trace);
-    const alpha = 0.35 + 0.65 * ((i + 1) / segments);
-    drawArrow(ctx, from, to, hexToRgba(color, alpha), 4, 0);
-  }
-}
-function drawGazeVector(ctx, gaze, parent, mapper, color) {
-  if (!validGaze(gaze)) return;
-  const yawDegrees = wrapDegrees(gaze.angles.yawDegrees);
-  const pitchDegrees = wrapDegrees(gaze.angles.pitchDegrees);
-  if (nearZero(yawDegrees) && nearZero(pitchDegrees)) return;
-  const parentBox = mapper.rect(parent);
-  if (!parentBox) return;
-  const start = { x: parentBox.x + parentBox.width / 2, y: parentBox.y + parentBox.height / 2 };
-  drawArrow(ctx, start, gazeEndpoint(start, yawDegrees, pitchDegrees, 120), color, 3, 10);
-}
-function drawCameraContactMarker(ctx, classification, face, mapper, color) {
-  const hasContact = contactOutcome(classification);
-  if (hasContact === null || !face) {
-    return;
-  }
-  const box = mapper.rect(face);
-  if (!box) return;
-  const cx = box.x + box.width / 2;
-  const cy = box.y + box.height / 2;
-  const radiusBase = Math.min(Math.abs(box.width), Math.abs(box.height)) * 0.5;
-  const radius = hasContact ? clamp2(radiusBase * 0.65, 18, 80) : clamp2(radiusBase * 1.15, 28, 140);
-  ctx.save();
-  ctx.strokeStyle = color;
-  ctx.fillStyle = color;
-  ctx.lineWidth = hasContact ? 5 : 8;
-  ctx.setLineDash(hasContact ? [] : [6, 4]);
-  ctx.beginPath();
-  ctx.arc(cx, cy, radius, 0, Math.PI * 2);
-  ctx.stroke();
-  ctx.beginPath();
-  ctx.arc(cx, cy, hasContact ? 5 : 7, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.restore();
-}
-function drawTextChip(ctx, text2, x, y, fontSize, color = "#ffffff", alignRight = false) {
-  ctx.save();
-  ctx.font = `${fontSize}px monospace`;
-  ctx.textBaseline = "top";
-  const paddingX = 4;
-  const paddingY = 2;
-  const metrics = ctx.measureText(text2);
-  const width = metrics.width + paddingX * 2;
-  const height = fontSize + paddingY * 2;
-  const drawX = alignRight ? x - width : x;
-  ctx.fillStyle = "rgba(0, 0, 0, 0.78)";
-  ctx.fillRect(drawX, y, width, height);
-  ctx.fillStyle = color;
-  ctx.fillText(text2, drawX + paddingX, y + paddingY);
-  ctx.restore();
-}
-function drawArrow(ctx, from, to, color, width = 3, headSize = 10) {
-  ctx.save();
-  ctx.strokeStyle = color;
-  ctx.fillStyle = color;
-  ctx.lineWidth = width;
-  ctx.lineCap = "round";
-  ctx.beginPath();
-  ctx.moveTo(from.x, from.y);
-  ctx.lineTo(to.x, to.y);
-  ctx.stroke();
-  if (headSize > 0) {
-    const angle = Math.atan2(to.y - from.y, to.x - from.x);
-    ctx.beginPath();
-    ctx.moveTo(to.x, to.y);
-    ctx.lineTo(to.x - headSize * Math.cos(angle - Math.PI / 6), to.y - headSize * Math.sin(angle - Math.PI / 6));
-    ctx.lineTo(to.x - headSize * Math.cos(angle + Math.PI / 6), to.y - headSize * Math.sin(angle + Math.PI / 6));
-    ctx.closePath();
-    ctx.fill();
-  }
-  ctx.restore();
-}
-function gazeEndpoint(start, yawDeg, pitchDeg, lengthPx) {
-  const yaw = wrapDegrees(yawDeg) * Math.PI / 180;
-  const pitch = wrapDegrees(pitchDeg) * Math.PI / 180;
-  return {
-    x: start.x - Math.sin(yaw) * Math.cos(pitch) * lengthPx,
-    y: start.y - Math.sin(pitch) * lengthPx
-  };
-}
-function confidenceLabel(confidence) {
-  return Number.isFinite(confidence) ? `${(confidence * 100).toFixed(1)}%` : "";
-}
-function positiveNumber(value) {
-  return Number.isFinite(Number(value)) && Number(value) > 0 ? Number(value) : 0;
-}
-function nearZero(value) {
-  return Number(value) < 0.1 && Number(value) > -0.1;
-}
-function clamp2(value, min, max) {
-  return Math.min(max, Math.max(min, value));
-}
-function hexToRgba(hex, alpha) {
-  const clean = hex.replace("#", "");
-  const r = parseInt(clean.slice(0, 2), 16);
-  const g = parseInt(clean.slice(2, 4), 16);
-  const b = parseInt(clean.slice(4, 6), 16);
-  return `rgba(${r}, ${g}, ${b}, ${alpha})`;
-}
-
 // development/web/src/overlay-image.js
 function validLocalImage(value) {
   return typeof value === "string" && (value === "" || value.length <= 2e6 && /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(value));
@@ -12623,11 +12873,11 @@ async function loadLocalImage(file) {
       throw new Error("Invalid image dimensions");
     }
     const scale = Math.min(1, 1920 / Math.max(image.width, image.height));
-    const canvas2 = document.createElement("canvas");
-    canvas2.width = Math.max(1, Math.round(image.width * scale));
-    canvas2.height = Math.max(1, Math.round(image.height * scale));
-    canvas2.getContext("2d").drawImage(image, 0, 0, canvas2.width, canvas2.height);
-    const data = canvas2.toDataURL("image/webp", 0.85);
+    const canvas3 = document.createElement("canvas");
+    canvas3.width = Math.max(1, Math.round(image.width * scale));
+    canvas3.height = Math.max(1, Math.round(image.height * scale));
+    canvas3.getContext("2d").drawImage(image, 0, 0, canvas3.width, canvas3.height);
+    const data = canvas3.toDataURL("image/webp", 0.85);
     if (!validLocalImage(data)) throw new Error("Image is too large to save");
     return data;
   } catch {
@@ -12897,7 +13147,7 @@ function resolve(result) {
   }
   return { ...result, items: masks };
 }
-function render({ ctx, canvas: canvas2, mapper, overlay: overlay2 }, resolved, settings) {
+function render({ ctx, canvas: canvas3, mapper, overlay: overlay2 }, resolved, settings) {
   if (!resolved.items.length) return;
   const mask = resolved.items[0].data;
   let cache = resources.get(overlay2);
@@ -12921,7 +13171,7 @@ function render({ ctx, canvas: canvas2, mapper, overlay: overlay2 }, resolved, s
     if (cache.image) cache.image.src = imageSource;
   }
   const { x, y, width, height } = mapper.display;
-  const dpr = canvas2.width / Math.max(1, canvas2.clientWidth);
+  const dpr = canvas3.width / Math.max(1, canvas3.clientWidth);
   const w = Math.max(1, Math.round(width * dpr));
   const h = Math.max(1, Math.round(height * dpr));
   if (cache.composite.width !== w || cache.composite.height !== h) {
@@ -12987,9 +13237,9 @@ function classStyle(id, settings) {
     label: style?.label?.trim() || (id === -1 ? "Unclassified" : `Class ${id}`)
   };
 }
-function classLegend(present, settings, message = "") {
+function classLegend(present, settings, message2 = "") {
   const ids = /* @__PURE__ */ new Set([...present, ...Object.keys(settings?.classes || {}).map(Number)]);
-  return { entries: [...ids].sort((a, b) => a - b).map((id) => ({ id, ...classStyle(id, settings), present: present.has(id) })), message };
+  return { entries: [...ids].sort((a, b) => a - b).map((id) => ({ id, ...classStyle(id, settings), present: present.has(id) })), message: message2 };
 }
 function classRenderSignature(settings) {
   return JSON.stringify(Object.entries(settings.classes).map(([id, style]) => [id, style.enabled, style.color, style.opacity]));
@@ -13070,14 +13320,14 @@ function colorize(mask, settings) {
 }
 function resolve2(result) {
   const items = result.items.filter((item) => item.type === "SemanticSegmentationMask");
-  const invalid = (state, message) => ({ ...result, items: [], masks: [], state, message });
+  const invalid = (state2, message2) => ({ ...result, items: [], masks: [], state: state2, message: message2 });
   const masks = items.map((item) => item.data);
   if (masks.length > 512 || masks.reduce((sum, mask) => sum + mask.width * mask.height, 0) > MAX_MASK_PIXELS)
     return invalid("unsupported", "Too many mask samples for this source.");
   const present = /* @__PURE__ */ new Set();
   for (const mask of masks) {
-    const error = maskGeometryError(mask, "SemanticSegmentationMask");
-    if (error) return invalid(error.state, error.message);
+    const error2 = maskGeometryError(mask, "SemanticSegmentationMask");
+    if (error2) return invalid(error2.state, error2.message);
     if (mask.labelSet !== masks[0].labelSet) return invalid("unsupported", "Class maps have different label sets.");
     classesIn(mask).forEach((id) => present.add(id));
     if (present.size > MAX_CLASSES) return invalid("unsupported", `Too many classes (maximum ${MAX_CLASSES}).`);
@@ -13115,9 +13365,9 @@ var semantic_segmentation_default = withClassSettings(defineFeature({
   resolve: resolve2,
   render: render2,
   legend(resolved, settings = resolved.settings) {
-    const message = !resolved.masks?.length ? resolved.message || "No class map in the displayed frame." : "";
+    const message2 = !resolved.masks?.length ? resolved.message || "No class map in the displayed frame." : "";
     return {
-      ...classLegend(resolved.present || /* @__PURE__ */ new Set(), settings, message),
+      ...classLegend(resolved.present || /* @__PURE__ */ new Set(), settings, message2),
       presenceLabels: ["Present in masks", "Absent from masks"]
     };
   }
@@ -13133,7 +13383,7 @@ function resolve3(result) {
     resolvedFrames.set(result.output, value);
     return value;
   };
-  const invalid = (state, message) => finish({ ...result, items: [], state, message });
+  const invalid = (state2, message2) => finish({ ...result, items: [], state: state2, message: message2 });
   const items = result.items.filter((item) => item.type === "InstanceSegmentationMask");
   if (items.length > 512) return invalid("unsupported", "Too many instance masks (maximum 512).");
   const totalPixels = items.reduce((total, { data }) => total + (data.pixels instanceof Uint8Array ? data.pixels.length : 0), 0);
@@ -13142,8 +13392,8 @@ function resolve3(result) {
   let frame, labelSet;
   for (const [position, item] of items.entries()) {
     const mask = item.data;
-    const error = maskGeometryError(mask, "InstanceSegmentationMask");
-    if (error) return invalid(error.state, error.message);
+    const error2 = maskGeometryError(mask, "InstanceSegmentationMask");
+    if (error2) return invalid(error2.state, error2.message);
     const { space, width, height } = mask;
     if (frame && (String(frame.frameId) !== String(space.frameId) || frame.width !== space.width || frame.height !== space.height))
       return invalid("ambiguous", "Instance masks must share one declared source frame.");
@@ -13290,10 +13540,10 @@ var instance_segmentation_default = withClassSettings(defineFeature({
 var resolvedFrames2 = /* @__PURE__ */ new WeakMap();
 var labelLayouts = /* @__PURE__ */ new WeakMap();
 var validScore = (value) => Number.isFinite(value) && value >= 0 && value <= 1;
-function displayText(text2) {
+function displayText(text3) {
   let result = "";
   let count = 0;
-  for (const character of text2.trim()) {
+  for (const character of text3.trim()) {
     if (count++ === 512) {
       result += "\u2026";
       break;
@@ -13384,10 +13634,10 @@ function resolve4(result, index) {
   resolvedFrames2.set(result.output, resolved);
   return resolved;
 }
-function fitLabel(ctx, text2, width) {
-  if (ctx.measureText(text2).width <= width) return text2;
+function fitLabel(ctx, text3, width) {
+  if (ctx.measureText(text3).width <= width) return text3;
   if (ctx.measureText("\u2026").width > width) return "";
-  const characters = Array.from(text2);
+  const characters = Array.from(text3);
   let low = 0;
   let high = characters.length;
   while (low < high) {
@@ -13398,11 +13648,11 @@ function fitLabel(ctx, text2, width) {
   return characters.slice(0, low).join("") + "\u2026";
 }
 function fitLabels(ctx, regions, settings, width) {
-  return regions.map(({ text: text2, recognitionScore, detectionScore }) => {
+  return regions.map(({ text: text3, recognitionScore, detectionScore }) => {
     const scores = [];
     if (settings.regionConfidence && validScore(detectionScore)) scores.push(`Region: ${(detectionScore * 100).toFixed(1)}%`);
     if (settings.textConfidence && validScore(recognitionScore)) scores.push(`Text: ${(recognitionScore * 100).toFixed(1)}%`);
-    let label = settings.text ? text2 : "";
+    let label = settings.text ? text3 : "";
     const scoreLabel = scores.join(" \xB7 ");
     if (scoreLabel) {
       if (label) label = fitLabel(ctx, label, width - 8 - ctx.measureText(` \xB7 ${scoreLabel}`).width);
@@ -13430,13 +13680,13 @@ function render4({ ctx, mapper, overlay: overlay2 }, resolved, settings) {
     labelLayouts.set(overlay2, layout);
   }
   for (const [index, region] of (resolved.regions || []).entries()) {
-    const { box, frame, text: text2 } = region;
+    const { box, frame, text: text3 } = region;
     const x = display.x + box.x * display.width / frame.originalWidth;
     const y = display.y + box.y * display.height / frame.originalHeight;
     const width = box.width * display.width / frame.originalWidth;
     const height = box.height * display.height / frame.originalHeight;
     if (settings.regions) {
-      ctx.setLineDash(text2 ? [] : [4, 3]);
+      ctx.setLineDash(text3 ? [] : [4, 3]);
       ctx.strokeRect(x, y, width, height);
     }
     const { label, width: labelWidth } = layout.labels[index];
@@ -13505,8 +13755,8 @@ var inference_region_default = defineFeature({
     }
     return result;
   },
-  render({ ctx, mapper, video: video5 }, resolved, settings) {
-    if (!resolved.items.length || !(video5.videoWidth > 0 && video5.videoHeight > 0)) return;
+  render({ ctx, mapper, video: video6 }, resolved, settings) {
+    if (!resolved.items.length || !(video6.videoWidth > 0 && video6.videoHeight > 0)) return;
     const region = resolved.items[0].data;
     const box = mapper.rect(region);
     const display = mapper.display;
@@ -13586,28 +13836,28 @@ function overlayStatus(index, overlay2, catalog, resolved = resolveOverlay(index
 }
 
 // development/web/src/osd-renderer.js
-function renderOsd(canvas2, video5, index, overlays2 = [], { now = Date.now(), displayedFrameMatched: displayedFrameMatched2 = false } = {}) {
+function renderOsd(canvas3, video6, index, overlays2 = [], { now = Date.now(), displayedFrameMatched: displayedFrameMatched2 = false } = {}) {
   const dpr = window.devicePixelRatio || 1;
-  const pixelWidth = Math.max(1, Math.round(canvas2.clientWidth * dpr));
-  const pixelHeight = Math.max(1, Math.round(canvas2.clientHeight * dpr));
-  if (canvas2.width !== pixelWidth || canvas2.height !== pixelHeight) {
-    canvas2.width = pixelWidth;
-    canvas2.height = pixelHeight;
+  const pixelWidth = Math.max(1, Math.round(canvas3.clientWidth * dpr));
+  const pixelHeight = Math.max(1, Math.round(canvas3.clientHeight * dpr));
+  if (canvas3.width !== pixelWidth || canvas3.height !== pixelHeight) {
+    canvas3.width = pixelWidth;
+    canvas3.height = pixelHeight;
   }
-  const ctx = canvas2.getContext("2d");
-  const width = canvas2.width / dpr;
-  const height = canvas2.height / dpr;
+  const ctx = canvas3.getContext("2d");
+  const width = canvas3.width / dpr;
+  const height = canvas3.height / dpr;
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.clearRect(0, 0, width, height);
   if (!index.frame) return;
   const mapper = createCoordinateMapper({
     canvasWidth: width,
     canvasHeight: height,
-    videoWidth: video5.videoWidth,
-    videoHeight: video5.videoHeight,
+    videoWidth: video6.videoWidth,
+    videoHeight: video6.videoHeight,
     perception: index.frame
   });
-  const target = { ctx, canvas: canvas2, video: video5, mapper, layout: { left: 0, right: 0, performanceY: 10 }, now, displayedFrameMatched: displayedFrameMatched2 };
+  const target = { ctx, canvas: canvas3, video: video6, mapper, layout: { left: 0, right: 0, performanceY: 10 }, now, displayedFrameMatched: displayedFrameMatched2 };
   const passes = [];
   for (const overlay2 of overlays2) {
     if (!overlay2.enabled) continue;
@@ -13758,14 +14008,35 @@ var editing = null;
 var draft = null;
 var returnFocus = addButton;
 var nextControlId = 0;
-function node(tag, className, text2) {
+function getDisplayedFrameIndex() {
+  return displayedFrameMatched ? displayedFrameIndex : null;
+}
+function getInferenceRegionPresentation(identity) {
+  const sources = [...knownOutputs.values()].filter((source2) => source2.payloadType === "InferenceRegion" && source2.producerComponent === "gstreamer/opkinfer" && source2.producerInstanceId === identity?.producerId && source2.inferElementId === identity?.inferId);
+  if (sources.length !== 1) return null;
+  const source = sources[0];
+  const matches = overlays.filter((overlay2) => overlay2.featureId === "inference-region" && overlay2.selection.primary && selectionKey(overlay2) === sourceKey(source));
+  return { source, enabled: matches.some((overlay2) => overlay2.enabled) };
+}
+function setInferenceRegionVisible(identity, enabled) {
+  const presentation = getInferenceRegionPresentation(identity);
+  if (!presentation || typeof enabled !== "boolean") return false;
+  const matches = overlays.filter((overlay2) => overlay2.featureId === "inference-region" && overlay2.selection.primary && selectionKey(overlay2) === sourceKey(presentation.source));
+  if (!matches.length && enabled) overlays.push(createOverlay("inference-region", presentation.source));
+  else for (const overlay2 of matches) overlay2.enabled = enabled;
+  persist();
+  renderList();
+  return true;
+}
+function node(tag, className, text3) {
   const result = document.createElement(tag);
   if (className) result.className = className;
-  if (text2 !== void 0) result.textContent = text2;
+  if (text3 !== void 0) result.textContent = text3;
   return result;
 }
 function persist() {
   notice.textContent = saveOverlays(storage, overlays, restored.defaultSources);
+  window.dispatchEvent?.(new Event("overlay-preferences-change"));
 }
 function setPanelOpen(open) {
   panel.hidden = !open;
@@ -13835,9 +14106,9 @@ function styleControls(featureId, settings, changed, preview = changed, controls
           settings[control.key] = image;
           status2.textContent = "Image prepared locally; never uploaded.";
           changed();
-        } catch (error) {
+        } catch (error2) {
           if (current === revision) {
-            status2.textContent = error.message;
+            status2.textContent = error2.message;
             status2.setAttribute("data-state", "danger");
             input2.setAttribute("aria-invalid", "true");
           }
@@ -14056,23 +14327,23 @@ function updateLegends() {
         "Class opacity is multiplied by the overlay opacity. Hidden classes reveal the video."
       ));
     }
-    const message = overlay2.enabled ? legend.message : "Overlay hidden.";
-    if (row.legendMessage.textContent !== message) row.legendMessage.textContent = message;
+    const message2 = overlay2.enabled ? legend.message : "Overlay hidden.";
+    if (row.legendMessage.textContent !== message2) row.legendMessage.textContent = message2;
     const present = new Set(legend.entries.filter((entry) => entry.present).map((entry) => entry.id));
     for (const entry of legend.entries) {
       let item = row.legendNodes.get(entry.id);
       if (!item) {
         const swatch = feature2.classControls ? null : node("span", "overlay-swatch");
         swatch?.setAttribute("aria-hidden", "true");
-        const element = node("li", "wfr-txt-caption");
+        const element2 = node("li", "wfr-txt-caption");
         const heading = node("div", "overlay-class-heading");
         const presence = feature2.classControls ? null : node("span", "overlay-class-presence");
         const name = node(feature2.classControls ? "input" : "span", "overlay-class-name");
         if (feature2.classControls) heading.append(name);
         else heading.append(swatch, name, presence);
-        element.append(heading);
+        element2.append(heading);
         if (feature2.classControls) {
-          element.className += " overlay-class-row";
+          element2.className += " overlay-class-row";
           const settings = overlay2.settings.classes?.[entry.id] || { enabled: entry.enabled, color: entry.color, opacity: entry.opacity };
           const preview = () => {
             var _a;
@@ -14109,11 +14380,11 @@ function updateLegends() {
             persist();
           }, preview, controls);
           inputs2.className += " overlay-class-controls";
-          element.append(inputs2);
+          element2.append(inputs2);
         } else name.textContent = entry.label;
         const nextId = [...row.legendNodes.keys()].sort((a, b) => a - b).find((id) => id > entry.id);
-        row.legendList.insertBefore(element, row.legendNodes.get(nextId)?.element || null);
-        item = { element, swatch, presence, heading, name, label: `${entry.id} \xB7 ${entry.label}` };
+        row.legendList.insertBefore(element2, row.legendNodes.get(nextId)?.element || null);
+        item = { element: element2, swatch, presence, heading, name, label: `${entry.id} \xB7 ${entry.label}` };
         row.legendNodes.set(entry.id, item);
       }
       item.label = `${entry.id} \xB7 ${entry.label}`;
@@ -14124,24 +14395,25 @@ function updateLegends() {
     }
     for (const [id, item] of row.legendNodes) {
       const [presentLabel, absentLabel] = legend.presenceLabels || ["In frame", "Not in frame"];
-      const text2 = present.has(id) ? presentLabel : resolved.state === "ready" ? absentLabel : "Unavailable";
-      if (item.presence && item.presence.textContent !== text2) {
-        item.presence.textContent = text2;
+      const text3 = present.has(id) ? presentLabel : resolved.state === "ready" ? absentLabel : "Unavailable";
+      if (item.presence && item.presence.textContent !== text3) {
+        item.presence.textContent = text3;
       }
-      const title = `${item.label} \xB7 ${text2}`;
+      const title = `${item.label} \xB7 ${text3}`;
       if (item.heading.title !== title) {
         item.heading.title = title;
-        if (feature2.classControls) item.name.setAttribute("aria-description", text2);
+        if (feature2.classControls) item.name.setAttribute("aria-description", text3);
       }
     }
   }
 }
 function updateStatuses() {
   for (const [overlay2, row] of cardNodes) {
+    row.checkbox.checked = overlay2.enabled;
     const index = featureFor(overlay2.featureId)?.requiresFreshMatch ? displayedFrameIndex : frameIndex;
     const resolved = resolveOverlay(index, overlay2, { displayedFrameMatched });
-    const state = overlayStatus(index, overlay2, knownOutputs, resolved);
-    if (row.status.textContent !== state) row.status.textContent = state;
+    const state2 = overlayStatus(index, overlay2, knownOutputs, resolved);
+    if (row.status.textContent !== state2) row.status.textContent = state2;
     const available2 = !["waiting", "unsupported"].includes(resolved.state);
     const color = /^#[0-9a-f]{6}$/i.test(overlay2.settings.color) ? overlay2.settings.color : "transparent";
     if (row.color !== color || row.available !== available2) {
@@ -14151,7 +14423,7 @@ function updateStatuses() {
       row.available = available2;
     }
     const tooltip = `${row.title.textContent}
-${state}`;
+${state2}`;
     if (row.toggle.title !== tooltip) row.toggle.title = tooltip;
   }
 }
@@ -14235,11 +14507,11 @@ function updateDraft() {
   if (editorHint.textContent !== hint) editorHint.textContent = hint;
   submitButton.disabled = resolved.state === "unsupported" || needsChoice;
 }
-function openEditor(overlay2, opener) {
+function openEditor(overlay2, opener2) {
   editing = overlay2;
   draft = null;
   editorDetails.open = false;
-  returnFocus = opener;
+  returnFocus = opener2;
   document.getElementById("overlayDialogTitle").textContent = overlay2 ? "Edit overlay" : "Add overlay";
   submitButton.textContent = overlay2 ? "Apply" : "Add";
   refreshFeatures();
@@ -14328,11 +14600,11 @@ function clearDisplayedFrame() {
 }
 video4.addEventListener("emptied", clearDisplayedFrame);
 window.addEventListener("video-frame-reset", clearDisplayedFrame);
-function resetSources(message) {
+function resetSources(message2) {
   frameIndex = indexFrame(null);
   knownOutputs.clear();
   clearDisplayedFrame();
-  connection.textContent = message;
+  connection.textContent = message2;
   updateStatuses();
   updateSourceLabels();
   if (dialog.open) {
@@ -14376,18 +14648,18 @@ function rgbaToRgb(rgba) {
   }
   return pixels;
 }
-function capturePromptReference(video5, capability, { document: document2 = globalThis.document } = {}) {
-  if (video5.readyState < 2 || !video5.videoWidth || !video5.videoHeight) {
+function capturePromptReference(video6, capability, { document: document2 = globalThis.document } = {}) {
+  if (video6.readyState < 2 || !video6.videoWidth || !video6.videoHeight) {
     throw new Error("Wait for a decoded video frame before taking a snapshot.");
   }
-  validateReferenceSize(video5.videoWidth, video5.videoHeight, capability);
-  const canvas2 = document2.createElement("canvas");
-  canvas2.width = video5.videoWidth;
-  canvas2.height = video5.videoHeight;
-  const context = canvas2.getContext("2d", { colorSpace: "srgb", willReadFrequently: true });
-  context.drawImage(video5, 0, 0);
-  const rgba = context.getImageData(0, 0, canvas2.width, canvas2.height).data;
-  return { width: canvas2.width, height: canvas2.height, pixels: rgbaToRgb(rgba), canvas: canvas2 };
+  validateReferenceSize(video6.videoWidth, video6.videoHeight, capability);
+  const canvas3 = document2.createElement("canvas");
+  canvas3.width = video6.videoWidth;
+  canvas3.height = video6.videoHeight;
+  const context = canvas3.getContext("2d", { colorSpace: "srgb", willReadFrequently: true });
+  context.drawImage(video6, 0, 0);
+  const rgba = context.getImageData(0, 0, canvas3.width, canvas3.height).data;
+  return { width: canvas3.width, height: canvas3.height, pixels: rgbaToRgb(rgba), canvas: canvas3 };
 }
 
 // development/web/src/prompt-inputs.js
@@ -14414,29 +14686,29 @@ function requestEnvelope(target, requestId, revision) {
   return new RequestEnvelopeT(requestId, revision, destination);
 }
 function encodeBoxPrompt(target, requestId, revision, box) {
-  const request = requestEnvelope(target, requestId, revision);
+  const request2 = requestEnvelope(target, requestId, revision);
   if (!validPromptBox(box)) {
     throw new Error("A valid box is required.");
   }
   const payload = new BoxPromptPayloadT(new PromptBoxT(box.left, box.top, box.right, box.bottom));
-  const packet = new BoxPromptInputsT(1, 0, request, payload);
+  const packet = new BoxPromptInputsT(1, 0, request2, payload);
   const builder = new Builder();
   const root2 = packet.pack(builder);
   BoxPromptInputs.finishBoxPromptInputsBuffer(builder, root2);
   return btoa(String.fromCharCode(...builder.asUint8Array()));
 }
-function textPromptGroups(text2, capability) {
-  const descriptions = text2.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+function textPromptGroups(text3, capability) {
+  const descriptions = text3.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
   const encoder = new TextEncoder();
   if (!descriptions.length || descriptions.length > capability.maxGroups || descriptions.some((value) => value.includes("\0") || encoder.encode(value).length > capability.maxDescriptionBytes)) {
     throw new Error(`Enter 1\u2013${capability.maxGroups} categories, one per line (up to ${capability.maxDescriptionBytes} UTF-8 bytes each).`);
   }
   return descriptions.map((description, index) => new TextPromptGroupT(`group-${index + 1}`, description));
 }
-function encodeTextPrompt(target, requestId, revision, text2, capability) {
-  const request = requestEnvelope(target, requestId, revision);
-  const groups = textPromptGroups(text2, capability);
-  const packet = new TextPromptInputsT(1, 0, request, new TextPromptPayloadT(groups));
+function encodeTextPrompt(target, requestId, revision, text3, capability) {
+  const request2 = requestEnvelope(target, requestId, revision);
+  const groups = textPromptGroups(text3, capability);
+  const packet = new TextPromptInputsT(1, 0, request2, new TextPromptPayloadT(groups));
   const builder = new Builder();
   const root2 = packet.pack(builder);
   TextPromptInputs.finishTextPromptInputsBuffer(builder, root2);
@@ -14447,7 +14719,7 @@ function encodeTextPrompt(target, requestId, revision, text2, capability) {
   return btoa(Array.from(bytes, (byte) => String.fromCharCode(byte)).join(""));
 }
 function encodeVisualPrompt(target, requestId, revision, { reference, box }, capability) {
-  const request = requestEnvelope(target, requestId, revision);
+  const request2 = requestEnvelope(target, requestId, revision);
   if (!reference || !validPromptBox(box)) {
     throw new Error("A reference image and valid box are required.");
   }
@@ -14458,7 +14730,7 @@ function encodeVisualPrompt(target, requestId, revision, { reference, box }, cap
   const image = new PromptReferenceImageT(reference.width, reference.height, PromptReferenceEncoding.RGB8, reference.pixels);
   const region = new VisualPromptBoxT(box.left, box.top, box.right, box.bottom);
   const group = new VisualPromptGroupT("group-1", null, 0, region);
-  const packet = new VisualPromptInputsT(1, 0, request, new VisualPromptPayloadT([image], [group]));
+  const packet = new VisualPromptInputsT(1, 0, request2, new VisualPromptPayloadT([image], [group]));
   const builder = new Builder();
   const root2 = packet.pack(builder);
   VisualPromptInputs.finishVisualPromptInputsBuffer(builder, root2);
@@ -14468,8 +14740,8 @@ function encodeVisualPrompt(target, requestId, revision, { reference, box }, cap
   }
   return bytes;
 }
-function matchingPromptResult(frame, target, sessionId, request) {
-  if (!frame || !target || !sessionId || !request) {
+function matchingPromptResult(frame, target, sessionId, request2) {
+  if (!frame || !target || !sessionId || !request2) {
     return false;
   }
   for (const association of frame.layers || []) {
@@ -14477,14 +14749,14 @@ function matchingPromptResult(frame, target, sessionId, request) {
       continue;
     }
     for (const { data } of association.detections || []) {
-      if (data.application !== 0 || data.sessionId !== sessionId || data.requestId !== String(request.requestId) || data.revision !== String(request.revision) || data.parentId === "0" || data.inferenceInstance !== target.inference_instance || data.sourceName !== target.source_name) {
+      if (data.application !== 0 || data.sessionId !== sessionId || data.requestId !== String(request2.requestId) || data.revision !== String(request2.revision) || data.parentId === "0" || data.inferenceInstance !== target.inference_instance || data.sourceName !== target.source_name) {
         continue;
       }
       const producer = association.producer;
       if (!producer?.instanceId || !producer.component) {
         continue;
       }
-      if (["TPRM", "VPRM"].includes(request.format) && Array.isArray(data.matches) && data.matches.length === 0) {
+      if (["TPRM", "VPRM"].includes(request2.format) && Array.isArray(data.matches) && data.matches.length === 0) {
         return true;
       }
       if ((frame.layers || []).some((layer2) => layer2.payloadType === "InstanceSegmentationMasks" && layer2.inferElementId === association.inferElementId && layer2.producer?.instanceId === producer.instanceId && layer2.producer?.component === producer.component && (layer2.detections || []).some((item) => item.type === "InstanceSegmentationMask" && item.data.parentUuid === data.parentId))) {
@@ -14511,7 +14783,7 @@ var PromptPanel = class {
     this.fields = this.form.elements;
     this.sections = Object.fromEntries(Array.from(
       this.form.querySelectorAll("[data-section]"),
-      (element) => [element.dataset.section, element]
+      (element2) => [element2.dataset.section, element2]
     ));
     this.blocked = "";
     this.drafts = {
@@ -14603,8 +14875,8 @@ var PromptPanel = class {
       this.panels.stopDrawing();
       this.showDraft();
       this.edited();
-    } catch (error) {
-      this.state.message = error.message;
+    } catch (error2) {
+      this.state.message = error2.message;
       this.render();
     }
   }
@@ -14612,8 +14884,8 @@ var PromptPanel = class {
     if (this.mode === "TPRM") {
       try {
         textPromptGroups(this.draft, this.capability("TPRM"));
-      } catch (error) {
-        return error.message;
+      } catch (error2) {
+        return error2.message;
       }
       return "";
     }
@@ -14629,8 +14901,8 @@ var PromptPanel = class {
     }
     try {
       this.panels.session.command(this.target.target, command, this.draft, this.mode);
-    } catch (error) {
-      this.state.message = error.message;
+    } catch (error2) {
+      this.state.message = error2.message;
     }
     this.panels.refresh();
   }
@@ -14646,48 +14918,48 @@ var PromptPanel = class {
     if (visual && this.draft.reference?.number !== applied.snapshotNumber) {
       return false;
     }
-    const draftBox = visual ? this.draft.box : this.draft;
+    const draftBox2 = visual ? this.draft.box : this.draft;
     const appliedBox = visual ? applied.box : applied;
-    return draftBox && edges.every((key) => draftBox[key] === appliedBox[key]);
+    return draftBox2 && edges.every((key) => draftBox2[key] === appliedBox[key]);
   }
   render() {
-    const { state, fields, sections } = this;
-    const text2 = this.mode === "TPRM";
+    const { state: state2, fields: fields2, sections } = this;
+    const text3 = this.mode === "TPRM";
     const visual = this.mode === "VPRM";
     const reference = this.drafts.VPRM.reference;
     const blocked = this.blocked || !this.target.route_supported && this.target.reason || !this.target.route_supported && "Display route unavailable." || !this.mode && "No supported prompt formats.";
-    const error = this.draftError();
+    const error2 = this.draftError();
     const busy = this.panels.session.busy;
     const applied = this.isApplied();
-    fields.format.disabled = Boolean(blocked);
-    sections.text.hidden = !text2;
-    fields.categories.disabled = Boolean(blocked);
-    sections.coordinates.hidden = text2;
+    fields2.format.disabled = Boolean(blocked);
+    sections.text.hidden = !text3;
+    fields2.categories.disabled = Boolean(blocked);
+    sections.coordinates.hidden = text3;
     for (const key of edges) {
-      fields[key].disabled = text2 || Boolean(blocked) || visual && !reference;
+      fields2[key].disabled = text3 || Boolean(blocked) || visual && !reference;
     }
-    sections.draw.hidden = text2;
-    fields.capture.hidden = !visual;
-    fields.capture.disabled = Boolean(blocked || globalThis.OPK_FEED_PAUSED) || this.panels.video.readyState < 2;
-    fields.draw.disabled = Boolean(blocked) || (visual ? !reference : !this.panels.liveAvailable());
-    fields.draw.setAttribute("aria-pressed", String(this.panels.drawing === this));
+    sections.draw.hidden = text3;
+    fields2.capture.hidden = !visual;
+    fields2.capture.disabled = Boolean(blocked || globalThis.OPK_FEED_PAUSED) || this.panels.video.readyState < 2;
+    fields2.draw.disabled = Boolean(blocked) || (visual ? !reference : !this.panels.liveAvailable());
+    fields2.draw.setAttribute("aria-pressed", String(this.panels.drawing === this));
     sections.reference.hidden = !visual || !reference;
-    fields.apply.disabled = Boolean(blocked || error) || busy || applied;
-    fields.clear.disabled = busy || !state.active;
+    fields2.apply.disabled = Boolean(blocked || error2) || busy || applied;
+    fields2.clear.disabled = busy || !state2.active;
     let status2 = applied ? "Changes applied." : "Changes not applied yet.";
     if (blocked) {
       status2 = blocked;
-    } else if (state.pending) {
+    } else if (state2.pending) {
       status2 += " Waiting for acknowledgement.";
-    } else if (state.message || error) {
-      status2 += " " + (state.message || error);
+    } else if (state2.message || error2) {
+      status2 += " " + (state2.message || error2);
     }
-    if (state.active) {
-      status2 += ` Active revision ${state.active.revision}`;
-      if (state.active.format === "VPRM") {
-        status2 += `, snapshot ${state.applied.snapshotNumber}`;
+    if (state2.active) {
+      status2 += ` Active revision ${state2.active.revision}`;
+      if (state2.active.format === "VPRM") {
+        status2 += `, snapshot ${state2.applied.snapshotNumber}`;
       }
-      status2 += state.observed ? " observed on a frame." : " awaiting a frame.";
+      status2 += state2.observed ? " observed on a frame." : " awaiting a frame.";
     }
     if (sections.status.textContent !== status2) {
       sections.status.textContent = status2;
@@ -14697,8 +14969,8 @@ var PromptPanel = class {
 };
 
 // development/web/src/prompt-session.js
-function matchesIdentity(message, request) {
-  return request && message.request_id === String(request.requestId) && message.revision === String(request.revision);
+function matchesIdentity(message2, request2) {
+  return request2 && message2.request_id === String(request2.requestId) && message2.revision === String(request2.revision);
 }
 var PromptSession = class {
   constructor(send) {
@@ -14712,15 +14984,15 @@ var PromptSession = class {
     this.nextRequestId = 1n;
     this.nextCommandId = 1n;
   }
-  capabilities(message) {
-    if (message.version !== 1 || typeof message.session_id !== "string" || !message.session_id || !Array.isArray(message.targets)) {
+  capabilities(message2) {
+    if (message2.version !== 1 || typeof message2.session_id !== "string" || !message2.session_id || !Array.isArray(message2.targets)) {
       return false;
     }
-    if (this.sessionId !== message.session_id) {
+    if (this.sessionId !== message2.session_id) {
       this.disconnect();
     }
-    this.sessionId = message.session_id;
-    this.updateTargets(message.targets);
+    this.sessionId = message2.session_id;
+    this.updateTargets(message2.targets);
     return true;
   }
   updateTargets(targets) {
@@ -14734,7 +15006,7 @@ var PromptSession = class {
     }
   }
   get busy() {
-    return Array.from(this.states.values()).some((state) => state.pending);
+    return Array.from(this.states.values()).some((state2) => state2.pending);
   }
   state(name) {
     if (!this.states.has(name)) {
@@ -14744,7 +15016,7 @@ var PromptSession = class {
   }
   command(name, command, value, format = "BPRM") {
     const target = this.targets.find((item) => item.target === name);
-    const state = this.state(name);
+    const state2 = this.state(name);
     if (!this.sessionId || !target || this.busy) {
       return false;
     }
@@ -14761,83 +15033,83 @@ var PromptSession = class {
       target_binding: target.target_binding,
       command
     };
-    let request = state.active;
+    let request2 = state2.active;
     if (command === "submit") {
-      request = state.active ? { requestId: state.active.requestId, revision: state.active.revision + 1n, format } : { requestId: this.nextRequestId++, revision: 1n, format };
+      request2 = state2.active ? { requestId: state2.active.requestId, revision: state2.active.revision + 1n, format } : { requestId: this.nextRequestId++, revision: 1n, format };
       const capability = target.formats.find((item) => item.format === format && item.major === 1 && item.minor === 0);
       if (!capability) {
         return false;
       }
       if (format === "VPRM") {
-        wire.binaryPayload = encodeVisualPrompt(target, request.requestId, request.revision, value, capability);
+        wire.binaryPayload = encodeVisualPrompt(target, request2.requestId, request2.revision, value, capability);
       } else {
-        wire.payload_b64 = format === "TPRM" ? encodeTextPrompt(target, request.requestId, request.revision, value, capability) : encodeBoxPrompt(target, request.requestId, request.revision, value);
+        wire.payload_b64 = format === "TPRM" ? encodeTextPrompt(target, request2.requestId, request2.revision, value, capability) : encodeBoxPrompt(target, request2.requestId, request2.revision, value);
       }
     } else if (command === "cancel") {
-      if (!request) {
+      if (!request2) {
         return false;
       }
-      wire.request_id = String(request.requestId);
-      wire.revision = String(request.revision);
+      wire.request_id = String(request2.requestId);
+      wire.revision = String(request2.revision);
     } else {
       return false;
     }
     const submitted = command === "submit" && format === "VPRM" ? { snapshotNumber: value.reference.number, box: value.box } : value;
-    state.pending = { commandId, command, request, value: submitted };
+    state2.pending = { commandId, command, request: request2, value: submitted };
     if (!this.send(wire)) {
-      state.pending = null;
-      state.message = "Unable to send. Check the control connection and try again.";
+      state2.pending = null;
+      state2.message = "Unable to send. Check the control connection and try again.";
       return false;
     }
-    state.message = "Awaiting ingress reply.";
+    state2.message = "Awaiting ingress reply.";
     return true;
   }
-  receive(message) {
-    if (message.version !== 1 || message.session_id && message.session_id !== this.sessionId) {
+  receive(message2) {
+    if (message2.version !== 1 || message2.session_id && message2.session_id !== this.sessionId) {
       return false;
     }
-    const state = this.states.get(message.target);
-    if (!state) {
+    const state2 = this.states.get(message2.target);
+    if (!state2) {
       return false;
     }
-    const pending = state.pending;
-    if (message.type === "prompt_failure") {
-      if (message.session_id !== this.sessionId) {
+    const pending = state2.pending;
+    if (message2.type === "prompt_failure") {
+      if (message2.session_id !== this.sessionId) {
         return false;
       }
-      const failure = `Invocation failed: ${message.reason || "Unknown failure"}`;
-      if (pending?.command === "submit" && matchesIdentity(message, pending.request)) {
+      const failure = `Invocation failed: ${message2.reason || "Unknown failure"}`;
+      if (pending?.command === "submit" && matchesIdentity(message2, pending.request)) {
         pending.failure = failure;
-      } else if (matchesIdentity(message, state.active)) {
-        state.message = failure;
+      } else if (matchesIdentity(message2, state2.active)) {
+        state2.message = failure;
       } else {
         return false;
       }
       return true;
     }
-    if (!pending || message.command_id !== pending.commandId) {
+    if (!pending || message2.command_id !== pending.commandId) {
       return false;
     }
-    if (message.type === "prompt_error") {
-      state.pending = null;
-      state.message = `Command not dispatched: ${message.reason || "Unknown transport error"}`;
+    if (message2.type === "prompt_error") {
+      state2.pending = null;
+      state2.message = `Command not dispatched: ${message2.reason || "Unknown transport error"}`;
       return true;
     }
-    if (message.type !== "prompt_ack" || message.session_id !== this.sessionId || message.command !== pending.command || typeof message.accepted !== "boolean") {
+    if (message2.type !== "prompt_ack" || message2.session_id !== this.sessionId || message2.command !== pending.command || typeof message2.accepted !== "boolean") {
       return false;
     }
-    const identityMatches = matchesIdentity(message, pending.request);
-    if (message.accepted && !identityMatches && !(message.basis === "event-return" && message.request_id === "0" && message.revision === "0")) {
+    const identityMatches = matchesIdentity(message2, pending.request);
+    if (message2.accepted && !identityMatches && !(message2.basis === "event-return" && message2.request_id === "0" && message2.revision === "0")) {
       return false;
     }
-    state.pending = null;
-    if (message.accepted) {
-      state.active = pending.command === "submit" ? pending.request : null;
-      state.applied = pending.command === "submit" ? pending.value : null;
-      state.observed = Boolean(pending.observed);
-      state.message = pending.command === "cancel" ? "Prompt cleared." : pending.failure || "";
+    state2.pending = null;
+    if (message2.accepted) {
+      state2.active = pending.command === "submit" ? pending.request : null;
+      state2.applied = pending.command === "submit" ? pending.value : null;
+      state2.observed = Boolean(pending.observed);
+      state2.message = pending.command === "cancel" ? "Prompt cleared." : pending.failure || "";
     } else {
-      state.message = `Ingress rejected command: ${message.reason || "No reason supplied"}`;
+      state2.message = `Ingress rejected command: ${message2.reason || "No reason supplied"}`;
     }
     return true;
   }
@@ -14879,6 +15151,7 @@ var PromptPanels = class {
     }
     window.addEventListener("feed-pause-change", () => this.refresh());
     window.addEventListener("video-layout-change", () => this.refresh());
+    window.addEventListener("roi-editor-visibility-change", () => this.refresh());
     window.addEventListener("video-frame-results", ({ detail }) => this.observe(detail));
     document.addEventListener("keydown", (event) => {
       if (event.key === "Escape") {
@@ -14893,15 +15166,15 @@ var PromptPanels = class {
     this.reconcile();
   }
   reconcile() {
-    for (const [name, panel2] of this.panels) {
-      if (panel2.stateOwner !== this.session.states.get(name)) {
-        this.drop(panel2);
+    for (const [name, panel3] of this.panels) {
+      if (panel3.stateOwner !== this.session.states.get(name)) {
+        this.drop(panel3);
       } else {
         const target = this.session.targets.find((candidate) => candidate.target === name);
-        if (JSON.stringify(panel2.target) !== JSON.stringify(target)) {
-          panel2.target = target;
-          panel2.updateFormats();
-          panel2.showDraft();
+        if (JSON.stringify(panel3.target) !== JSON.stringify(target)) {
+          panel3.target = target;
+          panel3.updateFormats();
+          panel3.showDraft();
         }
       }
     }
@@ -14911,13 +15184,13 @@ var PromptPanels = class {
       ++this.generation;
     }
   }
-  receive(message) {
-    if (message.type === "prompt_capabilities") {
-      if (this.session.capabilities(message)) {
+  receive(message2) {
+    if (message2.type === "prompt_capabilities") {
+      if (this.session.capabilities(message2)) {
         this.reconcile();
         this.repaintCards();
       }
-    } else if (this.session.receive(message)) {
+    } else if (this.session.receive(message2)) {
       this.refresh();
     }
   }
@@ -14925,17 +15198,17 @@ var PromptPanels = class {
     this.session.disconnect();
     this.reconcile();
   }
-  drop(panel2) {
-    if (this.drawing === panel2) {
+  drop(panel3) {
+    if (this.drawing === panel3) {
       this.stopDrawing();
     }
-    if (this.focused === panel2) {
+    if (this.focused === panel3) {
       this.focused = null;
       this.live.hidden = true;
     }
-    this.observer.unobserve(panel2.sections.reference);
-    this.panels.delete(panel2.target.target);
-    panel2.node.remove();
+    this.observer.unobserve(panel3.sections.reference);
+    this.panels.delete(panel3.target.target);
+    panel3.node.remove();
   }
   mount(card, model, reason) {
     const targets = this.session.targets.filter((target2) => target2.destination_element === model.element_name);
@@ -14953,52 +15226,52 @@ var PromptPanels = class {
       card.append(warning);
       return;
     }
-    let panel2 = this.panels.get(target.target);
-    if (!panel2) {
-      panel2 = new PromptPanel(target, this);
-      panel2.stateOwner = panel2.state;
-      this.panels.set(target.target, panel2);
-      this.bindDrawing(panel2.sections.reference);
-      this.observer.observe(panel2.sections.reference);
+    let panel3 = this.panels.get(target.target);
+    if (!panel3) {
+      panel3 = new PromptPanel(target, this);
+      panel3.stateOwner = panel3.state;
+      this.panels.set(target.target, panel3);
+      this.bindDrawing(panel3.sections.reference);
+      this.observer.observe(panel3.sections.reference);
     }
-    panel2.node.querySelector("summary").setAttribute("aria-label", `Model Prompting for ${model.displayName || model.name} (${model.element_name})`);
-    panel2.blocked = reason || !model.active && "Activate this model to use prompts.";
-    card.append(panel2.node);
-    panel2.render();
+    panel3.node.querySelector("summary").setAttribute("aria-label", `Model Prompting for ${model.displayName || model.name} (${model.element_name})`);
+    panel3.blocked = reason || !model.active && "Activate this model to use prompts.";
+    card.append(panel3.node);
+    panel3.render();
   }
   refresh() {
     if (this.drawing && (this.drawing.blocked || !this.drawing.node.open || !this.drawing.node.isConnected || this.drawing.mode === "BPRM" && !this.liveAvailable())) {
       this.stopDrawing();
     }
-    for (const panel2 of this.panels.values()) {
-      panel2.render();
+    for (const panel3 of this.panels.values()) {
+      panel3.render();
     }
   }
   observe(frame) {
-    for (const panel2 of this.panels.values()) {
-      const state = panel2.state;
-      const pending = state.pending;
-      if (pending?.command === "submit" && !pending.observed && matchingPromptResult(frame, panel2.target, this.session.sessionId, pending.request)) {
+    for (const panel3 of this.panels.values()) {
+      const state2 = panel3.state;
+      const pending = state2.pending;
+      if (pending?.command === "submit" && !pending.observed && matchingPromptResult(frame, panel3.target, this.session.sessionId, pending.request)) {
         pending.observed = true;
       }
-      if (!state.observed && matchingPromptResult(frame, panel2.target, this.session.sessionId, state.active)) {
-        state.observed = true;
-        panel2.render();
+      if (!state2.observed && matchingPromptResult(frame, panel3.target, this.session.sessionId, state2.active)) {
+        state2.observed = true;
+        panel3.render();
       }
     }
   }
-  focus(panel2) {
-    if (this.focused !== panel2 && this.drawing) {
+  focus(panel3) {
+    if (this.focused !== panel3 && this.drawing) {
       const previous = this.drawing;
       this.stopDrawing();
       previous.fields.draw.setAttribute("aria-pressed", "false");
     }
-    this.focused = panel2;
+    this.focused = panel3;
   }
-  disclose(panel2) {
-    if (panel2.node.open) {
-      this.focus(panel2);
-    } else if (this.focused === panel2) {
+  disclose(panel3) {
+    if (panel3.node.open) {
+      this.focus(panel3);
+    } else if (this.focused === panel3) {
       this.stopDrawing();
       this.focused = null;
       this.live.hidden = true;
@@ -15006,6 +15279,7 @@ var PromptPanels = class {
     this.refresh();
   }
   liveAvailable() {
+    if (document.getElementById("roiEditor")?.hidden === false) return false;
     if (!this.video.videoWidth || !this.video.videoHeight || document.body.matches(".video-feed-hidden, .is-feed-paused")) {
       return false;
     }
@@ -15013,22 +15287,22 @@ var PromptPanels = class {
     if (style.objectPosition !== "50% 50%" || style.objectFit !== "contain") {
       return false;
     }
-    for (let element = this.video; element; element = element.parentElement) {
-      const css = getComputedStyle(element);
+    for (let element2 = this.video; element2; element2 = element2.parentElement) {
+      const css = getComputedStyle(element2);
       if (css.transform !== "none" || css.rotate && css.rotate !== "none" || css.scale && !["1", "none"].includes(css.scale) || css.translate && css.translate !== "none" || css.zoom && !["1", "normal"].includes(css.zoom)) {
         return false;
       }
     }
     return true;
   }
-  paint(panel2) {
-    const visual = panel2.mode === "VPRM";
-    const reference = panel2.drafts.VPRM.reference;
-    if (this.focused === panel2) {
-      this.live.hidden = !panel2.node.open || !panel2.node.isConnected || panel2.blocked || !panel2.target.route_supported || panel2.mode !== "BPRM" || !this.liveAvailable();
+  paint(panel3) {
+    const visual = panel3.mode === "VPRM";
+    const reference = panel3.drafts.VPRM.reference;
+    if (this.focused === panel3) {
+      this.live.hidden = !panel3.node.open || !panel3.node.isConnected || panel3.blocked || !panel3.target.route_supported || panel3.mode !== "BPRM" || !this.liveAvailable();
     }
-    const surface = visual ? panel2.sections.reference : this.live;
-    if (surface.hidden || (visual ? !reference : this.focused !== panel2)) {
+    const surface = visual ? panel3.sections.reference : this.live;
+    if (surface.hidden || (visual ? !reference : this.focused !== panel3)) {
       return;
     }
     const rect = calculateContainedRect(
@@ -15037,12 +15311,12 @@ var PromptPanels = class {
       visual ? reference.width : this.video.videoWidth,
       visual ? reference.height : this.video.videoHeight
     );
-    const { applied, active } = panel2.state;
-    const sameSource = active?.format === panel2.mode && (!visual || reference?.number === applied.snapshotNumber);
+    const { applied, active } = panel3.state;
+    const sameSource = active?.format === panel3.mode && (!visual || reference?.number === applied.snapshotNumber);
     const accepted = sameSource ? visual ? applied.box : applied : null;
     showBox(surface, true, accepted, rect);
-    const draft2 = visual ? panel2.draft.box : panel2.draft;
-    showBox(surface, false, panel2.isApplied() ? null : draft2, rect);
+    const draft2 = visual ? panel3.draft.box : panel3.draft;
+    showBox(surface, false, panel3.isApplied() ? null : draft2, rect);
   }
   stopDrawing() {
     if (this.pointer && this.surface.hasPointerCapture(this.pointer.id)) {
@@ -15052,13 +15326,13 @@ var PromptPanels = class {
     this.surface?.classList.remove("is-drawing");
     this.drawing = null;
   }
-  toggleDrawing(panel2) {
-    const wasDrawing = this.drawing === panel2;
+  toggleDrawing(panel3) {
+    const wasDrawing = this.drawing === panel3;
     this.stopDrawing();
-    this.focus(panel2);
+    this.focus(panel3);
     if (!wasDrawing) {
-      this.drawing = panel2;
-      this.surface = panel2.mode === "VPRM" ? panel2.sections.reference : this.live;
+      this.drawing = panel3;
+      this.surface = panel3.mode === "VPRM" ? panel3.sections.reference : this.live;
       this.surface.classList.add("is-drawing");
     }
     this.refresh();
@@ -15111,6 +15385,525 @@ var PromptPanels = class {
     };
   }
 };
+
+// development/web/src/roi-editor-state.js
+function displayedRegion(index, port2) {
+  if (!index || !port2?.source?.available) return null;
+  const identity = port2.outputIdentity;
+  const outputs2 = (index.byPayload.get("InferenceRegion") || []).filter((output) => output.source.producerComponent === "gstreamer/opkinfer" && output.source.producerInstanceId === identity?.producerId && output.source.inferElementId === identity?.inferId);
+  if (outputs2.length !== 1) return null;
+  const source = outputs2[0].source;
+  const resolved = resolveOverlay(index, { featureId: "inference-region", selection: { primary: source }, settings: {} }, { displayedFrameMatched: true });
+  if (resolved.state !== "ready" || resolved.items.length !== 1) return null;
+  const region = resolved.items[0].data;
+  return region.frameWidth === port2.source.width && region.frameHeight === port2.source.height ? { source, region } : null;
+}
+var RoiEditorState = class {
+  constructor() {
+    this.revision = 0;
+    this.close();
+  }
+  invalidate() {
+    this.revision++;
+    this.known = false;
+    this.draft = void 0;
+    this.confirmed = void 0;
+    this.dirty = false;
+    this.pending = false;
+  }
+  close() {
+    this.invalidate();
+    this.target = null;
+    this.port = null;
+    this.basis = "";
+  }
+  open(target) {
+    this.close();
+    this.target = structuredClone(target);
+    this.units = "normalized";
+  }
+  observe(models2, pipeline2, connected) {
+    const ports = models2.flatMap((model) => model.inputPorts || []).filter((port3) => targetKey(port3.target) === targetKey(this.target));
+    const port2 = ports.length === 1 ? ports[0] : null;
+    const supported = connected && port2?.supported === true && port2.version === INPUT_VERSION && validTarget(port2.target) && Number.isSafeInteger(port2.configurationId) && port2.configurationId >= 0;
+    const stopped = !pipeline2 || ["READY", "NULL"].includes(pipeline2.state) || pipeline2.pending === "READY";
+    const basis = JSON.stringify([
+      supported,
+      stopped,
+      port2?.configurationId,
+      port2?.source?.available,
+      port2?.source?.width,
+      port2?.source?.height,
+      port2?.outputIdentity?.producerId,
+      port2?.outputIdentity?.inferId
+    ]);
+    const changed = basis !== this.basis;
+    if (changed) this.invalidate();
+    this.basis = basis;
+    this.port = port2;
+    this.canRead = Boolean(supported);
+    this.reason = !connected ? "Control disconnected. Waiting for fresh state." : !supported ? "ROI input is unavailable for this stage." : stopped ? "Waiting for video. Start the pipeline to edit ROI." : pipeline2.pending ? "Pipeline is changing state." : !["PAUSED", "PLAYING"].includes(pipeline2.state) || !port2.source?.available || !validSourceSize(port2.source) ? "Waiting for negotiated video dimensions." : "";
+    return changed;
+  }
+  accept(result, revision) {
+    if (revision !== this.revision || result.configurationId !== this.port?.configurationId || targetKey(result.target) !== targetKey(this.target)) return false;
+    if (result.source.available !== this.port.source?.available || result.source.available && (result.source.width !== this.port.source.width || result.source.height !== this.port.source.height) || result.outputIdentity.producerId !== this.port.outputIdentity?.producerId || result.outputIdentity.inferId !== this.port.outputIdentity?.inferId) return false;
+    this.known = true;
+    this.confirmed = structuredClone(result.value);
+    this.draft = structuredClone(result.value);
+    this.units = result.value?.units || "normalized";
+    this.dirty = false;
+    return true;
+  }
+  get editable() {
+    return this.canRead && this.known && !this.reason && !this.pending;
+  }
+  get errors() {
+    return roiErrors(this.draft, this.port?.source?.available ? this.port.source : null);
+  }
+  get canApply() {
+    return this.editable && !Object.keys(this.errors).length;
+  }
+  get reportDiffers() {
+    return this.known && roiKey(this.port?.value) !== roiKey(this.confirmed);
+  }
+  request(operation) {
+    if (operation === "set" && !this.canApply) throw new Error("ROI is not ready to apply.");
+    return {
+      operation,
+      target: structuredClone(this.target),
+      configurationId: this.port.configurationId,
+      ...operation === "set" ? {
+        value: structuredClone(this.draft),
+        ...this.draft === null ? {} : { expectedSource: { width: this.port.source.width, height: this.port.source.height } }
+      } : {}
+    };
+  }
+};
+
+// development/web/src/roi-editor.js
+var element = (id) => document.getElementById(id);
+var panel2 = element("roiEditor");
+var canvas2 = element("roiDraftCanvas");
+var video5 = element("video");
+var state = new RoiEditorState();
+var fields = Object.fromEntries(ROI_FIELDS.map((key) => [key, element(`roi${key[0].toUpperCase()}${key.slice(1)}`)]));
+var models = [];
+var pipeline = null;
+var opener = null;
+var ticket = null;
+var attemptedRevision = -1;
+var gesture = null;
+var message = "";
+var error = "";
+var hoverMode = "draw";
+var discardedDraft = false;
+function text2(node2, value) {
+  if (node2.textContent !== value) node2.textContent = value;
+}
+function writeFields() {
+  element("roiUnits").value = state.units;
+  const value = state.draft === null ? state.units === "normalized" ? { x: 0, y: 0, width: 1, height: 1 } : state.port?.source?.available ? roiPixels(null, state.port.source) : null : state.draft;
+  for (const key of ROI_FIELDS) fields[key].value = value?.[key] ?? "";
+}
+function showVisibility() {
+  if (!state.target) return;
+  const presentation = getInferenceRegionPresentation(state.port?.outputIdentity);
+  element("roiShow").disabled = !presentation;
+  element("roiShow").checked = presentation?.enabled || false;
+}
+function updateUi() {
+  if (!state.target) return;
+  element("roiFields").disabled = !state.editable;
+  element("roiApply").disabled = !state.canApply;
+  element("roiRead").disabled = !state.canRead || state.pending;
+  const source = state.port?.source;
+  text2(element("roiSource"), source?.available ? `Source: ${source.width} \xD7 ${source.height} pixels` : "Source dimensions unavailable");
+  const errors = state.dirty ? state.errors : {};
+  for (const key of ROI_FIELDS) {
+    const detail = errors[key] || "";
+    fields[key].setCustomValidity(detail);
+    fields[key].setAttribute("aria-invalid", String(Boolean(detail)));
+    fields[key].step = state.units === "pixels" ? "1" : "any";
+    fields[key].min = "0";
+    fields[key].max = state.units === "pixels" ? source?.[key === "x" || key === "width" ? "width" : "height"] ?? "" : "1";
+    text2(element(`${fields[key].id}Error`), detail);
+  }
+  text2(element("roiStatus"), state.pending ? "Waiting for runtime readback\u2026" : state.reason || (!state.known ? "Read current state before editing." : message));
+  text2(element("roiReportNotice"), state.reportDiffers ? "The latest runtime report differs from the last read/acknowledgement. Your draft is unchanged. Read current to reconcile." : "");
+  text2(element("roiError"), error);
+  element("roiError").hidden = !error;
+  showVisibility();
+}
+function cancelGesture(restore = true) {
+  if (!gesture) return;
+  const previous = gesture;
+  gesture = null;
+  if (canvas2.hasPointerCapture(previous.pointerId)) canvas2.releasePointerCapture(previous.pointerId);
+  if (restore) {
+    state.draft = previous.before;
+    state.dirty = previous.dirty;
+    writeFields();
+    updateUi();
+  }
+}
+function abandonRequest() {
+  const previous = ticket;
+  ticket = null;
+  previous?.controller.abort();
+}
+function observe() {
+  if (!state.target) return;
+  const hadDraft = state.dirty || Boolean(gesture);
+  if (state.observe(models, pipeline, roiInputsAvailable())) {
+    discardedDraft || (discardedDraft = hadDraft);
+    cancelGesture(false);
+    abandonRequest();
+    message = "Stage or source changed; the old draft was discarded.";
+    error = "";
+    writeFields();
+  }
+  updateUi();
+  if (state.canRead && !state.known && !ticket && attemptedRevision !== state.revision) void request("get");
+}
+async function request(operation) {
+  if (!state.canRead || state.pending || operation === "set" && !state.canApply) return;
+  cancelGesture(operation !== "set");
+  const input = state.request(operation);
+  const current = { controller: new AbortController(), revision: state.revision };
+  ticket = current;
+  attemptedRevision = state.revision;
+  state.pending = true;
+  error = "";
+  updateUi();
+  try {
+    const result = await requestPipelineInput(input, { signal: current.controller.signal });
+    if (ticket !== current || !state.target) return;
+    if (!state.accept(result, current.revision)) {
+      state.invalidate();
+      attemptedRevision = state.revision;
+      writeFields();
+      throw new Error("Source changed during readback. Wait for fresh state, then Read current.");
+    }
+    writeFields();
+    message = operation === "set" ? "Configuration accepted. Only matched video metadata shows the effective ROI; acceptance does not mean inference executed." : `${discardedDraft ? "Stage or source changed; previous draft discarded. " : ""}Runtime configuration read. Edit the draft, then Apply.`;
+    discardedDraft = false;
+  } catch (failure) {
+    if (ticket !== current || !state.target) return;
+    error = `${failure.outcomeUnknown ? "Outcome unknown. " : ""}${failure.message}`;
+    if (failure.outcomeUnknown || operation === "get") state.known = false;
+    if (["source-mismatch", "stale-configuration", "target-unavailable"].includes(failure.code)) {
+      state.invalidate();
+      attemptedRevision = state.revision;
+      writeFields();
+    }
+  } finally {
+    if (ticket === current) {
+      ticket = null;
+      state.pending = false;
+      updateUi();
+    }
+  }
+}
+function close() {
+  const target = JSON.stringify(state.target?.elementPath);
+  cancelGesture(false);
+  abandonRequest();
+  state.close();
+  discardedDraft = false;
+  panel2.hidden = true;
+  window.dispatchEvent(new Event("roi-editor-visibility-change"));
+  canvas2.hidden = true;
+  canvas2.width = canvas2.height = 1;
+  const fallback = [...document.querySelectorAll("[data-roi-target]")].find((button2) => button2.dataset.roiTarget === target);
+  const focus = opener?.isConnected && !opener.disabled ? opener : fallback && !fallback.disabled ? fallback : element("clientOsdControlsBtn");
+  focus?.focus();
+}
+window.addEventListener("roi-editor-open", (event) => {
+  if (!validTarget(event.detail?.target)) return;
+  cancelGesture(false);
+  abandonRequest();
+  state.open(event.detail.target);
+  discardedDraft = false;
+  opener = event.detail.opener;
+  error = "";
+  message = "";
+  text2(element("roiTarget"), `${event.detail.label} \xB7 ${JSON.stringify(state.target.elementPath)}`);
+  panel2.hidden = false;
+  window.dispatchEvent(new Event("roi-editor-visibility-change"));
+  canvas2.hidden = false;
+  canvas2.style.visibility = "hidden";
+  canvas2.style.pointerEvents = "none";
+  panel2.scrollIntoView({ block: "nearest" });
+  observe();
+  element("roiCancel").focus();
+});
+window.addEventListener("pipeline-state-change", (event) => {
+  pipeline = event.detail;
+  if (!pipeline) observe();
+});
+window.addEventListener("models-change", (event) => {
+  models = event.detail || [];
+  observe();
+});
+window.addEventListener("pipeline-stopped", () => {
+  if (!state.target) return;
+  discardedDraft || (discardedDraft = state.dirty || Boolean(gesture));
+  state.invalidate();
+  cancelGesture(false);
+  abandonRequest();
+  writeFields();
+  updateUi();
+});
+window.addEventListener("overlay-preferences-change", showVisibility);
+element("roiCancel").addEventListener("click", close);
+document.addEventListener("keydown", (event) => {
+  if (event.key === "Escape" && !event.defaultPrevented && !event.isComposing && !panel2.hidden && !document.querySelector("dialog[open]")) {
+    event.preventDefault();
+    close();
+  }
+});
+element("roiForm").addEventListener("submit", (event) => {
+  event.preventDefault();
+  if (!state.canApply) {
+    updateUi();
+    Object.keys(state.errors).map((key) => fields[key])[0]?.focus();
+    return;
+  }
+  void request("set");
+});
+element("roiRead").addEventListener("click", () => {
+  cancelGesture();
+  void request("get");
+});
+for (const field of Object.values(fields)) field.addEventListener("input", () => {
+  cancelGesture(false);
+  state.draft = {
+    ...Object.fromEntries(ROI_FIELDS.map((key) => [key, fields[key].valueAsNumber])),
+    ...state.units === "pixels" ? { units: "pixels" } : {}
+  };
+  state.dirty = true;
+  error = "";
+  message = "Draft changed; Apply to commit.";
+  updateUi();
+});
+element("roiUnits").addEventListener("change", () => {
+  if (!state.editable) return;
+  cancelGesture(false);
+  const units = element("roiUnits").value;
+  const pixels = roiPixels(state.draft, state.port.source);
+  if (!pixels) {
+    element("roiUnits").value = state.units;
+    error = "Correct the rectangle before changing units.";
+  } else {
+    state.units = units;
+    if (state.draft !== null) state.draft = pixelsToRoi(pixels, units, state.port.source);
+    state.dirty = true;
+    writeFields();
+    error = "";
+    message = "Draft units changed; normalized endpoints round to source pixels.";
+  }
+  updateUi();
+});
+element("roiFullFrame").addEventListener("click", () => {
+  if (!state.editable) return;
+  cancelGesture(false);
+  state.draft = null;
+  state.dirty = true;
+  error = "";
+  message = "Full frame is a draft. Apply to commit the reset.";
+  writeFields();
+  updateUi();
+});
+element("roiDrawNew").addEventListener("click", () => {
+  if (!state.editable) return;
+  cancelGesture(false);
+  state.draft = void 0;
+  state.dirty = true;
+  error = "";
+  message = "Drag within the image to draw a new region, or enter coordinates.";
+  writeFields();
+  updateUi();
+});
+element("roiShow").addEventListener("change", () => {
+  setInferenceRegionVisible(state.port?.outputIdentity, element("roiShow").checked);
+  showVisibility();
+});
+function pointerGeometry() {
+  if (!state.editable || !displayedRegion(getDisplayedFrameIndex(), state.port) || document.body.classList.contains("video-feed-hidden") || document.body.classList.contains("sidebar-hidden") || document.querySelector("dialog[open]") || video5.readyState < 2 || element("videoFreezeFrame")?.classList.contains("is-visible")) return null;
+  const reference = element("clientOsdCanvas");
+  const draftStyle = getComputedStyle(canvas2);
+  if (draftStyle.display === "none" || draftStyle.opacity === "0" || draftStyle.transform !== "none" || [draftStyle.scale, draftStyle.rotate, draftStyle.translate, draftStyle.perspective].some((value) => value && value !== "none")) return null;
+  let mirrorX = false;
+  for (const node2 of [video5, reference, ...ancestors(reference.parentElement)]) {
+    const style2 = getComputedStyle(node2);
+    if (style2.display === "none" || style2.visibility === "hidden" || style2.opacity === "0" || [style2.scale, style2.rotate, style2.translate, style2.perspective].some((value) => value && value !== "none")) return null;
+    if (style2.transform !== "none") {
+      if (node2 === video5 || node2 === reference) return null;
+      const matrix = new DOMMatrixReadOnly(style2.transform);
+      if (!matrix.is2D || ![1, -1].includes(matrix.a) || matrix.b !== 0 || matrix.c !== 0 || matrix.d !== 1) return null;
+      if (matrix.a === -1) mirrorX = !mirrorX;
+    }
+  }
+  const style = getComputedStyle(video5);
+  if (style.objectFit !== "contain" || style.objectPosition !== "50% 50%") return null;
+  const bounds = reference.getBoundingClientRect(), videoBounds = video5.getBoundingClientRect();
+  if (!bounds.width || !bounds.height || ["left", "top", "width", "height"].some((key) => Math.abs(bounds[key] - videoBounds[key]) > 1)) return null;
+  if (!canvas2.hidden) {
+    const draftBounds = canvas2.getBoundingClientRect();
+    if (["left", "top", "width", "height"].some((key) => Math.abs(bounds[key] - draftBounds[key]) > 1)) return null;
+  }
+  const mapper = createCoordinateMapper({
+    canvasWidth: reference.clientWidth,
+    canvasHeight: reference.clientHeight,
+    videoWidth: video5.videoWidth,
+    videoHeight: video5.videoHeight,
+    perception: null
+  });
+  return {
+    bounds,
+    mirrorX,
+    mapper,
+    width: reference.clientWidth,
+    height: reference.clientHeight,
+    layoutKey: JSON.stringify([
+      bounds.left,
+      bounds.top,
+      bounds.width,
+      bounds.height,
+      reference.clientWidth,
+      reference.clientHeight,
+      video5.videoWidth,
+      video5.videoHeight,
+      mirrorX
+    ])
+  };
+}
+function* ancestors(node2) {
+  for (; node2; node2 = node2.parentElement) yield node2;
+}
+function pointer(event, geometry) {
+  return pointerPosition(
+    event.clientX,
+    event.clientY,
+    geometry.bounds,
+    geometry.width,
+    geometry.height,
+    video5.videoWidth,
+    video5.videoHeight,
+    state.port.source,
+    geometry.mirrorX
+  );
+}
+function draftBox(geometry) {
+  const pixels = roiPixels(state.draft, state.port.source);
+  return pixels && geometry.mapper.rect({ ...pixels, frameWidth: state.port.source.width, frameHeight: state.port.source.height });
+}
+canvas2.addEventListener("pointerdown", (event) => {
+  if (event.button !== 0 || event.isPrimary === false || gesture) return;
+  const geometry = pointerGeometry();
+  if (!geometry) return;
+  const start = pointer(event, geometry);
+  if (!start?.inside) return;
+  event.preventDefault();
+  gesture = {
+    pointerId: event.pointerId,
+    start,
+    base: roiPixels(state.draft, state.port.source),
+    mode: hitRegion(start, draftBox(geometry)),
+    before: structuredClone(state.draft),
+    dirty: state.dirty,
+    revision: state.revision,
+    layoutKey: geometry.layoutKey
+  };
+  canvas2.setPointerCapture(event.pointerId);
+});
+canvas2.addEventListener("pointermove", (event) => {
+  const geometry = pointerGeometry();
+  if (!gesture) {
+    const point = geometry && pointer(event, geometry);
+    hoverMode = point?.inside ? hitRegion(point, draftBox(geometry)) : "outside";
+    return;
+  }
+  if (gesture.pointerId !== event.pointerId) return;
+  if (!geometry || gesture.revision !== state.revision || gesture.layoutKey !== geometry.layoutKey) {
+    cancelGesture();
+    return;
+  }
+  const end = pointer(event, geometry);
+  if (!end) {
+    cancelGesture();
+    return;
+  }
+  const rect = dragRegion(gesture.mode, gesture.start, end, gesture.base, state.port.source);
+  state.draft = pixelsToRoi(rect, state.units, state.port.source);
+  state.dirty = true;
+  error = "";
+  message = "Draft changed; Apply to commit.";
+  writeFields();
+  updateUi();
+});
+canvas2.addEventListener("pointerup", (event) => {
+  if (!gesture || gesture.pointerId !== event.pointerId) return;
+  const geometry = pointerGeometry();
+  if (!geometry || geometry.layoutKey !== gesture.layoutKey) {
+    cancelGesture();
+    return;
+  }
+  cancelGesture(false);
+});
+canvas2.addEventListener("pointercancel", () => cancelGesture());
+canvas2.addEventListener("lostpointercapture", () => cancelGesture());
+function drawDraft() {
+  if (!panel2.hidden) {
+    const geometry = pointerGeometry();
+    if (gesture && (!geometry || geometry.layoutKey !== gesture.layoutKey)) cancelGesture();
+    canvas2.style.visibility = geometry ? "visible" : "hidden";
+    canvas2.style.pointerEvents = geometry ? "auto" : "none";
+    const mode = gesture?.mode || hoverMode;
+    canvas2.style.cursor = ["nw", "se"].includes(mode) ? geometry?.mirrorX ? "nesw-resize" : "nwse-resize" : ["ne", "sw"].includes(mode) ? geometry?.mirrorX ? "nwse-resize" : "nesw-resize" : ["n", "s"].includes(mode) ? "ns-resize" : ["e", "w"].includes(mode) ? "ew-resize" : mode === "move" ? "move" : mode === "outside" ? "default" : "crosshair";
+    element("roiDrawNew").disabled = !geometry;
+    text2(element("roiPointerHint"), geometry ? "Drag to draw, move the interior, or resize a handle. Numeric fields are the keyboard equivalent." : "Mouse editing needs matching, unambiguous video metadata and a visible contain layout. Video-only transforms, rotation and skew are unsupported.");
+    if (geometry) {
+      const dpr = window.devicePixelRatio || 1;
+      const width = Math.max(1, Math.round(canvas2.clientWidth * dpr)), height = Math.max(1, Math.round(canvas2.clientHeight * dpr));
+      if (canvas2.width !== width || canvas2.height !== height) {
+        canvas2.width = width;
+        canvas2.height = height;
+      }
+      const ctx = canvas2.getContext("2d");
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, canvas2.clientWidth, canvas2.clientHeight);
+      const box = draftBox(geometry);
+      if (box) {
+        const display = geometry.mapper.display;
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(display.x, display.y, display.width, display.height);
+        ctx.clip();
+        ctx.setLineDash([6, 4]);
+        ctx.strokeStyle = "#000000";
+        ctx.lineWidth = 4;
+        ctx.strokeRect(box.x, box.y, box.width, box.height);
+        ctx.strokeStyle = "#ffffff";
+        ctx.lineWidth = 2;
+        ctx.strokeRect(box.x, box.y, box.width, box.height);
+        ctx.setLineDash([]);
+        for (const handle of regionHandles(box)) {
+          ctx.fillStyle = "#ffffff";
+          ctx.fillRect(handle.x - 4, handle.y - 4, 8, 8);
+          ctx.strokeStyle = "#000000";
+          ctx.lineWidth = 1;
+          ctx.strokeRect(handle.x - 4, handle.y - 4, 8, 8);
+        }
+        drawTextChip(ctx, state.draft === null ? "Draft: Full frame" : "Draft ROI", box.x + 8, box.y + 8, 13);
+        ctx.restore();
+      }
+    }
+  }
+  window.requestAnimationFrame(drawDraft);
+}
+window.requestAnimationFrame(drawDraft);
 
 // development/web/src/app.js
 modelsManager.promptPanels = new PromptPanels(ctrlSendPrompt, () => modelsManager.repaint());

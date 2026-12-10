@@ -19,6 +19,7 @@ import {setPipelineState} from "./video-controls.js"
 import {enableAudioButton} from "./audio.js"
 import {enableMicrophoneButton} from "./microphone.js"
 import {modelsManager} from "./models.js"
+import {PipelineInputClient, INPUT_VERSION} from './pipeline-input-client.js';
 
 import {parseControlMessage, sendConnected} from './control-messages.js';
 
@@ -32,6 +33,9 @@ const CTRL_URL = `${CTRL_PROTO}://${CTRL_HOST}:${CTRL_PORT}/ws`;
 export const MODEL_EDIT_SESSION = 'model_edit_session';
 
 let ctrl = null;
+const inputClient = new PipelineInputClient();
+export const requestPipelineInput = (request, options) => inputClient.request(request, options);
+export const roiInputsAvailable = () => inputClient.available();
 
 let ctrlReconnectDelay = 1000;
 const CTRL_RECONNECT_DELAY_MAX = 15000;
@@ -47,13 +51,17 @@ function connectCtrl(manual = false) {
         ctrlReconnectDelay = 1000;
     }
 
-    ctrl = new WebSocket(CTRL_URL);
+    const socket = new WebSocket(CTRL_URL);
+    ctrl = socket;
+    inputClient.bind(socket);
 
-    ctrl.onopen = () => {
+    socket.onopen = () => {
+        if (ctrl !== socket) return;
         ctrlReconnectDelay = 1000;
     };
 
-    ctrl.onmessage = (event) => {
+    socket.onmessage = (event) => {
+        if (ctrl !== socket) return;
         const message = parseControlMessage(event.data);
         if (!message) {
             return;
@@ -61,6 +69,10 @@ function connectCtrl(manual = false) {
         const {data} = message;
         if (message.kind === 'prompt') {
             modelsManager.promptPanels?.receive(data);
+            return;
+        }
+        if (data.type === 'pipeline_input_result') {
+            inputClient.receive(data, socket);
             return;
         }
         if (data.type === MODEL_EDIT_SESSION) {
@@ -71,6 +83,7 @@ function connectCtrl(manual = false) {
             modelsManager.showControlError(data.error);
             return;
         }
+        inputClient.supported = data.control?.pipelineInputVersion === INPUT_VERSION;
         if (data.pipeline_state && typeof data.pipeline_state === 'object') {
             enableAudioButton(data.pipeline_state.audio);
             enableMicrophoneButton(data.pipeline_state.microphone);
@@ -82,19 +95,22 @@ function connectCtrl(manual = false) {
                 modelsManager.promptPanels?.inventory(data.prompt_targets, data.model_editor?.configurationId);
             }
             window.dispatchEvent(new CustomEvent('models-change', {detail: data.models}));
-            modelsManager.render(data.models, data.model_editor, data.pipeline_state);
+            modelsManager.render(data.models, data.model_editor, data.pipeline_state, data.control);
         }
     };
 
-    ctrl.onerror = () => { ; };
+    socket.onerror = () => { ; };
 
-    ctrl.onclose = () => {
+    socket.onclose = () => {
+        if (ctrl !== socket) return;
+        inputClient.disconnect(socket);
         modelsManager.promptPanels?.disconnect();
         setPipelineState(null);
         modelsManager.render(modelsManager.serverModels, modelsManager.editor, null);
         window.dispatchEvent(new CustomEvent('pipeline-state-change', {detail: null}));
         enableMicrophoneButton(false);
         setTimeout(() => {
+            if (ctrl !== socket) return;
             ctrlReconnectDelay = Math.min(ctrlReconnectDelay * CTRL_BACKOFF_FACTOR, CTRL_RECONNECT_DELAY_MAX);
             connectCtrl();
         }, ctrlReconnectDelay);

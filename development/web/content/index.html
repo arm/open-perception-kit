@@ -105,6 +105,40 @@ limitations under the License.
                 </div>
 
                 <div class="sidebar-scroll-area">
+                    <section id="roiEditor" class="sidebar-section roi-editor" aria-labelledby="roiTitle" hidden>
+                        <h2 id="roiTitle" class="wfr-txt-h3">Inference region</h2>
+                        <p id="roiTarget" class="wfr-txt-caption"></p>
+                        <p id="roiSource" class="wfr-txt-caption"></p>
+                        <form id="roiForm" novalidate>
+                            <fieldset id="roiFields">
+                                <legend class="wfr-txt-label">Draft rectangle</legend>
+                                <label class="overlay-field">Units
+                                    <select id="roiUnits"><option value="normalized">Normalized</option><option value="pixels">Source pixels</option></select>
+                                </label>
+                                <div class="roi-coordinates">
+                                    <label>X<input id="roiX" type="number" step="any" aria-describedby="roiXError"><span id="roiXError" class="roi-field-error wfr-txt-caption" role="alert"></span></label>
+                                    <label>Y<input id="roiY" type="number" step="any" aria-describedby="roiYError"><span id="roiYError" class="roi-field-error wfr-txt-caption" role="alert"></span></label>
+                                    <label>Width<input id="roiWidth" type="number" step="any" aria-describedby="roiWidthError"><span id="roiWidthError" class="roi-field-error wfr-txt-caption" role="alert"></span></label>
+                                    <label>Height<input id="roiHeight" type="number" step="any" aria-describedby="roiHeightError"><span id="roiHeightError" class="roi-field-error wfr-txt-caption" role="alert"></span></label>
+                                </div>
+                                <div class="roi-actions">
+                                    <button id="roiDrawNew" type="button">Draw new</button>
+                                    <button id="roiFullFrame" type="button">Full frame</button>
+                                </div>
+                            </fieldset>
+                            <label class="overlay-visibility"><input id="roiShow" type="checkbox">Show effective ROI</label>
+                            <p id="roiPointerHint" class="wfr-txt-caption"></p>
+                            <p class="wfr-txt-caption">Dashed handles show the draft, not applied inference. Apply commits; Cancel discards only unapplied edits.</p>
+                            <p id="roiReportNotice" class="wfr-txt-caption"></p>
+                            <p id="roiStatus" class="wfr-txt-caption" role="status" aria-live="polite"></p>
+                            <p id="roiError" class="pipeline-error wfr-txt-body--sm" role="alert" hidden></p>
+                            <div class="roi-actions">
+                                <button id="roiApply" class="control-button control-button--primary" type="submit">Apply ROI</button>
+                                <button id="roiCancel" class="control-button" type="button">Cancel</button>
+                                <button id="roiRead" class="control-button" type="button">Read current</button>
+                            </div>
+                        </form>
+                    </section>
                     <div class="sidebar-section sidebar-section--grow sidebar-section--models" data-model-selector-section>
                         <div class="model-selector-header">
                             <h2 class="sidebar-section-title wfr-txt-h3">Model selector</h2>
@@ -145,6 +179,7 @@ limitations under the License.
                     <video id="video" autoplay playsinline muted></video>
                     <canvas id="clientOsdCanvas" class="client-osd-canvas"></canvas>
                     <div id="prompt-live-surface" class="prompt-surface prompt-live-surface" hidden></div>
+                    <canvas id="roiDraftCanvas" class="roi-draft-canvas" aria-hidden="true" hidden></canvas>
                     <div id="video-overlay" class="video-overlay">
                         <div class="overlay-chip">
                             <div class="spinner"></div>

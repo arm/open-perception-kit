@@ -17,20 +17,40 @@
 """Keep the smoke pipeline alive until Playwright closes its owned stdin pipe."""
 
 import os
+import json
+from pathlib import Path
 import signal
 import subprocess
 import sys
 import threading
+import tempfile
+
+ROOT = Path(__file__).resolve().parents[3]
 
 
 def run_pipeline() -> int:
-    with subprocess.Popen(
-        ["./tools/opk-menu", ".github/scripts/quick-start-smoke/pipeline.json"],
-        stdin=subprocess.DEVNULL,
-    ) as pipeline:
+    with tempfile.TemporaryDirectory(prefix="opk-smoke-") as temporary:
+        descriptor = ROOT / ".github/scripts/quick-start-smoke/pipeline.json"
+        if "OPK_SMOKE_ROI" in os.environ:
+            configuration = json.loads(descriptor.read_text())
+            roi = json.dumps(json.loads(os.environ["OPK_SMOKE_ROI"]), separators=(",", ":"))
+            configuration["pipeline"] = [line.replace("opkinfer name=opkinfer0", "opkinfer name=opkinfer0 roi=" + json.dumps(roi))
+                                         for line in configuration["pipeline"]]
+            major, minor, patch = configuration["version"].split(".")
+            configuration["version"] = f"{major}.{minor}.{int(patch) + 1}"
+            descriptor = Path(temporary) / "pipeline.json"
+            descriptor.write_text(json.dumps(configuration))
+        return supervise_pipeline(descriptor)
+
+
+def supervise_pipeline(descriptor: Path) -> int:
+    with subprocess.Popen(["./tools/opk-menu", str(descriptor)], cwd=ROOT,
+                          stdin=subprocess.DEVNULL) as pipeline:
         def stop_when_disconnected():
             while os.read(sys.stdin.fileno(), 4096):
                 pass
+            if pipeline.poll() is not None:
+                return
             pipeline.send_signal(signal.SIGINT)
             try:
                 pipeline.wait(timeout=5)
@@ -46,10 +66,12 @@ def main() -> int:
         return run_pipeline()
     # docker exec does not forward host signals. EOF is the shutdown signal to
     # the container supervisor, including when the host runner exits unexpectedly.
+    command = [sys.executable, str(Path(__file__).resolve()), "--pipeline"] if os.environ.get("OPK_SMOKE_NATIVE") == "1" else [
+        "docker", "exec", "-i", "--user", "dev", "--workdir", "/work",
+        os.environ.get("OPK_CONTAINER", "open-perception-kit"), "python3",
+        ".github/scripts/quick-start-smoke/server.py", "--pipeline"]
     with subprocess.Popen(
-        ["docker", "exec", "-i", "--user", "dev", "--workdir", "/work",
-         "open-perception-kit", "python3", ".github/scripts/quick-start-smoke/server.py",
-         "--pipeline"],
+        command, cwd=ROOT,
         stdin=subprocess.PIPE,
         start_new_session=True,
     ) as worker:

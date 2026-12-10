@@ -212,12 +212,14 @@ globalThis.CustomEvent = function CustomEvent(type, init) {
 };
 
 const sentMessages = [];
+const controlSockets = [];
 globalThis.WebSocket = class {
   static CONNECTING = 0;
   static OPEN = 1;
 
   constructor() {
     this.readyState = WebSocket.OPEN;
+    controlSockets.push(this);
   }
 
   send(payload) {
@@ -226,6 +228,64 @@ globalThis.WebSocket = class {
 };
 
 const {modelsManager} = await import("../src/models.js");
+
+test('control client routes input results before legacy reports and ignores callbacks from retired sockets', async () => {
+  const {requestPipelineInput, roiInputsAvailable} = await import('../src/ctrlws.js');
+  const socket = controlSockets.at(-1);
+  const dispatched = [];
+  const dispatch = window.dispatchEvent;
+  const timer = globalThis.setTimeout;
+  let reconnect;
+  window.dispatchEvent = event => dispatched.push(event);
+  globalThis.setTimeout = callback => { reconnect = callback; return 1; };
+  const target = {port: 'roi', elementPath: ['nested', 'infer']};
+  const port = {port: 'roi', supported: true, version: '1.0.0', target, configurationId: 1,
+    value: null, source: {available: false}, outputIdentity: {producerId: 'infer', inferId: 'stage'}};
+  const report = {pipeline_state: {state: 'READY', playing: false, pending: '', busy: false},
+    models: [{name: 'Stage', element_name: 'infer', inputPorts: [port]}], model_editor: {modelGroups: [], configurationId: 1},
+    control: {pipelineInputVersion: '1.0.0'}};
+  const message = data => ({data: JSON.stringify(data)});
+  try {
+    socket.onmessage(message(report));
+    assert.equal(roiInputsAvailable(), true);
+    const button = modelsContainer.querySelector('.model-roi-button');
+    assert.equal(button.disabled, false, 'READY still permits opening a read-only snapshot');
+    button.dispatchEvent({type: 'click'});
+    assert.deepEqual(dispatched.at(-1).detail.target, target);
+    const pending = requestPipelineInput({operation: 'get', configurationId: 1, target});
+    const sent = sentMessages.at(-1);
+    socket.onmessage(message({type: 'control_error', error: 'Legacy control error'}));
+    const count = dispatched.length;
+    const currentModels = modelsManager.serverModels;
+    socket.onmessage(message({type: 'pipeline_input_result', version: '1.0.0', requestId: sent.requestId,
+      operation: 'get', configurationId: 1, target, status: 'snapshot', value: null,
+      source: {available: false}, outputIdentity: port.outputIdentity}));
+    assert.equal((await pending).status, 'snapshot');
+    assert.equal(modelsManager.serverModels, currentModels);
+    assert.equal(dispatched.length, count);
+    socket.onmessage(message({type: 'unknown-event'}));
+    socket.onmessage({data: '{'});
+    assert.equal(dispatched.length, count);
+    const lost = requestPipelineInput({operation: 'get', configurationId: 1, target});
+    const rejected = assert.rejects(lost, error => error.code === 'disconnected');
+    socket.readyState = 3;
+    socket.onclose();
+    await rejected;
+    reconnect();
+    const replacement = controlSockets.at(-1);
+    replacement.onmessage(message(report));
+    const afterReconnect = dispatched.length;
+    socket.onmessage(message({...report, models: []}));
+    socket.onclose();
+    assert.equal(dispatched.length, afterReconnect);
+    assert.equal(modelsManager.serverModels.length, 1);
+    replacement.onmessage(message({...report, control: {}}));
+    await assert.rejects(requestPipelineInput({operation: 'get', configurationId: 1, target}), error => error.code === 'unavailable');
+  } finally {
+    window.dispatchEvent = dispatch;
+    globalThis.setTimeout = timer;
+  }
+});
 
 test("selector preserves the reported pipeline order", () => {
   const models = [

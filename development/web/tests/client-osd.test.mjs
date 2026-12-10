@@ -689,7 +689,7 @@ test('effective ROI follows only displayed matches through holds, redraws, reset
         get('overlayForm').fire('submit');
     };
     try {
-        const {getDisplayedFrameIndex} = await import('../src/client-osd.js?inference-region');
+        const {getDisplayedFrameIndex, getInferenceRegionPresentation, setInferenceRegionVisible} = await import('../src/client-osd.js?inference-region');
         add('inference-region'); // Configure and style it before any metadata arrives.
         const card = get('overlayList').children[0];
         const status = find(card, element => element.id?.startsWith('overlay-status-'));
@@ -776,6 +776,14 @@ test('effective ROI follows only displayed matches through holds, redraws, reset
         assert.equal(getDisplayedFrameIndex(), null);
         assert.equal(status.textContent, 'Waiting for matching video metadata');
         assert.deepEqual(Object.keys(saved()).sort(), ['enabled', 'featureId', 'selection', 'settings']);
+        const identity = {producerId: 'stage', inferId: 'stage'};
+        assert.equal(getInferenceRegionPresentation(identity).enabled, true);
+        assert.equal(setInferenceRegionVisible(identity, false), true);
+        assert.equal(saved().enabled, false);
+        assert.equal(visible.checked, false, 'the same visibility control reflects the editor facade');
+        assert.equal(getInferenceRegionPresentation(identity).enabled, false);
+        assert.equal(setInferenceRegionVisible(identity, true), true);
+        assert.equal(JSON.parse(storage.get(OVERLAY_STORAGE_KEY)).overlays.filter(overlay => overlay.featureId === 'inference-region').length, 1);
         assert.equal(saved().featureId, 'inference-region');
         assert.equal(saved().settings.color, '#abcdef');
         assert.equal(storage.size, 1, 'only presentation preferences are persisted');

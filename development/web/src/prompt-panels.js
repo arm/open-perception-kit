@@ -55,6 +55,7 @@ export class PromptPanels {
         }
         window.addEventListener('feed-pause-change', () => this.refresh());
         window.addEventListener('video-layout-change', () => this.refresh());
+        window.addEventListener('roi-editor-visibility-change', () => this.refresh());
         window.addEventListener('video-frame-results', ({detail}) => this.observe(detail));
         document.addEventListener('keydown', event => {
             if (event.key === 'Escape') {
@@ -197,6 +198,8 @@ export class PromptPanels {
     }
 
     liveAvailable() {
+        // Suspend only the live drawing surface, never the accepted runtime prompt.
+        if (document.getElementById('roiEditor')?.hidden === false) return false;
         if (!this.video.videoWidth || !this.video.videoHeight || document.body.matches('.video-feed-hidden, .is-feed-paused')) {
             return false;
         }
