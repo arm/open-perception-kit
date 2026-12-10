@@ -46,7 +46,7 @@ test('connected-only sender never retries or queues after a closed socket', () =
 
 
 test('model editing control replies survive prompt multiplexing', () => {
-    for (const type of ['model_edit_session', 'control_error']) {
+    for (const type of ['model_edit_session', 'control_error', 'pipeline_input_result']) {
         const data = {type, active: true, error: 'test'};
         assert.deepEqual(parseControlMessage(JSON.stringify(data)), {kind: 'control', data});
     }

@@ -219,6 +219,16 @@ video, .video-freeze-frame {
 .video-freeze-frame { display: none; z-index: 8; }
 .video-freeze-frame.is-visible { display: block; }
 .client-osd-canvas { z-index: 9; }
+.roi-draft-canvas { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 10; pointer-events: none; touch-action: none; }
+.roi-editor { border-bottom: 1px solid var(--wfr-bdr-bounds); }
+.roi-editor fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
+.roi-editor form { display: grid; gap: var(--wfr-margin-sm); }
+.roi-coordinates { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--wfr-margin-sm); }
+.roi-coordinates label { display: grid; gap: var(--wfr-margin-xs); }
+.roi-coordinates input { min-width: 0; width: 100%; }
+.roi-field-error { color: var(--wfr-txt-system-danger); }
+.roi-actions { display: flex; flex-wrap: wrap; gap: var(--wfr-margin-sm); margin-top: var(--wfr-margin-md); }
+.roi-editor p { overflow-wrap: anywhere; }
 .video-overlay { display: grid; place-items: center; z-index: 11; }
 .video-overlay.hidden { display: none; }
 .video-wrapper::before {
@@ -230,7 +240,7 @@ video, .video-freeze-frame {
   opacity: 0; pointer-events: none;
 }
 body.video-feed-hidden .video-wrapper::before,
-body.is-feed-paused .video-wrapper::before,
+body.is-feed-stopped .video-wrapper::before,
 body.video-feed-hidden .video-wrapper::after { opacity: 1; }
 body.video-feed-hidden :is(.video-freeze-frame, #video, .client-osd-canvas) { opacity: 0; }
 .video-control-buttons {
@@ -343,13 +353,13 @@ summary:hover { color: var(--wfr-txt-interactive-hover); }
 /* Forms */
 .overlay-field { display: grid; gap: var(--wfr-margin-xs); margin-block: var(--wfr-margin-lg); min-width: 0; }
 .overlay-visibility { display: flex; align-items: center; gap: var(--wfr-margin-sm); margin-block: var(--wfr-margin-sm); }
-select, input[type="color"], .prompt-form :is(input, textarea) {
+select, input[type="color"], input[type="number"], .prompt-form :is(input, textarea) {
   background: var(--wfr-bg-input-default); color: var(--wfr-txt-interactive-default);
   border: 1px solid var(--wfr-bdr-input-default); border-radius: var(--wfr-rounded-md);
   min-height: var(--wfr-element-lg); padding: var(--wfr-padding-sm) var(--wfr-padding-md);
 }
-select:not(:disabled):hover, input[type="color"]:not(:disabled):hover { background: var(--wfr-bg-input-hover); border-color: var(--wfr-bdr-input-hover); }
-select:not(:disabled):active, input[type="color"]:not(:disabled):active { background: var(--wfr-bg-input-active); border-color: var(--wfr-bdr-input-active); }
+select:not(:disabled):hover, input:is([type="color"], [type="number"]):not(:disabled):hover { background: var(--wfr-bg-input-hover); border-color: var(--wfr-bdr-input-hover); }
+select:not(:disabled):active, input:is([type="color"], [type="number"]):not(:disabled):active { background: var(--wfr-bg-input-active); border-color: var(--wfr-bdr-input-active); }
 select:disabled, input:disabled, .prompt-form textarea:disabled { background: var(--wfr-bg-input-disabled); color: var(--wfr-txt-disabled); border-color: var(--wfr-bdr-disabled); cursor: default; }
 .overlay-field select, .model-input-binding select, .log-stage-select select { width: 100%; min-width: 0; padding-inline-end: calc(var(--wfr-icon-md) + 2 * var(--wfr-padding-lg)); appearance: none; }
 .overlay-field:has(> select), .model-input-binding:has(> select), .log-stage-select:has(> select) { position: relative; }
