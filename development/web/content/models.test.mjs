@@ -245,8 +245,12 @@ test('control client routes input results before legacy reports and ignores call
     models: [{name: 'Stage', element_name: 'infer', inputPorts: [port]}], model_editor: {modelGroups: [], configurationId: 1},
     control: {pipelineInputVersion: '1.0.0'}};
   const message = data => ({data: JSON.stringify(data)});
+  const promptMessages = [], inventories = [];
+  modelsManager.promptPanels = {receive: data => promptMessages.push(data),
+    inventory: targets => inventories.push(targets), mount() {}, refresh() {}, disconnect() {}};
   try {
-    socket.onmessage(message(report));
+    socket.onmessage(message({...report, prompt_targets: [{target: 'prompts'}]}));
+    assert.deepEqual(inventories.at(-1), [{target: 'prompts'}]);
     assert.equal(roiInputsAvailable(), true);
     const button = modelsContainer.querySelector('.model-roi-button');
     assert.equal(button.disabled, false, 'READY still permits opening a read-only snapshot');
@@ -254,6 +258,9 @@ test('control client routes input results before legacy reports and ignores call
     assert.deepEqual(dispatched.at(-1).detail.target, target);
     const pending = requestPipelineInput({operation: 'get', configurationId: 1, target});
     const sent = sentMessages.at(-1);
+    socket.onmessage(message({type: 'prompt_ack', version: 1, command_id: 'prompt-1'}));
+    assert.equal(promptMessages.at(-1).command_id, 'prompt-1');
+    assert.equal(roiInputsAvailable(), true, 'prompt replies do not reset ROI capabilities');
     socket.onmessage(message({type: 'control_error', error: 'Legacy control error'}));
     const count = dispatched.length;
     const currentModels = modelsManager.serverModels;
@@ -276,12 +283,15 @@ test('control client routes input results before legacy reports and ignores call
     replacement.onmessage(message(report));
     const afterReconnect = dispatched.length;
     socket.onmessage(message({...report, models: []}));
+    socket.onmessage(message({type: 'prompt_ack', version: 1, command_id: 'retired'}));
+    assert.equal(promptMessages.length, 1);
     socket.onclose();
     assert.equal(dispatched.length, afterReconnect);
     assert.equal(modelsManager.serverModels.length, 1);
     replacement.onmessage(message({...report, control: {}}));
     await assert.rejects(requestPipelineInput({operation: 'get', configurationId: 1, target}), error => error.code === 'unavailable');
   } finally {
+    modelsManager.promptPanels = null;
     window.dispatchEvent = dispatch;
     globalThis.setTimeout = timer;
   }

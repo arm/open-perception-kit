@@ -134,6 +134,18 @@ def visual_control():
         packet = visual_packet()
         assert len(packet) > 1024 * 1024
         assert_accepted(client.command("submit", binary_payload=packet))
+        # ROI and binary prompts share a socket, not admission limits or semantic state.
+        report = next(item for item in reversed(client.messages) if "models" in item)
+        port = next(model for model in report["models"] if model["element_name"] == "mobileSam")["inputPorts"][0]
+        for operation in ("get", "set"):
+            request_id = f"roi-{operation}"
+            client.socket.send_text(json.dumps({
+                "type": "pipeline_input", "version": "1.0.0", "requestId": request_id,
+                "operation": operation, "configurationId": port["configurationId"],
+                "target": port["target"], **({"value": None} if operation == "set" else {})}))
+            wait_for(lambda: any(item.get("requestId") == request_id for item in client.messages), "ROI reply")
+            reply = next(item for item in client.messages if item.get("requestId") == request_id)
+            assert reply["status"] == ("snapshot" if operation == "get" else "accepted"), reply
         other = fixture.connect()
         assert_accepted(other.command("submit", binary_payload=packet), accepted=False)
         assert_accepted(client.command("submit", binary_payload=visual_packet(2)), revision=2)
