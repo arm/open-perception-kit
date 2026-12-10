@@ -16,5 +16,5 @@
 -r meson.txt
 pycairo==1.29.2
 # PyGObject 3.58.1 holds the GIL during synchronous GObject property setters.
-PyGObject==3.54.5
+PyGObject==3.58.1
 -r common.txt
