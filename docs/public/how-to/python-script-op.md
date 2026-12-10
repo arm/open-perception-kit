@@ -161,6 +161,26 @@ The mapping is a snapshot for this invocation, not the configured ROI: cascade
 intersections may be smaller. OPK does not automatically transform arbitrary
 custom or opaque Python payloads.
 
+For image `ClassificationT` and `PersonPresenceT` results, set `observedImage`
+from the actual image being assessed, independently of `subjectId` and producer
+metadata. For results computed from the current inference tensors:
+
+```python
+from open_perception_kit.fb.open_perception_kit.metadata.ImageSpace import ImageSpaceT
+
+image = context.image
+observed_image = None if image is None else ImageSpaceT(
+    frameId=image["frame_id"], width=image["frame_width"], height=image["frame_height"],
+    originX=image["crop_x"], originY=image["crop_y"],
+    extentWidth=image["width"], extentHeight=image["height"],
+)
+# Pass observedImage=observed_image when constructing the generated result item.
+```
+
+Absence means unknown/not applicable, never full-frame. Cached results retain
+their original coverage. If assessing another input source rather than the current
+tensors, use that input's actual image basis, not `context.image`.
+
 ## Tensor contract
 
 Each `opk_python_ops.Tensor` provides:

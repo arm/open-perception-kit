@@ -190,7 +190,9 @@ and changes to the negotiated video interpretation (including dimensions, pixel
 aspect ratio and colorimetry) also invalidate the image basis. Repeating equivalent
 video caps does not invalidate it. ROI and source-basis changes are latched separately;
 source-basis changes also invalidate pre-controller Ops and dominate simultaneous
-ROI changes. No execution state is reset by concurrent `FLUSH_START`. See
+ROI changes. Concurrent `FLUSH_START` does not reset image feedback or apply ROI
+invalidation; those changes wait for the serialized video boundary after
+`FLUSH_STOP`. QoS scheduling state is reset immediately under the object lock. See
 [typed invalidation](../explicit-input-connections.md#image-state-invalidation).
 
 Every forwarded valid video buffer receives one

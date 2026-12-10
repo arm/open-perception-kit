@@ -260,18 +260,15 @@ const metadata::BoundingBoxT *findSubjectBox(const FrameResults &frameResults, c
     return count == 1U ? box : nullptr;
 }
 
-std::optional<ClassificationSubject> findClassificationSubject(const FrameResults &frameResults,
-                                                               const uint64_t id) {
-    // ponytail: linear lookup per classification; index packets if large batches become costly.
-    if (id == 0U)
-        return std::nullopt;
-    std::size_t matches = 0;
-    std::optional<ClassificationSubject> subject;
+ClassificationSubjectIndex indexClassificationSubjects(const FrameResults &frameResults) {
+    ClassificationSubjectIndex subjects;
     const auto check = [&](const auto &item, const auto &validate) {
-        if (item && item->object && item->object->id == id) {
-            ++matches;
-            if (validate(*item))
-                subject = item.get();
+        if (item && item->object && item->object->id != 0) {
+            const auto [entry, inserted] = subjects.try_emplace(item->object->id, std::nullopt);
+            if (inserted && validate(*item))
+                entry->second = item.get();
+            else
+                entry->second.reset();
         }
     };
     const auto validBox = [](const auto &item) {
@@ -297,10 +294,17 @@ std::optional<ClassificationSubject> findClassificationSubject(const FrameResult
         });
         // Original audio buffers are not analyzed-window subjects, but their IDs
         // must not collide with a declared window or image observation.
-        if (payload.audio && payload.audio->object && payload.audio->object->id == id)
-            ++matches;
+        if (payload.audio && payload.audio->object)
+            subjects[payload.audio->object->id].reset();
     });
-    return matches == 1 ? subject : std::nullopt;
+    return subjects;
+}
+
+std::optional<ClassificationSubject> findClassificationSubject(const FrameResults &frameResults,
+                                                               const uint64_t id) {
+    const auto subjects = indexClassificationSubjects(frameResults);
+    const auto found = subjects.find(id);
+    return found == subjects.end() ? std::nullopt : found->second;
 }
 
 std::optional<std::array<double, 4>> projectBoundingBox(const metadata::BoundingBoxT &box,

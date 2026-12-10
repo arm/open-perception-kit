@@ -127,7 +127,7 @@ test('inference region inspection preserves null/false and validates its unique 
     assert.equal(inspect(source, region).layers.at(-1).status, 'invalid');
 });
 
-test('person verdicts use observed ROI coverage, never a person outside it or another source', () => {
+test('person verdicts use actual observed coverage, independent of configured ROI and producer aliases', () => {
     const source = new FrameContextT();
     source.video = new VideoFrameContextT();
     source.video.object = new ObjectMetaT(7n);
@@ -139,6 +139,7 @@ test('person verdicts use observed ROI coverage, never a person outside it or an
     region.space = new ImageSpaceT(7n, 640, 480, 20, 40, 200, 120);
     region.explicitlyConfigured = true;
     const presence = new PersonPresenceT(new ObjectMetaT(12n), new PersonPresenceResultT(false, .1, .9), 7n);
+    presence.observedImage = new ImageSpaceT(7n, 640, 480, 20, 40, 200, 120);
     const presences = new PersonPresencesT(1, 0, layer(), [presence]);
     const person = new BoxDetectionT();
     person.object = new ObjectMetaT(88n);
@@ -162,67 +163,68 @@ test('person verdicts use observed ROI coverage, never a person outside it or an
     assert.deepEqual(calls[0].rect, [40, 80, 400, 240]);
     assert.equal(calls[1].text, 'NON-PERSON');
     assert.ok(calls[1].x >= 40 && calls[1].x < 440 && calls[1].y >= 80 && calls[1].y < 320);
-    for (const payloads of [[source, presences], [source, source, region, presences],
-        [source, region, region, presences]]) assert.deepEqual(draw(...payloads), []);
-    for (const mutate of [r => { r.space.frameId = 99n; }, r => { r.layer.inferElementId = 'other'; },
-        r => { r.layer.producer.component = 'wrong'; }, r => { r.space.width = 641; },
-        r => { r.space.originX = .5; }, r => { r.explicitlyConfigured = null; },
-        r => { r.explicitlyConfigured = false; }]) {
-        const changed = structuredClone(region);
-        // Retain generated prototypes for serialization.
-        const previous = [region.space, region.layer, region.explicitlyConfigured];
-        region.space = Object.assign(new ImageSpaceT(), changed.space);
-        region.layer = Object.assign(layer(), changed.layer);
-        region.layer.producer = Object.assign(new ProducerInfoT(), changed.layer.producer);
-        mutate(region);
+    assert.deepEqual(draw(source, presences), calls);
+    assert.deepEqual(draw(source, region, region, presences), calls);
+    assert.deepEqual(draw(source, source, presences), []);
+    for (const observed of [null, new ImageSpaceT(7n, 641, 480, 20, 40, 200, 120),
+        new ImageSpaceT(7n, 640, 480, -1, 40, 200, 120)]) {
+        presence.observedImage = observed;
         assert.deepEqual(draw(source, region, presences), []);
-        [region.space, region.layer, region.explicitlyConfigured] = previous;
     }
-    presences.layer.producer.instanceId = 'wrong/parser';
-    assert.deepEqual(draw(source, region, presences), []);
-    presences.layer = layer();
-    presence.subjectId = null;
-    assert.deepEqual(draw(source, region, presences), []);
     presence.subjectId = 88n;
-    presences.layer.inferElementId = ''; // Ordinary, non-inference box verdict.
-    assert.deepEqual(draw(source, presences, boxes)[0].rect, [800, 200, 200, 400]);
-    assert.deepEqual(draw(source, presences, boxes, boxes), []);
-    presences.layer = layer();
+    // Documented Python producer-only layer and a different upstream image basis.
+    presences.layer = new LayerInfoT();
+    presences.layer.producer = new ProducerInfoT('infer/python', 'opk-python-ops/PythonScript', 'test.py');
     person.box = new BoundingBoxT(200, 200, 800, 400,
         new ImageSpaceT(8n, 1280, 960, 0, 0, 1280, 960), CoordinateUnits.Pixels);
-    region.space = new ImageSpaceT(7n, 640, 480, 100, 100, 100, 200);
-    const assertIntersection = () => {
-        const cropped = draw(source, region, presences, boxes);
-        assert.deepEqual(cropped[0].rect, [200, 200, 200, 400]);
-        assert.equal(cropped[1].text, 'NON-PERSON');
-        // The text (8px per glyph in this canvas fixture) fits the intersection,
-        // not the original 800px-wide displayed box. The painter also clips it.
-        assert.ok(cropped[1].x >= 200 && cropped[1].x + 10 * 8 <= 400);
-        assert.ok(cropped[1].y >= 200 && cropped[1].y < 600);
-    };
-    assertIntersection();
-    Object.assign(person.box, {x: 200.5, y: 201.5, width: 801.5, height: 401.5});
-    assertIntersection(); // Truncate origin and extent before intersecting, not display pixels.
-    for (const payloads of [[source, presences, boxes], [region, presences, boxes],
-        [source, source, region, presences, boxes], [source, region, region, presences, boxes],
+    presence.observedImage = new ImageSpaceT(7n, 640, 480, 100, 100, 100, 200);
+    const cropped = draw(source, region, presences, boxes);
+    assert.deepEqual(cropped[0].rect, [200, 200, 200, 400]);
+    assert.equal(cropped[1].text, 'NON-PERSON');
+    assert.ok(cropped[1].x >= 200 && cropped[1].x + 10 * 8 <= 400);
+    assert.deepEqual(draw(presences, boxes), cropped); // Coverage retains its own basis.
+    for (const payloads of [[source, presences], [source, source, region, presences, boxes],
         [source, region, presences, boxes, boxes]]) assert.deepEqual(draw(...payloads), []);
-    region.layer.inferElementId = 'other';
-    assert.deepEqual(draw(source, region, presences, boxes), []);
-    region.layer.inferElementId = 'infer';
-    region.space.originX = .5;
-    assert.deepEqual(draw(source, region, presences, boxes), []);
-    region.space.originX = 520;
-    assert.deepEqual(draw(source, region, presences, boxes), []);
-    region.space = new ImageSpaceT(7n, 640, 480, 0, 0, 640, 480);
-    region.explicitlyConfigured = false;
-    assert.deepEqual(draw(source, region, presences, boxes)[0].rect, [200, 200, 800, 400]);
+    // Pre-controller full-frame result must not be narrowed by the same element's ROI.
     presence.subjectId = 7n;
-    region.space = new ImageSpaceT(7n, 640, 480, 0, 0, 640, 480);
-    region.explicitlyConfigured = false;
+    presences.layer = layer();
+    presence.observedImage = new ImageSpaceT(7n, 640, 480, 0, 0, 640, 480);
     const full = draw(source, region, presences);
     assert.equal(full.length, 1);
     assert.equal(full[0].text, 'NON-PERSON');
     assert.ok(full[0].x > 500 && full[0].y > 400);
+});
+
+test('image classification panels show assessed coverage and distinguish unknown from invalid', () => {
+    const source = new FrameContextT();
+    source.video = new VideoFrameContextT();
+    source.video.object = new ObjectMetaT(7n);
+    source.video.originalWidth = 640n;
+    source.video.originalHeight = 480n;
+    const item = new ClassificationT();
+    item.subjectId = 7n;
+    item.kind = ClassificationKind.Categorical;
+    item.labelSet = 'test:classes';
+    item.candidates = [new ClassificationCandidateT(.9, 1, 'person')];
+    item.observedImage = new ImageSpaceT(7n, 640, 480, 20, 40, 100, 200);
+    const payload = new ClassificationsT(1, 0, layer(), [item]);
+    const draw = () => {
+        const packet = new Envelope();
+        packet.add(source);
+        packet.add(payload);
+        const frame = decodeFrameResultsMessage({frame_results_encoding: FRAME_RESULTS_ENCODING,
+            frame_results_packet_b64: Buffer.from(packet.serialize()).toString('base64')}).frame_results;
+        return render(frame, [select('classifications', frame.layers.find(p => p.payloadType === 'Classifications'))]).calls;
+    };
+    assert.deepEqual(draw()[0].rect, [20, 40, 100, 200]);
+    assert.match(draw().find(call => call.text?.includes('area')).text, /20,40 100x200 of 640x480/);
+    item.observedImage = null;
+    assert.ok(draw().some(call => call.text?.includes('coverage unknown')));
+    item.observedImage = new ImageSpaceT(7n, 640, 480, -1, 40, 100, 200);
+    assert.deepEqual(draw(), []);
+    item.observedImage = null;
+    item.subjectId = null;
+    assert.ok(draw().every(call => !call.rect && !call.text?.includes('coverage')));
 });
 
 test('performance wire producers remain distinct in live and saved overlay selections', () => {

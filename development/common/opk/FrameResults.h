@@ -27,6 +27,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <unordered_map>
 #include <utility>
 #include <variant>
 #include <vector>
@@ -75,6 +76,9 @@ using ClassificationSubject = std::variant<const metadata::VideoFrameContextT *,
                                            const metadata::BoxDetectionT *,
                                            const metadata::ObjectTrackT *,
                                            const metadata::AudioWindowT *>;
+using ClassificationSubjectIndex =
+    std::unordered_map<uint64_t, std::optional<ClassificationSubject>>;
+ClassificationSubjectIndex indexClassificationSubjects(const FrameResults &frameResults);
 std::optional<ClassificationSubject> findClassificationSubject(const FrameResults &frameResults,
                                                                const uint64_t id);
 // Returns x, y, width, height in the requested surface's pixels. No parent lookup.

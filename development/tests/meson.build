@@ -604,7 +604,7 @@ test(
 )
 test('opchain_descriptor_tests', opchain_descriptor_tests)
 test('opk_menu_discover_tests', opk_menu_discover_tests)
-test('output_capability_tests', output_capability_tests, depends : stdops)
+test('output_capability_tests', output_capability_tests, depends : [stdops, qos_delay_op])
 if python_ops_enabled
   test('python_script_op_tests', python_script_op_tests)
   test(

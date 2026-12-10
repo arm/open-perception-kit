@@ -35,8 +35,8 @@
     },
     {
       "path": "cpp/docs/compatibility.md",
-      "sha256": "6174b7db5b0b24b1e22d349d6b68b8bbf6270ac6d64cc0657b85c524fa3ab4bc",
-      "size": 4972
+      "sha256": "357a4a683e04946a7228d7d1d67a8b7e1e18909fd34a3e47376ed2ee856cc12f",
+      "size": 5369
     },
     {
       "path": "cpp/docs/cpp.md",
@@ -45,7 +45,7 @@
     },
     {
       "path": "cpp/docs/example.packet",
-      "sha256": "92eabcde719311fc67bf5ddd460117e542a2f5e4fbeda039240c98f1db3016d5",
+      "sha256": "df5992bfe6171742ff36b0c0caf56b0b1430853f3bd49a2e9e187290293c4d66",
       "size": 568
     },
     {
@@ -65,8 +65,8 @@
     },
     {
       "path": "cpp/docs/results.md",
-      "sha256": "c38aed738614ab27ea5ba231230497bc062ba827324345d5d7da3d9852b1e5f8",
-      "size": 13769
+      "sha256": "c9d214545198965a21283dab2a7c261b3b4bc77f47295a688bcbeaa4a470f81f",
+      "size": 14856
     },
     {
       "path": "cpp/docs/rust.md",
@@ -100,8 +100,8 @@
     },
     {
       "path": "cpp/fb/classifications_generated.h",
-      "sha256": "ef43820170f8cd2b13a779e2defbca5bc3435e2f44d121f02fa748940aa08c24",
-      "size": 31336
+      "sha256": "b44fc716be98968666fbfd29a55462bd6a1c0c2a512a6f1d15a4a630e116d9d8",
+      "size": 32988
     },
     {
       "path": "cpp/fb/common_generated.h",
@@ -150,8 +150,8 @@
     },
     {
       "path": "cpp/fb/person_presences_generated.h",
-      "sha256": "0395749165e09ef1feeae6f63b34629d7690fa3e9ffd1af39e22d5890006cbce",
-      "size": 25500
+      "sha256": "aad4a41f2e88fb2ad9384d7a531dda4268304f7ff389557b1d98bac3b2f7875e",
+      "size": 27056
     },
     {
       "path": "cpp/fb/pitch_estimates_generated.h",
@@ -220,13 +220,13 @@
     },
     {
       "path": "cpp/open_perception_kit.h",
-      "sha256": "f075e3225a441257f9e73b07f3bf06f03c9b2b939af98d07cbdcd9d95fd33dad",
+      "sha256": "a4484008f442f4bc3449ed68787678417e4cb9f2bc70b6a0613256ca58530c27",
       "size": 42692
     },
     {
       "path": "cpp/python_bridge/open_perception_kit_python_bridge.cpp",
-      "sha256": "fad3943ab558ffc6c5a9cf4fcd3572d8cc3fe7b7a01d0f6741cd03c2d59622de",
-      "size": 617227
+      "sha256": "e66f00c967963b386a50ef2b23a4442a678240561ba1f46a079b5bf40eb83b0a",
+      "size": 619353
     },
     {
       "path": "cpp/python_bridge/open_perception_kit_python_bridge.h",
@@ -235,8 +235,8 @@
     },
     {
       "path": "docs/compatibility.md",
-      "sha256": "704847ce35595ab19a63b8bca7cf3c15f45709e46a56d0cbac4a0be88eeaa7d5",
-      "size": 5114
+      "sha256": "9570bf18c401dabc369b2d066e607730c6197b33dfc49a0bdd576ef395d61ad9",
+      "size": 5511
     },
     {
       "path": "docs/cpp.md",
@@ -245,7 +245,7 @@
     },
     {
       "path": "docs/example.packet",
-      "sha256": "92eabcde719311fc67bf5ddd460117e542a2f5e4fbeda039240c98f1db3016d5",
+      "sha256": "df5992bfe6171742ff36b0c0caf56b0b1430853f3bd49a2e9e187290293c4d66",
       "size": 568
     },
     {
@@ -265,8 +265,8 @@
     },
     {
       "path": "docs/results.md",
-      "sha256": "c610a967e938b55a5e8b964c91b060929c26061ad6762eab28ab3d032b384e2b",
-      "size": 13926
+      "sha256": "319820517442f0c138be18c5d5d21258c041ea07fa718faeeaba675dd8081dd8",
+      "size": 15013
     },
     {
       "path": "docs/rust.md",
@@ -300,13 +300,13 @@
     },
     {
       "path": "python/src/open_perception_kit/__init__.py",
-      "sha256": "9137e90714640241c894deccc028b6a30e9e265f096a75c98651e0c49b119141",
+      "sha256": "a02480cf9e26ad0aa0f68d6d908427636787a465dacf37124a9794aa41b075e2",
       "size": 1166
     },
     {
       "path": "python/src/open_perception_kit/docs/compatibility.md",
-      "sha256": "6174b7db5b0b24b1e22d349d6b68b8bbf6270ac6d64cc0657b85c524fa3ab4bc",
-      "size": 4972
+      "sha256": "357a4a683e04946a7228d7d1d67a8b7e1e18909fd34a3e47376ed2ee856cc12f",
+      "size": 5369
     },
     {
       "path": "python/src/open_perception_kit/docs/cpp.md",
@@ -315,7 +315,7 @@
     },
     {
       "path": "python/src/open_perception_kit/docs/example.packet",
-      "sha256": "92eabcde719311fc67bf5ddd460117e542a2f5e4fbeda039240c98f1db3016d5",
+      "sha256": "df5992bfe6171742ff36b0c0caf56b0b1430853f3bd49a2e9e187290293c4d66",
       "size": 568
     },
     {
@@ -335,8 +335,8 @@
     },
     {
       "path": "python/src/open_perception_kit/docs/results.md",
-      "sha256": "c38aed738614ab27ea5ba231230497bc062ba827324345d5d7da3d9852b1e5f8",
-      "size": 13769
+      "sha256": "c9d214545198965a21283dab2a7c261b3b4bc77f47295a688bcbeaa4a470f81f",
+      "size": 14856
     },
     {
       "path": "python/src/open_perception_kit/docs/rust.md",
@@ -425,8 +425,8 @@
     },
     {
       "path": "python/src/open_perception_kit/fb/open_perception_kit/metadata/Classification.py",
-      "sha256": "3c9e9eb409b4e7cc6fe6db7c00fd1627462274b31cdb5bd697b8fad03914546e",
-      "size": 8674
+      "sha256": "4200986ee0725ef97edfbd80f6a138b31d7a2aa82c4a3f111bd5c0bba8fc3cb9",
+      "size": 10015
     },
     {
       "path": "python/src/open_perception_kit/fb/open_perception_kit/metadata/ClassificationCandidate.py",
@@ -545,8 +545,8 @@
     },
     {
       "path": "python/src/open_perception_kit/fb/open_perception_kit/metadata/PersonPresence.py",
-      "sha256": "594fed172373aebefeecf96f0c3cc16d8a27688b2548b9102d54eea6b43893d1",
-      "size": 5874
+      "sha256": "1457d3fc8c1830f5577fc7745757b036270591e5d471b3452b97ffe3389f4fe4",
+      "size": 7215
     },
     {
       "path": "python/src/open_perception_kit/fb/open_perception_kit/metadata/PersonPresenceResult.py",
@@ -790,7 +790,7 @@
     },
     {
       "path": "python/src/open_perception_kit/sdk.py",
-      "sha256": "e22e36e0da62252132490c485af68601720b257fc967d4da4f3d74e792300a72",
+      "sha256": "a2dd661200c2ca97872dc2c2f2b5478479987cff2a02027544fac144a2f1c185",
       "size": 15484
     },
     {
@@ -815,8 +815,8 @@
     },
     {
       "path": "rust/docs/compatibility.md",
-      "sha256": "6174b7db5b0b24b1e22d349d6b68b8bbf6270ac6d64cc0657b85c524fa3ab4bc",
-      "size": 4972
+      "sha256": "357a4a683e04946a7228d7d1d67a8b7e1e18909fd34a3e47376ed2ee856cc12f",
+      "size": 5369
     },
     {
       "path": "rust/docs/cpp.md",
@@ -825,7 +825,7 @@
     },
     {
       "path": "rust/docs/example.packet",
-      "sha256": "92eabcde719311fc67bf5ddd460117e542a2f5e4fbeda039240c98f1db3016d5",
+      "sha256": "df5992bfe6171742ff36b0c0caf56b0b1430853f3bd49a2e9e187290293c4d66",
       "size": 568
     },
     {
@@ -845,8 +845,8 @@
     },
     {
       "path": "rust/docs/results.md",
-      "sha256": "c38aed738614ab27ea5ba231230497bc062ba827324345d5d7da3d9852b1e5f8",
-      "size": 13769
+      "sha256": "c9d214545198965a21283dab2a7c261b3b4bc77f47295a688bcbeaa4a470f81f",
+      "size": 14856
     },
     {
       "path": "rust/docs/rust.md",
@@ -935,8 +935,8 @@
     },
     {
       "path": "rust/src/fb/open_perception_kit/metadata/classification_generated.rs",
-      "sha256": "b1dab8462e67dc0ffa4352cbfdddbeb792d1de84cd290a87966c78941a36078b",
-      "size": 10709
+      "sha256": "bf6d98850ebc1fac41a7ca3b9491b078a79448bd676a1513074b457654555c04",
+      "size": 12286
     },
     {
       "path": "rust/src/fb/open_perception_kit/metadata/classification_kind_generated.rs",
@@ -1055,8 +1055,8 @@
     },
     {
       "path": "rust/src/fb/open_perception_kit/metadata/person_presence_generated.rs",
-      "sha256": "8a4ee2a756f2b52482a2d8d1cc01c1316ff0f677b642a2eec0d8e7aff29241da",
-      "size": 7646
+      "sha256": "9782bedb4b9b5ba3345b74755faad6f6cbfa7afc3ec25750fb5d71a8be1bdd95",
+      "size": 9223
     },
     {
       "path": "rust/src/fb/open_perception_kit/metadata/person_presence_result_generated.rs",
@@ -1280,12 +1280,12 @@
     },
     {
       "path": "rust/src/lib.rs",
-      "sha256": "75abdba198ea3e0c2a65aafcc931c86cdda099f78f20b4b943f7b88573409fac",
+      "sha256": "1eb1f91731f9c0d5e77b187129fd97932e4d248f90dd3bc62006824e474aeed6",
       "size": 73468
     },
     {
       "path": "rust/tests/fixtures/opk-box-detections.hex",
-      "sha256": "70763dc5de21116cd457907b39d834f174e941c330e9ded716f7ab7c7a53cc7a",
+      "sha256": "d7ac364d85950cd98f4bd8901e79ec27cd2b8fb94733ae8a4064bf070a0de586",
       "size": 1137
     },
     {
@@ -1310,12 +1310,12 @@
     },
     {
       "path": "ts/dist/open_perception_kit/envelope.d.ts",
-      "sha256": "e1d6bf05fd8a5515d15e4029b31f325fa8f5d8f7ea0ca85e47abc515121583d3",
+      "sha256": "9ac9d9249b797eec97a420193882ec4513436aa834f36541b973a2c4d1746309",
       "size": 2868
     },
     {
       "path": "ts/dist/open_perception_kit/envelope.js",
-      "sha256": "e87bce2691bad2ccdd4f20dd69b2a59648602bc722eaaabca2e609206e10e5ec",
+      "sha256": "a89d9072eeb6ccf35ec1a177bd65097b13a5b2b7231442a6c7ee7138eaa264cb",
       "size": 14047
     },
     {
@@ -1500,13 +1500,13 @@
     },
     {
       "path": "ts/dist/open_perception_kit/fb/open-perception-kit/metadata/classification.d.ts",
-      "sha256": "42678f35a812f75e93594a4bca16e5a4e15a928ce5093da66c5a47abb71531a2",
-      "size": 3564
+      "sha256": "f542126130e611f06da408987bcb8a4509693def04bba656207fa47941ffb3cb",
+      "size": 3936
     },
     {
       "path": "ts/dist/open_perception_kit/fb/open-perception-kit/metadata/classification.js",
-      "sha256": "44762542432169d1989a7f7ab1cf4e1adda9a53bb993e15826c346897e61cdae",
-      "size": 5882
+      "sha256": "d9d8a74d98ad7562c0f2557fd6e03615ed6e68663e19d2764eda93fda67fcf21",
+      "size": 7103
     },
     {
       "path": "ts/dist/open_perception_kit/fb/open-perception-kit/metadata/classifications.d.ts",
@@ -1730,13 +1730,13 @@
     },
     {
       "path": "ts/dist/open_perception_kit/fb/open-perception-kit/metadata/person-presence.d.ts",
-      "sha256": "cfc297f65e1636f75aad04112075cd417a4645cb295d066cd6d5c3ba383678a3",
-      "size": 2482
+      "sha256": "d3302f634d453bbd9be45e65ccae63ad0311f881d4872f37067775df88859693",
+      "size": 2812
     },
     {
       "path": "ts/dist/open_perception_kit/fb/open-perception-kit/metadata/person-presence.js",
-      "sha256": "7f7f5a1ad48e22169a397d15ad42a0f5c96538e480c2e28851d150b228a36c83",
-      "size": 3878
+      "sha256": "5d7d8f735da8220abcdad42f3f94efc4539b6a753c0904212fad539a50fcbed7",
+      "size": 4690
     },
     {
       "path": "ts/dist/open_perception_kit/fb/open-perception-kit/metadata/person-presences.d.ts",
@@ -2130,12 +2130,12 @@
     },
     {
       "path": "ts/dist/open_perception_kit/index.d.ts",
-      "sha256": "3d3046e5086e725b871f823d6dbeaf6f8f07914e8873ba0bb14843cadbd436ed",
+      "sha256": "22a77d62d0775b8506e1747b07259726473423bc1ed1558ddefea50d87ac3b24",
       "size": 1235
     },
     {
       "path": "ts/dist/open_perception_kit/index.js",
-      "sha256": "00e99041fe139f44f64017ed24a8acf513f0850e493ee9099493f31a3b1b97ef",
+      "sha256": "8442a9fe70e8ea64eb9f59c62080956af4f915d63f4e3ce2a12d529fbbf258eb",
       "size": 1203
     },
     {
@@ -2150,8 +2150,8 @@
     },
     {
       "path": "ts/docs/compatibility.md",
-      "sha256": "6174b7db5b0b24b1e22d349d6b68b8bbf6270ac6d64cc0657b85c524fa3ab4bc",
-      "size": 4972
+      "sha256": "357a4a683e04946a7228d7d1d67a8b7e1e18909fd34a3e47376ed2ee856cc12f",
+      "size": 5369
     },
     {
       "path": "ts/docs/cpp.md",
@@ -2160,7 +2160,7 @@
     },
     {
       "path": "ts/docs/example.packet",
-      "sha256": "92eabcde719311fc67bf5ddd460117e542a2f5e4fbeda039240c98f1db3016d5",
+      "sha256": "df5992bfe6171742ff36b0c0caf56b0b1430853f3bd49a2e9e187290293c4d66",
       "size": 568
     },
     {
@@ -2180,8 +2180,8 @@
     },
     {
       "path": "ts/docs/results.md",
-      "sha256": "c38aed738614ab27ea5ba231230497bc062ba827324345d5d7da3d9852b1e5f8",
-      "size": 13769
+      "sha256": "c9d214545198965a21283dab2a7c261b3b4bc77f47295a688bcbeaa4a470f81f",
+      "size": 14856
     },
     {
       "path": "ts/docs/rust.md",
@@ -2200,7 +2200,7 @@
     },
     {
       "path": "ts/src/open_perception_kit/envelope.ts",
-      "sha256": "90fbbbedc7fcf3bad07a8a3973fb6aec6f62087bfad6cf8bfee84c1a01e24af1",
+      "sha256": "8e9557809755b81f900f4a01caf61d949faf61c51a76d20a82daef3cdb4b49c1",
       "size": 12726
     },
     {
@@ -2295,8 +2295,8 @@
     },
     {
       "path": "ts/src/open_perception_kit/fb/open-perception-kit/metadata/classification.ts",
-      "sha256": "b1fbd2e1f5c758a61c11f97a3b72c61d9fd5cf8f81a5c8ab5791fb6693a80e66",
-      "size": 6640
+      "sha256": "2ac050098d926e758dc488dc947100424e293357f74ed4b1968e9e4264192aff",
+      "size": 7832
     },
     {
       "path": "ts/src/open_perception_kit/fb/open-perception-kit/metadata/classifications.ts",
@@ -2410,8 +2410,8 @@
     },
     {
       "path": "ts/src/open_perception_kit/fb/open-perception-kit/metadata/person-presence.ts",
-      "sha256": "15bfd925bc8e231eb394e066f1de878331ee0e70de6d5b2142dc37d01044b302",
-      "size": 4222
+      "sha256": "ab78dcdcbb35afddc2881cbcc1142d670dffe7af3eb714a8c3806bbcb7214cff",
+      "size": 5057
     },
     {
       "path": "ts/src/open_perception_kit/fb/open-perception-kit/metadata/person-presences.ts",
@@ -2610,7 +2610,7 @@
     },
     {
       "path": "ts/src/open_perception_kit/index.ts",
-      "sha256": "18311fe50113ebb216a888670769e43b03ac322b28c97e0bca5abd53e2701f43",
+      "sha256": "5401386da292937f779367f618bb59f7c01e64b2f19a866bf5bf1de46c25583b",
       "size": 1216
     },
     {
@@ -2861,8 +2861,8 @@
     "tools": [
       {
         "path": "tools/perception/generate.py",
-        "sha256": "b345ae14eae8150a365354c34db1222b1c27045e88b883936f9f1350a4a0db36",
-        "size": 50569
+        "sha256": "c5bd76fd6a308bf348846694759ed077dfbd44a1c992d7a260e09d3b9cc6f6a2",
+        "size": 52430
       },
       {
         "path": "tools/perception/artifacts.py",
@@ -2906,8 +2906,8 @@
       },
       {
         "path": "docs/public/sdk/compatibility.md",
-        "sha256": "da69eca56ce9cd8fe4043ff1db218fba2d456b9c36479937a48644800959a799",
-        "size": 4994
+        "sha256": "25ad56cf1e2437cf1a4392ef606a8db22195fe87a4a394683bba95804398bf27",
+        "size": 5391
       },
       {
         "path": "docs/public/sdk/cpp.md",
@@ -2926,8 +2926,8 @@
       },
       {
         "path": "docs/public/sdk/results.md",
-        "sha256": "93988eff98747f0bc774112fb85b4056b40b90f782782ed7778811c669d3fdbb",
-        "size": 13763
+        "sha256": "d8f1290b2ba1d5fa7b1daf85bb5b5b06a660841baf94936d8db9cd9d2f9f363c",
+        "size": 14850
       },
       {
         "path": "docs/public/sdk/rust.md",
@@ -2964,6 +2964,7 @@
       "standard_library": true
     },
     "typescript": {
+      "classification_factory": "published-signature-with-optional-observed-image",
       "compiler": "5.9.2",
       "flatbuffers_runtime": "25.9.23",
       "node": ">=20"
@@ -3006,8 +3007,8 @@
         },
         {
           "path": "fb/classifications_generated.h",
-          "sha256": "c3f6a47fb1a40a9ab54fd62992cb5e473b9bc5648ce52f01497b2a6f2b6b0596",
-          "size": 27701
+          "sha256": "90c3b4f4111d2ce177aab97bda2ecd7a483c90060b1fc338957aca82d8aef9b7",
+          "size": 29124
         },
         {
           "path": "fb/common_generated.h",
@@ -3056,8 +3057,8 @@
         },
         {
           "path": "fb/person_presences_generated.h",
-          "sha256": "f17d41bac7e89660e5582c614b952ade3d50c74c88927dfb65723bd59575e647",
-          "size": 22601
+          "sha256": "de8ac3b66c346c1d68cf9df7fbf115212790afe10ae4413e393afc185d22bf4e",
+          "size": 23913
         },
         {
           "path": "fb/pitch_estimates_generated.h",
@@ -3126,13 +3127,13 @@
         },
         {
           "path": "open_perception_kit.h",
-          "sha256": "11f0cd2d7d416c22b1381815cf63a59f26dcb8dc5bab0bcf5a946d161e905fba",
+          "sha256": "c0fee8457fdc3ac7c61e361361bb24b43ff140ae71d3d23c30eb48acf6266363",
           "size": 41063
         },
         {
           "path": "python_bridge/open_perception_kit_python_bridge.cpp",
-          "sha256": "2d9a6e45b021363a775718a4ad3cbe39973883bc738b4c22aac3c6b6099f0546",
-          "size": 586260
+          "sha256": "5438297d8735a827a59f8605a9673c8d2209428320e88520f12d6182429dee56",
+          "size": 588318
         },
         {
           "path": "python_bridge/open_perception_kit_python_bridge.h",
@@ -3335,8 +3336,8 @@
         },
         {
           "path": "classifications.fbs",
-          "sha256": "a0172d65e44c106f82fa7a931de22b7d4c8fee22acf0effc2a8fbfe21d1c1406",
-          "size": 1425
+          "sha256": "549b158765b406b8218edbbfc4f3bef8b4576c58cfc26c2ba672fdcc5e98fea2",
+          "size": 1643
         },
         {
           "path": "common.fbs",
@@ -3380,8 +3381,8 @@
         },
         {
           "path": "person_presences.fbs",
-          "sha256": "7ed1e74518ad2036be2f0ec7d0094194975c6cc181ee4c0df54c2c7d80da5179",
-          "size": 806
+          "sha256": "c91dae44a98f402a9a43cded31c990b4a1507c21acbc02db4d2123336f9f3468",
+          "size": 1032
         },
         {
           "path": "pitch_estimates.fbs",
@@ -3439,7 +3440,7 @@
           "size": 1082
         }
       ],
-      "schema_set_sha256": "35aeca6a5a02b7e9c18c0806877d8765eac0a22fea22b4fcea5de849eccec2bf",
+      "schema_set_sha256": "9dab0234568ea79b8c8fd5b5173c49863b3b82a3a1191380fd8e92bfdebaa170",
       "sdk": {
         "name": "open_perception_kit",
         "version": "1.4.0"
@@ -3454,7 +3455,7 @@
         },
         {
           "path": "src/open_perception_kit/__init__.py",
-          "sha256": "863659f7f5969855ca902e3f3c3ee70fa7e043b0f8c415678ee4950a8f559b43",
+          "sha256": "ad10ea78493504bfade85d1d1f13f28788103c07d129a941269e2421207e1178",
           "size": 506
         },
         {
@@ -3534,8 +3535,8 @@
         },
         {
           "path": "src/open_perception_kit/fb/open_perception_kit/metadata/Classification.py",
-          "sha256": "2904fa63f17460fe8d43f8a609516e379a376250a7eaa4997d1403fbdab3520e",
-          "size": 8058
+          "sha256": "1013037f959b296c960ad7722acf9fbc7d483f137c62ba51a16e99088f7759b9",
+          "size": 9410
         },
         {
           "path": "src/open_perception_kit/fb/open_perception_kit/metadata/ClassificationCandidate.py",
@@ -3654,8 +3655,8 @@
         },
         {
           "path": "src/open_perception_kit/fb/open_perception_kit/metadata/PersonPresence.py",
-          "sha256": "06e2e78042cc9e67100833027cbbb6815af18f1580c050849056560ed335b964",
-          "size": 5265
+          "sha256": "5bf9f5fe5aaf87b3afdf34285585c71f9f4c968d7008efa2c7ee8c68a6afcd7a",
+          "size": 6617
         },
         {
           "path": "src/open_perception_kit/fb/open_perception_kit/metadata/PersonPresenceResult.py",
@@ -3899,7 +3900,7 @@
         },
         {
           "path": "src/open_perception_kit/sdk.py",
-          "sha256": "7290521464c8411f35f621a03644c88dcbef82590bc0ac29b72aac8ca60ead4b",
+          "sha256": "ab758297a685695654c8d2d0f8705d79cc762210c4aa41a5e30ef79b72eb0c5e",
           "size": 14823
         }
       ],
@@ -4096,8 +4097,8 @@
         },
         {
           "path": "classifications.fbs",
-          "sha256": "a0172d65e44c106f82fa7a931de22b7d4c8fee22acf0effc2a8fbfe21d1c1406",
-          "size": 1425
+          "sha256": "549b158765b406b8218edbbfc4f3bef8b4576c58cfc26c2ba672fdcc5e98fea2",
+          "size": 1643
         },
         {
           "path": "common.fbs",
@@ -4141,8 +4142,8 @@
         },
         {
           "path": "person_presences.fbs",
-          "sha256": "7ed1e74518ad2036be2f0ec7d0094194975c6cc181ee4c0df54c2c7d80da5179",
-          "size": 806
+          "sha256": "c91dae44a98f402a9a43cded31c990b4a1507c21acbc02db4d2123336f9f3468",
+          "size": 1032
         },
         {
           "path": "pitch_estimates.fbs",
@@ -4200,7 +4201,7 @@
           "size": 1082
         }
       ],
-      "schema_set_sha256": "35aeca6a5a02b7e9c18c0806877d8765eac0a22fea22b4fcea5de849eccec2bf",
+      "schema_set_sha256": "9dab0234568ea79b8c8fd5b5173c49863b3b82a3a1191380fd8e92bfdebaa170",
       "sdk": {
         "name": "open_perception_kit",
         "version": "1.4.0"
@@ -4290,8 +4291,8 @@
         },
         {
           "path": "src/fb/open_perception_kit/metadata/classification_generated.rs",
-          "sha256": "64e9b3acb84c7e2b3256c10d05f6bea3b7092d115a5b340b50f7b88ae627b3b4",
-          "size": 10028
+          "sha256": "ef1d73c84bc6975c5b586b1fbff343e91ee94f5696f6ffd536d9733feca32578",
+          "size": 11605
         },
         {
           "path": "src/fb/open_perception_kit/metadata/classification_kind_generated.rs",
@@ -4410,8 +4411,8 @@
         },
         {
           "path": "src/fb/open_perception_kit/metadata/person_presence_generated.rs",
-          "sha256": "97bd768775a73a5afd98ffae0714dfcd7c3f65ca5af7a94240ca3e86b0a2ade8",
-          "size": 6965
+          "sha256": "3c6edfdf936ff5078b9719b38b223903fafe823ded78738b1b731c7bbc95ab19",
+          "size": 8542
         },
         {
           "path": "src/fb/open_perception_kit/metadata/person_presence_result_generated.rs",
@@ -4635,7 +4636,7 @@
         },
         {
           "path": "src/lib.rs",
-          "sha256": "af49047693f5aaa3d61fcf2eee41f2c4614106adba5aaaa4d50c3920654f751b",
+          "sha256": "cae39469e56df8261d72a9840efcd2b4041dcb261882809055aebb96ee43c2bc",
           "size": 72787
         }
       ],
@@ -4817,8 +4818,8 @@
         },
         {
           "path": "classifications.fbs",
-          "sha256": "a0172d65e44c106f82fa7a931de22b7d4c8fee22acf0effc2a8fbfe21d1c1406",
-          "size": 1425
+          "sha256": "549b158765b406b8218edbbfc4f3bef8b4576c58cfc26c2ba672fdcc5e98fea2",
+          "size": 1643
         },
         {
           "path": "common.fbs",
@@ -4862,8 +4863,8 @@
         },
         {
           "path": "person_presences.fbs",
-          "sha256": "7ed1e74518ad2036be2f0ec7d0094194975c6cc181ee4c0df54c2c7d80da5179",
-          "size": 806
+          "sha256": "c91dae44a98f402a9a43cded31c990b4a1507c21acbc02db4d2123336f9f3468",
+          "size": 1032
         },
         {
           "path": "pitch_estimates.fbs",
@@ -4921,7 +4922,7 @@
           "size": 1082
         }
       ],
-      "schema_set_sha256": "35aeca6a5a02b7e9c18c0806877d8765eac0a22fea22b4fcea5de849eccec2bf",
+      "schema_set_sha256": "9dab0234568ea79b8c8fd5b5173c49863b3b82a3a1191380fd8e92bfdebaa170",
       "sdk": {
         "name": "open_perception_kit",
         "version": "1.4.0"
@@ -4936,7 +4937,7 @@
         },
         {
           "path": "src/open_perception_kit/envelope.ts",
-          "sha256": "14cbdd4ab8041541f89e7534892ea84d31e4b4c80ba8d7dcfa40ba30eb300451",
+          "sha256": "a739ce87b752b428d6c1fceecee517b9ec8d1202f640556d6587d1b0a00e12ea",
           "size": 12045
         },
         {
@@ -5036,8 +5037,8 @@
         },
         {
           "path": "src/open_perception_kit/fb/open-perception-kit/metadata/classification.ts",
-          "sha256": "579f0ba5abc5bd62785e223969781a317f0e5a25d0fb8f28cea6cb5afa7ac936",
-          "size": 5959
+          "sha256": "10200660e88c22d2b9dab6d3f52fbd66bf0f447494422fad5bff120abdccaf64",
+          "size": 6424
         },
         {
           "path": "src/open_perception_kit/fb/open-perception-kit/metadata/classifications.ts",
@@ -5151,8 +5152,8 @@
         },
         {
           "path": "src/open_perception_kit/fb/open-perception-kit/metadata/person-presence.ts",
-          "sha256": "877188e33fd55168753bc9d370f30418cf0b0ae1fd3127f5f690a4821ab7eda1",
-          "size": 3541
+          "sha256": "1665a54a66cdf0ce7ed927c631bbefda28f867c3539f5bc9240de7c25ed2c01e",
+          "size": 4376
         },
         {
           "path": "src/open_perception_kit/fb/open-perception-kit/metadata/person-presences.ts",
@@ -5346,7 +5347,7 @@
         },
         {
           "path": "src/open_perception_kit/index.ts",
-          "sha256": "f6a42019235ed7daf7a61d30b2b054a5a26f9e7bc0e770454039d652410a12b8",
+          "sha256": "66a75531a9486f17b9c8381f6637c5e29df554ad10a23cc939e357981c6b41f4",
           "size": 535
         },
         {
@@ -5538,8 +5539,8 @@
         },
         {
           "path": "classifications.fbs",
-          "sha256": "a0172d65e44c106f82fa7a931de22b7d4c8fee22acf0effc2a8fbfe21d1c1406",
-          "size": 1425
+          "sha256": "549b158765b406b8218edbbfc4f3bef8b4576c58cfc26c2ba672fdcc5e98fea2",
+          "size": 1643
         },
         {
           "path": "common.fbs",
@@ -5583,8 +5584,8 @@
         },
         {
           "path": "person_presences.fbs",
-          "sha256": "7ed1e74518ad2036be2f0ec7d0094194975c6cc181ee4c0df54c2c7d80da5179",
-          "size": 806
+          "sha256": "c91dae44a98f402a9a43cded31c990b4a1507c21acbc02db4d2123336f9f3468",
+          "size": 1032
         },
         {
           "path": "pitch_estimates.fbs",
@@ -5642,7 +5643,7 @@
           "size": 1082
         }
       ],
-      "schema_set_sha256": "35aeca6a5a02b7e9c18c0806877d8765eac0a22fea22b4fcea5de849eccec2bf",
+      "schema_set_sha256": "9dab0234568ea79b8c8fd5b5173c49863b3b82a3a1191380fd8e92bfdebaa170",
       "sdk": {
         "name": "open_perception_kit",
         "version": "1.4.0"

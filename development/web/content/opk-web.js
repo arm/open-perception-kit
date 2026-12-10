@@ -3239,18 +3239,6 @@ function imageBox(box) {
     frameHeight: space.height
   };
 }
-function inferenceCrop(box, region) {
-  const scaleX = region.frameWidth / box.frameWidth, scaleY = region.frameHeight / box.frameHeight;
-  const x = box.x * scaleX, y = box.y * scaleY;
-  const left = Math.max(0, Math.min(x, region.frameWidth));
-  const top = Math.max(0, Math.min(y, region.frameHeight));
-  const right = Math.max(left, Math.min(x + box.width * scaleX, region.frameWidth));
-  const bottom = Math.max(top, Math.min(y + box.height * scaleY, region.frameHeight));
-  const cropX = Math.max(Math.trunc(left), region.x), cropY = Math.max(Math.trunc(top), region.y);
-  const width = Math.min(Math.trunc(left) + Math.trunc(right - left), region.x + region.width) - cropX;
-  const height = Math.min(Math.trunc(top) + Math.trunc(bottom - top), region.y + region.height) - cropY;
-  return width > 0 && height > 0 ? { ...region, x: cropX, y: cropY, width, height } : null;
-}
 
 // development/web/src/tracking-data.js
 var positiveId = (value) => value != null && (typeof value !== "number" || Number.isSafeInteger(value)) && /^[1-9][0-9]{0,19}$/.test(String(value)) && BigInt(value) <= 0xffffffffffffffffn;
@@ -6477,8 +6465,12 @@ var Classification = class _Classification {
     const offset = this.bb.__offset(this.bb_pos, 12);
     return offset ? this.bb.readUint64(this.bb_pos + offset) : null;
   }
+  observedImage(obj) {
+    const offset = this.bb.__offset(this.bb_pos, 14);
+    return offset ? (obj || new ImageSpace()).__init(this.bb.__indirect(this.bb_pos + offset), this.bb) : null;
+  }
   static startClassification(builder) {
-    builder.startObject(5);
+    builder.startObject(6);
   }
   static addObject(builder, objectOffset) {
     builder.addFieldOffset(0, objectOffset, 0);
@@ -6505,11 +6497,14 @@ var Classification = class _Classification {
   static addSubjectId(builder, subjectId) {
     builder.addFieldInt64(4, subjectId, null);
   }
+  static addObservedImage(builder, observedImageOffset) {
+    builder.addFieldOffset(5, observedImageOffset, 0);
+  }
   static endClassification(builder) {
     const offset = builder.endObject();
     return offset;
   }
-  static createClassification(builder, objectOffset, candidatesOffset, labelSetOffset, kind, subjectId) {
+  static createClassification(builder, objectOffset, candidatesOffset, labelSetOffset, kind, subjectId, observedImageOffset = 0) {
     _Classification.startClassification(builder);
     _Classification.addObject(builder, objectOffset);
     _Classification.addCandidates(builder, candidatesOffset);
@@ -6517,10 +6512,11 @@ var Classification = class _Classification {
     _Classification.addKind(builder, kind);
     if (subjectId !== null)
       _Classification.addSubjectId(builder, subjectId);
+    _Classification.addObservedImage(builder, observedImageOffset);
     return _Classification.endClassification(builder);
   }
   unpack() {
-    return new ClassificationT(this.object() !== null ? this.object().unpack() : null, this.bb.createObjList(this.candidates.bind(this), this.candidatesLength()), this.labelSet(), this.kind(), this.subjectId());
+    return new ClassificationT(this.object() !== null ? this.object().unpack() : null, this.bb.createObjList(this.candidates.bind(this), this.candidatesLength()), this.labelSet(), this.kind(), this.subjectId(), this.observedImage() !== null ? this.observedImage().unpack() : null);
   }
   unpackTo(_o) {
     _o.object = this.object() !== null ? this.object().unpack() : null;
@@ -6528,21 +6524,32 @@ var Classification = class _Classification {
     _o.labelSet = this.labelSet();
     _o.kind = this.kind();
     _o.subjectId = this.subjectId();
+    _o.observedImage = this.observedImage() !== null ? this.observedImage().unpack() : null;
   }
 };
 var ClassificationT = class {
-  constructor(object = null, candidates = [], labelSet = null, kind = ClassificationKind.Unspecified, subjectId = null) {
+  constructor(object = null, candidates = [], labelSet = null, kind = ClassificationKind.Unspecified, subjectId = null, observedImage = null) {
     this.object = object;
     this.candidates = candidates;
     this.labelSet = labelSet;
     this.kind = kind;
     this.subjectId = subjectId;
+    this.observedImage = observedImage;
   }
   pack(builder) {
     const object = this.object !== null ? this.object.pack(builder) : 0;
     const candidates = Classification.createCandidatesVector(builder, builder.createObjectOffsetList(this.candidates));
     const labelSet = this.labelSet !== null ? builder.createString(this.labelSet) : 0;
-    return Classification.createClassification(builder, object, candidates, labelSet, this.kind, this.subjectId);
+    const observedImage = this.observedImage !== null ? this.observedImage.pack(builder) : 0;
+    Classification.startClassification(builder);
+    Classification.addObject(builder, object);
+    Classification.addCandidates(builder, candidates);
+    Classification.addLabelSet(builder, labelSet);
+    Classification.addKind(builder, this.kind);
+    if (this.subjectId !== null)
+      Classification.addSubjectId(builder, this.subjectId);
+    Classification.addObservedImage(builder, observedImage);
+    return Classification.endClassification(builder);
   }
 };
 
@@ -8784,8 +8791,12 @@ var PersonPresence = class _PersonPresence {
     const offset = this.bb.__offset(this.bb_pos, 8);
     return offset ? this.bb.readUint64(this.bb_pos + offset) : null;
   }
+  observedImage(obj) {
+    const offset = this.bb.__offset(this.bb_pos, 10);
+    return offset ? (obj || new ImageSpace()).__init(this.bb.__indirect(this.bb_pos + offset), this.bb) : null;
+  }
   static startPersonPresence(builder) {
-    builder.startObject(3);
+    builder.startObject(4);
   }
   static addObject(builder, objectOffset) {
     builder.addFieldOffset(0, objectOffset, 0);
@@ -8796,33 +8807,40 @@ var PersonPresence = class _PersonPresence {
   static addSubjectId(builder, subjectId) {
     builder.addFieldInt64(2, subjectId, null);
   }
+  static addObservedImage(builder, observedImageOffset) {
+    builder.addFieldOffset(3, observedImageOffset, 0);
+  }
   static endPersonPresence(builder) {
     const offset = builder.endObject();
     return offset;
   }
   unpack() {
-    return new PersonPresenceT(this.object() !== null ? this.object().unpack() : null, this.result() !== null ? this.result().unpack() : null, this.subjectId());
+    return new PersonPresenceT(this.object() !== null ? this.object().unpack() : null, this.result() !== null ? this.result().unpack() : null, this.subjectId(), this.observedImage() !== null ? this.observedImage().unpack() : null);
   }
   unpackTo(_o) {
     _o.object = this.object() !== null ? this.object().unpack() : null;
     _o.result = this.result() !== null ? this.result().unpack() : null;
     _o.subjectId = this.subjectId();
+    _o.observedImage = this.observedImage() !== null ? this.observedImage().unpack() : null;
   }
 };
 var PersonPresenceT = class {
-  constructor(object = null, result = null, subjectId = null) {
+  constructor(object = null, result = null, subjectId = null, observedImage = null) {
     this.object = object;
     this.result = result;
     this.subjectId = subjectId;
+    this.observedImage = observedImage;
   }
   pack(builder) {
     const object = this.object !== null ? this.object.pack(builder) : 0;
     const result = this.result !== null ? this.result.pack(builder) : 0;
+    const observedImage = this.observedImage !== null ? this.observedImage.pack(builder) : 0;
     PersonPresence.startPersonPresence(builder);
     PersonPresence.addObject(builder, object);
     PersonPresence.addResult(builder, result);
     if (this.subjectId !== null)
       PersonPresence.addSubjectId(builder, this.subjectId);
+    PersonPresence.addObservedImage(builder, observedImage);
     return PersonPresence.endPersonPresence(builder);
   }
 };
@@ -11448,7 +11466,7 @@ var __classPrivateFieldGet = function(receiver, state, kind, f) {
 var _ExternalKey_value;
 var SDK_NAME = "open_perception_kit";
 var SDK_VERSION = "1.4.0";
-var SCHEMA_SET_SHA256 = "35aeca6a5a02b7e9c18c0806877d8765eac0a22fea22b4fcea5de849eccec2bf";
+var SCHEMA_SET_SHA256 = "9dab0234568ea79b8c8fd5b5173c49863b3b82a3a1191380fd8e92bfdebaa170";
 var EXTERNAL_KEY_MIN = BigInt("9223372036854775808");
 var EXTERNAL_KEY_MASK = EXTERNAL_KEY_MIN - BigInt(1);
 var EXTERNAL_HASH_OFFSET = BigInt("14695981039346656037");
@@ -11890,7 +11908,8 @@ var classificationMappers = /* @__PURE__ */ new Map([
     candidates: item.candidates.map(candidateData),
     labelSet: text(item.labelSet),
     kind: item.kind,
-    subjectUuid: item.subjectId == null ? null : identifier(item.subjectId)
+    subjectUuid: item.subjectId == null ? null : identifier(item.subjectId),
+    observedImage: observedImageData(item.observedImage)
   } }))],
   ["CameraContacts", (payload) => payload.contacts.map((item) => ({ type: "CameraContact", data: {
     ...objectData(item.object),
@@ -11903,6 +11922,7 @@ var classificationMappers = /* @__PURE__ */ new Map([
   } }))],
   ["PersonPresences", (payload) => payload.presences.map((item) => ({ type: "PersonClassification", data: {
     ...objectData(item.object),
+    observedImage: observedImageData(item.observedImage),
     result: item.result ? {
       personPresent: item.result.personPresent,
       yesScore: item.result.yesScore,
@@ -11911,6 +11931,18 @@ var classificationMappers = /* @__PURE__ */ new Map([
     subjectUuid: item.subjectId == null ? null : identifier(item.subjectId)
   } }))]
 ]);
+function observedImageData(space) {
+  return space == null ? null : {
+    frameId: identifier(space.frameId),
+    frameWidth: space.width,
+    frameHeight: space.height,
+    x: space.originX,
+    y: space.originY,
+    width: space.extentWidth,
+    height: space.extentHeight,
+    spatialValid: validImageSpace(space)
+  };
+}
 function addClassificationLayers(packet, layers) {
   const wire = WireEnvelope.getRootAsWireEnvelope(new ByteBuffer(packet));
   for (let index = 0; index < wire.payloadsLength(); index++) {
@@ -12168,7 +12200,13 @@ function decodeFrameResultsMessage(message) {
       data.spatialValid = Boolean(data.spatialValid && typeof data.explicitlyConfigured === "boolean" && output.producer?.instanceId && output.producer?.component === "gstreamer/opkinfer" && regionProducers.get(output.producer.instanceId) === 1 && frame && frame.originalWidth === data.frameWidth && frame.originalHeight === data.frameHeight && [data.x, data.y, data.width, data.height].every(Number.isInteger) && (data.explicitlyConfigured || data.x === 0 && data.y === 0 && data.width === data.frameWidth && data.height === data.frameHeight));
       if (!data.spatialValid) output.status = "invalid";
     }
-    if (!["Classification", "PersonClassification"].includes(item.type) || item.data.subjectUuid == null) continue;
+    if (!["Classification", "PersonClassification"].includes(item.type)) continue;
+    const observed = item.data.observedImage;
+    if (observed) {
+      const frames = subjects.get(observed.frameId) || [];
+      observed.spatialValid = Boolean(observed.spatialValid && (!frames.length || frames.length === 1 && frames[0].type === "VideoFrame" && frames[0].data.originalWidth === observed.frameWidth && frames[0].data.originalHeight === observed.frameHeight));
+    }
+    if (item.data.subjectUuid == null) continue;
     const candidates = subjects.get(item.data.subjectUuid) || [];
     const subject = candidates.length === 1 ? candidates[0] : null;
     const valid = subject?.type === "AudioWindow" ? validAudioWindow(subject.data) : subject?.type === "VideoFrame" ? subject.data.originalWidth > 0 && subject.data.originalHeight > 0 : subject?.type === "Rect" && subject.data.spatialValid && subject.data.trackingValid !== false;
@@ -12766,21 +12804,11 @@ var classifications_default = defineFeature({
   id: "classifications",
   label: "Classifications",
   accepts: (source) => ["Classifications", "PersonPresences"].includes(source.payloadType),
-  resolve(result, index) {
+  resolve(result) {
     const items = result.items.map((item) => {
       if (item.type !== "PersonClassification") return item;
-      const { subject } = item.data;
-      const inferId = item.layer.inferElementId;
-      let coverage = null;
-      if (subject?.valid && subject.type === "Rect" && !inferId) coverage = subject.data;
-      if (subject?.valid && inferId && ["VideoFrame", "Rect"].includes(subject.type)) {
-        const regions = (index.byPayload.get("InferenceRegion") || []).flatMap((output) => output.items).filter((region) => inferId && region.layer.inferElementId === inferId);
-        if (item.layer.producer?.instanceId?.startsWith(`${inferId}/`) && regions.length === 1 && regions[0].data.spatialValid === true) {
-          const region = regions[0].data;
-          if (subject.type === "Rect") coverage = inferenceCrop(subject.data, region);
-          else if (region.frameId === item.data.subjectUuid) coverage = region;
-        }
-      }
+      const { subject, observedImage } = item.data;
+      const coverage = validClassificationContext(item.data) && subject?.type !== "AudioWindow" && observedImage?.spatialValid === true ? observedImage : null;
       return { ...item, coverage };
     });
     return { ...result, items, ...items.some((item) => item.type === "PersonClassification" && !item.coverage) ? { state: "partial", message: "Person-presence coverage is missing, invalid or ambiguous." } : {} };
@@ -12791,6 +12819,16 @@ var classifications_default = defineFeature({
         drawPersonClassification(ctx, data, mapper.rect(coverage), now, settings.color, mapper.display);
       if (type !== "Classification") continue;
       if (!validClassificationContext(data)) continue;
+      const observed = data.observedImage;
+      if (observed && !observed.spatialValid) continue;
+      let heading = classificationHeading(layer2);
+      if (observed) {
+        const box = mapper.rect(observed);
+        ctx.strokeStyle = settings.color;
+        ctx.lineWidth = 2;
+        ctx.strokeRect(box.x, box.y, box.width, box.height);
+        heading += ` [area ${observed.x},${observed.y} ${observed.width}x${observed.height} of ${observed.frameWidth}x${observed.frameHeight}]`;
+      } else if (data.subject && data.subject.type !== "AudioWindow") heading += " [coverage unknown]";
       const right = layer2.compositingMode === "bottomRight";
       const side = right ? "right" : "left";
       layout[side] += drawClassification(
@@ -12798,7 +12836,7 @@ var classifications_default = defineFeature({
         data,
         mapper.display,
         settings.color,
-        classificationHeading(layer2),
+        heading,
         right,
         layout[side]
       );
@@ -13032,33 +13070,39 @@ function colorize(mask, settings) {
 }
 function resolve2(result) {
   const items = result.items.filter((item) => item.type === "SemanticSegmentationMask");
-  const invalid = (state, message) => ({ ...result, items: [], state, message });
-  if (items.length > 1) return invalid("ambiguous", "Expected one class map for this source.");
-  if (!items.length) return { ...result, items: [] };
-  const mask = items[0].data;
-  const error = maskGeometryError(mask, "SemanticSegmentationMask");
-  if (error) return invalid(error.state, error.message);
-  if (classesIn(mask).size > MAX_CLASSES) return invalid("unsupported", `Too many classes (maximum ${MAX_CLASSES}).`);
-  return { ...result, items, mask };
+  const invalid = (state, message) => ({ ...result, items: [], masks: [], state, message });
+  const masks = items.map((item) => item.data);
+  if (masks.length > 512 || masks.reduce((sum, mask) => sum + mask.width * mask.height, 0) > MAX_MASK_PIXELS)
+    return invalid("unsupported", "Too many mask samples for this source.");
+  const present = /* @__PURE__ */ new Set();
+  for (const mask of masks) {
+    const error = maskGeometryError(mask, "SemanticSegmentationMask");
+    if (error) return invalid(error.state, error.message);
+    if (mask.labelSet !== masks[0].labelSet) return invalid("unsupported", "Class maps have different label sets.");
+    classesIn(mask).forEach((id) => present.add(id));
+    if (present.size > MAX_CLASSES) return invalid("unsupported", `Too many classes (maximum ${MAX_CLASSES}).`);
+  }
+  return { ...result, items, masks, present };
 }
 function render2({ ctx, mapper, overlay: overlay2 }, resolved, settings = resolved.settings) {
-  if (!resolved.mask) return;
-  const mask = resolved.mask;
+  const masks = resolved.masks || [];
   const signature = classRenderSignature(settings);
-  let surface = surfaces.get(overlay2);
-  if (!surface) {
-    surface = { canvas: document.createElement("canvas") };
-    surfaces.set(overlay2, surface);
+  const previous = surfaces.get(overlay2) || /* @__PURE__ */ new Map();
+  const current = /* @__PURE__ */ new Map();
+  for (const mask of masks) {
+    const surface = previous.get(mask) || { canvas: document.createElement("canvas") };
+    current.set(mask, surface);
+    if (surface.mask !== mask || surface.signature !== signature || surface.canvas.width !== mask.width || surface.canvas.height !== mask.height) {
+      if (surface.canvas.width !== mask.width) surface.canvas.width = mask.width;
+      if (surface.canvas.height !== mask.height) surface.canvas.height = mask.height;
+      surface.canvas.getContext("2d").putImageData(new ImageData(colorize(mask, settings), mask.width, mask.height), 0, 0);
+      surface.mask = mask;
+      surface.signature = signature;
+    }
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(surface.canvas, ...maskPlacement(mask.space, mapper.display));
   }
-  if (surface.mask !== mask || surface.signature !== signature || surface.canvas.width !== mask.width || surface.canvas.height !== mask.height) {
-    if (surface.canvas.width !== mask.width) surface.canvas.width = mask.width;
-    if (surface.canvas.height !== mask.height) surface.canvas.height = mask.height;
-    surface.canvas.getContext("2d").putImageData(new ImageData(colorize(mask, settings), mask.width, mask.height), 0, 0);
-    surface.mask = mask;
-    surface.signature = signature;
-  }
-  ctx.imageSmoothingEnabled = false;
-  ctx.drawImage(surface.canvas, ...maskPlacement(mask.space, mapper.display));
+  surfaces.set(overlay2, current);
 }
 var semantic_segmentation_default = withClassSettings(defineFeature({
   id: "semantic-segmentation",
@@ -13071,10 +13115,11 @@ var semantic_segmentation_default = withClassSettings(defineFeature({
   resolve: resolve2,
   render: render2,
   legend(resolved, settings = resolved.settings) {
-    const present = /* @__PURE__ */ new Set();
-    classesIn(resolved.mask).forEach((id) => present.add(id));
-    const message = !resolved.mask ? resolved.message || "No class map in the displayed frame." : "";
-    return classLegend(present, settings, message);
+    const message = !resolved.masks?.length ? resolved.message || "No class map in the displayed frame." : "";
+    return {
+      ...classLegend(resolved.present || /* @__PURE__ */ new Set(), settings, message),
+      presenceLabels: ["Present in masks", "Absent from masks"]
+    };
   }
 }));
 
@@ -14008,7 +14053,8 @@ function updateLegends() {
       }
     }
     for (const [id, item] of row.legendNodes) {
-      const text2 = present.has(id) ? "In frame" : resolved.state === "ready" ? "Not in frame" : "Unavailable";
+      const [presentLabel, absentLabel] = legend.presenceLabels || ["In frame", "Not in frame"];
+      const text2 = present.has(id) ? presentLabel : resolved.state === "ready" ? absentLabel : "Unavailable";
       if (item.presence && item.presence.textContent !== text2) {
         item.presence.textContent = text2;
       }

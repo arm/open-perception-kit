@@ -129,6 +129,7 @@ const classificationMappers = new Map([
     ['Classifications', payload => payload.classifications.map(item => ({type: 'Classification', data: {
         ...objectData(item.object), candidates: item.candidates.map(candidateData), labelSet: text(item.labelSet),
         kind: item.kind, subjectUuid: item.subjectId == null ? null : identifier(item.subjectId),
+        observedImage: observedImageData(item.observedImage),
     }}))],
     ['CameraContacts', payload => payload.contacts.map(item => ({type: 'CameraContact', data: {
         ...objectData(item.object), subjectUuid: item.subjectId == null ? null : identifier(item.subjectId),
@@ -137,11 +138,18 @@ const classificationMappers = new Map([
     }}))],
     ['PersonPresences', payload => payload.presences.map(item => ({type: 'PersonClassification', data: {
         ...objectData(item.object),
+        observedImage: observedImageData(item.observedImage),
         result: item.result ? {personPresent: item.result.personPresent,
             yesScore: item.result.yesScore, noScore: item.result.noScore} : null,
         subjectUuid: item.subjectId == null ? null : identifier(item.subjectId),
     }}))],
 ]);
+
+function observedImageData(space) {
+    return space == null ? null : {frameId: identifier(space.frameId), frameWidth: space.width, frameHeight: space.height,
+        x: space.originX, y: space.originY, width: space.extentWidth, height: space.extentHeight,
+        spatialValid: validImageSpace(space)};
+}
 
 function addClassificationLayers(packet, layers) {
     // These were one root before the split. Preserve their relative publication
@@ -397,7 +405,15 @@ export function decodeFrameResultsMessage(message) {
                     && data.width === data.frameWidth && data.height === data.frameHeight));
             if (!data.spatialValid) output.status = 'invalid';
         }
-        if (!['Classification', 'PersonClassification'].includes(item.type) || item.data.subjectUuid == null) continue;
+        if (!['Classification', 'PersonClassification'].includes(item.type)) continue;
+        const observed = item.data.observedImage;
+        if (observed) {
+            const frames = subjects.get(observed.frameId) || [];
+            observed.spatialValid = Boolean(observed.spatialValid && (!frames.length || frames.length === 1
+                && frames[0].type === 'VideoFrame' && frames[0].data.originalWidth === observed.frameWidth
+                && frames[0].data.originalHeight === observed.frameHeight));
+        }
+        if (item.data.subjectUuid == null) continue;
         const candidates = subjects.get(item.data.subjectUuid) || [];
         const subject = candidates.length === 1 ? candidates[0] : null;
         const valid = subject?.type === 'AudioWindow' ? validAudioWindow(subject.data)

@@ -42,7 +42,9 @@ namespace opk::stdop {
  * 3. Parser converts tensors to Perception result objects
  * 4. Results stored in OpChainContext.perception for final output
  */
-class GenericPostprocessOp : public opk::op::Op, public opk::op::OpInterfacePostprocessor {
+class GenericPostprocessOp : public opk::op::Op,
+                             public opk::op::OpInterfacePostprocessor,
+                             public opk::op::OpInterfaceReadOnlyInferenceOutput {
   public:
     /**
      * @brief Constructs a generic postprocessing operation.

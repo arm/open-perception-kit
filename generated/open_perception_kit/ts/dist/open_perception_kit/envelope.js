@@ -34,7 +34,7 @@ import { WirePayload as Payload } from './fb/open-perception-kit/internalfb/wire
 import { _CLASS_TO_ID, _TYPE_REGISTRY, } from './registry.js';
 export const SDK_NAME = 'open_perception_kit';
 export const SDK_VERSION = '1.4.0';
-export const SCHEMA_SET_SHA256 = '35aeca6a5a02b7e9c18c0806877d8765eac0a22fea22b4fcea5de849eccec2bf';
+export const SCHEMA_SET_SHA256 = '9dab0234568ea79b8c8fd5b5173c49863b3b82a3a1191380fd8e92bfdebaa170';
 export const EXTERNAL_KEY_MIN = BigInt('9223372036854775808');
 const EXTERNAL_KEY_MASK = EXTERNAL_KEY_MIN - BigInt(1);
 const EXTERNAL_HASH_OFFSET = BigInt('14695981039346656037');

@@ -234,8 +234,10 @@ OpChain::invalidateImageState(std::vector<opk::OutputReference> affected,
                               const ImageInvalidationScope scope,
                               const std::vector<std::string> &changedConsumers) {
     const auto isController = [&](const size_t index) {
-        return roles[index] == StageRole::Controller;
+        return roles[index] == StageRole::Controller ||
+               (!roles[index] && opPtrs[index]->as<OpInterfaceController>());
     };
+    bool tensorsInvalidated = false;
     for (size_t first = 0; first < opPtrs.size();) {
         size_t end = first + 1;
         const bool imageStage = isController(first);
@@ -246,6 +248,10 @@ OpChain::invalidateImageState(std::vector<opk::OutputReference> affected,
                                 (scope == ImageInvalidationScope::LocalRoi && imageStage);
         for (size_t index = first; index < end; ++index) {
             const auto *const op = opPtrs[index];
+            // A real inference replaces outputs independently. A controller alone
+            // does not: a custom consumer before that inference can still read them.
+            if (op->as<OpInterfaceInference>())
+                tensorsInvalidated = false;
             bool invalidated =
                 stageInvalidated ||
                 std::ranges::find(changedConsumers, op->instanceId) != changedConsumers.end();
@@ -259,12 +265,15 @@ OpChain::invalidateImageState(std::vector<opk::OutputReference> affected,
                 }
             }
             // Only the controller's crop dependency changes the whole model
-            // basis. A postprocessor input affects its own outputs, not earlier
+            // basis. A read-only postprocessor input affects its own outputs, not earlier
             // inference or sibling postprocessors sharing read-only tensors.
             if (imageStage && index == first)
                 stageInvalidated = invalidated;
+            invalidated |= tensorsInvalidated;
             if (!invalidated)
                 continue;
+            if (!op->as<OpInterfaceReadOnlyInferenceOutput>())
+                tensorsInvalidated = true;
             inputsInvalidatedPending[index] = true;
             if (imageStage && op->as<OpInterfaceInference>())
                 imageFeedbackResetPending[index] = true;

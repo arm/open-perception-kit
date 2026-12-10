@@ -45,6 +45,8 @@ test('person presence uses the classification feature without implying face cont
     const layer = {payloadType: 'PersonPresences', contentType: 'personClassification',
         detections: [{type: 'PersonClassification', data: {result: {personPresent: true, yesScore: 2, noScore: -1}}}]};
     const draw = () => {
+        layer.detections[0].data.observedImage = {x: 0, y: 0, width: 640, height: 480,
+            frameWidth: 640, frameHeight: 480, spatialValid: true};
         layer.detections[0].data.subject = {type: 'Rect', valid: true,
             data: {x: 0, y: 0, width: 640, height: 480, frameWidth: 640, frameHeight: 480}};
         return render({layers: [layer]}, [select('classifications', layer)]).calls;

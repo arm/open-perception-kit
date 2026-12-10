@@ -57,7 +57,12 @@ SDK 1.0 replaced the earlier content-derived payload IDs and requires coordinate
 upgrades from pre-1.0 SDKs. There are no legacy typed aliases or automatic packet
 converters. `PitchEstimates` requires SDK 1.1 or later; interpreting `AudioWindows`
 subjects requires SDK 1.2 or later. `InferenceRegion` requires SDK 1.4 or later;
-this additive root leaves existing schemas and payload identities unchanged.
+this additive root retains existing payload identities. SDK 1.4 also appends
+optional `observed_image` fields to `Classification` and `PersonPresence`.
+Old bytes decode with absent coverage, which means unknown, not full-frame.
+Older readers can read existing fields but cannot safely place spatial decisions
+using the new coverage contract. Upgrade overlays together with producers; do not
+reconstruct assessed coverage from configuration, subject boxes or producer names.
 Older same-major readers may forward these
 unknown payloads but cannot infer their meaning.
 

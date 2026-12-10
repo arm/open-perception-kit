@@ -75,7 +75,7 @@ test('classes come only from mask IDs or saved styles, independently of label fa
     assert.deepEqual(semantic.legend(resolved(layer)), semantic.legend(resolved(layer)));
 });
 
-test('invalid and ambiguous maps fail; declared grids and regions need no parent', () => {
+test('invalid maps fail; repeated valid maps and declared regions need no parent', () => {
     const layer = fixture();
     for (const change of [{width: 0}, {height: -1}, {width: 8193}, {width: 8192, height: 8192},
         {encoding: 0}, {pixels: [0, 1, 2, 3, 4, 5]}, {pixels: new Uint8Array(5)},
@@ -87,7 +87,7 @@ test('invalid and ambiguous maps fail; declared grids and regions need no parent
         assert.ok(semantic.legend(result).entries.every(entry => !entry.present));
     }
     assert.equal(resolved(layer, [video, video, layer]).state, 'ready');
-    assert.equal(resolved(layer, [video, layer, layer]).state, 'ambiguous');
+    assert.equal(resolved(layer, [video, layer, layer]).state, 'ready');
     assert.equal(resolved(layer, [layer]).state, 'ready');
     const empty = resolved({...layer, detections: []});
     assert.equal(empty.state, 'ready');
@@ -110,6 +110,23 @@ test('colorization preserves opaque class bytes and reuses its surface across re
         const ctx = {drawImage: (...args) => calls.push(args), imageSmoothingEnabled: true};
         const mapper = createCoordinateMapper({canvasWidth: 600, canvasHeight: 600, videoWidth: 300, videoHeight: 200});
         const target = {ctx, mapper, overlay};
+        const firstCrop = fixture([1, 1, 1, 1, 1, 1]);
+        const secondCrop = fixture([2, 2, 2, 2, 2, 2]);
+        firstCrop.detections[0].data.space.extentWidth = 1;
+        secondCrop.detections[0].data.space.originX = 2;
+        secondCrop.detections[0].data.space.extentWidth = 1;
+        const multiple = resolved(firstCrop, [firstCrop, secondCrop]);
+        assert.equal(multiple.state, 'ready');
+        assert.deepEqual(semantic.legend(multiple).entries.map(entry => entry.id), [1, 2]);
+        assert.deepEqual(semantic.legend(multiple).presenceLabels, ['Present in masks', 'Absent from masks']);
+        semantic.render(target, multiple);
+        assert.deepEqual(calls.map(call => call.slice(1)), [[0, 100, 200, 400], [400, 100, 200, 400]]);
+        semantic.render(target, multiple);
+        assert.equal(uploads.length, 2, 'each current mask raster is reused');
+        const bad = {...secondCrop, detections: [{type: 'SemanticSegmentationMask', data: {...secondCrop.detections[0].data, pixels: new Uint8Array(1)}}]};
+        assert.equal(resolved(firstCrop, [firstCrop, bad]).items.length, 0);
+        assert.equal(resolved(firstCrop, Array(513).fill(firstCrop)).state, 'unsupported');
+        uploads.length = calls.length = 0;
         semantic.render(target, result);
         assert.deepEqual(semantic.legend(result).entries.filter(entry => entry.present).map(entry => entry.id), [0, 13, 18]);
         semantic.render(target, result);

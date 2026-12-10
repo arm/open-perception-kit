@@ -114,8 +114,9 @@ class TrackerPipelineTest : public testing::Test {
             auto &self = *static_cast<TrackerPipelineTest *>(gst_pad_get_element_private(pad));
             self.order.emplace_back(GST_EVENT_TYPE_NAME(event));
             if (opk::result_invalidation_event::matches(event))
-                self.invalidated = opk::result_requirement_event::readOutputs(
-                    gst_event_get_structure(event), "outputs");
+                for (const auto &address : opk::result_requirement_event::readOutputs(
+                         gst_event_get_structure(event), "outputs"))
+                    opk::result_invalidation_event::append(self.invalidated, address);
             gst_event_unref(event);
             return TRUE;
         });
@@ -335,7 +336,7 @@ TEST_F(TrackerPipelineTest, LocalStreamFlushAndCapsResetBeforeNextBufferOnly) {
         EXPECT_TRUE(invalidated.empty()); // No custom event from native event/caps callbacks.
         EXPECT_TRUE(payload<ObjectTracksT>(*push()).tracks.empty());
         ASSERT_GE(order.size(), 2U);
-        EXPECT_EQ(order[order.size() - 2], "custom-downstream");
+        EXPECT_EQ(order[order.size() - 2], "custom-downstream-sticky");
         EXPECT_EQ(order.back(), "buffer");
         ASSERT_EQ(invalidated.size(), 2U);
         for (const auto &address : invalidated)
@@ -370,7 +371,55 @@ TEST_F(TrackerPipelineTest, EquivalentInvalidCapsAndOrdinaryDiscontinuitiesPrese
     EXPECT_EQ(predicted.tracks[0]->identity->session_id, seeded.tracks[0]->identity->session_id);
     EXPECT_EQ(predicted.tracks[0]->sample->frame_index, 2U);
     EXPECT_EQ(predicted.tracks[0]->sample->state, TrackObservationState::Predicted);
-    EXPECT_EQ(std::ranges::count(order, "custom-downstream"), 0);
+    EXPECT_EQ(std::ranges::count(order, "custom-downstream-sticky"), 0);
+}
+
+TEST_F(TrackerPipelineTest,
+       DeepFlushRetainsBothAddressesBeforeAnyBufferWithoutReplayingDeliveredOnes) {
+    start(" ! identity name=forward");
+    push();
+    gst_clear_buffer(&output);
+    order.clear();
+    invalidated.clear();
+    g_autoptr(GstPad) producer = gst_element_get_static_pad(tracker, "src");
+    g_autoptr(GstPad) peer = gst_pad_get_peer(producer);
+    ASSERT_TRUE(gst_pad_send_event(sink, gst_event_new_flush_start()));
+    EXPECT_FALSE(GST_PAD_IS_FLUSHING(producer));
+    EXPECT_FALSE(GST_PAD_IS_FLUSHING(peer));
+    const opk::OutputReference first{opk::outputCapability<BoxDetectionsT>().payloadType, "first"};
+    const opk::OutputReference second{opk::outputCapability<ObjectEmbeddingsT>().payloadType,
+                                      "second"};
+    std::vector<opk::OutputReference> pending{first};
+    ASSERT_TRUE(opk::result_invalidation_event::publish(producer, pending));
+    // No intervening buffer: last flow is still OK even though A is undelivered.
+    EXPECT_EQ(gst_pad_get_last_flow_return(producer), GST_FLOW_OK);
+    EXPECT_EQ(output, nullptr);
+    EXPECT_TRUE(invalidated.empty());
+    pending = {second};
+    ASSERT_TRUE(opk::result_invalidation_event::publish(producer, pending));
+    ASSERT_TRUE(gst_pad_send_event(sink, gst_event_new_flush_stop(FALSE)));
+    segment();
+    EXPECT_EQ(gst_pad_push(producer, gst_buffer_new_allocate(nullptr, 40000, nullptr)),
+              GST_FLOW_OK);
+    ASSERT_NE(output, nullptr);
+    ASSERT_EQ(invalidated.size(), 2U);
+    EXPECT_NE(std::ranges::find(invalidated, first), invalidated.end());
+    EXPECT_NE(std::ranges::find(invalidated, second), invalidated.end());
+    ASSERT_GE(order.size(), 2U);
+    EXPECT_EQ(order[order.size() - 2], "custom-downstream-sticky");
+    EXPECT_EQ(order.back(), "buffer");
+    invalidated.clear();
+    ASSERT_TRUE(opk::result_invalidation_event::publish(producer, pending));
+    EXPECT_EQ(gst_pad_push(producer, gst_buffer_new_allocate(nullptr, 40000, nullptr)),
+              GST_FLOW_OK);
+    EXPECT_EQ(invalidated, pending); // Delivered A must not reset its consumer again on B.
+    order.clear();
+    std::vector<opk::OutputReference> oversized;
+    oversized.reserve(4097);
+    for (size_t index = 0; index < 4097; ++index)
+        oversized.push_back({first.payloadType, "slot-" + std::to_string(index)});
+    EXPECT_FALSE(opk::result_invalidation_event::publish(producer, oversized));
+    EXPECT_TRUE(order.empty()); // Capacity failure must not publish a partial replacement.
 }
 
 TEST_F(TrackerPipelineTest, MetadataMutationFailureIsAnElementErrorNotSuccess) {

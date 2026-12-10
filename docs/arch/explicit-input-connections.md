@@ -72,7 +72,7 @@ choices and removing retired selector fields. The previous record remains a back
 ## Image state invalidation
 
 Video ROI, source-basis and adopted input-binding changes propagate through
-serialized `opk-results-invalidated` downstream events. Their `outputs` list
+serialized sticky `opk-results-invalidated` downstream events. Their `outputs` list
 contains deduplicated `payload-type` and `producer-id` addresses. Old queued
 buffers precede the event; it is not an out-of-band, flush or restart command.
 Downstream inference elements expand affected outputs through their stream-applied
@@ -80,9 +80,26 @@ external bindings, local `sourceOp` references and declared custom/Python inputs
 Independent stages do not become affected merely because they share an OpChain.
 Controller input changes invalidate the model/crop stage and its derived outputs.
 A postprocessor-only input change invalidates that Op's outputs and their declared
-consumers, not earlier inference feedback or independent postprocessors sharing
-the same model tensors. Connection changes take effect at the next buffer boundary,
+consumers, not earlier inference feedback. Native Ops may promise read-only
+inference outputs through `OpInterfaceReadOnlyInferenceOutput` (the standard
+postprocessor and PythonScript do). Other custom Ops are potential writers of
+output tensors or their interpretation metadata: invalidating one also invalidates
+following tensor consumers until an actual inference replaces the outputs.
+A controller alone is not an output replacement. Known read-only siblings remain
+independent when only another read-only Op's declared input changes.
+Connection changes take effect at the next buffer boundary,
 even when inference is inactive or skipped.
+
+Bindings are immutable shared snapshots: property replacement allocates only when
+values change, video adopts one snapshot at its buffer boundary, and callbacks
+retain it for their invocation lifetime. Audio windows in one buffer share one
+snapshot too; this does not add video-style input invalidation to audio.
+
+Each video element also declares its own `InferenceRegion` output, addressed by
+the actual GStreamer element name rather than an Op ID. It is available even when
+inference is inactive, so requiring that output does not activate inference. ROI,
+explicit/default configuration and source-basis changes invalidate this address
+and its declared downstream consumers. Negotiated audio does not publish it.
 
 A local ROI change seeds only image stages beginning at `InferenceController`,
 not independent Ops before the first controller. Source-basis changes (negotiated
@@ -105,7 +122,21 @@ address matches `input-producers`, or an `ObjectEmbeddings` address matches
 because retained active/dormant history may contain embeddings. Reset clears
 predictions, traces and diagnostics and adds the tracker's own `ObjectTracks`
 and `TrackTraces` addresses to the event. Unrelated trackers only forward it.
-Pending delivery survives flushing; a persistent delivery failure stops flow.
+GstPad owns sticky-event retention and retries before forwarding a buffer; a
+successful event push means acceptance for retention, not downstream delivery.
+The actual buffer push distinguishes deep `GST_FLOW_FLUSHING` from permanent
+`GST_FLOW_ERROR`, even when a stock forwarding element separates the producer
+from the flushing pad. No post-change buffer passes the undelivered barrier.
+Each output address has its own collision-free sticky-multi structure name and
+one latest retained event. Independent deltas cannot replace each other, even
+before a buffer has observed flushing. GstPad's per-entry received state avoids
+replaying already delivered addresses on unrelated changes; a same-address change
+may coalesce because no intervening buffer passed its earlier barrier. The slot
+count is limited to 4096 addresses per pad activation. Exceeding it fails closed
+instead of evicting an undelivered reset; restart the stream to retire old slots.
+No application retry counter or timeout converts rejection into success. With an
+asynchronous queue, a permanent failed source push pauses the queue; its error
+propagates on the next upstream push, rather than becoming an endless flush retry.
 
 ## Migration and compatibility
 

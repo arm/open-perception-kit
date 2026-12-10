@@ -43,18 +43,3 @@ export function imageBox(box) {
         width: box.width * unitX, height: box.height * unitY,
         frameWidth: space.width, frameHeight: space.height};
 }
-
-// Mirror InferenceController: project to the receiving frame, clamp, truncate
-// origin/extent separately, then intersect. Upstream frame IDs need not match.
-export function inferenceCrop(box, region) {
-    const scaleX = region.frameWidth / box.frameWidth, scaleY = region.frameHeight / box.frameHeight;
-    const x = box.x * scaleX, y = box.y * scaleY;
-    const left = Math.max(0, Math.min(x, region.frameWidth));
-    const top = Math.max(0, Math.min(y, region.frameHeight));
-    const right = Math.max(left, Math.min(x + box.width * scaleX, region.frameWidth));
-    const bottom = Math.max(top, Math.min(y + box.height * scaleY, region.frameHeight));
-    const cropX = Math.max(Math.trunc(left), region.x), cropY = Math.max(Math.trunc(top), region.y);
-    const width = Math.min(Math.trunc(left) + Math.trunc(right - left), region.x + region.width) - cropX;
-    const height = Math.min(Math.trunc(top) + Math.trunc(bottom - top), region.y + region.height) - cropY;
-    return width > 0 && height > 0 ? {...region, x: cropX, y: cropY, width, height} : null;
-}

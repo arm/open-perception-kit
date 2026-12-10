@@ -16,6 +16,7 @@
  */
 #include "mediaio/PixelBufferVideoFrame.h"
 #include "op/OpChain.h"
+#include <algorithm>
 #include <array>
 #include <filesystem>
 #include <gtest/gtest.h>
@@ -103,13 +104,22 @@ TEST(ImageStateInvalidation, SkippedAndFailedCallbacksPreserveNotificationAndInd
         .width = 16, .height = 16, .frameId = 1, .frameWidth = 16, .frameHeight = 16};
     context.videoFrames["pipelineVideoFrame"] = opk::mediaio::PixelBufferVideoFrame::take(
         std::vector<uint8_t>(size_t{16} * 16 * 3), 16, 16);
-    context.inferenceOutputTensorCount = 3;
-    context.inferenceOutputTensors[0] = opk::TensorView(
-        beforeCalls.data(), sizeof(beforeCalls), opk::Shape(10, 3), opk::Dtype::Float32, 1, 0);
-    context.inferenceOutputTensors[1] = opk::TensorView(
-        affectedCalls.data(), sizeof(affectedCalls), opk::Shape(10, 3), opk::Dtype::Float32, 1, 0);
-    context.inferenceOutputTensors[2] = opk::TensorView(
-        siblingCalls.data(), sizeof(siblingCalls), opk::Shape(7, 3), opk::Dtype::Float32, 1, 0);
+    const auto invoke = [&] {
+        // Each invocation supplies fresh synthetic outputs. OpChain deliberately
+        // clears failed inference outputs and prompt associations between calls.
+        context.inferenceOutputTensorCount = 3;
+        context.inferenceOutputTensors[0] = opk::TensorView(
+            beforeCalls.data(), sizeof(beforeCalls), opk::Shape(10, 3), opk::Dtype::Float32, 1, 0);
+        context.inferenceOutputTensors[1] = opk::TensorView(affectedCalls.data(),
+                                                            sizeof(affectedCalls),
+                                                            opk::Shape(10, 3),
+                                                            opk::Dtype::Float32,
+                                                            1,
+                                                            0);
+        context.inferenceOutputTensors[2] = opk::TensorView(
+            siblingCalls.data(), sizeof(siblingCalls), opk::Shape(7, 3), opk::Dtype::Float32, 1, 0);
+        return chain.execute(context);
+    };
     const auto addBox = [&] {
         BoxDetectionsT payload;
         const auto producer = open_perception_kit::makeProducerInfo("detector", "test", "");
@@ -122,7 +132,7 @@ TEST(ImageStateInvalidation, SkippedAndFailedCallbacksPreserveNotificationAndInd
         results.add(std::move(payload));
     };
     const auto execute = [&] {
-        const auto result = chain.execute(context);
+        const auto result = invoke();
         EXPECT_TRUE(result) << (result ? "" : result.error().info);
     };
     addBox();
@@ -133,8 +143,8 @@ TEST(ImageStateInvalidation, SkippedAndFailedCallbacksPreserveNotificationAndInd
     execute(); // Empty crop loop: affected and sibling are not invoked.
     chain.invalidateImageState({{boxes, "upstream/boxes"}}, "infer", {});
     addBox();
-    EXPECT_FALSE(chain.execute(context)); // Exception must not acknowledge.
-    EXPECT_FALSE(chain.execute(context)); // Nor a non-None return.
+    EXPECT_FALSE(invoke()); // Exception must not acknowledge.
+    EXPECT_FALSE(invoke()); // Nor a non-None return.
     execute();
     addBox();
     chain.invalidateImageState({{boxes, "upstream/boxes"}}, "infer", {});
@@ -145,14 +155,94 @@ TEST(ImageStateInvalidation, SkippedAndFailedCallbacksPreserveNotificationAndInd
     execute(); // Pre-controller state survives; both image-stage callbacks reset.
     chain.invalidateImageState({}, "infer", {}, ImageInvalidationScope::SourceBasis);
     context.frameResults = nullptr;
-    const auto wrapperFailure = chain.execute(context);
+    const auto wrapperFailure = invoke();
     ASSERT_FALSE(wrapperFailure);
     EXPECT_NE(wrapperFailure.error().info.find("requires FrameResults"), std::string::npos);
     context.frameResults = &results;
-    EXPECT_FALSE(chain.execute(context)); // Earlier successful callback still acknowledges.
+    EXPECT_FALSE(invoke()); // Earlier successful callback still acknowledges.
     execute();
 }
 #endif
+
+TEST(ImageStateInvalidation, CustomTensorWriterInvalidatesFollowingParserUntilNextInference) {
+    using namespace open_perception_kit::metadata;
+    using opk::op::ImageInvalidationScope;
+    const auto boxes = opk::outputCapability<BoxDetectionsT>().payloadType;
+    const auto presences = opk::outputCapability<PersonPresencesT>().payloadType;
+    opk::op::OpRef inference, writer, parser, sibling, nextInference, independent;
+    ASSERT_TRUE(inference.bind(OPK_DELAY_PATH, "Inference"));
+    ASSERT_TRUE(writer.bind(OPK_DELAY_PATH, "Delay"));
+    ASSERT_TRUE(parser.bind(OPK_STDOPS_PATH, "GenericPostprocess"));
+    ASSERT_TRUE(sibling.bind(OPK_DELAY_PATH, "Delay"));
+    ASSERT_TRUE(nextInference.bind(OPK_DELAY_PATH, "Inference"));
+    ASSERT_TRUE(independent.bind(OPK_DELAY_PATH, "Delay"));
+    inference->instanceId = "before";
+    writer->instanceId = "writer";
+    parser->instanceId = "parser";
+    sibling->instanceId = "sibling";
+    nextInference->instanceId = "next";
+    independent->instanceId = "independent";
+    opk::AttributeMap empty, inputs, parse, noReset;
+    ASSERT_TRUE(inference->configure(empty));
+    ASSERT_TRUE(nextInference->configure(empty));
+    ASSERT_TRUE(writer->configure(inputs.set("required-payload-type", boxes)
+                                      .set("required-producer", "upstream/yes")
+                                      .set("replace-tensors-from-input", true)));
+    ASSERT_TRUE(parser->configure(parse.set("parser", "PersonClassificationParser")));
+    ASSERT_TRUE(independent->configure(noReset.set("expect-invalidated", false)));
+    ASSERT_TRUE(sibling->configure(noReset));
+    auto *const siblingOp = sibling.get();
+    opk::op::OpChain chain;
+    chain.add(inference);
+    chain.add(writer);
+    chain.add(parser);
+    chain.add(sibling);
+    chain.add(nextInference);
+    chain.add(independent);
+    ASSERT_TRUE(chain.bind());
+    open_perception_kit::FrameResults results;
+    for (const auto &[id, confidence] : {std::pair{"upstream/yes", .9f}, {"upstream/no", .1f}}) {
+        BoxDetectionsT payload;
+        const auto producer = open_perception_kit::makeProducerInfo(id, "test", "");
+        payload.layer = open_perception_kit::makeLayerInfo({.producer = producer.get()});
+        auto box = std::make_unique<BoxDetectionT>();
+        box->object = open_perception_kit::makeObjectMeta();
+        box->confidence = confidence;
+        payload.detections.push_back(std::move(box));
+        results.add(std::move(payload));
+    }
+    opk::op::OpChainContext context;
+    context.frameResults = &results;
+    context.inferenceInfo.inferElementId = "infer";
+    ASSERT_TRUE(chain.execute(context));
+    for (const bool rebind : {false, true}) {
+        opk::AttributeMap dirty;
+        ASSERT_TRUE(siblingOp->configure(dirty.set("expect-invalidated", true)));
+        const std::vector<opk::InputBinding> bindings{
+            {"writer", "input", boxes, rebind ? "upstream/no" : "upstream/yes"}};
+        context.inputBindings = std::make_shared<const std::vector<opk::InputBinding>>(bindings);
+        const auto affected = chain.invalidateImageState(
+            rebind ? std::vector<opk::OutputReference>{}
+                   : std::vector<opk::OutputReference>{{boxes, "upstream/yes"}},
+            "infer",
+            bindings,
+            ImageInvalidationScope::DependenciesOnly,
+            rebind ? std::vector<std::string>{"writer"} : std::vector<std::string>{});
+        EXPECT_NE(std::ranges::find(affected, opk::OutputReference{presences, "infer/parser"}),
+                  affected.end());
+        ASSERT_TRUE(chain.execute(context));
+    }
+    bool lastDecision = true;
+    results.for_each<PersonPresencesT>(
+        [&](const auto &p) { lastDecision = p.presences[0]->result->person_present; });
+    EXPECT_FALSE(lastDecision);
+    // Known read-only parser invalidation must not dirty the next custom Op.
+    const auto affected = chain.invalidateImageState(
+        {}, "infer", {}, ImageInvalidationScope::DependenciesOnly, {"parser"});
+    EXPECT_EQ(affected, (std::vector<opk::OutputReference>{{presences, "infer/parser"}}));
+    ASSERT_TRUE(siblingOp->configure(noReset));
+    ASSERT_TRUE(chain.execute(context));
+}
 
 TEST(ImageFeedbackReset, EmptyCropLoopsRetainPendingResetUntilActualOnnxExecution) {
     // Use the available recurrent ONNX fixture to exercise the real feedback

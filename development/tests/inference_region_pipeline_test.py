@@ -19,6 +19,7 @@ from pathlib import Path
 import sys
 import tempfile
 import threading
+import time
 import unittest
 
 from pipeline_test_utils import load_gstreamer_plugins, release_pipeline, write_test_opchain
@@ -68,7 +69,7 @@ class InferenceRegionPipelineTest(unittest.TestCase):
             "provided-payload-type": BOXES, "emit-box": True})
         self.index = 0
 
-    def pipeline(self, independent=False, active=True, extra="", embedding=False, tracked="infer", caps=None, roi=None, tracked_op="opk-test-qos-delay-Delay-0"):
+    def pipeline(self, independent=False, active=True, extra="", embedding=False, tracked="infer", caps=None, roi=None, tracked_op="opk-test-qos-delay-Delay-0", after_tracker=""):
         prefix = f'opkinfer name=other opchain-path="{self.other_descriptor}" ! ' if independent else ""
         caps = caps or 'video/x-raw,format=BGRA,width=65,height=47,pixel-aspect-ratio=4/3,framerate=30/1'
         pipeline = self.Gst.parse_launch(
@@ -78,7 +79,7 @@ class InferenceRegionPipelineTest(unittest.TestCase):
             f'{extra}opktracker name=tracker min-hits-to-confirm=1 use-kalman=false '
             f'input-producers=["{"other" if embedding else tracked}/{tracked_op}"] '
             f'embedding-producer-id="{"infer/opk-test-qos-delay-Delay-0" if embedding else ""}" ! '
-            'opktracker name=unrelated min-hits-to-confirm=1 use-kalman=false '
+            f'{after_tracker}opktracker name=unrelated min-hits-to-confirm=1 use-kalman=false '
             'input-producers=["other/opk-test-qos-delay-Delay-0"] ! '
             'opkcomm name=comm method=none ! appsink name=frames sync=false async=false wait-on-eos=false')
         self.addCleanup(release_pipeline, pipeline, self.Gst)
@@ -89,14 +90,16 @@ class InferenceRegionPipelineTest(unittest.TestCase):
         self.delay.set_delay(0)
         return pipeline
 
-    def push(self, pipeline, pull=True):
+    def push(self, pipeline, pull=True, direct=False, expected_flow=None):
         info = self.GstVideo.VideoInfo.new_from_caps(pipeline.get_by_name("source").get_property("caps"))
         buffer = self.Gst.Buffer.new_allocate(None, info.size, None)
         buffer.memset(0, 19, buffer.get_size())
         buffer.pts = self.index * self.Gst.SECOND // 30
         buffer.duration = self.Gst.SECOND // 30
         self.index += 1
-        self.assertEqual(pipeline.get_by_name("source").emit("push-buffer", buffer), self.Gst.FlowReturn.OK)
+        source = pipeline.get_by_name("source")
+        flow = source.get_static_pad("src").push(buffer) if direct else source.emit("push-buffer", buffer)
+        self.assertEqual(flow, self.Gst.FlowReturn.OK if expected_flow is None else expected_flow)
         return self.pull(pipeline) if pull else None
 
     def pull(self, pipeline):
@@ -211,23 +214,23 @@ class InferenceRegionPipelineTest(unittest.TestCase):
 
         def observe(_pad, probe):
             event = probe.get_event()
-            if event.type == self.Gst.EventType.CUSTOM_DOWNSTREAM and event.get_structure().get_name() == "opk-results-invalidated":
+            if event.type == self.Gst.EventType.CUSTOM_DOWNSTREAM_STICKY and event.get_structure().get_name().startswith("opk-results-invalidated."):
                 invalidations.append(event.get_structure().to_string())
             return self.Gst.PadProbeReturn.OK
 
         infer.get_static_pad("src").add_probe(self.Gst.PadProbeType.EVENT_DOWNSTREAM, observe)
         infer.set_property("roi", ROI)
         self.assertEqual(self.tracks(self.push(pipeline))[0].identity.sessionId, session)
-        self.assertEqual(len(invalidations), 1)
-        self.assertNotIn("infer/independent", invalidations[-1])
-        self.assertIn("infer/opk-test-qos-delay-Delay-0", invalidations[-1])
+        self.assertEqual(len(invalidations), 2)  # Region and box addresses have distinct slots.
+        self.assertNotIn("infer/independent", " ".join(invalidations))
+        self.assertIn("infer/opk-test-qos-delay-Delay-0", " ".join(invalidations))
         # Both causes are pending: source-basis scope must dominate the local ROI.
         infer.set_property("roi", "null")
         pipeline.get_by_name("source").set_property("caps", self.Gst.Caps.from_string(
             "video/x-raw,format=BGRA,width=65,height=47,pixel-aspect-ratio=1/1,framerate=30/1"))
         self.assertNotEqual(self.tracks(self.push(pipeline))[0].identity.sessionId, session)
-        self.assertEqual(len(invalidations), 2)
-        self.assertIn("infer/independent", invalidations[-1])
+        self.assertEqual(len(invalidations), 5)
+        self.assertIn("infer/independent", " ".join(invalidations[2:]))
 
     def test_python_cache_invalidation_survives_inactive_and_qos_without_geometry_change(self):
         if not (Path(sys.argv[1]).resolve().parent / "opk-python-ops.so").exists():
@@ -312,6 +315,7 @@ def process(env, tensors, context):
         self.delay.set_delay(0)
         space = self.region(self.push(pipeline)).space
         self.assertEqual((space.originX, space.originY, space.extentWidth, space.extentHeight), (16, 12, 32, 23))
+
         for reset in ("null", None):
             infer.set_property("roi", PIXELS)
             infer.set_property("roi", reset)
@@ -319,6 +323,78 @@ def process(env, tensors, context):
             region = self.region(self.push(pipeline))
             self.assertFalse(region.explicitlyConfigured)
             self.assertEqual((region.space.extentWidth, region.space.extentHeight), (65, 47))
+
+    def test_inactive_element_region_is_discoverable_and_invalidates_declared_python_consumer(self):
+        region_type = "open_perception_kit.metadata.InferenceRegion"
+        script = Path(self.directory.name) / "region_consumer.py"
+        script.write_text('''from open_perception_kit.guest import external_key
+def process(env, tensors, context):
+    assert context.input_producers["region"] == "other"
+    env.add(external_key("com.arm.test.region-input.v1"), bytes([context.inputs_invalidated]))
+''')
+        descriptor = json.loads(self.descriptor.read_text())
+        descriptor["ops"][-1] = {"id": "opk-python-ops/postprocess/PythonScript", "instanceId": "region-consumer",
+                                 "attributes": {"script": str(script), "requiredInputs": [
+                                     {"inputId": "region", "payloadType": region_type, "producerId": "other"}]}}
+        self.descriptor.write_text(json.dumps(descriptor))
+        pipeline = self.pipeline(independent=True)
+        other = pipeline.get_by_name("other")
+        registrations = []
+
+        def observe(_pad, probe):
+            event = probe.get_event()
+            structure = event.get_structure()
+            if structure and structure.get_name() == "opk-model-register":
+                registrations.append(structure.to_string())
+            return self.Gst.PadProbeReturn.OK
+        other.get_static_pad("src").add_probe(self.Gst.PadProbeType.EVENT_DOWNSTREAM, observe)
+        other.set_property("active", False)
+        self.assertTrue(any(region_type in entry for entry in registrations))
+
+        def invalidated():
+            packet = self.push(pipeline)
+            self.assertIsNotNone(self.region(packet, "other"))
+            self.assertFalse(other.get_property("active"))
+            return [bytes(value) for value in packet.for_each(external_key("com.arm.test.region-input.v1"))]
+        self.assertEqual(invalidated(), [b"\x01"])
+        self.assertEqual(invalidated(), [b"\x00"])
+        other.set_property("roi", ROI)
+        self.assertEqual(invalidated(), [b"\x01"])
+        self.assertEqual(invalidated(), [b"\x00"])
+        other.set_property("roi", "null")
+        self.assertEqual(invalidated(), [b"\x01"])
+        other.set_property("roi", FULL)  # Same pixels, different published configuration.
+        self.assertEqual(invalidated(), [b"\x01"])
+
+    def test_custom_tensor_writer_input_changes_reach_parser_and_tracker(self):
+        upstream = json.loads(self.descriptor.read_text())
+        upstream["ops"][-2]["attributes"].pop("control-handle")
+        self.other_descriptor.write_text(json.dumps(upstream))
+        descriptor = json.loads(self.descriptor.read_text())
+        writer = descriptor["ops"][-2]
+        writer["instanceId"] = "writer"
+        writer["attributes"].pop("provided-payload-type")
+        writer["attributes"].pop("emit-box")
+        writer["attributes"].update({"replace-tensors-from-input": True, "box-output-tensor": True,
+                                     "required-payload-type": BOXES, "required-producer": "other/opk-test-qos-delay-Delay-0"})
+        descriptor["ops"][-1] = {"id": "opk-std-ops/postprocess/GenericPostprocess", "instanceId": "parsed",
+                                 "attributes": {"parser": "YoloParser", "outputFormat": "cornerScoreClass", "applyNms": False}}
+        self.descriptor.write_text(json.dumps(descriptor))
+        pipeline = self.pipeline(independent=True, tracked_op="parsed")
+        infer = pipeline.get_by_name("infer")
+        first = self.push(pipeline)
+        initial = self.tracks(first)[0].identity.sessionId
+        unrelated = self.tracks(first, "unrelated")[0].identity.sessionId
+        binding = {"consumerId": "writer", "inputId": "input", "payloadType": BOXES, "producerId": ""}
+        infer.set_property("input-bindings", json.dumps([binding]))
+        binding["producerId"] = "other/opk-test-qos-delay-Delay-0"
+        infer.set_property("input-bindings", json.dumps([binding]))
+        rebound = self.push(pipeline)
+        current = self.tracks(rebound)[0].identity.sessionId
+        self.assertNotEqual(current, initial)
+        self.assertEqual(self.tracks(rebound, "unrelated")[0].identity.sessionId, unrelated)
+        pipeline.get_by_name("other").set_property("roi", ROI)
+        self.assertNotEqual(self.tracks(self.push(pipeline))[0].identity.sessionId, current)
 
     def test_caps_growth_rescales_normalized_but_preserves_pixel_request(self):
         for requested, expected in ((ROI, (33, 24, 65, 47)), (PIXELS, (16, 12, 33, 23))):
@@ -439,7 +515,7 @@ def process(env, tensors, context):
 
                     def observe(_pad, probe):
                         event = probe.get_event()
-                        if event.type == self.Gst.EventType.CUSTOM_DOWNSTREAM and event.get_structure().get_name() == "opk-results-invalidated":
+                        if event.type == self.Gst.EventType.CUSTOM_DOWNSTREAM_STICKY and event.get_structure().get_name().startswith("opk-results-invalidated."):
                             invalidations.append(True)
                         return self.Gst.PadProbeReturn.OK
 
@@ -452,7 +528,7 @@ def process(env, tensors, context):
                             self.Gst.QOSType.UNDERFLOW, 1.0, 3600 * self.Gst.SECOND, 0)))
                     pipeline.get_by_name("source").set_property("caps", self.Gst.Caps.from_string(changed))
                     self.assertEqual(self.tracks(self.push(pipeline)), [])
-                    self.assertEqual(len(invalidations), 1)
+                    self.assertEqual(len(invalidations), 2)
                     infer.set_property("active", True)
                     infer.set_property("qos-enabled", False)
                     next_session = self.tracks(self.push(pipeline))[0].identity.sessionId
@@ -461,7 +537,7 @@ def process(env, tensors, context):
                     self.assertTrue(pipeline.get_by_name("source").get_static_pad("src").push_event(
                         self.Gst.Event.new_caps(self.Gst.Caps.from_string(changed))))
                     self.assertEqual(self.tracks(self.push(pipeline))[0].identity.sessionId, next_session)
-                    self.assertEqual(len(invalidations), 1)
+                    self.assertEqual(len(invalidations), 2)
                     release_pipeline(pipeline, self.Gst)
 
     def test_audio_rejects_explicit_roi_at_negotiation(self):
@@ -532,8 +608,8 @@ def process(env, tensors, context):
     def test_persistent_invalidation_delivery_failure_stops_flow(self):
         self.check_invalidation_delivery_failure()
 
-    def test_queued_invalidation_delivery_failure_stops_at_tracker(self):
-        self.check_invalidation_delivery_failure('queue ! ')
+    def test_queued_invalidation_rejection_propagates_error_on_next_push(self):
+        self.check_invalidation_delivery_failure('queue name=boundary ! ')
 
     def check_invalidation_delivery_failure(self, extra=''):
         pipeline = self.pipeline(extra=extra)
@@ -541,40 +617,127 @@ def process(env, tensors, context):
         sink = pipeline.get_by_name("frames").get_static_pad("sink")
 
         def reject_invalidation(pad, parent, event):
-            if event.type == self.Gst.EventType.CUSTOM_DOWNSTREAM and event.get_structure().get_name() == "opk-results-invalidated":
+            if event.type == self.Gst.EventType.CUSTOM_DOWNSTREAM_STICKY and event.get_structure().get_name().startswith("opk-results-invalidated."):
                 return False
             return pad.event_default(parent, event)
 
         sink.set_event_function_full(reject_invalidation)
         pipeline.get_by_name("infer").set_property("roi", ROI)
         self.push(pipeline, pull=False)
+        if extra:
+            # A queue accepts asynchronously. Its failed source push pauses the
+            # task; the next upstream push receives that native flow error.
+            source = pipeline.get_by_name("boundary").get_static_pad("src")
+            deadline = time.monotonic() + 5
+            while source.get_task_state() != self.Gst.TaskState.PAUSED and time.monotonic() < deadline:
+                time.sleep(.001)
+            self.assertEqual(source.get_task_state(), self.Gst.TaskState.PAUSED)
+            self.assertEqual(source.get_last_flow_return(), self.Gst.FlowReturn.ERROR)
+            self.push(pipeline, pull=False)
         message = pipeline.get_bus().timed_pop_filtered(5 * self.Gst.SECOND, self.Gst.MessageType.ERROR)
         self.assertIsNotNone(message)
-        self.assertIn("Failed to deliver result invalidation", message.parse_error()[0].message)
-        if extra:
-            self.assertIn(message.src.get_name(), ('tracker', 'unrelated'))
+        # Sticky delivery failure becomes a native failed buffer push; it must
+        # not be misreported as recoverable flushing or permit the changed frame.
+        self.assertIn("stream error", message.parse_error()[0].message.lower())
         self.assertIsNone(pipeline.get_by_name("frames").emit("try-pull-sample", 0))
 
-    def test_tracker_retries_expanded_queued_invalidation_after_local_flush(self):
-        pipeline = self.pipeline(extra='queue name=boundary ! ')
+    def test_tracker_replays_expanded_invalidation_after_deep_flush(self):
+        for queued in (False, True):
+            for producer in ("infer", "tracker"):
+                with self.subTest(queued=queued, producer=producer):
+                    self.check_deep_flush(queued, producer)
+
+    def test_upstream_delta_then_local_change_before_buffer_preserves_both_without_replaying_old_delta(self):
+        for queued in (False, True):
+            with self.subTest(queued=queued):
+                self.check_upstream_delta_then_local_change(queued)
+
+    def check_upstream_delta_then_local_change(self, queued):
+        extra = ('queue name=barrier ! ' if queued else '') + 'identity name=gate ! '
+        pipeline = self.pipeline(independent=True, extra=extra)
+        producer = "other/opk-test-qos-delay-Delay-0"
+        event_name = "opk-results-invalidated." + BOXES.encode().hex() + "." + producer.encode().hex()
+        upstream = pipeline.get_by_name("other").get_static_pad("src")
+        emitted = []
+
+        def capture(_pad, probe):
+            event = probe.get_event()
+            if event.get_structure() and event.get_structure().get_name() == event_name:
+                emitted.append(event.copy())
+            return self.Gst.PadProbeReturn.OK
+
+        probe_id = upstream.add_probe(self.Gst.PadProbeType.EVENT_DOWNSTREAM, capture)
+        self.push(pipeline)
+        upstream.remove_probe(probe_id)
+        self.assertEqual(len(emitted), 1)
+        addresses = []
+
+        def observe(_pad, probe):
+            event = probe.get_event()
+            if event.type == self.Gst.EventType.CUSTOM_DOWNSTREAM_STICKY and event.get_structure().get_name().startswith("opk-results-invalidated."):
+                addresses.append(event.get_structure().to_string())
+            return self.Gst.PadProbeReturn.OK
+
+        pipeline.get_by_name("frames").get_static_pad("sink").add_probe(self.Gst.PadProbeType.EVENT_DOWNSTREAM, observe)
+        blocked = pipeline.get_by_name("tracker").get_static_pad("sink")
+        self.assertTrue(blocked.send_event(self.Gst.Event.new_flush_start()))
+        event = self.Gst.Event.new_custom(self.Gst.EventType.CUSTOM_DOWNSTREAM_STICKY,
+                                          emitted[0].get_structure().copy())
+        self.assertTrue(upstream.push_event(event))
+        infer = pipeline.get_by_name("infer")
+        self.assertEqual(infer.get_static_pad("src").get_last_flow_return(), self.Gst.FlowReturn.OK)
+        infer.set_property("roi", ROI)
+        self.push(pipeline, pull=False, direct=True,
+                  expected_flow=self.Gst.FlowReturn.OK if queued else self.Gst.FlowReturn.FLUSHING)
+        if queued:
+            queue_src = pipeline.get_by_name("barrier").get_static_pad("src")
+            deadline = time.monotonic() + 5
+            while queue_src.get_task_state() != self.Gst.TaskState.PAUSED and time.monotonic() < deadline:
+                time.sleep(.001)
+            self.assertEqual(queue_src.get_task_state(), self.Gst.TaskState.PAUSED)
+        self.assertEqual(addresses, [])
+        self.assertIsNone(pipeline.get_by_name("frames").emit("try-pull-sample", 0))
+        gate = pipeline.get_by_name("barrier" if queued else "gate").get_static_pad("sink")
+        gate.send_event(self.Gst.Event.new_flush_start())
+        self.assertTrue(gate.send_event(self.Gst.Event.new_flush_stop(False)))
+        segment = self.Gst.Segment.new()
+        segment.init(self.Gst.Format.TIME)
+        self.assertTrue(gate.send_event(self.Gst.Event.new_segment(segment)))
+        recovered = self.push(pipeline, direct=True)
+        self.assertIn(producer, " ".join(addresses))
+        self.assertIn("infer/opk-test-qos-delay-Delay-0", " ".join(addresses))
+        unrelated = self.tracks(recovered, "unrelated")[0].identity.sessionId
+        addresses.clear()
+        infer.set_property("roi", "null")
+        next_frame = self.push(pipeline, direct=True)
+        self.assertEqual(self.tracks(next_frame, "unrelated")[0].identity.sessionId, unrelated)
+        self.assertNotIn(producer, " ".join(addresses))
+
+    def check_deep_flush(self, queued, producer):
+        pipeline = self.pipeline(extra=('queue name=boundary ! ' if queued else '') + 'identity name=before-tracker ! identity name=flush-infer ! ',
+                                 after_tracker='identity name=forward ! identity name=flush-tracker ! ')
         session = self.tracks(self.push(pipeline))[0].identity.sessionId
-        tracker_src = pipeline.get_by_name("tracker").get_static_pad("src")
-        sink = pipeline.get_by_name("unrelated").get_static_pad("sink")
+        producer_src = pipeline.get_by_name(producer).get_static_pad("src")
+        sink = pipeline.get_by_name("flush-infer" if producer == "infer" else "flush-tracker").get_static_pad("sink")
         rejected = threading.Event()
         attempts = []
         originated = []
 
         def observe_origin(_pad, probe):
             event = probe.get_event()
-            if event.type == self.Gst.EventType.CUSTOM_DOWNSTREAM and event.get_structure().get_name() == "opk-results-invalidated":
-                originated.append(True)
+            if event.type == self.Gst.EventType.CUSTOM_DOWNSTREAM_STICKY and event.get_structure().get_name().startswith("opk-results-invalidated."):
+                originated.append((event.get_structure().get_name(), event.get_seqnum()))
             return self.Gst.PadProbeReturn.OK
 
         def flush_during_delivery(pad, parent, event):
-            if event.type == self.Gst.EventType.CUSTOM_DOWNSTREAM and event.get_structure().get_name() == "opk-results-invalidated":
+            if event.type == self.Gst.EventType.CUSTOM_DOWNSTREAM_STICKY and event.get_structure().get_name().startswith("opk-results-invalidated."):
                 attempts.append(event.get_structure().to_string())
                 if len(attempts) == 1:
-                    tracker_src.push_event(self.Gst.Event.new_flush_start())
+                    # Flush begins after a stock forwarder: producer and its
+                    # immediate peer remain unflushed, so their flags prove nothing.
+                    pad.send_event(self.Gst.Event.new_flush_start())
+                    self.assertFalse(producer_src.flags & self.Gst.PadFlags.FLUSHING)
+                    self.assertFalse(producer_src.get_peer().flags & self.Gst.PadFlags.FLUSHING)
                     rejected.set()
                     return False
             return pad.event_default(parent, event)
@@ -583,28 +746,41 @@ def process(env, tensors, context):
             self.Gst.PadProbeType.EVENT_DOWNSTREAM, observe_origin)
         sink.set_event_function_full(flush_during_delivery)
         pipeline.get_by_name("infer").set_property("roi", ROI)
-        self.push(pipeline, pull=False)
+        self.push(pipeline, pull=False, direct=True,
+                  expected_flow=self.Gst.FlowReturn.OK if queued else self.Gst.FlowReturn.FLUSHING)
         self.assertTrue(rejected.wait(5))
+        self.assertIsNone(pipeline.get_by_name("frames").emit("try-pull-sample", 0))
         # Flush only the queued downstream branch, not opkinfer: it must not
         # generate another invalidation that could conceal a lost tracker event.
-        queue_sink = pipeline.get_by_name("boundary").get_static_pad("sink")
+        recovery = "boundary" if queued else "before-tracker" if producer == "infer" else "forward"
+        queue_sink = pipeline.get_by_name(recovery).get_static_pad("sink")
         # The downstream pad is already flushing, so this duplicate FLUSH_START
         # can return false even though it also puts the queue into flushing.
-        queue_sink.send_event(self.Gst.Event.new_flush_start())
-        self.assertTrue(queue_sink.send_event(self.Gst.Event.new_flush_stop(False)))
+        send = queue_sink.send_event
+        send(self.Gst.Event.new_flush_start())
+        self.assertTrue(send(self.Gst.Event.new_flush_stop(False)))
         segment = self.Gst.Segment.new()
         segment.init(self.Gst.Format.TIME)
-        self.assertTrue(queue_sink.send_event(self.Gst.Event.new_segment(segment)))
-        packet = self.push(pipeline)
+        self.assertTrue(send(self.Gst.Event.new_segment(segment)))
+        packet = self.push(pipeline, direct=True)
+        self.assertTrue(self.region(packet).explicitlyConfigured)
         self.assertNotEqual(self.tracks(packet)[0].identity.sessionId, session)
-        self.assertEqual(len(originated), 1)
+        # Infer may itself replay the stored event; replay is the same event,
+        # not a newly generated invalidation from another ROI/source-basis change.
+        self.assertGreaterEqual(len(originated), 1)
+        names = {name for name, _ in originated}
+        for name in names:
+            self.assertEqual(len({seq for key, seq in originated if key == name}), 1)
         self.assertGreaterEqual(len(attempts), 2)
-        self.assertEqual(attempts[-1], attempts[0])
-        self.assertIn('open_perception_kit.metadata.ObjectTracks', attempts[-1])
-        self.assertIn('open_perception_kit.metadata.TrackTraces', attempts[-1])
-        self.assertIn('tracker/tracker', attempts[-1])
-        self.assertIn(BOXES, attempts[-1])
-        self.assertIn('infer/opk-test-qos-delay-Delay-0', attempts[-1])
+        self.assertIn(attempts[0], attempts[1:])
+        delivered = " ".join(attempts[1:])
+        if producer == "tracker":
+            self.assertEqual(len(originated), len(names))
+            self.assertIn('open_perception_kit.metadata.ObjectTracks', delivered)
+            self.assertIn('open_perception_kit.metadata.TrackTraces', delivered)
+            self.assertIn('tracker/tracker', delivered)
+        self.assertIn(BOXES, delivered)
+        self.assertIn('infer/opk-test-qos-delay-Delay-0', delivered)
         self.assertIsNone(pipeline.get_bus().pop_filtered(self.Gst.MessageType.ERROR))
 
 

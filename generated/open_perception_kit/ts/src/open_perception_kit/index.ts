@@ -19,7 +19,7 @@
 
 export const OPEN_PERCEPTION_KIT_VERSION = '1.4.0';
 export const OPEN_PERCEPTION_KIT_NAME = 'open_perception_kit';
-export const SCHEMA_SET_SHA256 = '35aeca6a5a02b7e9c18c0806877d8765eac0a22fea22b4fcea5de849eccec2bf';
+export const SCHEMA_SET_SHA256 = '9dab0234568ea79b8c8fd5b5173c49863b3b82a3a1191380fd8e92bfdebaa170';
 export const FLATBUFFERS_VERSION_REQUIREMENT = '>=24.3.25 <26.0.0';
 export {
   Envelope,
