@@ -73,9 +73,9 @@ struct TensorView {
 
         switch (type) {
         case opk::Dtype::Uint8:
-            return toFloat(loadScalar<opk::Uint8>(offset));
+            return dequantize(loadScalar<opk::Uint8>(offset));
         case opk::Dtype::Int8:
-            return toFloat(loadScalar<opk::Int8>(offset));
+            return dequantize(loadScalar<opk::Int8>(offset));
         case opk::Dtype::Float16:
             return toFloat(loadScalar<opk::Float16>(offset));
         case opk::Dtype::Float32:
@@ -131,15 +131,12 @@ struct TensorView {
         return zeroPoint;
     }
 
+    /** @brief Dequantizes a raw integer using this tensor's zero point and scale. */
+    float dequantize(int value) const {
+        return (static_cast<float>(value) - zeroPoint) * scale;
+    }
+
   private:
-    /** @brief Converts signed 8-bit quantized value to float. */
-    inline float toFloat(opk::Int8 v) const {
-        return (((float)v) - zeroPoint) * scale;
-    }
-    /** @brief Converts unsigned 8-bit quantized value to float. */
-    inline float toFloat(opk::Uint8 v) const {
-        return (((float)v) - zeroPoint) * scale;
-    }
     /** @brief Converts float32 value to float. */
     inline float toFloat(opk::Float32 v) const {
         return v;
