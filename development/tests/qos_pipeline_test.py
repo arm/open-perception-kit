@@ -23,6 +23,7 @@ import csv
 import ctypes
 import gc
 from itertools import groupby
+import json
 from pathlib import Path
 import queue
 import sys
@@ -929,6 +930,7 @@ def measure_adaptive_inference(
     phases: tuple[tuple[str, int, int, int], ...],
     *,
     paced_capture: bool = False,
+    full_onnx_output: bool = False,
 ) -> list[tuple[str, float, float, float, int]]:
     with (
         DelayOpController(DELAY_OP_PATH) as delay,
@@ -937,8 +939,7 @@ def measure_adaptive_inference(
         descriptor = write_test_opchain(
             directory, "compare", {"control-handle": delay.handle}
         )
-        # Pace capture independently for the rollback scenario. A catch-up
-        # burst would otherwise look like improved throughput after rollback.
+        # Pace capture independently to avoid catch-up bursts after overload.
         source_pipeline = (
             "appsrc name=source is-live=true format=time do-timestamp=true "
             "max-buffers=1 leaky-type=downstream "
@@ -947,16 +948,30 @@ def measure_adaptive_inference(
             else "videotestsrc is-live=true pattern=black ! "
             "video/x-raw,format=BGRA,width=32,height=32,framerate=30/1 ! "
         )
+        output_pipeline = "opksink name=sink qos-enabled=true"
+        if full_onnx_output:
+            # Use the actual preset tail so changing its scaler settings affects the test.
+            preset_path = (
+                Path(__file__).resolve().parents[2] / "config/pipelines/full-onnx.json"
+            )
+            commands = json.loads(preset_path.read_text(encoding="utf-8"))["pipeline"]
+            rate_index = next(
+                index for index, command in enumerate(commands)
+                if command.startswith("videorate ")
+            )
+            output_pipeline = " ".join(commands[rate_index:])
+
         pipeline = gst.parse_launch(
             f"{source_pipeline}"
             f'opkinfer name=infer opchain-path="{descriptor}" '
             f"adaptive-enabled={str(adaptive).lower()} target-fps=24 max-inference-n=4 ! "
             "identity name=downstream_delay ! "
-            "opksink name=output qos-enabled=true"
+            f"{output_pipeline}"
         )
+        source = pipeline.get_by_name("source")
         infer = pipeline.get_by_name("infer")
         downstream_delay = pipeline.get_by_name("downstream_delay")
-        pipeline.get_by_name("output").get_by_name("vconv").set_property("qos", False)
+        pipeline.get_by_name("sink").get_by_name("vconv").set_property("qos", False)
         pad = infer.get_static_pad("src")
         completion_times: list[int] = []
         pending = []
@@ -981,13 +996,37 @@ def measure_adaptive_inference(
                 )
             return gst.PadProbeReturn.OK
 
-        buffer_probe = pad.add_probe(gst.PadProbeType.BUFFER, observe_buffer)
-        sample_probe = pad.add_probe(gst.PadProbeType.EVENT_UPSTREAM, observe_sample)
+        probes = [
+            (pad, pad.add_probe(gst.PadProbeType.BUFFER, observe_buffer)),
+            (pad, pad.add_probe(gst.PadProbeType.EVENT_UPSTREAM, observe_sample)),
+        ]
+        if full_onnx_output:
+            result, scaler = pipeline.iterate_all_by_element_factory_name("videoscale").next()
+            if result != gst.IteratorResult.OK:
+                raise AssertionError("The full-onnx output is missing videoscale")
+            scaler_counts = {"sink": 0, "src": 0}
+            scaler_eos = threading.Event()
+
+            def observe_scaler(_pad: Any, info: Any, pad_name: str) -> Any:
+                if info.type & gst.PadProbeType.BUFFER:
+                    scaler_counts[pad_name] += 1
+                elif info.get_event().type == gst.EventType.EOS:
+                    scaler_eos.set()
+                return gst.PadProbeReturn.OK
+
+            for pad_name in ("sink", "src"):
+                scaler_pad = scaler.get_static_pad(pad_name)
+                probe_type = gst.PadProbeType.BUFFER
+                if pad_name == "src":
+                    probe_type |= gst.PadProbeType.EVENT_DOWNSTREAM
+                probes.append(
+                    (scaler_pad, scaler_pad.add_probe(probe_type, observe_scaler, pad_name))
+                )
         stop_source = threading.Event()
         feeder = (
             threading.Thread(
                 target=push_comparison_frames,
-                args=(gst, pipeline.get_by_name("source"), stop_source),
+                args=(gst, source, stop_source),
             )
             if paced_capture
             else None
@@ -997,25 +1036,39 @@ def measure_adaptive_inference(
                 raise AssertionError("Could not start the adaptive comparison pipeline")
             if pipeline.get_state(2 * gst.SECOND)[1] != gst.State.PLAYING:
                 raise AssertionError("The adaptive comparison pipeline did not reach PLAYING")
-            for phase, inference_ms, downstream_ms, seconds in phases:
-                delay.set_delay(inference_ms)
-                downstream_delay.set_property("sleep-time", downstream_ms * 1000)
-                begin = gst.util_get_timestamp()
-                if feeder is not None and feeder.ident is None:
-                    feeder.start()
-                message = pipeline.get_bus().timed_pop_filtered(
-                    seconds * gst.SECOND, gst.MessageType.ERROR
+            try:
+                for phase, inference_ms, downstream_ms, seconds in phases:
+                    delay.set_delay(inference_ms)
+                    downstream_delay.set_property("sleep-time", downstream_ms * 1000)
+                    begin = gst.util_get_timestamp()
+                    if feeder is not None and feeder.ident is None:
+                        feeder.start()
+                    message = pipeline.get_bus().timed_pop_filtered(
+                        seconds * gst.SECOND, gst.MessageType.ERROR
+                    )
+                    if message is not None:
+                        raise AssertionError(f"Comparison pipeline failed: {message.parse_error()}")
+                    boundaries.append((phase, begin, gst.util_get_timestamp()))
+            finally:
+                stop_source.set()
+                if feeder is not None and feeder.ident is not None:
+                    feeder.join()
+
+            if full_onnx_output:
+                if source.emit("end-of-stream") != gst.FlowReturn.OK or not scaler_eos.wait(2):
+                    raise AssertionError("EOS did not reach the full-onnx scaler output")
+                input_count, output_count = scaler_counts["sink"], scaler_counts["src"]
+                print(
+                    f"full-onnx scaler buffers: input={input_count} output={output_count}",
+                    file=sys.stderr,
+                    flush=True,
                 )
-                if message is not None:
-                    raise AssertionError(f"Comparison pipeline failed: {message.parse_error()}")
-                boundaries.append((phase, begin, gst.util_get_timestamp()))
+                if input_count <= 0 or input_count != output_count:
+                    raise AssertionError("The full-onnx scaler must forward every input buffer")
         finally:
-            stop_source.set()
-            if feeder is not None and feeder.ident is not None:
-                feeder.join()
             release_pipeline(pipeline, gst)
-            pad.remove_probe(buffer_probe)
-            pad.remove_probe(sample_probe)
+            for probe_pad, probe in probes:
+                probe_pad.remove_probe(probe)
 
     rows = []
     for start, end, buffers, stride in pending:
@@ -1042,6 +1095,19 @@ def compare_adaptive_inference() -> None:
     writer.writerow(
         ("adaptive", "phase", "window_end_s", "sink_input_fps", "inferences_s", "n")
     )
+    rows = measure_adaptive_inference(
+        gst,
+        True,
+        (("full-onnx-scaler", 57, 0, 10),),
+        paced_capture=True,
+        full_onnx_output=True,
+    )
+    writer.writerows(("on", *row) for row in rows)
+    sys.stdout.flush()
+    tail = rows[-3:]
+    if len(tail) != 3 or any(row[4] != 2 for row in tail):
+        raise AssertionError(f"Expected stride 2 in the final three scaler windows: {tail}")
+
     trial_phases = (
         ("trial-establish", 50, 0, 7),
         ("trial-steady-load", 32, 12, 16),
