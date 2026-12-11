@@ -30,6 +30,11 @@ bool Tools::padIsFlushing(GstPad *const pad) {
     return flushing;
 }
 
+bool Tools::videoInfoIsEqual(const GstVideoInfo &first, const GstVideoInfo &second) {
+    return gst_video_info_is_equal(&first, &second) &&
+           GST_VIDEO_INFO_FIELD_ORDER(&first) == GST_VIDEO_INFO_FIELD_ORDER(&second);
+}
+
 GstElement *Tools::topPipeline(GstElement *const element) {
     if (!element) {
         return nullptr;

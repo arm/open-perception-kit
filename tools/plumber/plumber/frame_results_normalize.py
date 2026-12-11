@@ -483,6 +483,18 @@ def _normalize_frame_contexts(frame_results: FrameResults, snapshot: FrameResult
             payload.layer,
             items,
         )
+    # IDs resolve within a packet; source, dimensions and PTS establish correspondence
+    # between packets. Multiple observations with that key are indeterminate.
+    correspondences = {}
+    for key, payload in snapshot.payloads.items():
+        for item in payload.items:
+            if item["item_type"] == "VideoFrame":
+                data = item["data"]
+                address = (key, data["originalWidth"], data["originalHeight"], data["presentationTsNs"])
+                correspondences.setdefault(address, []).append(data)
+    for frames in correspondences.values():
+        for data in frames:
+            data["ambiguousCorrespondence"] = len(frames) != 1
 
 
 def _normalize_inference_regions(frame_results: FrameResults, snapshot: FrameResultsSnapshot) -> None:
@@ -503,7 +515,7 @@ def _normalize_inference_regions(frame_results: FrameResults, snapshot: FrameRes
                  and producer["component"] == "gstreamer/opkinfer" and len(candidates) == 1)
         if valid:
             source, frame = candidates[0]
-            valid = (frame["originalWidth"] == space.width
+            valid = (not frame["ambiguousCorrespondence"] and frame["originalWidth"] == space.width
                      and frame["originalHeight"] == space.height
                      and all(float(value).is_integer() for value in
                              (space.originX, space.originY, space.extentWidth, space.extentHeight)))
@@ -583,7 +595,8 @@ def _resolve_subjects(snapshot: FrameResultsSnapshot) -> None:
                     source, frame = frames[0][0], frames[0][1]["data"]
                     observed["source"] = astuple(source) if source.producer_instance_id else None
                     observed["presentationTsNs"] = frame["presentationTsNs"]
-                    observed["spatialValid"] &= (observed["frameWidth"] == frame["originalWidth"]
+                    observed["spatialValid"] &= (not frame["ambiguousCorrespondence"]
+                                                 and observed["frameWidth"] == frame["originalWidth"]
                                                  and observed["frameHeight"] == frame["originalHeight"])
                 elif frames:
                     observed["spatialValid"] = False

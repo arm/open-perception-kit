@@ -247,7 +247,11 @@ def _decode_faces(boxes: numpy.ndarray, scores: numpy.ndarray, image) -> list[di
         if (numpy.isfinite(box).all() and box[2] > 0.0 and box[3] > 0.0
                 and box[0] < right and box[0] + box[2] > left
                 and box[1] < bottom and box[1] + box[3] > top):
-            candidates.append((box, float(probabilities[index])))
+            x, y = max(box[0], left), max(box[1], top)
+            box = numpy.asarray((x, y, min(box[0] + box[2], right) - x,
+                                 min(box[1] + box[3], bottom) - y))
+            if box[2] > 0 and box[3] > 0:
+                candidates.append((box, float(probabilities[index])))
 
     faces = []
     for box, confidence in _weighted_nms(candidates):

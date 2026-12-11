@@ -336,7 +336,7 @@ iou_tests = executable(
 
 yolo_parser_tests = executable(
   'yolo_parser_tests',
-  ['yolo_parser_test.cpp', '../ops-std/postproc/YoloParser.cpp'],
+  ['yolo_parser_test.cpp', '../ops-std/postproc/YoloParser.cpp', '../ops-std/postproc/YoloXParser.cpp'],
   include_directories : [common_include, include_directories('../ops-std')],
   cpp_args: ['-DFMT_HEADER_ONLY'],
   dependencies : [gtest_main_dep, gtest_dep, opk_deps],

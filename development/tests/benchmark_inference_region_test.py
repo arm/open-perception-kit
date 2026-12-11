@@ -17,6 +17,7 @@
 import ctypes
 from contextlib import redirect_stderr, redirect_stdout
 import io
+import json
 from pathlib import Path
 import sys
 import tempfile
@@ -48,7 +49,7 @@ class BenchmarkInferenceRegionTest(unittest.TestCase):
         self.assertTrue(bus.post(gst.Message.new_warning(source, warning, "warning detail")))
         stdout, stderr = io.StringIO(), io.StringIO()
         with redirect_stdout(stdout), redirect_stderr(stderr):
-            benchmark.check_bus(bus, gst)
+            self.assertEqual(benchmark.check_bus(bus, gst), 100)
         self.assertFalse(bus.have_pending())
         self.assertEqual(stdout.getvalue(), "")
         self.assertIn("fixture: fixture warning; warning detail", stderr.getvalue())
@@ -81,6 +82,29 @@ class BenchmarkInferenceRegionTest(unittest.TestCase):
             self.assertEqual(forwarded, [True])
             self.assertEqual(stdout.getvalue(), "")
             self.assertEqual(pipelines[0].get_state(gst.SECOND)[1], gst.State.NULL)
+
+    def test_nonlive_runs_validate_skips_and_cover_long_ranges(self):
+        gst = self.Gst
+        parse_launch = gst.parse_launch
+
+        def nonlive(description):
+            pipeline = parse_launch(description)
+            self.assertFalse(pipeline.get_by_name("source").get_property("is-live"))
+            return pipeline
+
+        # A later repeat's 30,000 measured frames must all lie before its deadline.
+        deadline = benchmark.qos_deadline_ns(240000, 30005)
+        self.assertGreater(deadline, 3600 * gst.SECOND)
+        self.assertGreater(deadline, (240000 + 30004) * gst.SECOND // 30)
+        with tempfile.TemporaryDirectory() as directory:
+            opchain = write_test_opchain(directory, "benchmark", {})
+            stdout = io.StringIO()
+            with patch.object(gst, "parse_launch", side_effect=nonlive), patch.object(
+                    sys, "argv", ["benchmark", str(INFER.parent), str(opchain), "--frames", "2", "--repeats", "2"]), redirect_stdout(stdout):
+                benchmark.main()
+            report = json.loads(stdout.getvalue())
+            self.assertEqual(set(report["runs"]), {"full", "roi", "inactive", "qos-skipped"})
+            self.assertTrue(all(len(runs) == 2 for runs in report["runs"].values()))
 
 
 if __name__ == "__main__":

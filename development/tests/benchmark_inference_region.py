@@ -31,7 +31,10 @@ from pipeline_test_utils import load_gstreamer_plugins, release_pipeline
 
 
 def check_bus(bus, gst):
+    skipped = 0
     while (message := bus.pop()) is not None:
+        if message.type == gst.MessageType.QOS:
+            skipped += 1
         if message.type not in (gst.MessageType.ERROR, gst.MessageType.WARNING):
             continue
         error, debug = message.parse_error() if message.type == gst.MessageType.ERROR else message.parse_warning()
@@ -40,6 +43,12 @@ def check_bus(bus, gst):
         if message.type == gst.MessageType.ERROR:
             raise RuntimeError(detail)
         print(f"warning: {detail}", file=sys.stderr)
+    return skipped
+
+
+def qos_deadline_ns(next_frame_index, frame_count):
+    """Cover the complete upcoming 30 fps range, independent of elapsed run time."""
+    return (next_frame_index + frame_count) * 1_000_000_000 // 30
 
 
 def main():
@@ -54,7 +63,8 @@ def main():
     # Keep native diagnostics out of the machine-readable stdout report too.
     os.environ["OPK_LOG_TARGETS"] = "stderr"
     gst = load_gstreamer_plugins([args.plugins.resolve() / "libopkinfer.so"])
-    pipeline = gst.parse_launch('appsrc name=source is-live=true format=time '
+    # Non-live scheduling waits for asynchronous model setup instead of timing startup skips.
+    pipeline = gst.parse_launch('appsrc name=source is-live=false format=time '
                                 'caps=video/x-raw,format=BGRA,width=640,height=480,framerate=30/1 ! '
                                 f'opkinfer name=infer opchain-path="{args.opchain.resolve()}" ! '
                                 'appsink name=frames sync=false async=false wait-on-eos=false')
@@ -88,9 +98,10 @@ def main():
         sample = sink.emit("try-pull-sample", 30 * gst.SECOND) if accepted else None
         # Drain all messages, including QoS, outside the measured pad interval.
         # An available sample does not imply that no asynchronous error occurred.
-        check_bus(bus, gst)
+        skipped = check_bus(bus, gst)
         if sample is None:
             raise RuntimeError("buffer timeout" if accepted else "buffer rejected")
+        return skipped
 
     try:
         if pipeline.set_state(gst.State.PLAYING) == gst.StateChangeReturn.FAILURE:
@@ -106,12 +117,17 @@ def main():
                 push()  # Establish the segment before injecting QoS.
                 if mode == "qos-skipped":
                     infer.set_property("qos-enabled", True)
+                    deadline = qos_deadline_ns(index, args.frames + 5)
                     if not infer.get_static_pad("src").send_event(gst.Event.new_qos(
-                            gst.QOSType.UNDERFLOW, 1.0, 3600 * gst.SECOND, 0)):
+                            gst.QOSType.UNDERFLOW, 1.0, deadline, 0)):
                         raise RuntimeError("QoS event rejected")
                 measurements.clear()
+                skipped = 0
                 for _ in range(args.frames + 5):
-                    push()
+                    skipped += push()
+                expected_skips = args.frames + 5 if mode == "qos-skipped" else 0
+                if skipped != expected_skips:
+                    raise RuntimeError(f"{mode}: expected {expected_skips} QoS skips, observed {skipped}")
                 values = sorted(measurements[5:])
                 runs.append({"median_ms": statistics.median(values),
                              "p95_ms": values[int(.95 * (len(values) - 1))]})

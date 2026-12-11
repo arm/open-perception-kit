@@ -78,23 +78,26 @@ function resolve(result) {
 function render({ctx, mapper, overlay}, resolved, settings = resolved.settings) {
     const masks = resolved.masks || [];
     const signature = classRenderSignature(settings);
-    const previous = surfaces.get(overlay) || new Map();
-    const current = new Map();
-    for (const mask of masks) {
-        const surface = previous.get(mask) || {canvas: document.createElement('canvas')};
-        current.set(mask, surface);
+    const current = surfaces.get(overlay) || [];
+    current.length = masks.length;
+    for (const [index, mask] of masks.entries()) {
+        if (!current[index]) {
+            const canvas = document.createElement('canvas');
+            current[index] = {canvas, context: canvas.getContext('2d')};
+        }
+        const surface = current[index];
         if (surface.mask !== mask || surface.signature !== signature
             || surface.canvas.width !== mask.width || surface.canvas.height !== mask.height) {
             if (surface.canvas.width !== mask.width) surface.canvas.width = mask.width;
             if (surface.canvas.height !== mask.height) surface.canvas.height = mask.height;
-            surface.canvas.getContext('2d').putImageData(new ImageData(colorize(mask, settings), mask.width, mask.height), 0, 0);
+            surface.context.putImageData(new ImageData(colorize(mask, settings), mask.width, mask.height), 0, 0);
             surface.mask = mask;
             surface.signature = signature;
         }
         ctx.imageSmoothingEnabled = false;
         ctx.drawImage(surface.canvas, ...maskPlacement(mask.space, mapper.display));
     }
-    surfaces.set(overlay, current); // Drop all previous-frame masks, including on empty results.
+    surfaces.set(overlay, current); // Retain slots only for the current masks, including empty results.
 }
 
 export default withClassSettings(defineFeature({

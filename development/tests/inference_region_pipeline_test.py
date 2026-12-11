@@ -27,6 +27,9 @@ from qos_pipeline_test import DelayOpController
 from open_perception_kit.packet import decode, external_key
 from open_perception_kit.fb.open_perception_kit.metadata.InferenceRegion import InferenceRegionT
 from open_perception_kit.fb.open_perception_kit.metadata.FrameContext import FrameContextT
+from open_perception_kit.fb.open_perception_kit.metadata.FrameIdentity import FrameIdentityT
+from open_perception_kit.fb.open_perception_kit.metadata.FilteredDetections import FilteredDetectionsT
+from open_perception_kit.fb.open_perception_kit.metadata.BoxDetections import BoxDetectionsT
 from open_perception_kit.fb.open_perception_kit.metadata.ObjectTracks import ObjectTracksT
 from open_perception_kit.fb.open_perception_kit.metadata.TrackObservationState import TrackObservationState
 
@@ -102,7 +105,7 @@ class InferenceRegionPipelineTest(unittest.TestCase):
         self.assertEqual(flow, self.Gst.FlowReturn.OK if expected_flow is None else expected_flow)
         return self.pull(pipeline) if pull else None
 
-    def pull(self, pipeline):
+    def pull(self, pipeline, expected_regions=None):
         sample = pipeline.get_by_name("frames").emit("try-pull-sample", 5 * self.Gst.SECOND)
         if sample is None:
             message = pipeline.get_bus().pop_filtered(self.Gst.MessageType.ERROR)
@@ -118,9 +121,13 @@ class InferenceRegionPipelineTest(unittest.TestCase):
         self.assertEqual(response.get_value("status"), "ok")
         packet = decode(response.get_value("packet").get_data())
         self.assertTrue(packet.valid())
+        identities = list(packet.for_each(FrameIdentityT))
+        self.assertEqual(len(identities), 1)
+        self.assertIsNotNone(identities[0].frameId)
         frames = [p.video for p in packet.for_each(FrameContextT) if p.video]
         regions = list(packet.for_each(InferenceRegionT))
-        self.assertEqual(len(regions), 1 + bool(pipeline.get_by_name("other")) + bool(pipeline.get_by_name("shadow")))
+        self.assertEqual(len(regions), expected_regions if expected_regions is not None else
+                         1 + bool(pipeline.get_by_name("other")) + bool(pipeline.get_by_name("shadow")))
         self.assertEqual(len({p.layer.producer.instanceId for p in regions}), len(regions))
         for region in regions:
             matches = [f for f in frames if f.object.id == region.space.frameId]
@@ -175,6 +182,138 @@ class InferenceRegionPipelineTest(unittest.TestCase):
         pipeline.set_state(self.Gst.State.PLAYING)
         self.delay.set_delay(0)
         self.assertTrue(self.region(self.push(pipeline)).explicitlyConfigured)
+
+    def test_filter_roi_and_tracker_preserve_one_packet_identity_and_filter_errors(self):
+        script = Path(self.directory.name) / "filter.py"
+        script.write_text('''from open_perception_kit.fb.open_perception_kit.metadata.FrameContext import FrameContextT
+def filter_candidates(candidates, context, *, keep: bool = True):
+    frames = context.payloads(FrameContextT, producer="other/opk-test-qos-delay-Delay-0")
+    assert len(frames) == 1 and frames[0].video.object.id > 0
+    assert all(item.value.box.space.frameId == frames[0].video.object.id for item in candidates)
+    return [item.key for item in candidates] if keep else []
+''')
+        descriptor = json.loads(self.descriptor.read_text())
+        for operation in descriptor["ops"]:
+            operation["loopId"] = 1
+        descriptor["ops"][0]["instanceId"] = "crop"
+        descriptor["ops"][0]["attributes"] = {
+            "sourceProducer": "other/opk-test-qos-delay-Delay-0", "filter": {"script": str(script)}}
+        self.descriptor.write_text(json.dumps(descriptor))
+        pipeline = self.pipeline(independent=True, tracked="other")
+        infer = pipeline.get_by_name("infer")
+        packet = self.push(pipeline)
+        self.assertEqual(next(packet.for_each(FrameIdentityT)).frameId, 0)
+        session = self.tracks(packet)[0].identity.sessionId
+        infer.set_property("roi", ROI)
+        packet = self.push(pipeline)
+        self.assertEqual(next(packet.for_each(FrameIdentityT)).frameId, 1)
+        self.assertEqual(self.tracks(packet)[0].identity.sessionId, session)
+        self.assertTrue(self.region(packet).explicitlyConfigured)
+        inferred = next(p for p in packet.for_each(BoxDetectionsT)
+                        if p.layer.producer.instanceId == b"infer/opk-test-qos-delay-Delay-0")
+        space = inferred.detections[0].box.space
+        # The controller truncates the fractional detection crop, then intersects the ROI.
+        self.assertEqual((space.originX, space.originY, space.extentWidth, space.extentHeight), (16, 12, 32, 22))
+        self.assertFalse(infer.emit("set-detection-filter", "crop", str(script), '{"keep":false}'))
+        packet = self.push(pipeline)
+        self.assertEqual(next(packet.for_each(FrameIdentityT)).frameId, 2)
+        self.assertTrue(any(p.sourceProducer == b"other/opk-test-qos-delay-Delay-0" and len(p.filteredObjectIds)
+                            for p in packet.for_each(FilteredDetectionsT)))
+        self.assertFalse(any(t.sample.state == TrackObservationState.Observed for t in self.tracks(packet)))
+        self.assertFalse(infer.emit("set-detection-filter", "crop", str(script), '{"keep":true}'))
+        packet = self.push(pipeline)
+        self.assertEqual(next(packet.for_each(FrameIdentityT)).frameId, 3)
+        self.assertTrue(any(t.sample.state == TrackObservationState.Observed for t in self.tracks(packet)))
+        failing = Path(self.directory.name) / "failing_filter.py"
+        failing.write_text(
+            'def filter_candidates(candidates, context):\n    raise RuntimeError("combined filter failure")\n')
+        self.assertFalse(pipeline.get_by_name("tracker").emit("set-detection-filter", "input", str(failing), '{}'))
+        self.push(pipeline, pull=False)
+        error = pipeline.get_bus().timed_pop_filtered(5 * self.Gst.SECOND, self.Gst.MessageType.ERROR)
+        self.assertIsNotNone(error)
+        self.assertIn("combined filter failure", error.parse_error()[0].message)
+
+    def test_valve_forwards_region_reset_while_dropping_buffers(self):
+        for queued in (False, True):
+            with self.subTest(queued=queued):
+                pipeline = self.pipeline(extra=('queue ! ' if queued else '') +
+                                         'valve name=gate drop-mode=forward-sticky-events ! ')
+                session = self.tracks(self.push(pipeline))[0].identity.sessionId
+                gate = pipeline.get_by_name("gate")
+                gate.set_property("drop", True)
+                arrived, idle = threading.Event(), threading.Event()
+                pad = gate.get_static_pad("sink")
+
+                def observe(_pad, _info):
+                    arrived.set()
+                    return self.Gst.PadProbeReturn.REMOVE
+
+                def drained(_pad, _info):
+                    idle.set()
+                    return self.Gst.PadProbeReturn.REMOVE
+
+                pad.add_probe(self.Gst.PadProbeType.BUFFER, observe)
+                pipeline.get_by_name("infer").set_property("roi", ROI)
+                self.push(pipeline, pull=False)
+                self.assertTrue(arrived.wait(5))
+                pad.add_probe(self.Gst.PadProbeType.IDLE, drained)
+                self.assertTrue(idle.wait(5))
+                self.assertIsNone(pipeline.get_by_name("frames").emit("try-pull-sample", 0))
+                gate.set_property("drop", False)
+                self.assertNotEqual(self.tracks(self.push(pipeline))[0].identity.sessionId, session)
+                release_pipeline(pipeline, self.Gst)
+
+    def test_nested_bins_use_concrete_region_identity_for_dependencies(self):
+        descriptor = json.loads(self.descriptor.read_text())
+        descriptor["ops"][-2]["attributes"].update({
+            "required-payload-type": "open_perception_kit.metadata.InferenceRegion",
+            "required-producer": "left/infer"})
+        self.descriptor.write_text(json.dumps(descriptor))
+        pipeline = self.Gst.parse_launch(
+            'appsrc name=source is-live=true format=time '
+            'caps=video/x-raw,format=BGRA,width=65,height=47,framerate=30/1 ! '
+            f'bin.( name=left opkinfer name=infer infer-id=left-model opchain-path="{self.other_descriptor}" ) ! '
+            f'bin.( name=right opkinfer name=infer infer-id=right-model opchain-path="{self.descriptor}" ) ! '
+            f'opkinfer name=collector opchain-path="{self.other_descriptor}" ! '
+            'opkcomm name=comm method=none ! appsink name=frames sync=false async=false wait-on-eos=false')
+        self.addCleanup(release_pipeline, pipeline, self.Gst)
+        registrations = []
+
+        def registration(_pad, probe):
+            event = probe.get_event()
+            structure = event.get_structure()
+            if structure and structure.get_name() == "opk-model-register" and structure.get_string("element-name") == "collector":
+                registrations.append(structure.to_string())
+            return self.Gst.PadProbeReturn.OK
+
+        pipeline.get_by_name("collector").get_static_pad("src").add_probe(
+            self.Gst.PadProbeType.EVENT_DOWNSTREAM, registration)
+        self.assertNotEqual(pipeline.set_state(self.Gst.State.PLAYING), self.Gst.StateChangeReturn.FAILURE)
+        self.delay.set_delay(0)
+        self.push(pipeline, pull=False)
+        packet = self.pull(pipeline, expected_regions=3)
+        self.assertFalse(self.region(packet, "left/infer").explicitlyConfigured)
+        self.assertFalse(self.region(packet, "right/infer").explicitlyConfigured)
+        self.assertIn("left/infer", registrations[-1])
+        self.assertIn("right/infer", registrations[-1])
+        delivered = []
+
+        def observe(_pad, probe):
+            event = probe.get_event()
+            if event.type == self.Gst.EventType.CUSTOM_DOWNSTREAM_STICKY:
+                delivered.append(event.get_structure().to_string())
+            return self.Gst.PadProbeReturn.OK
+
+        pipeline.get_by_name("right").get_by_name("infer").get_static_pad("src").add_probe(
+            self.Gst.PadProbeType.EVENT_DOWNSTREAM, observe)
+        pipeline.get_by_name("left").get_by_name("infer").set_property("roi", ROI)
+        self.push(pipeline, pull=False)
+        packet = self.pull(pipeline, expected_regions=3)
+        self.assertTrue(self.region(packet, "left/infer").explicitlyConfigured)
+        self.assertFalse(self.region(packet, "right/infer").explicitlyConfigured)
+        self.assertIn('left/infer', ' '.join(delivered))
+        self.assertIn('right-model/opk-test-qos-delay-Delay-0', ' '.join(delivered))
+        self.assertNotIn('right/infer', ' '.join(delivered))
 
     def test_width_only_and_height_only_changes_reset_only_affected_tracker(self):
         pipeline = self.pipeline(independent=True)
@@ -504,8 +643,10 @@ def process(env, tensors, context):
                 release_pipeline(pipeline, self.Gst)
 
     def test_same_size_caps_changes_invalidate_at_inactive_and_qos_boundaries(self):
-        original = 'video/x-raw,format=NV12,width=65,height=47,pixel-aspect-ratio=4/3,colorimetry=bt601,framerate=30/1'
-        for changed in (original.replace('4/3', '1/1'), original.replace('bt601', 'bt709')):
+        original = ('video/x-raw,format=NV12,width=65,height=47,pixel-aspect-ratio=4/3,colorimetry=bt601,framerate=30/1'
+                    ',interlace-mode=interleaved,field-order=top-field-first')
+        for changed in (original.replace('4/3', '1/1'), original.replace('bt601', 'bt709'),
+                        original.replace('top-field-first', 'bottom-field-first')):
             for gap in ('inactive', 'qos'):
                 with self.subTest(caps=changed, gap=gap):
                     pipeline = self.pipeline(caps=original)

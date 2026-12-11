@@ -175,6 +175,27 @@ class InferenceRegionComparisonTest(unittest.TestCase):
         valid = packet(source, first, second)
         self.assertTrue(self.compare(valid, valid))
 
+    def test_duplicate_frame_correspondence_cannot_be_disambiguated_by_local_ids(self):
+        for assessment in (False, True):
+            def observations(first_id, second_id, times, selected):
+                first, region = fixture(first_id)
+                second, _ = fixture(second_id)
+                first.video.presentationTsNs, second.video.presentationTsNs = times
+                region.space.frameId = (first_id, second_id)[selected]
+                payload = (ClassificationsT(classifications=[ClassificationT(
+                    kind=ClassificationKind.Categorical, labelSet="test:labels",
+                    candidates=[], observedImage=region.space)]) if assessment else region)
+                return packet(first, second, payload)
+
+            for timestamp in (None, 123):
+                original = observations(71, 72, (timestamp, timestamp), 0)
+                swapped = observations(71, 72, (timestamp, timestamp), 1)
+                self.assertFalse(self.compare(original, swapped))
+                self.assertFalse(self.compare(original, original))
+            original = observations(71, 72, (123, 456), 0)
+            self.assertTrue(self.compare(original, observations(171, 172, (123, 456), 0)))
+            self.assertFalse(self.compare(original, observations(71, 72, (123, 456), 1)))
+
 
 if __name__ == "__main__":
     unittest.main()

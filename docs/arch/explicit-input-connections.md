@@ -96,10 +96,18 @@ retain it for their invocation lifetime. Audio windows in one buffer share one
 snapshot too; this does not add video-style input invalidation to audio.
 
 Each video element also declares its own `InferenceRegion` output, addressed by
-the actual GStreamer element name rather than an Op ID. It is available even when
+the element's pipeline-relative object path rather than an Op ID or `infer-id`
+alias. Each name segment is URI-escaped, segments are joined with `/`, and the top
+pipeline name is excluded. Thus a top-level `infer` keeps address `infer`, while
+sibling bins use distinct addresses such as `left/infer` and `right/infer`.
+Registration, invalidation and the element-owned source `FrameContext` use the same
+concrete identity. Names and ancestry must remain stable while running; reparent
+or rename only while stopped. The region is available even when
 inference is inactive, so requiring that output does not activate inference. ROI,
 explicit/default configuration and source-basis changes invalidate this address
 and its declared downstream consumers. Negotiated audio does not publish it.
+Discovery events retain `element-name` for existing control clients and carry
+`element-path` as the collision-free key for upstream output inventories.
 
 A local ROI change seeds only image stages beginning at `InferenceController`,
 not independent Ops before the first controller. Source-basis changes (negotiated

@@ -267,16 +267,33 @@ static opk::InputBindingSnapshot gst_opkinfer_input_bindings(GstOpkInfer *const 
     return self->inputBindings;
 }
 
+// Concrete element identity, independent of infer-id aliases and auto-named pipelines.
+static std::string gst_opkinfer_producer_id(GstOpkInfer *const self) {
+    std::string path;
+    g_autoptr(GstObject) current = GST_OBJECT(gst_object_ref(self));
+    while (current && !GST_IS_PIPELINE(current)) {
+        g_autofree gchar *name = gst_object_get_name(current);
+        g_autofree gchar *escaped = g_uri_escape_string(name, nullptr, FALSE);
+        path = std::string(escaped) + (path.empty() ? "" : "/" + path);
+        g_autoptr(GstObject) parent = gst_object_get_parent(current);
+        g_set_object(&current, parent);
+    }
+    return path;
+}
+
 static opk::OutputReference gst_opkinfer_region_output(GstOpkInfer *const self) {
     return {opk::outputCapability<open_perception_kit::metadata::InferenceRegionT>().payloadType,
-            GST_OBJECT_NAME(self)};
+            gst_opkinfer_producer_id(self)};
 }
 
 static std::vector<opk::OutputReference> gst_opkinfer_outputs(GstOpkInfer *const self,
                                                               const GstOpkInferMembers &members) {
     auto outputs = members.opChain.getProvidedOutputs(gst_opkinfer_get_effective_inferId(self));
-    g_autoptr(GMutexLocker) objectLock = g_mutex_locker_new(GST_OBJECT_GET_LOCK(self));
-    if (!self->region.audio)
+    GST_OBJECT_LOCK(self);
+    const bool video = !self->region.audio;
+    GST_OBJECT_UNLOCK(self);
+    // Resolving the object path takes object locks itself.
+    if (video)
         outputs.push_back(gst_opkinfer_region_output(self));
     return outputs;
 }
@@ -332,6 +349,9 @@ static void gst_opkinfer_push_model_registration(GstOpkInfer *self) {
                                                 "element-name",
                                                 G_TYPE_STRING,
                                                 GST_OBJECT_NAME(self),
+                                                "element-path",
+                                                G_TYPE_STRING,
+                                                gst_opkinfer_producer_id(self).c_str(),
                                                 "active",
                                                 G_TYPE_BOOLEAN,
                                                 gst_opkinfer_is_active(self),
@@ -670,8 +690,8 @@ gst_opkinfer_set_caps(GstBaseTransform *selfInParentType, GstCaps *inCaps, GstCa
     if (resolved) {
         // Compare the accepted interpretation, not just its dimensions: PAR,
         // colorimetry, chroma site and timing can also change model inputs/basis.
-        region.sourceBasisChanged |=
-            region.audio || !region.width || !gst_video_info_is_equal(&self->videoInfo, &videoInfo);
+        region.sourceBasisChanged |= region.audio || !region.width ||
+                                     !gst::Tools::videoInfoIsEqual(self->videoInfo, videoInfo);
         self->videoInfo = videoInfo;
         region.width = width;
         region.height = height;
@@ -851,7 +871,9 @@ static gboolean gst_opkinfer_sink_event(GstBaseTransform *selfInParentType, GstE
     if (eventType == GST_EVENT_CUSTOM_DOWNSTREAM_OOB) {
         const auto *const structure = gst_event_get_structure(event);
         if (structure && gst_structure_has_name(structure, "opk-model-register")) {
-            const auto *const element = gst_structure_get_string(structure, "element-name");
+            const auto *element = gst_structure_get_string(structure, "element-path");
+            if (!element)
+                element = gst_structure_get_string(structure, "element-name");
             const auto members = gst_opkinfer_get_members(self);
             if (element && members) {
                 const auto outputs =
@@ -1088,7 +1110,7 @@ static GstFlowReturn gst_opkinfer_publish_region(GstOpkInfer *const self,
                                                  const GstOpkInferRegionSnapshot &snapshot,
                                                  opk::op::OpChainContext *const context = nullptr) {
     const auto producer = open_perception_kit::makeProducerInfo(
-        GST_OBJECT_NAME(self), "gstreamer/opkinfer", "inference-region");
+        gst_opkinfer_producer_id(self), "gstreamer/opkinfer", "inference-region");
     const auto inferId = std::string(gst_opkinfer_get_effective_inferId(self));
     const auto width = GST_VIDEO_INFO_WIDTH(&self->videoInfo);
     const auto height = GST_VIDEO_INFO_HEIGHT(&self->videoInfo);
@@ -1250,7 +1272,7 @@ static GstFlowReturn gst_opkinfer_process_audio_buffer(GstOpkInfer *self, GstBuf
         opk::FrameResultsMeta::mutate<GstFlowReturn>(buffer, [&](auto &results) {
             open_perception_kit::metadata::FrameContextT payload;
             const auto producer = open_perception_kit::makeProducerInfo(
-                GST_OBJECT_NAME(self), "gstreamer/opkinfer", "audio-source");
+                gst_opkinfer_producer_id(self), "gstreamer/opkinfer", "audio-source");
             payload.layer = open_perception_kit::makeLayerInfo(
                 {.inferElementId = gst_opkinfer_get_effective_inferId(self),
                  .producer = producer.get()});
@@ -1504,9 +1526,6 @@ static GstFlowReturn gst_opkinfer_process_video_buffer(GstOpkInfer *self, GstBuf
         gst_element_post_message(GST_ELEMENT(self), message);
         return GST_FLOW_OK;
     }
-
-    if (!self->runtimeMembers)
-        return GST_FLOW_OK;
 
     const GstClockTime processingStartedAt =
         framePolicy.legacyQos ? gst_util_get_timestamp() : GST_CLOCK_TIME_NONE;

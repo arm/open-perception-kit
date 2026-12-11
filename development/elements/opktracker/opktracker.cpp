@@ -293,7 +293,7 @@ gst_opktracker_set_caps(GstBaseTransform *selfInParentType, GstCaps *inCaps, Gst
 
     if (self->runtimeMembers &&
         GST_VIDEO_INFO_FORMAT(&self->videoInfo) != GST_VIDEO_FORMAT_UNKNOWN &&
-        !gst_video_info_is_equal(&self->videoInfo, &videoInfo)) {
+        !gst::Tools::videoInfoIsEqual(self->videoInfo, videoInfo)) {
         gst_opktracker_reset_history(
             self, trackerConfigFromElement(self), self->runtimeMembers->pendingInvalidation);
     }

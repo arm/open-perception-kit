@@ -231,6 +231,29 @@ class ByomBlazeFaceExampleTest(unittest.TestCase):
                     self.assertAlmostEqual(faces[0]["height" if vertical else "width"],
                                            (0.2 if partial else 0.4) * 120 / (480 if vertical else 640))
 
+    def test_partially_padded_duplicates_merge_before_consuming_face_budget(self):
+        context = image_context(width=480, height=120, crop_x=80, crop_y=60,
+                                letterbox_top=48, letterbox_bottom=48)
+        boxes = numpy.zeros(postprocess.BOX_SHAPE, dtype=numpy.float32)
+        scores = numpy.full(postprocess.SCORE_SHAPE, -100.0, dtype=numpy.float32)
+        # These model-space boxes have low IoU, but the same visible intersection.
+        for index, (top, bottom) in enumerate(((0, .4), (.35, .4))):
+            boxes[0, index, :4] = ((.5 - postprocess.ANCHORS[index, 0]) * 128,
+                                   ((top + bottom) / 2 - postprocess.ANCHORS[index, 1]) * 128,
+                                   .2 * 128, (bottom - top) * 128)
+            scores[0, index, 0] = 10 - index
+        # A positive tensor width can collapse to zero when clipped endpoints round.
+        boxes[0, 2, :4] = ((.5 - postprocess.ANCHORS[2, 0]) * 128,
+                           (.5 - postprocess.ANCHORS[2, 1]) * 128, 1e-20, 10)
+        scores[0, 2, 0] = 11
+        envelope = FakeEnvelope()
+        postprocess.process(envelope, (FakeTensor("regressors", boxes),
+                            FakeTensor("classificators", scores)), context)
+        faces = json.loads(envelope.payloads[0][1])["faces"]
+        self.assertEqual(len(faces), 1)
+        self.assertAlmostEqual(faces[0]["y"] * 480, 60)
+        self.assertAlmostEqual(faces[0]["height"] * 480, 12, places=4)
+
     def test_runner_orchestrates_the_complete_example_in_order(self):
         paths = runtime_support.ExamplePaths(
             example_dir=EXAMPLE_DIRECTORY,

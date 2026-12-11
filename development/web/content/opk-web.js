@@ -13607,15 +13607,18 @@ function resolve2(result) {
 function render2({ ctx, mapper, overlay: overlay2 }, resolved, settings = resolved.settings) {
   const masks = resolved.masks || [];
   const signature = classRenderSignature(settings);
-  const previous = surfaces.get(overlay2) || /* @__PURE__ */ new Map();
-  const current = /* @__PURE__ */ new Map();
-  for (const mask of masks) {
-    const surface = previous.get(mask) || { canvas: document.createElement("canvas") };
-    current.set(mask, surface);
+  const current = surfaces.get(overlay2) || [];
+  current.length = masks.length;
+  for (const [index, mask] of masks.entries()) {
+    if (!current[index]) {
+      const canvas2 = document.createElement("canvas");
+      current[index] = { canvas: canvas2, context: canvas2.getContext("2d") };
+    }
+    const surface = current[index];
     if (surface.mask !== mask || surface.signature !== signature || surface.canvas.width !== mask.width || surface.canvas.height !== mask.height) {
       if (surface.canvas.width !== mask.width) surface.canvas.width = mask.width;
       if (surface.canvas.height !== mask.height) surface.canvas.height = mask.height;
-      surface.canvas.getContext("2d").putImageData(new ImageData(colorize(mask, settings), mask.width, mask.height), 0, 0);
+      surface.context.putImageData(new ImageData(colorize(mask, settings), mask.width, mask.height), 0, 0);
       surface.mask = mask;
       surface.signature = signature;
     }
@@ -13877,7 +13880,17 @@ function resolve4(result, index) {
         ambiguous = true;
         continue;
       }
-      const region = geometry(parents[0].data);
+      if (!geometry(parents[0].data)) continue;
+      const observed = records[0].data.observedImage;
+      if (!observed) {
+        missing = true;
+        continue;
+      }
+      if (records.some((record) => ["frameId", "frameWidth", "frameHeight", "x", "y", "width", "height", "spatialValid"].some((key) => record.data.observedImage?.[key] !== observed[key]))) {
+        ambiguous = true;
+        continue;
+      }
+      const region = geometry({ ...observed, confidence: parents[0].data.confidence });
       if (!region) continue;
       const candidates = records[0].data.candidates;
       if (records.length > 1 || Array.isArray(candidates) && candidates.length > 1) ambiguous = true;
@@ -13904,7 +13917,7 @@ function resolve4(result, index) {
   const resolved = { ...result, items: regions, regions };
   if (ambiguous) Object.assign(resolved, { state: "ambiguous", message: "Ambiguous OCR relationships or candidates; unambiguous regions only, conflicting text omitted." });
   else if (invalid) Object.assign(resolved, { state: regions.length ? "partial" : "unsupported", message: "Invalid OCR geometry, text, or confidence; affected content omitted." });
-  else if (missing) Object.assign(resolved, { state: "partial", message: "Waiting for subject boxes with declared image geometry." });
+  else if (missing) Object.assign(resolved, { state: "partial", message: "Waiting for declared subjects and observed image coverage." });
   resolvedFrames2.set(result.output, resolved);
   return resolved;
 }

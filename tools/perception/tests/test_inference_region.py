@@ -22,8 +22,10 @@ import sys
 import tarfile
 import tempfile
 import unittest
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[3]
+BASELINE = "e74957816033f319cab6574375ffa7a9c4a0e383"
 sys.path.insert(0, str(ROOT / "generated/open_perception_kit/python/src"))
 from open_perception_kit.packet import Envelope, ProducerIdentityStatus, decode  # noqa: E402
 from open_perception_kit.fb.open_perception_kit.metadata.InferenceRegion import InferenceRegionT  # noqa: E402
@@ -33,10 +35,27 @@ from open_perception_kit.fb.open_perception_kit.metadata.ObjectMeta import Objec
 from open_perception_kit.fb.open_perception_kit.metadata.ImageSpace import ImageSpaceT  # noqa: E402
 
 
+def baseline_archive():
+    available = subprocess.run(["git", "cat-file", "-e", f"{BASELINE}:generated/open_perception_kit/python/src"],
+                               cwd=ROOT, capture_output=True)
+    if available.returncode:
+        raise RuntimeError(
+            f"SDK 1.2 compatibility fixture requires Git history at {BASELINE}. "
+            "For a shallow checkout run `git fetch --unshallow origin`; otherwise run "
+            f"`git fetch origin {BASELINE}`. This test does not fetch or skip missing history.")
+    return subprocess.check_output(["git", "archive", BASELINE, "generated/open_perception_kit/python/src"], cwd=ROOT)
+
+
 class InferenceRegionTransportTest(unittest.TestCase):
+    def test_missing_history_reports_explicit_prerequisite_without_fetching(self):
+        with patch.object(subprocess, "run", return_value=subprocess.CompletedProcess([], 1)) as run:
+            with self.assertRaisesRegex(RuntimeError, "git fetch --unshallow origin"):
+                baseline_archive()
+            self.assertEqual(run.call_count, 1)
+            self.assertEqual(run.call_args.args[0][:3], ["git", "cat-file", "-e"])
+
     def test_old_same_major_reader_forwards_new_root_with_optional_boolean_intact(self):
-        archived = subprocess.check_output(
-            ["git", "archive", "e7495781", "generated/open_perception_kit/python/src"], cwd=ROOT)
+        archived = baseline_archive()
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             with tarfile.open(fileobj=io.BytesIO(archived)) as archive:

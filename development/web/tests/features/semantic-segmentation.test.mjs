@@ -171,6 +171,49 @@ test('colorization preserves opaque class bytes and reuses its surface across re
     }
 });
 
+test('fresh packets reuse canvas slots, repaint new masks and release unused slots', () => {
+    const originals = {document: globalThis.document, ImageData: globalThis.ImageData};
+    const canvases = [], uploads = [], draws = [];
+    let contexts = 0;
+    globalThis.document = {createElement: () => {
+        const canvas = {getContext: () => { contexts++; return {putImageData: image => uploads.push(image)}; }};
+        canvases.push(canvas);
+        return canvas;
+    }};
+    globalThis.ImageData = class { constructor(data) { this.data = data; } };
+    try {
+        const target = {ctx: {drawImage: canvas => draws.push(canvas)},
+            mapper: {display: {x: 0, y: 0, width: 300, height: 200}},
+            overlay: createOverlay(semantic.id, outputSource(fixture()))};
+        const packet = count => {
+            const layers = Array.from({length: count}, (_, index) => fixture(Array(6).fill(index)));
+            return resolved(layers[0] || {...fixture(), detections: []}, layers);
+        };
+        semantic.render(target, packet(2));
+        const next = packet(2);
+        semantic.render(target, next);
+        assert.equal(canvases.length, 2);
+        assert.equal(contexts, 2);
+        assert.equal(uploads.length, 4, 'new mask objects repaint reused canvases');
+        assert.deepEqual(draws, [canvases[0], canvases[1], canvases[0], canvases[1]]);
+        semantic.render(target, next);
+        assert.equal(uploads.length, 4, 'unchanged mask objects reuse their pixels');
+        semantic.render(target, packet(3));
+        assert.equal(canvases.length, 3);
+        semantic.render(target, packet(1));
+        semantic.render(target, packet(2));
+        assert.equal(canvases.length, 4, 'shrinking drops unused slots');
+        semantic.render(target, packet(0));
+        semantic.render(target, packet(1));
+        assert.equal(canvases.length, 5, 'empty results release every slot');
+        assert.equal(contexts, canvases.length);
+    } finally {
+        for (const [key, value] of Object.entries(originals)) {
+            if (value === undefined) delete globalThis[key]; else globalThis[key] = value;
+        }
+    }
+});
+
 test('class preferences round trip, migrate opacity-only settings and reject malformed saved styles', () => {
     assert.deepEqual(semantic.validateSettings({opacity: 0.3}), {opacity: 0.3, classes: {}});
     const overlay = createOverlay(semantic.id, outputSource(fixture()));

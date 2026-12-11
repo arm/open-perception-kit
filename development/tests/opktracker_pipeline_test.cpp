@@ -312,7 +312,8 @@ TEST_F(TrackerPipelineTest, LocalStreamFlushAndCapsResetBeforeNextBufferOnly) {
     auto seeded = payload<ObjectTracksT>(*push(&boxes));
     ASSERT_EQ(seeded.tracks.size(), 1U);
     EXPECT_EQ(seeded.tracks[0]->sample->frame_index, 1U);
-    for (const auto *const changed : {"stream", "flush", "dimensions", "par", "colorimetry"}) {
+    for (const auto *const changed :
+         {"stream", "flush", "dimensions", "par", "colorimetry", "top", "bottom"}) {
         SCOPED_TRACE(changed);
         const auto previous = seeded.tracks[0]->identity->session_id;
         order.clear();
@@ -325,11 +326,14 @@ TEST_F(TrackerPipelineTest, LocalStreamFlushAndCapsResetBeforeNextBufferOnly) {
             ASSERT_TRUE(gst_pad_push_event(source, gst_event_new_flush_stop(FALSE)));
             segment();
         } else {
-            const auto text =
+            auto text =
                 std::string(capsText) + ",width=80" +
                 (std::string(changed) == "dimensions" ? ""
                  : std::string(changed) == "par" ? ",pixel-aspect-ratio=4/3"
                                                  : ",pixel-aspect-ratio=4/3,colorimetry=bt709");
+            if (std::string(changed) == "top" || std::string(changed) == "bottom")
+                text += std::string(",interlace-mode=interleaved,field-order=") +
+                        (std::string(changed) == "top" ? "top-field-first" : "bottom-field-first");
             g_autoptr(GstCaps) caps = gst_caps_from_string(text.c_str());
             ASSERT_TRUE(gst_pad_push_event(source, gst_event_new_caps(caps)));
         }
