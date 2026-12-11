@@ -133,6 +133,64 @@ TEST_F(AdaptiveInferenceTest, OccupancyUsesOnlyTheOverlapIncludingInFlightInfere
     EXPECT_EQ(sample(1, 20), Adjustment::SustainedPressure); // 800 ms again.
 }
 
+TEST_F(AdaptiveInferenceTest, OneInFlightInferenceCanRaiseStrideRepeatedly) {
+    policy.beginInference(start);
+    EXPECT_FALSE(sample(0, 0));
+    ASSERT_EQ(policy.observe({0, boundary(1), boundary(2)}, boundary(2) + 10 * GST_MSECOND),
+              Adjustment::SustainedPressure);
+    EXPECT_EQ(policy.currentN(), 2u);
+
+    EXPECT_FALSE(sample(2, 0)); // The window started before the stride change.
+    EXPECT_FALSE(sample(3, 0));
+    EXPECT_EQ(sample(4, 0), Adjustment::SustainedPressure);
+    EXPECT_EQ(policy.currentN(), 3u);
+    EXPECT_FALSE(sample(5, 0));
+    EXPECT_EQ(sample(6, 0), Adjustment::SustainedPressure);
+    EXPECT_EQ(policy.currentN(), 4u);
+}
+
+TEST_F(AdaptiveInferenceTest, CompletedInferenceAcrossStrideChangeCountsInLateWindows) {
+    EXPECT_FALSE(overloaded(0));
+    policy.beginInference(boundary(1));
+    ASSERT_EQ(sample(1, 0), Adjustment::SustainedPressure);
+
+    policy.finishInference(boundary(3) + 800 * GST_MSECOND);
+    const auto deliveredAt = boundary(4) + 50 * GST_MSECOND;
+    EXPECT_FALSE(policy.observe({0, boundary(2), boundary(3)}, deliveredAt));
+    EXPECT_EQ(policy.observe({0, boundary(3), boundary(4)}, deliveredAt),
+              Adjustment::SustainedPressure); // Exactly 800 ms.
+    EXPECT_EQ(policy.currentN(), 3u);
+    EXPECT_FALSE(sample(5, 0));
+    EXPECT_FALSE(sample(6, 0));
+    EXPECT_EQ(policy.currentN(), 3u);
+}
+
+TEST_F(AdaptiveInferenceTest, CompletedInferenceAcrossStrideChangeStopsAtFinish) {
+    EXPECT_FALSE(overloaded(0));
+    policy.beginInference(boundary(1));
+    ASSERT_EQ(sample(1, 0), Adjustment::SustainedPressure);
+    EXPECT_FALSE(sample(2, 0));
+
+    policy.finishInference(boundary(3) + 799 * GST_MSECOND);
+    EXPECT_FALSE(policy.observe({0, boundary(3), boundary(4)}, boundary(4) + 50 * GST_MSECOND));
+    EXPECT_FALSE(sample(4, 0));
+    EXPECT_FALSE(sample(5, 0));
+    EXPECT_EQ(policy.currentN(), 2u);
+}
+
+TEST_F(AdaptiveInferenceTest, ResetPreventsOldInferenceFromRestoringOccupancy) {
+    EXPECT_FALSE(overloaded(0));
+    policy.beginInference(boundary(1));
+    ASSERT_EQ(sample(1, 0), Adjustment::SustainedPressure);
+
+    policy.reset(boundary(3));
+    EXPECT_FALSE(sample(3, 0));
+    policy.finishInference(boundary(5));
+    EXPECT_FALSE(sample(4, 0));
+    EXPECT_FALSE(overloaded(5));
+    EXPECT_EQ(policy.currentN(), 1u);
+}
+
 TEST_F(AdaptiveInferenceTest, RecoveryRequiresThreeWindowsWithinEightyPercentBudget) {
     policy.targetFps = 25.0;
     reachStrideTwo();

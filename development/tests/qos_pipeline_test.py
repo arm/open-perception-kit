@@ -599,6 +599,7 @@ class QosPipelineTest(unittest.TestCase):
     def test_sink_feedback_reaches_inference_during_stall(self) -> None:
         infer = self.elements["infer"]
         infer.set_property("adaptive-enabled", True)
+        infer.set_property("max-inference-n", 4)
         self.elements["output"].set_property("qos-enabled", True)
         self.elements["vconv"].set_property("qos", False)
         samples = self.observe_sink_windows()
@@ -617,7 +618,7 @@ class QosPipelineTest(unittest.TestCase):
         self.assertEqual(buffers.get(timeout=1), 0)
         _, boundary = self.expect_sink_window(samples, 1)
         completed = self.delay_op.completed_executions()
-        self.delay_op.set_delay(2100)
+        self.delay_op.set_delay(8500)
         self.delay_op.block_next_process()
         self.flow_monitor.enqueue_buffer(self.frame_duration)
         try:
@@ -633,11 +634,18 @@ class QosPipelineTest(unittest.TestCase):
         self.flow_monitor.enqueue_buffer(2 * self.frame_duration)
         self.flow_monitor.enqueue_buffer(3 * self.frame_duration)
         deadline = time.monotonic() + 6
-        while infer.get_property("current-inference-n") == 1 and time.monotonic() < deadline:
+        while (
+            infer.get_property("current-inference-n") <= 2
+            and time.monotonic() < deadline
+        ):
             time.sleep(0.01)
+        self.assertGreater(infer.get_property("current-inference-n"), 2)
+        self.assertEqual(self.delay_op.completed_executions(), completed)
+        self.assertTrue(buffers.empty(), "A buffer reached opksink during the stall")
+
         self.delay_op.set_delay(0)
         for frame_index in (1, 2, 3):
-            self.assertEqual(buffers.get(timeout=2), frame_index * self.frame_duration)
+            self.assertEqual(buffers.get(timeout=5), frame_index * self.frame_duration)
 
         learned_stride = infer.get_property("current-inference-n")
         self.assertGreater(learned_stride, 1)

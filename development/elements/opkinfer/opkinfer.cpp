@@ -1237,17 +1237,29 @@ static GstFlowReturn gst_opkinfer_process_video_buffer(GstOpkInfer *self, GstBuf
     const GstClockTime processingStartedAt =
         framePolicy.legacyQos ? gst_util_get_timestamp() : GST_CLOCK_TIME_NONE;
 
+    bool startedInferenceTimer = false;
     if (measure) {
         GST_OBJECT_LOCK(self);
-        if (framePolicy.qosGeneration == self->qosGeneration)
+        startedInferenceTimer = framePolicy.qosGeneration == self->qosGeneration;
+        if (startedInferenceTimer)
             self->adaptive.beginInference(gst_util_get_timestamp());
         GST_OBJECT_UNLOCK(self);
     }
 
+    const auto cancelInferenceTiming = [self, startedInferenceTimer] {
+        if (startedInferenceTimer) {
+            GST_OBJECT_LOCK(self);
+            self->adaptive.cancelInference();
+            GST_OBJECT_UNLOCK(self);
+        }
+    };
+
     // Retain after attaching FrameResultsMeta: the extra reference prevents adding metadata.
     const auto sharedMediaFrame = gst_opkinfer_retain_video_frame(self, buffer);
-    if (!sharedMediaFrame)
+    if (!sharedMediaFrame) {
+        cancelInferenceTiming();
         return GST_FLOW_ERROR;
+    }
 
     std::string opChainError;
     const auto mutationResult = opk::FrameResultsMeta::mutate<GstFlowReturn>(
@@ -1259,6 +1271,7 @@ static GstFlowReturn gst_opkinfer_process_video_buffer(GstOpkInfer *self, GstBuf
     if ((std::holds_alternative<GstFlowReturn>(mutationResult) &&
          std::get<GstFlowReturn>(mutationResult) != GST_FLOW_OK) ||
         std::holds_alternative<opk::MetaError>(mutationResult)) {
+        cancelInferenceTiming();
         GST_ELEMENT_ERROR(self,
                           RESOURCE,
                           FAILED,
@@ -1270,16 +1283,18 @@ static GstFlowReturn gst_opkinfer_process_video_buffer(GstOpkInfer *self, GstBuf
         return GST_FLOW_ERROR;
     }
 
-    if (!measure && !framePolicy.legacyQos)
+    if (!startedInferenceTimer && !framePolicy.legacyQos)
         return GST_FLOW_OK;
 
     const auto finishedAt = gst_util_get_timestamp();
     GST_OBJECT_LOCK(self);
     if (framePolicy.qosGeneration != self->qosGeneration) {
+        if (startedInferenceTimer)
+            self->adaptive.finishInference(finishedAt);
         GST_OBJECT_UNLOCK(self);
         return GST_FLOW_OK;
     }
-    if (measure)
+    if (startedInferenceTimer)
         self->adaptive.finishFrame(framePolicy.frameStartedAt, finishedAt);
     if (framePolicy.legacyQos) {
         ++self->qosProcessed;

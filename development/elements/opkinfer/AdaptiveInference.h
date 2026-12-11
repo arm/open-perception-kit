@@ -56,6 +56,7 @@ class AdaptiveInference {
         trial_.reset();
         failedTransitions_.clear();
         rollbackCount_ = 0;
+        cancelInference();
         changeStride(1, now);
     }
 
@@ -72,11 +73,23 @@ class AdaptiveInference {
         inferenceStartedAt_ = now;
     }
 
+    void cancelInference() {
+        inferenceStartedAt_ = GST_CLOCK_TIME_NONE;
+    }
+
+    // A call carried over from a previous stride contributes only to occupancy.
+    void finishInference(const GstClockTime end) {
+        if (GST_CLOCK_TIME_IS_VALID(inferenceStartedAt_) && inferenceStartedAt_ <= epoch_ &&
+            end > epoch_)
+            continuedInference_ = InferenceInterval{epoch_, end};
+        cancelInference();
+    }
+
     // Called once for each completed frame, including cadence skips. Inference
     // cost includes the work incurred only on selected frames.
     void finishFrame(const GstClockTime start, const GstClockTime end) {
         frames_.push_back({start, inferenceStartedAt_, end});
-        inferenceStartedAt_ = GST_CLOCK_TIME_NONE;
+        cancelInference();
         trimHistory(end);
     }
 
@@ -118,6 +131,11 @@ class AdaptiveInference {
         GstClockTime start;
         // GST_CLOCK_TIME_NONE marks a frame where inference was skipped.
         GstClockTime inferenceStart;
+        GstClockTime end;
+    };
+
+    struct InferenceInterval {
+        GstClockTime start;
         GstClockTime end;
     };
 
@@ -168,6 +186,7 @@ class AdaptiveInference {
     // End of the last accepted window, used to detect overlaps and gaps.
     GstClockTime lastSampleEnd_ = 0;
     GstClockTime inferenceStartedAt_ = GST_CLOCK_TIME_NONE;
+    std::optional<InferenceInterval> continuedInference_;
     std::deque<Frame> frames_;
     guint stride_ = 1;
     guint framesToSkip_ = 0;
@@ -186,7 +205,7 @@ class AdaptiveInference {
     void changeStride(const guint stride, const GstClockTime now) {
         epoch_ = now;
         lastSampleEnd_ = 0;
-        inferenceStartedAt_ = GST_CLOCK_TIME_NONE;
+        continuedInference_.reset();
         frames_.clear();
         stride_ = stride;
         framesToSkip_ = 0;
@@ -279,6 +298,12 @@ class AdaptiveInference {
         }
         if (GST_CLOCK_TIME_IS_VALID(inferenceStartedAt_) && inferenceStartedAt_ < sample.end)
             work.occupied += sample.end - std::max(inferenceStartedAt_, sample.start);
+        if (continuedInference_) {
+            const auto start = std::max(continuedInference_->start, sample.start);
+            const auto end = std::min(continuedInference_->end, sample.end);
+            if (start < end)
+                work.occupied += end - start;
+        }
         return work;
     }
 };
