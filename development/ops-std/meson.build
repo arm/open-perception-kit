@@ -50,6 +50,7 @@ stdops = shared_module(
 
     'preproc/CpuLogMelSpectrogram.cpp',
     'preproc/CpuPcmPreEmphasis.cpp',
+    'preproc/CpuPcmPadding.cpp',
     'preproc/GenericAudioTensorBuilder.cpp',
     'preproc/GenericImageTensorBuilder.cpp',
     'preproc/CpuImageKernels.cpp',

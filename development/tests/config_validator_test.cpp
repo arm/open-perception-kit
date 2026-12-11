@@ -25,6 +25,7 @@
 #include <fstream>
 #include <sstream>
 #include <string>
+#include <utility>
 
 namespace {
 
@@ -517,6 +518,69 @@ TEST(ConfigValidator, PcmPreEmphasisContract) {
     }}};
     EXPECT_TRUE(opk::config::validateOpChainJson(document.dump()));
     attributes["preEmphasis"] = 0.97;
+    EXPECT_FALSE(opk::config::validateOpChainJson(document.dump()));
+}
+
+TEST(ConfigValidator, PcmPaddingContract) {
+    nlohmann::json document{
+        {"version", "2.4.0"},
+        {"name", "pcm-padding"},
+        {"description", "Zero-pad prepared PCM"},
+        {"ops", {{{"id", "opk-std-ops/GenericAudioPreprocess"},
+                   {"attributes", nlohmann::json::object()}}}}};
+    auto &attributes = document["ops"][0]["attributes"];
+    EXPECT_TRUE(opk::config::validateOpChainJson(document.dump()));
+
+    for (const auto &counts : {std::pair{0, 0}, std::pair{256, 256},
+                              std::pair{0, 256}, std::pair{256, 0}}) {
+        attributes["pcmPadding"] = {{"leftSamples", counts.first},
+                                     {"rightSamples", counts.second}};
+        EXPECT_TRUE(opk::config::validateOpChainJson(document.dump()));
+    }
+    const nlohmann::json padding{{"leftSamples", 256}, {"rightSamples", 256}};
+    for (const auto *field : {"leftSamples", "rightSamples"}) {
+        for (const auto &invalid : {nlohmann::json(-1), nlohmann::json(0.5),
+                                   nlohmann::json(2147483648LL), nlohmann::json("256"),
+                                   nlohmann::json(true), nlohmann::json(nullptr)}) {
+            attributes["pcmPadding"] = padding;
+            attributes["pcmPadding"][field] = invalid;
+            EXPECT_FALSE(opk::config::validateOpChainJson(document.dump()));
+        }
+        attributes["pcmPadding"] = padding;
+        attributes["pcmPadding"].erase(field);
+        EXPECT_FALSE(opk::config::validateOpChainJson(document.dump()));
+    }
+    attributes["pcmPadding"] = padding;
+    attributes["pcmPadding"]["mode"] = "reflect";
+    EXPECT_FALSE(opk::config::validateOpChainJson(document.dump()));
+    for (const auto &invalid : {nlohmann::json(256), nlohmann::json(nullptr),
+                               nlohmann::json::array()}) {
+        attributes["pcmPadding"] = invalid;
+        EXPECT_FALSE(opk::config::validateOpChainJson(document.dump()));
+    }
+
+    attributes["pcmPadding"] = padding;
+    attributes["preEmphasis"] = 0.97;
+    attributes["contextSampleCount"] = 0;
+    attributes["pcmNormalization"] = {{"kind", "none"}};
+    EXPECT_TRUE(opk::config::validateOpChainJson(document.dump()));
+    attributes["contextSampleCount"] = 1;
+    attributes.erase("preEmphasis");
+    EXPECT_FALSE(opk::config::validateOpChainJson(document.dump()));
+    attributes["contextSampleCount"] = 0;
+    attributes["pcmNormalization"] = {{"kind", "window"}, {"epsilon", 1e-10}};
+    EXPECT_FALSE(opk::config::validateOpChainJson(document.dump()));
+    attributes.erase("pcmPadding");
+    EXPECT_TRUE(opk::config::validateOpChainJson(document.dump()));
+
+    attributes = {{"logMel", {
+        {"windowSampleCount", 512}, {"fftSize", 512}, {"windowLengthSamples", 400},
+        {"frameHopSamples", 160}, {"minFrequencyHz", 0}, {"maxFrequencyHz", 8000},
+        {"logOffset", 1e-7}, {"layout", "time-major"},
+        {"normalization", {{"kind", "none"}}}
+    }}};
+    EXPECT_TRUE(opk::config::validateOpChainJson(document.dump()));
+    attributes["pcmPadding"] = padding;
     EXPECT_FALSE(opk::config::validateOpChainJson(document.dump()));
 }
 

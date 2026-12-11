@@ -35,7 +35,7 @@ class GenericAudioTensorBuilder {
     void resetBinding();
     size_t getRequiredAudioSamples() const;
     /// Returns the original scheduled PCM window's RMS after successful conversion.
-    /// With pre-emphasis enabled, destination must support Float32 access and be
+    /// With pre-emphasis or PCM padding enabled, destination must support Float32 access and be
     /// aligned to alignof(float). Misalignment is rejected without writing or advancing history.
     opk::Result<double> build(const PcmRingBuffer::View &pcm,
                               uint8_t *const destination,

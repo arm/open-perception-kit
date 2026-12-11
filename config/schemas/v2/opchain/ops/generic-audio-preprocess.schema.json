@@ -276,6 +276,24 @@
             }
           },
 
+          "pcmPadding": {
+            "description": "Zero padding around prepared PCM; counts are samples per side.",
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["leftSamples", "rightSamples"],
+            "properties": {
+              "leftSamples": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 2147483647
+              },
+              "rightSamples": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 2147483647
+              }
+            }
+          },
           "preEmphasis": {
               "type": "number",
               "minimum": 0,
@@ -317,6 +335,28 @@
           }
         },
         "allOf": [
+          {
+            "if": {
+              "required": ["pcmPadding"]
+            },
+            "then": {
+              "not": {
+                "required": ["logMel"]
+              },
+              "properties": {
+                "contextSampleCount": {
+                  "const": 0
+                },
+                "pcmNormalization": {
+                  "properties": {
+                    "kind": {
+                      "const": "none"
+                    }
+                  }
+                }
+              }
+            }
+          },
           {
             "if": {
               "required": [

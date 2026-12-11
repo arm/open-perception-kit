@@ -262,6 +262,105 @@ TEST(GenericAudioPreprocess, ExplicitSelectionAndCustomSource) {
     attrs.raw()["inputAudioTensorIndex"] = -2;
     EXPECT_FALSE(pre.configure(attrs));
 }
+void setPcmPadding(opk::AttributeMap &attrs, const int64_t left, const int64_t right) {
+    auto padding = std::make_shared<opk::AttributeMap>();
+    padding->set("leftSamples", left);
+    padding->set("rightSamples", right);
+    attrs.setObject("pcmPadding", padding);
+}
+
+TEST(GenericAudioPreprocess, PadsWrappedPcmAndPreservesRms) {
+    Inference inference;
+    inference.model.inputs[0].shape = opk::Shape(1, 7);
+    inference.data.assign(7, 9.0f);
+    opk::stdop::GenericAudioPreprocessOp pre;
+    opk::AttributeMap attrs;
+    setPcmPadding(attrs, 2, 1);
+    ASSERT_TRUE(pre.configure(attrs));
+    ASSERT_TRUE(pre.bind(0, {&pre, &inference}));
+    EXPECT_EQ(pre.getRequiredAudioSamples(), 4u);
+
+    opk::PcmRingBuffer ring(5);
+    ASSERT_TRUE(ring.append(std::array<float, 3>{}));
+    ASSERT_TRUE(ring.append(std::array<float, 4>{1, 2, 3, 4}));
+    const auto pcm = ring.latest(4);
+    ASSERT_TRUE(pcm);
+    ASSERT_FALSE(pcm->second().empty());
+    opk::op::OpChainContext ctx;
+    ctx.pcmViews.emplace("pipelineAudioData", *pcm);
+    ctx.inferenceInfo.audio.hopSampleCount = 4;
+    ASSERT_TRUE(pre.process(ctx));
+    EXPECT_EQ(inference.data, (std::vector<float>{0, 0, 1, 2, 3, 4, 0}));
+    ASSERT_TRUE(ctx.inferenceInfo.audio.pcmRms);
+    EXPECT_NEAR(*ctx.inferenceInfo.audio.pcmRms, std::sqrt(7.5), 1e-12);
+
+    alignas(float) std::array<uint8_t, 7 * sizeof(float) + 1> storage;
+    storage.fill(0xAB);
+    const auto original = storage;
+    inference.destinationOverride = storage.data() + 1;
+    EXPECT_FALSE(pre.process(ctx));
+    EXPECT_EQ(storage, original);
+}
+
+TEST(GenericAudioPreprocess, PaddingPreservesPreEmphasisHistoryAndReset) {
+    Inference inference;
+    inference.model.inputs[0].shape = opk::Shape(1, 5);
+    inference.data.assign(5, 9.0f);
+    opk::stdop::GenericAudioPreprocessOp pre;
+    opk::AttributeMap attrs;
+    setPcmPadding(attrs, 1, 2);
+    attrs.set("preEmphasis", 0.5);
+    ASSERT_TRUE(pre.configure(attrs));
+    ASSERT_TRUE(pre.bind(0, {&pre, &inference}));
+    EXPECT_EQ(pre.getRequiredAudioSamples(), 2u);
+    opk::PcmRingBuffer ring(2);
+    ASSERT_TRUE(ring.append(std::array<float, 2>{1, 2}));
+    opk::op::OpChainContext ctx;
+    ctx.inferenceInfo.audio.hopSampleCount = 2;
+    ctx.pcmViews.emplace("pipelineAudioData", ring.view());
+    ASSERT_TRUE(pre.process(ctx));
+    EXPECT_EQ(inference.data, (std::vector<float>{0, 1, 1.5f, 0, 0}));
+
+    ASSERT_TRUE(ring.append(std::array<float, 2>{3, 4}));
+    ctx.pcmViews.insert_or_assign("pipelineAudioData", ring.view());
+    ASSERT_TRUE(pre.process(ctx));
+    // Use the last real original sample (2), not a padding zero or filtered sample.
+    EXPECT_EQ(inference.data, (std::vector<float>{0, 2, 2.5f, 0, 0}));
+    ctx.inferenceInfo.audio.discontinuity = true;
+    ASSERT_TRUE(pre.process(ctx));
+    EXPECT_EQ(inference.data, (std::vector<float>{0, 3, 2.5f, 0, 0}));
+}
+
+TEST(GenericAudioPreprocess, PaddingMustLeaveRoomForAudio) {
+    Inference inference;
+    opk::stdop::GenericAudioPreprocessOp pre;
+    opk::AttributeMap attrs;
+    for (const int left : {2, 4, 5}) {
+        setPcmPadding(attrs, left, 2);
+        ASSERT_TRUE(pre.configure(attrs));
+        EXPECT_FALSE(pre.bind(0, {&pre, &inference}));
+    }
+    setPcmPadding(attrs, 0, 0);
+    ASSERT_TRUE(pre.configure(attrs));
+    ASSERT_TRUE(pre.bind(0, {&pre, &inference}));
+    EXPECT_EQ(pre.getRequiredAudioSamples(), 4u);
+}
+
+TEST(GenericAudioPreprocess, RejectsInvalidPaddingConfiguration) {
+    opk::stdop::GenericAudioPreprocessOp pre;
+    opk::AttributeMap attrs;
+    attrs.set("pcmPadding", int64_t{256});
+    EXPECT_FALSE(pre.configure(attrs));
+    setPcmPadding(attrs, -1, 0);
+    EXPECT_FALSE(pre.configure(attrs));
+    setPcmPadding(attrs, 1, 1);
+    attrs.set("contextSampleCount", int64_t{1});
+    EXPECT_FALSE(pre.configure(attrs));
+    attrs = pcmNormalization();
+    setPcmPadding(attrs, 1, 1);
+    EXPECT_FALSE(pre.configure(attrs));
+}
+
 TEST(GenericAudioPreprocess, PreEmphasisRejectsUnalignedOutputWithoutWriting) {
     Inference inference;
     alignas(float) std::array<uint8_t, 4 * sizeof(float) + 1> storage;

@@ -338,9 +338,8 @@ history or modify the destination.
 
 The original PCM remains unchanged, and RMS continues to describe the original
 scheduled window. Pre-emphasis adds no samples, padding or timestamp offset.
-When preparing a model that also needs waveform padding, that padding must be
-handled separately, after pre-emphasis. This option alone does not implement
-Nemotron's frontend framing or lookahead.
+Use `pcmPadding` to add zeros after pre-emphasis, as described below. These
+options do not implement Nemotron's frontend framing or lookahead.
 
 ### Implementation and verification
 
@@ -367,18 +366,81 @@ meson test -C development/build-active \
   config_validator_tests --print-errorlogs
 ```
 
+## PCM zero padding
+
+`GenericAudioPreprocess` accepts optional `pcmPadding` for Float32 `AudioPcm`
+model inputs. Both `leftSamples` and `rightSamples` are required integers in
+`[0, 2147483647]`. The counts may differ or be zero; omission disables padding.
+Only zero padding is supported.
+
+For example, these Op attributes combine pre-emphasis with 256 zeros on each side:
+
+```json
+{
+  "inputAudioTensorIndex": 0,
+  "preEmphasis": 0.97,
+  "pcmPadding": {
+    "leftSamples": 256,
+    "rightSamples": 256
+  }
+}
+```
+
+The bound model input tensor includes the padding. With a tensor shape of
+`[1, 16512]`, this configuration requests 16000 real PCM samples:
+
+```text
+[256 zeros | 16000 pre-emphasized samples | 256 zeros]
+```
+
+The builder subtracts both padding counts from the tensor's sample count when
+reporting required audio samples. Binding fails if padding leaves no room for
+real audio. Padding does not change the original PCM, its RMS, or scheduler
+positions and timestamps. With pre-emphasis enabled, its hop and continuity
+checks apply to the real samples, and its saved predecessor is the last original
+sample, never a padding zero.
+
+Padding requires `contextSampleCount` omitted or zero, `pcmNormalization`
+omitted or `{ "kind": "none" }`, and no `logMel` attribute. It works with or
+without `preEmphasis`. Padding alone retains no history and introduces no
+additional cadence restriction; pre-emphasis retains its contiguous-window
+requirement when the two options are combined.
+
+`PcmCopy` writes copied or pre-emphasized PCM directly into the middle of the
+output tensor, then calls `CpuPcmPadding` to fill its edges. The helper accepts a
+`std::span<float>` covering the complete destination, preserves the middle,
+and performs no allocations or intermediate copies. It rejects insufficient
+space before writing. The helper allows an empty middle, while model binding
+requires at least one real sample. The destination must support Float32 access
+and be aligned to `alignof(float)`; the builder rejects misalignment before writing.
+
+Padding is applied to every prepared window. It does not supply real neighboring
+samples, trim frontend output frames, or implement streaming lookahead. Framing
+must determine which boundaries need zeros and which need neighboring audio.
+
+The tests cover the helper's edge filling and size checks, wrapped PCM input,
+required sample counts, unchanged RMS, alignment rejection, pre-emphasis history
+and resets, and configuration validation:
+
+```bash
+meson test -C development/build-active \
+  cpu_pcm_padding_tests generic_audio_preprocess_tests \
+  config_validator_tests --print-errorlogs
+```
+
 ## PCM window normalization
 
 OpChain 2.2 adds optional `pcmNormalization` to `GenericAudioPreprocess`.
 Omission or `{ "kind": "none" }` disables normalization; PCM is copied unchanged
-unless `preEmphasis` is enabled.
+unless `preEmphasis` is enabled; `pcmPadding` may additionally surround it with zeros.
 `{ "kind": "window", "epsilon": 1e-10 }` subtracts the mean of the scheduled
 window and divides by `max(sample_stddev, epsilon)`, using N−1 variance and
 double-precision reductions. This is the waveform normalization required by
 CREPE; it differs from log-mel normalization's additive epsilon.
 
 Window normalization requires at least two samples, a finite positive epsilon,
-and zero PCM context. It cannot be combined with `logMel`. Constant windows
+and zero PCM context. It cannot be combined with `logMel`, `preEmphasis`, or
+`pcmPadding`. Constant windows
 produce zero; nonfinite input is rejected before writing the tensor. Normalization
 has no history and preserves scheduler timing. The original PCM view remains
 unchanged for downstream signal-level measurements.

@@ -994,7 +994,8 @@ generic_audio_preprocess_tests = executable(
     '../ops-std/GenericAudioPreprocessOp.cpp', 
     '../ops-std/preproc/GenericAudioTensorBuilder.cpp', 
     '../ops-std/preproc/CpuLogMelSpectrogram.cpp', 
-    '../ops-std/preproc/CpuPcmPreEmphasis.cpp'
+    '../ops-std/preproc/CpuPcmPreEmphasis.cpp',
+    '../ops-std/preproc/CpuPcmPadding.cpp'
   ],
   include_directories : [common_include, include_directories('../ops-std')],
   dependencies : [gtest_main_dep, gtest_dep, opk_deps, gstfft_dep],
@@ -1013,6 +1014,15 @@ cpu_pcm_pre_emphasis_tests = executable(
   link_with: [common],
 )
 test('cpu_pcm_pre_emphasis_tests', cpu_pcm_pre_emphasis_tests)
+
+cpu_pcm_padding_tests = executable(
+  'cpu_pcm_padding_tests',
+  ['cpu_pcm_padding_test.cpp', '../ops-std/preproc/CpuPcmPadding.cpp'],
+  include_directories: [common_include, include_directories('../ops-std')],
+  dependencies: [gtest_main_dep, gtest_dep, opk_deps],
+  link_with: [common],
+)
+test('cpu_pcm_padding_tests', cpu_pcm_padding_tests)
 
 # Audio media boundary and GStreamer mapping lifetime.
 audio_frame_tests = executable(
