@@ -35,32 +35,32 @@
       }
     },
     "regex": {
-      "version": "2026.11.19",
+      "version": "2026.12.8",
       "wheels": {
         "x86_64": {
-          "filename": "regex-2026.11.19-cp313-cp313-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl",
-          "url": "https://files.pythonhosted.org/packages/ea/dd/bdc44884d86dab01f1aa87c1a6c6897d756410b5f36186de0ae34537ac77/regex-2026.11.19-cp313-cp313-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl",
-          "sha256": "5403bbcbd207f6e498fab36c4bfa31d857a0bd4173f74a845f1f731cb95d31ff"
+          "filename": "regex-2026.12.8-cp313-cp313-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl",
+          "url": "https://files.pythonhosted.org/packages/d0/3a/d0446ca46aa3044451ceae55b40d1a92f42161e697276df1930b5ac3c470/regex-2026.12.8-cp313-cp313-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl",
+          "sha256": "a4be20f0062b190d5465d3c2f6f98b9cd4d6ac242975b24ea5186cb9ce379640"
         },
         "aarch64": {
-          "filename": "regex-2026.11.19-cp313-cp313-manylinux2014_aarch64.manylinux_2_17_aarch64.manylinux_2_28_aarch64.whl",
-          "url": "https://files.pythonhosted.org/packages/e0/a2/ab71c53f8adfe1c330c935c0eb7dcc753bd74843f4a0c6c1f46c3a61ac1a/regex-2026.11.19-cp313-cp313-manylinux2014_aarch64.manylinux_2_17_aarch64.manylinux_2_28_aarch64.whl",
-          "sha256": "3c916c26a235d06a4dfe717c4dd618563e373a15d0dd86085e9c8d8b1d1abd70"
+          "filename": "regex-2026.12.8-cp313-cp313-manylinux2014_aarch64.manylinux_2_17_aarch64.manylinux_2_28_aarch64.whl",
+          "url": "https://files.pythonhosted.org/packages/51/58/2139e25d0306c1aa2905f7dc4d7d82d6e8269cf6ab1d6e7854b674f13987/regex-2026.12.8-cp313-cp313-manylinux2014_aarch64.manylinux_2_17_aarch64.manylinux_2_28_aarch64.whl",
+          "sha256": "13adfa0394be54613d868fe87b6f03fa8fe4203b3b4ccaf041b5b918a0601d44"
         }
       }
     },
     "wcwidth": {
-      "version": "0.9.5",
+      "version": "0.9.6",
       "wheels": {
         "x86_64": {
-          "filename": "wcwidth-0.9.5-py3-none-any.whl",
-          "url": "https://files.pythonhosted.org/packages/ca/77/61587cff9534a911b3116009f42de1edb2fa12bbb7c45ca92c4a415993f1/wcwidth-0.9.5-py3-none-any.whl",
-          "sha256": "ef205150ff317032d633de2d8ca26d03dc8d5ba6a00294f6acfd1d0cfe1365d6"
+          "filename": "wcwidth-0.9.6-py3-none-any.whl",
+          "url": "https://files.pythonhosted.org/packages/d0/fa/11b9b721d6e4026b4552b5f344e1c115b08684bfb42824d790c060434799/wcwidth-0.9.6-py3-none-any.whl",
+          "sha256": "a1e564ff7fc57c735e8d798048c2be7ccad6f6e8caa5e2e44979ec56b98aa85c"
         },
         "aarch64": {
-          "filename": "wcwidth-0.9.5-py3-none-any.whl",
-          "url": "https://files.pythonhosted.org/packages/ca/77/61587cff9534a911b3116009f42de1edb2fa12bbb7c45ca92c4a415993f1/wcwidth-0.9.5-py3-none-any.whl",
-          "sha256": "ef205150ff317032d633de2d8ca26d03dc8d5ba6a00294f6acfd1d0cfe1365d6"
+          "filename": "wcwidth-0.9.6-py3-none-any.whl",
+          "url": "https://files.pythonhosted.org/packages/d0/fa/11b9b721d6e4026b4552b5f344e1c115b08684bfb42824d790c060434799/wcwidth-0.9.6-py3-none-any.whl",
+          "sha256": "a1e564ff7fc57c735e8d798048c2be7ccad6f6e8caa5e2e44979ec56b98aa85c"
         }
       }
     }
