@@ -70,10 +70,12 @@ g++ -fPIC -shared -o libgstopksink.so opksink.cpp \
 #define PACKAGE "opksink"
 #endif
 
+static GstPadProbeReturn count_video_input_buffers(GstPad *pad, GstPadProbeInfo *info, gpointer);
+
 class VideoInputFpsSampler {
   public:
     explicit VideoInputFpsSampler(GstPad *const pad)
-        : pad_(GST_PAD(gst_object_ref(pad)), gst_object_unref), worker_([this] { run(); }) {}
+        : pad_(GST_PAD(gst_object_ref(pad)), gst_object_unref) {}
 
     ~VideoInputFpsSampler() {
         stop();
@@ -136,11 +138,33 @@ class VideoInputFpsSampler {
     std::array<guint64, 3> counts_{};
     guint64 currentWindow_ = 0;
     guint64 nextToPublish_ = 0;
+    gulong probeId_ = 0;
     std::thread worker_;
 
     void restartWindowLocked() {
-        start_ = playing_ && qosEnabled_ && !flushing_ && !stopping_ ? gst_util_get_timestamp()
-                                                                     : GST_CLOCK_TIME_NONE;
+        const bool sampling = playing_ && qosEnabled_ && !flushing_ && !stopping_;
+        if (sampling && !worker_.joinable()) {
+            try {
+                worker_ = std::thread([this] { run(); });
+            } catch (const std::exception &error) {
+                GST_ERROR("Failed to start the video input FPS sampler: %s", error.what());
+            }
+        }
+
+        if (sampling && worker_.joinable()) {
+            constexpr auto probeTypes = static_cast<GstPadProbeType>(
+                GST_PAD_PROBE_TYPE_BUFFER | GST_PAD_PROBE_TYPE_BUFFER_LIST);
+            if (probeId_ == 0)
+                probeId_ = gst_pad_add_probe(
+                    pad_.get(), probeTypes, count_video_input_buffers, nullptr, nullptr);
+            start_ = gst_util_get_timestamp();
+        } else {
+            start_ = GST_CLOCK_TIME_NONE;
+            if (probeId_ != 0) {
+                gst_pad_remove_probe(pad_.get(), probeId_);
+                probeId_ = 0;
+            }
+        }
         counts_ = {};
         currentWindow_ = 0;
         nextToPublish_ = 0;
@@ -1093,12 +1117,6 @@ static bool init_video(GstOpkSink *self) {
     }
 
     gst_pad_set_event_function(video_ghost_pad, gst_opk_sink_sink_event);
-    gst_pad_add_probe(
-        video_ghost_pad,
-        static_cast<GstPadProbeType>(GST_PAD_PROBE_TYPE_BUFFER | GST_PAD_PROBE_TYPE_BUFFER_LIST),
-        count_video_input_buffers,
-        nullptr,
-        nullptr);
     if (should_fail_opksink_operation("add_video_ghost_pad") ||
         !gst_element_add_pad(GST_ELEMENT(self), video_ghost_pad)) {
         GST_ERROR_OBJECT(self, "Failed to add video ghost pad to OpkSink");
@@ -1110,7 +1128,8 @@ static bool init_video(GstOpkSink *self) {
         self->private_data->videoInputSampler =
             std::make_unique<VideoInputFpsSampler>(video_ghost_pad);
     } catch (const std::exception &error) {
-        GST_ERROR_OBJECT(self, "Failed to start the video input FPS sampler: %s", error.what());
+        GST_ERROR_OBJECT(
+            self, "Failed to initialize the video input FPS sampler: %s", error.what());
         return false;
     }
 
