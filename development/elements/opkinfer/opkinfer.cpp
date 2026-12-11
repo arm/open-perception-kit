@@ -602,9 +602,6 @@ static gboolean gst_opkinfer_src_event(GstBaseTransform *selfInParentType, GstEv
     auto *self = GST_OPKINFER(selfInParentType);
     const auto eventType = GST_EVENT_TYPE(event);
 
-    if (eventType == GST_EVENT_SEEK)
-        gst_opkinfer_reset_cadence(self);
-
     if (eventType == GST_EVENT_CUSTOM_UPSTREAM) {
         const GstStructure *structure = gst_event_get_structure(event);
         if (structure != nullptr &&

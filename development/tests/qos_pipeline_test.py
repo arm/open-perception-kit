@@ -522,6 +522,24 @@ class QosPipelineTest(unittest.TestCase):
             self.flow_monitor.push_buffer(frame_index * self.frame_duration)
             self.assertEqual(self.delay_op.completed_executions() - before, count)
 
+    def test_rejected_seek_preserves_manual_inference_cadence(self) -> None:
+        self.start_pipeline()
+        self.establish_segment()
+        infer = self.elements["infer"]
+        infer.set_property("adaptive-enabled", True)
+        infer.set_property("manual-inference-n", 3)
+        before = self.delay_op.completed_executions()
+
+        for frame_index, count in ((1, 1), (2, 1), (3, 1), (4, 2)):
+            if frame_index == 3:
+                self.assertFalse(
+                    self.pipeline.seek_simple(
+                        self.Gst.Format.TIME, self.Gst.SeekFlags.FLUSH, self.Gst.SECOND
+                    )
+                )
+            self.flow_monitor.push_buffer(frame_index * self.frame_duration)
+            self.assertEqual(self.delay_op.completed_executions() - before, count)
+
     def observe_sink_windows(self) -> queue.Queue[tuple[int, int, int]]:
         samples: queue.Queue[tuple[int, int, int]] = queue.Queue()
 

@@ -305,11 +305,12 @@ With adaptation enabled, a positive `manual-inference-n` selects an exact stride
 even after automatic cadence freezes.
 Set it to zero to restart automatic mode at N=1. Each stride starts with an
 inference, followed by N−1 skips. `adaptive-enabled` and `manual-inference-n` can
-change during playback. Pause, seek, flush, stream and caps changes, activation,
-and mode changes reset cadence and timing state and clear both trial history and
-the rollback count. Windows overlapping a reset or a stride change are discarded
-along with stale, duplicate, and out-of-order samples. Each automatic adjustment
-logs the previous and new stride, measured sink FPS, and reason.
+change during playback. Pause, downstream flush and segment events, stream and
+caps changes, activation, and mode changes reset cadence and timing state and
+clear both trial history and the rollback count. Windows overlapping a reset or a
+stride change are discarded along with stale, duplicate, and out-of-order
+samples. Each automatic adjustment logs the previous and new stride, measured
+sink FPS, and reason.
 
 Adaptive mode suppresses both short-term QoS skip mechanisms in `opkinfer`.
 Standard QoS lateness remains visible in debug logging. With adaptation disabled,
