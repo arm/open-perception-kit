@@ -103,6 +103,7 @@ class ElementPropertiesTest(unittest.TestCase):
         special = {"bg-image": str(self.image), "opchain-path": str(self.opchain),
                    "association-mode": "iou", "static-files": self.directory.name,
                    "method": TCP_METHOD, "input-bindings": "[]",
+                   "filter-script": "", "filter-params": '{"limit":1}',
                    "input-producers": '["fixture/output"]',
                    "circle-producers": '["fixture/output"]',
                    "box-producers": '["fixture/output"]'}
@@ -130,8 +131,11 @@ class ElementPropertiesTest(unittest.TestCase):
             for prop in properties:
                 with self.subTest(factory=factory, property=prop.name):
                     self.assertTrue(prop.flags & self.GObject.ParamFlags.READABLE)
-                    if (factory, prop.name) not in dynamic_defaults:
-                        self.assertEqual(element.get_property(prop.name), prop.default_value)
+                    current = element.get_property(prop.name)
+                    if prop.name == "members-supporting-detection-filter":
+                        self.assertEqual(current, ["input"] if factory == "opktracker" else [])
+                    elif (factory, prop.name) not in dynamic_defaults:
+                        self.assertEqual(current, prop.default_value)
             for prop in properties:
                 with self.subTest(factory=factory, property=prop.name):
                     current = element.get_property(prop.name)

@@ -16,11 +16,13 @@
  */
 
 import {Envelope, ProducerIdentityStatus} from '../../../generated/open_perception_kit/ts/dist/open_perception_kit/index.js';
+import {FilteredDetectionsT} from '../../../generated/open_perception_kit/ts/dist/open_perception_kit/fb/open-perception-kit/metadata/filtered-detections.js';
 import {BoxDetectionsT} from '../../../generated/open_perception_kit/ts/dist/open_perception_kit/fb/open-perception-kit/metadata/box-detections.js';
 import {ByteBuffer} from 'flatbuffers';
 import {WireEnvelope} from '../../../generated/open_perception_kit/ts/dist/open_perception_kit/fb/open-perception-kit/internalfb/wire-envelope.js';
 import {_TYPE_REGISTRY} from '../../../generated/open_perception_kit/ts/dist/open_perception_kit/registry.js';
 import {FrameContextT} from '../../../generated/open_perception_kit/ts/dist/open_perception_kit/fb/open-perception-kit/metadata/frame-context.js';
+import {FrameIdentityT} from '../../../generated/open_perception_kit/ts/dist/open_perception_kit/fb/open-perception-kit/metadata/frame-identity.js';
 import {InstanceSegmentationMasksT} from '../../../generated/open_perception_kit/ts/dist/open_perception_kit/fb/open-perception-kit/metadata/instance-segmentation-masks.js';
 import {ObjectEmbeddingsT} from '../../../generated/open_perception_kit/ts/dist/open_perception_kit/fb/open-perception-kit/metadata/object-embeddings.js';
 import {ObjectTracksT} from '../../../generated/open_perception_kit/ts/dist/open_perception_kit/fb/open-perception-kit/metadata/object-tracks.js';
@@ -209,8 +211,26 @@ export function decodeFrameResultsMessage(message) {
         );
     }
 
+    // Typed iteration skips malformed blobs; count wire roots as well so a
+    // malformed duplicate cannot disguise an ambiguous transport identity.
+    const wire = WireEnvelope.getRootAsWireEnvelope(new ByteBuffer(packet));
+    let identityCount = 0;
+    for (let index = 0; index < wire.payloadsLength(); index++) {
+        const entry = wire.payloads(index);
+        if (entry && _TYPE_REGISTRY.get(entry.id())?.root_type === 'FrameIdentity') identityCount++;
+    }
+    const identities = [...envelope.for_each(FrameIdentityT)];
+    if (identityCount > 1 || identities.length !== identityCount ||
+        (identityCount === 1 && identities[0].frameId == null)) {
+        throw new FrameResultsDecodeError('invalid FrameIdentity: expected one root with a frame_id');
+    }
+    const frameId = identityCount ? identities[0].frameId.toString() : null;
+    // Keep the numeric compatibility field only when it is exact. Consumers
+    // needing uint64 identity use frame_results.frame_id, never the JSON mirror.
+    const frameCounter = frameId === null ? message.frame_counter : Number(frameId);
     const layers = [];
     const performance = [];
+    const exclusions = Array.from(envelope.for_each(FilteredDetectionsT));
 
     addPayloadLayers(envelope, AudioWindowsT, 'AudioWindows', payload => payload.windows.map(item => ({
         type: 'AudioWindow', data: {...objectData(item.object),
@@ -367,8 +387,10 @@ export function decodeFrameResultsMessage(message) {
             if (item.type === 'AudioWindow') item.data.ambiguousSubject = true;
     }
     for (const output of layers) for (const item of output.detections) {
-        if (item.type !== 'Classification' || item.data.subjectUuid == null) continue;
-        const candidates = subjects.get(item.data.subjectUuid) || [];
+        if (!['Classification', 'PersonClassification'].includes(item.type) || item.data.subjectUuid == null) continue;
+        let candidates = subjects.get(item.data.subjectUuid) || [];
+        if (item.type === 'PersonClassification')
+            candidates = candidates.filter(candidate => candidate.type === 'Rect' || candidate.type === 'VideoFrame');
         const subject = candidates.length === 1 ? candidates[0] : null;
         const valid = subject?.type === 'AudioWindow' ? validAudioWindow(subject.data)
             : subject?.type === 'VideoFrame' ? subject.data.originalWidth > 0 && subject.data.originalHeight > 0
@@ -376,7 +398,14 @@ export function decodeFrameResultsMessage(message) {
         item.data.subject = subject ? {type: subject.type, data: subject.data, valid: Boolean(valid)} : null;
     }
     return {
-        frame_counter: Number.isInteger(message.frame_counter) ? message.frame_counter : undefined,
-        frame_results: {layers, performance, unsupportedPayloadCount: envelope.size() - layers.length},
+        frame_counter: Number.isSafeInteger(frameCounter) ? frameCounter : undefined,
+        frame_results: {
+            frame_id: frameId, layers, performance,
+            exclusions: exclusions.map(record => ({
+                source: text(record.sourceProducer), payloadType: text(record.sourcePayloadType),
+                ids: record.filteredObjectIds.map(identifier),
+            })),
+            unsupportedPayloadCount: envelope.size() - layers.length - identityCount - exclusions.length,
+        },
     };
 }

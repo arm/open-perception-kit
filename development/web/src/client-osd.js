@@ -26,6 +26,7 @@ const video = document.getElementById('video');
 const toggleButton = document.getElementById('clientOsdControlsBtn');
 const panel = document.getElementById('clientOsdControlsPanel');
 const list = document.getElementById('overlayList');
+const showExcluded = document.getElementById('showExcludedDetections');
 const notice = document.getElementById('overlayNotice');
 const connection = document.getElementById('overlayConnection');
 const addButton = document.getElementById('addOverlayBtn');
@@ -579,7 +580,7 @@ form.addEventListener('submit', (event) => {
 });
 
 function updateMetadata(frame, decodeError) {
-    frameIndex = indexFrame(frame);
+    frameIndex = indexFrame(frame, showExcluded.checked);
     connection.textContent = decodeError
         ? `Metadata unavailable: ${decodeError}`
         : frame ? '' : 'Waiting for pipeline outputs';
@@ -608,6 +609,14 @@ function updateMetadata(frame, decodeError) {
         } else updateDraft();
     }
 }
+
+showExcluded.addEventListener('change', () => {
+    frameIndex = indexFrame(frameIndex.frame, showExcluded.checked);
+    displayedFrameIndex = indexFrame(displayedFrameIndex.frame, showExcluded.checked);
+    updateStatuses();
+    drawDisplayedFrame();
+    updateLegends();
+});
 
 window.addEventListener('metadata-message', (event) => {
     updateMetadata(event.detail?.frame_results || null, event.detail?.decode_error);

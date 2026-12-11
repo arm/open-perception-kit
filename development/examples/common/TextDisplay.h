@@ -25,6 +25,8 @@
 class TextDisplay {
   public:
     static void appendLines(std::vector<std::string> &lines,
+                            const open_perception_kit::metadata::FrameIdentityT &payload);
+    static void appendLines(std::vector<std::string> &lines,
                             const open_perception_kit::metadata::AudioWindowsT &payload);
     static void appendLines(std::vector<std::string> &lines,
                             const open_perception_kit::metadata::VoiceActivityDetectionsT &payload);

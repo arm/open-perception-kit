@@ -81,6 +81,7 @@ function resolve(result, index) {
                 else missing = true;
                 continue;
             }
+            if (records.some(item => item.data.subject === null)) { ambiguous = true; continue; }
             const region = geometry(parents[0].data);
             if (!region) continue;
             const candidates = records[0].data.candidates;

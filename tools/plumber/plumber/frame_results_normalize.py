@@ -29,7 +29,9 @@ from open_perception_kit.fb.open_perception_kit.metadata.CoordinateUnits import 
 from open_perception_kit.fb.open_perception_kit.metadata.Classifications import ClassificationsT
 from open_perception_kit.fb.open_perception_kit.metadata.CameraContacts import CameraContactsT
 from open_perception_kit.fb.open_perception_kit.metadata.PersonPresences import PersonPresencesT
+from open_perception_kit.fb.open_perception_kit.metadata.FilteredDetections import FilteredDetectionsT
 from open_perception_kit.fb.open_perception_kit.metadata.FrameContext import FrameContextT
+from open_perception_kit.fb.open_perception_kit.metadata.FrameIdentity import FrameIdentityT
 from open_perception_kit.fb.open_perception_kit.metadata.ObjectEmbeddings import ObjectEmbeddingsT
 from .tracking import State, identity_key, valid_track
 from open_perception_kit.fb.open_perception_kit.metadata.ObjectTracks import ObjectTracksT
@@ -41,6 +43,9 @@ from open_perception_kit.fb.open_perception_kit.metadata.TrackTraces import Trac
 from open_perception_kit.fb.open_perception_kit.metadata.TurnDetections import TurnDetectionsT
 from open_perception_kit.fb.open_perception_kit.metadata.VoiceActivityDetections import VoiceActivityDetectionsT
 from open_perception_kit.fb.open_perception_kit.metadata.PerformanceMeasurements import PerformanceMeasurementsT
+
+
+FILTERED_DETECTIONS = "open_perception_kit.metadata.FilteredDetections"
 
 
 @dataclass(frozen=True, order=True)
@@ -65,6 +70,7 @@ class FrameResultsSnapshot:
     payloads: dict[PayloadKey, PayloadSnapshot]
     handled_payloads: int = 0
     unhandled_payloads: int = 0
+    frame_id: int | None = None
 
 
 def _text(value: Any) -> str:
@@ -568,11 +574,48 @@ def _validate_audio_window_addresses(snapshot: FrameResultsSnapshot) -> None:
         data["ambiguousAudioSession"] = len(sessions[data["sourceId"]]) != 1
 
 
+def _normalize_detection_exclusions(frame_results: FrameResults, snapshot: FrameResultsSnapshot) -> None:
+    records = list(frame_results.for_each(FilteredDetectionsT))
+    if not records:
+        return
+
+    # An observation ID is local to this packet, source producer and payload family.
+    observations = {}
+    for key, payload in snapshot.payloads.items():
+        for item in payload.items:
+            object_id = item["data"].get("id")
+            if object_id and item["item_type"] not in ("VideoFrame", "AudioFrame"):
+                address = (key.producer_instance_id, key.payload_type, object_id)
+                observations.setdefault(address, []).append(item)
+
+    for record in records:
+        key = _payload_key(FILTERED_DETECTIONS, record.layer)
+        producer = _text(record.sourceProducer)
+        family = _text(record.sourcePayloadType)
+        ids = _sequence(record.filteredObjectIds)
+        matches = [observations.get((producer, family, object_id), []) for object_id in set(ids)]
+        if not key.producer_instance_id or not producer or not family or any(len(items) != 1 for items in matches):
+            continue  # Leave malformed or ambiguous records in the unhandled payload count.
+        for (observation,) in matches:
+            observation.setdefault("filtered_by", set()).add(key)
+        data = {"sourceProducer": producer, "sourcePayloadType": family}
+        _add_payload_items(snapshot, key, record.layer, [{"item_type": "FilteredDetections", "data": data}])
+
+
 def normalize_frame_results(frame_results: FrameResults, frame_counter: int | None = None) -> FrameResultsSnapshot:
     snapshot = FrameResultsSnapshot(
         frame_counter=frame_counter,
         payloads={},
     )
+    identities = list(frame_results.for_each(FrameIdentityT))
+    if identities:
+        # Transport identity is not an observation layer. Invalid roots remain
+        # unhandled so even identical malformed packets fail comparison.
+        snapshot.frame_counter = None
+        if len(identities) == 1 and identities[0].frameId is not None:
+            snapshot.frame_id = int(identities[0].frameId)
+            snapshot.frame_counter = snapshot.frame_id
+            snapshot.handled_payloads += 1
     _normalize_frame_contexts(frame_results, snapshot)
     _normalize_payload_collection(
         frame_results, snapshot, PitchEstimatesT,
@@ -655,6 +698,7 @@ def normalize_frame_results(frame_results: FrameResults, frame_counter: int | No
         if len({item["data"]["bitmap"].get("frameId") for item in masks}) > 1:
             for item in masks:
                 item["data"]["ambiguousFrame"] = True
+    _normalize_detection_exclusions(frame_results, snapshot)
     snapshot.unhandled_payloads = frame_results.size() - snapshot.handled_payloads - \
         frame_results.count(PerformanceMeasurementsT)
     return snapshot

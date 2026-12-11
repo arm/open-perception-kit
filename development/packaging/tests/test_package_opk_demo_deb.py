@@ -18,6 +18,7 @@
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import tempfile
 import unittest
@@ -69,6 +70,7 @@ class PackageOpkDemoDebTests(unittest.TestCase):
                 build,
                 install_fixture,
                 model,
+                repository / "config/filters",
                 opchains,
                 pipelines,
                 schemas,
@@ -77,6 +79,7 @@ class PackageOpkDemoDebTests(unittest.TestCase):
             ):
                 directory.mkdir(parents=True)
 
+            shutil.copy2(REPO_ROOT / "config/filters/select_faces.py", repository / "config/filters")
             source = root / "opk-menu.c"
             source.write_text("int main(void) { return 0; }\n", encoding="utf-8")
             self.run_command(
@@ -170,6 +173,7 @@ class PackageOpkDemoDebTests(unittest.TestCase):
             self.assertTrue((config / "pipelines/example.json").is_file())
             self.assertFalse((config / "models/yoloe-v8s-onnx").exists())
             self.assertFalse((config / "pipelines/yoloe-v8s-onnx.json").exists())
+            self.assertTrue((config / "filters/select_faces.py").is_file())
 
             (model / "model.onnx").unlink()
             result = subprocess.run(

@@ -58,6 +58,8 @@ class OpChain {
 
   public:
     OpChain();
+    /// Returns the instance IDs of configured members that accept an input detection filter.
+    std::vector<std::string> membersSupportingDetectionFilter() const;
     /// Releases shared allocations before unloading any operation library.
     ~OpChain();
 

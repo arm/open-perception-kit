@@ -81,5 +81,6 @@ PYTHONPATH=/usr/lib/python3/dist-packages:generated/open_perception_kit/python/s
   development/build-active/meson-out /path/to/faces.jpg
 ```
 
-This checks all four chains, face-to-gaze links and the no-face path. It does
+This checks face-to-gaze links in the original presets, selection of the
+highest-confidence face in `filter-demo`, and the no-face path. It does
 not measure labeled gaze accuracy or compare resize behavior with upstream demos.

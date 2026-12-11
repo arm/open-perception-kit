@@ -20,6 +20,7 @@
 #include <array>
 #include <barrier>
 #include <future>
+#include <limits>
 #include <stdexcept>
 #include <utility>
 
@@ -77,6 +78,74 @@ TEST_F(FrameResultsPacketTest, ReusesSameAllocationAcrossReadsAndBufferCopies) {
     EXPECT_EQ(Meta::readCached(lateCopy), snapshot);
     EXPECT_EQ(Meta::readCached(buffer)->bytes().get(), packet.get());
     EXPECT_EQ(decode(packet.get()).count<Detection>(), 1U);
+}
+
+TEST_F(FrameResultsPacketTest, FrameIdentitySurvivesCopiesMutationAndSerialization) {
+    EXPECT_FALSE(Meta::readCached(buffer)->frameId());
+    Meta::mutate<bool>(buffer, [](auto &results) {
+        open_perception_kit::metadata::FrameIdentityT identity;
+        identity.frame_id = 0;
+        results.add(std::move(identity));
+        return true;
+    });
+    const auto snapshot = Meta::readCached(buffer);
+    g_autoptr(GstBuffer) copy = gst_buffer_copy_deep(buffer);
+    append(copy);
+    EXPECT_EQ(snapshot->frameId(), 0);
+    EXPECT_EQ(Meta::readCached(copy)->frameId(), 0);
+    EXPECT_EQ(open_perception_kit::frameId(decode(snapshot->bytes().get())), 0);
+    EXPECT_EQ(open_perception_kit::frameId(decode(Meta::readCached(copy)->bytes().get())), 0);
+    EXPECT_EQ(snapshot->frameId(), 0); // Still available after releasing the source envelope.
+}
+
+TEST(FrameIdentityTest, DistinguishesAbsentZeroLargeAndInvalidIdentities) {
+    Results results;
+    EXPECT_FALSE(open_perception_kit::frameId(results));
+    open_perception_kit::metadata::FrameIdentityT identity;
+    results.add(identity);
+    EXPECT_THROW(open_perception_kit::frameId(results), std::invalid_argument);
+    results = Results{};
+    identity.frame_id = std::numeric_limits<uint64_t>::max();
+    results.add(identity);
+    const auto packet = results.serialize();
+    const Results decoded(std::span<const uint8_t>{packet.data(), packet.size()});
+    EXPECT_EQ(open_perception_kit::frameId(decoded), std::numeric_limits<uint64_t>::max());
+    results.add(identity);
+    EXPECT_THROW(open_perception_kit::frameId(results), std::invalid_argument);
+}
+
+TEST(FrameIdentityTest, CountsUnreadableEntriesBeforeTypedAccess) {
+    using Identity = open_perception_kit::metadata::FrameIdentityT;
+    using namespace open_perception_kit::internalfb;
+    Results valid;
+    Identity identity;
+    identity.frame_id = 17;
+    valid.add(identity);
+    EXPECT_EQ(valid.count_entries<Identity>(), 1U);
+    const auto packet = valid.serialize();
+
+    for (const bool includeValid : {false, true}) {
+        for (const bool malformedFirst : {false, true}) {
+            auto wire = std::unique_ptr<WireEnvelopeT>(
+                flatbuffers::GetRoot<WireEnvelope>(packet.data())->UnPack());
+            if (!includeValid)
+                wire->payloads.clear();
+            auto malformed = std::make_unique<WirePayloadT>();
+            malformed->id = open_perception_kit::detail::native_traits<Identity>::id;
+            malformed->blob = {0, 0, 0, 0};
+            wire->payloads.insert(malformedFirst ? wire->payloads.begin() : wire->payloads.end(),
+                                  std::move(malformed));
+            flatbuffers::FlatBufferBuilder builder;
+            builder.Finish(WireEnvelope::Pack(builder, wire.get()), "FLWD");
+            const Results results({builder.GetBufferPointer(), builder.GetSize()});
+            ASSERT_TRUE(results.valid());
+            EXPECT_EQ(results.count_entries<Identity>(), includeValid ? 2U : 1U);
+            EXPECT_EQ(results.count<Identity>(), includeValid ? 1U : 0U);
+            // Decoding a valid sibling must not hide the unreadable entry.
+            EXPECT_EQ(results.count_entries<Identity>(), includeValid ? 2U : 1U);
+            EXPECT_THROW(open_perception_kit::frameId(results), std::invalid_argument);
+        }
+    }
 }
 
 TEST_F(FrameResultsPacketTest, ConcurrentFirstRequestsShareSnapshotAndPacket) {

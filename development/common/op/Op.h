@@ -186,16 +186,19 @@ struct OpInterfaceSharedInput {
     virtual Result<void> setOwnedInputStorage(const size_t index) = 0;
 };
 
+/// Declares the typed results an Op can append to FrameResults.
+struct OpInterfaceResultProducer {
+    virtual ~OpInterfaceResultProducer() = default;
+    virtual std::vector<opk::OutputCapability> getProvidedOutputs() const = 0;
+};
+
 /**
  * @brief Interface for operations that perform inference postprocessing.
  *
  * Operations implementing this interface are responsible for parsing inference output
  * tensors and populating typed FrameResults payloads, including successful empty results.
  */
-struct OpInterfacePostprocessor {
-    virtual ~OpInterfacePostprocessor() = default;
-    virtual std::vector<opk::OutputCapability> getProvidedOutputs() const = 0;
-};
+struct OpInterfacePostprocessor : OpInterfaceResultProducer {};
 
 /**
  * @brief Interface for operations that declare typed FrameResults input requirements.
@@ -203,6 +206,14 @@ struct OpInterfacePostprocessor {
 struct OpInterfaceResultConsumer {
     virtual ~OpInterfaceResultConsumer() = default;
     virtual std::vector<opk::InputReference> getRequiredInputs() const = 0;
+};
+
+/** Reports whether this configured Op can filter its input detections. */
+struct OpInterfaceDetectionFilter {
+    /// Allows destruction through the detection filter interface.
+    virtual ~OpInterfaceDetectionFilter() = default;
+    /// Returns true when this instance can apply a filter in its current input configuration.
+    virtual bool supportsDetectionFilter() const = 0;
 };
 
 /**

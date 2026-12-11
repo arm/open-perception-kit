@@ -21,6 +21,7 @@
 #include <glib.h>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <span>
 
 #include "opk/FrameResults.h"
@@ -40,10 +41,15 @@ class FrameResultsPacket {
     // Keep this FrameResultsPacket alive while using the view.
     [[nodiscard]] std::span<const std::uint8_t> view() const;
 
+    [[nodiscard]] std::optional<std::uint64_t> frameId() const noexcept {
+        return m_frameId;
+    }
+
   private:
     mutable std::shared_ptr<const open_perception_kit::FrameResults> m_results;
     mutable std::once_flag m_once;
     mutable std::shared_ptr<GBytes> m_bytes;
+    std::optional<std::uint64_t> m_frameId;
 };
 
 } // namespace opk

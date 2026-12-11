@@ -14,7 +14,7 @@ specific language governing permissions and limitations under the License.
 
 # Rust SDK
 
-> SDK 1.3.0. The authoritative, version-matched reference and example packet
+> SDK 1.5.0. The authoritative, version-matched reference and example packet
 > are included in `docs/` beside this README.
 > Website links below describe the current published documentation and may differ from this package.
 

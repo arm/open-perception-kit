@@ -59,7 +59,7 @@ the SDK and descriptor schemas:
   copied from the released source, including Model v2 and OpChain v3.
 
 The descriptor schemas are direct OPK package content, separate from the SDK
-ZIP. The archive includes the PythonScript type stub and generated Python SDK
+ZIP. The archive includes the detection filter helper `opk_detection_filter.py`, the PythonScript type stub and generated Python SDK
 `pyproject.toml` and `requirements.txt` under `share/opk/python`;
 PythonScript's Python packages are installed in a host environment.
 
@@ -73,10 +73,10 @@ are build inputs and are not exposed by the archive.
 
 OPK packages target Debian Trixie. Install the system GStreamer runtime and
 tools with the Base, Good, and Bad plugin sets, including Nice and the WebRTC
-plugins. GLib, OpenSSL, zlib, Brotli, zstd, libsoup 3, json-glib, the
+plugins. GLib (minimum 2.72), OpenSSL, zlib, Brotli, zstd, libsoup 3, json-glib, the
 C/C++ runtimes, and any required accelerator driver and firmware remain host
 dependencies. The Arm package also requires the system `libusb-1.0` runtime.
-PythonScript OpChains require the Python minor specified in
+PythonScript OpChains and Python detection filters require the Python minor specified in
 `development/ops-python/runtime.json` at the release revision and its matching
 shared library. Provide venv support and GI/GStreamer bindings for that
 interpreter. Debian's `python3-venv` and `python3-gst-1.0` packages supply these

@@ -15,6 +15,16 @@
  * limitations under the License.
  */
 
+const MAX_CONTROL_TEXT_BYTES = 1024 * 1024;
+
+export function encodeControlText(message) {
+    const payload = JSON.stringify(message);
+    if (new Blob([payload]).size > MAX_CONTROL_TEXT_BYTES) {
+        throw new Error('Control requests must fit within 1 MiB. Reduce the parameter values and retry.');
+    }
+    return payload;
+}
+
 export function parseControlMessage(raw) {
     let data;
     try {
@@ -27,6 +37,9 @@ export function parseControlMessage(raw) {
     }
     if (['prompt_capabilities', 'prompt_ack', 'prompt_error', 'prompt_failure'].includes(data.type)) {
         return data.version === 1 ? {kind: 'prompt', data} : null;
+    }
+    if (['list_detection_filters', 'describe_filter_parameters', 'set_detection_filter'].includes(data.type)) {
+        return {kind: 'filter', data};
     }
     if (['model_edit_session', 'control_error'].includes(data.type)) {
         return {kind: 'control', data};

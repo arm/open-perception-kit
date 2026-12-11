@@ -27,6 +27,8 @@ fi
 
 descriptor="${2:?Perception SDK descriptor is required}"
 
+python_minor="${3:?Target Python minor version is required}"
+
 compiler_packages=(
     gcc-aarch64-linux-gnu
     g++-aarch64-linux-gnu
@@ -41,6 +43,7 @@ mkdir -p "${archives_dir}/partial" "${sysroot}"
 ln -sfn usr/lib "${sysroot}/lib"
 apt-get install -y --no-install-recommends --download-only \
     -o "Dir::Cache::archives=${archives_dir}" \
+    "libpython${python_minor}-dev:${architecture}" \
     "libssl-dev:${architecture}" \
     "libfmt-dev:${architecture}" \
     "libfftw3-dev:${architecture}" \

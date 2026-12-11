@@ -56,8 +56,18 @@ markers, not an alternative SDK negotiation mechanism.
 SDK 1.0 replaced the earlier content-derived payload IDs and requires coordinated
 upgrades from pre-1.0 SDKs. There are no legacy typed aliases or automatic packet
 converters. `PitchEstimates` requires SDK 1.1 or later; interpreting `AudioWindows`
-subjects requires SDK 1.2 or later. Older same-major readers may forward these
-unknown payloads but cannot infer their meaning.
+subjects requires SDK 1.2 or later. Applying `FilteredDetections` requires SDK
+1.5 or later. Older readers can still see and process the original boxes. Older
+same-major readers may forward these unknown payloads but cannot infer their meaning.
+
+`FrameIdentity` requires SDK 1.4 or later. It is an additive payload; existing
+payload identities and field meanings are unchanged. Older packets may omit it;
+do not substitute an observation ID or assume a missing frame ID is zero.
+The opkcomm JSON wrapper's `frame_counter` now mirrors the packet's frame ID,
+or is `null` when unavailable, instead of counting publications independently.
+Consumers must allow gaps, repeated delivery of the same frame ID, and restarting
+the sequence for a new stream run. This wrapper behavior change is separate from
+the additive SDK schema change.
 
 ## Forwarding and editing
 
@@ -78,6 +88,9 @@ requested type. Therefore, no typed match means *unavailable or undecodable*, no
 proof that the producer ran and found nothing. Rust exposes per-entry errors through
 `entries()`; the other facades do not provide equivalent public per-entry diagnostics.
 Consumers requiring complete accounting must not infer success from typed counts alone.
+The C++ `count_entries<T>()` method counts all entries carrying a type's ID without
+decoding them, including unreadable blobs. Compare that count with typed access
+when validating singleton payloads such as `FrameIdentity`.
 
 ## Upgrade checklist
 

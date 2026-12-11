@@ -320,6 +320,7 @@ class PackageOpkRuntimeDebTests(unittest.TestCase):
                 ),
                 encoding="utf-8",
             )
+            shutil.copy2(REPO_ROOT / "development/ops-python/opk_detection_filter.py", python_share)
             (python_share / "opk_python_ops.pyi").write_text(
                 "", encoding="utf-8"
             )
@@ -447,6 +448,7 @@ class PackageOpkRuntimeDebTests(unittest.TestCase):
             self.assertTrue(
                 (extracted / "usr/share/opk/python/opk_python_ops.pyi").is_file()
             )
+            self.assertTrue((extracted / "usr/share/opk/python/opk_detection_filter.py").is_file())
             postinst = (control_root / "postinst").read_text(encoding="utf-8")
             self.run_command(["sh", "-n", str(control_root / "postinst")])
             self.assertIn(f"/usr/bin/python{python_minor} -m pip install", postinst)

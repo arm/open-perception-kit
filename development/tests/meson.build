@@ -246,6 +246,7 @@ if python_ops_enabled
     'PYTHONPATH',
     meson.project_source_root() / '../generated/open_perception_kit/python/src',
   )
+  python_script_pipeline_test_env.prepend('PYTHONPATH', meson.project_source_root() / 'ops-python')
   test(
     'image_geometry_pipeline_tests',
     test_python,
@@ -650,26 +651,38 @@ test(
   ],
   depends : [gstopkinfer, qos_delay_op, stdops, opkinferpre],
 )
+adaptive_inference_tests = executable(
+  'adaptive_inference_tests',
+  'adaptive_inference_test.cpp',
+  include_directories : [common_include],
+  dependencies : [gtest_main_dep, gtest_dep, gst_dep],
+)
+test('adaptive_inference_tests', adaptive_inference_tests)
+qos_pipeline_dependencies = [
+  qos_delay_op,
+  gstopkinfer,
+  gstopktracker,
+  gstopkperformance,
+  gstopkosd,
+  opkinferpre,
+]
+qos_pipeline_arguments = [files('qos_pipeline_test.py')]
+foreach plugin : qos_pipeline_dependencies
+  qos_pipeline_arguments += [plugin.full_path()]
+endforeach
 test(
   'qos_pipeline_tests',
   gst_python,
-  args : [
-    files('qos_pipeline_test.py'),
-    qos_delay_op.full_path(),
-    gstopkinfer.full_path(),
-    gstopktracker.full_path(),
-    gstopkperformance.full_path(),
-    gstopkosd.full_path(),
-    opkinferpre.full_path(),
-  ],
-  depends : [
-    gstopkinfer,
-    qos_delay_op,
-    gstopktracker,
-    gstopkperformance,
-    gstopkosd,
-    opkinferpre,
-  ],
+  args : qos_pipeline_arguments,
+  depends : qos_pipeline_dependencies,
+  timeout : 45,
+)
+benchmark(
+  'adaptive_inference_comparison',
+  gst_python,
+  args : qos_pipeline_arguments + ['--compare'],
+  depends : qos_pipeline_dependencies,
+  timeout : 120,
 )
 test(
   'element_properties_tests',
@@ -772,9 +785,10 @@ test(
   'opkcomm_action_pipeline_tests',
   # The devtools venv inherits distro GI and supplies the SDK's FlatBuffers dependency.
   test_python,
-  args : [files('opkcomm_action_pipeline_test.py'), opkcomm.full_path(), gstopkperformance.full_path()],
+  args : [files('opkcomm_action_pipeline_test.py'), qos_delay_op.full_path(),
+          opkcomm.full_path(), gstopkperformance.full_path(), gstopkinfer.full_path()],
   env : python_guest_script_test_env,
-  depends : [opkcomm, gstopkperformance],
+  depends : [qos_delay_op, opkcomm, gstopkperformance, gstopkinfer],
   timeout : 60,
 )
 test('opktracker_matching_tests', opktracker_matching_tests)
@@ -812,7 +826,7 @@ test(
   timeout : 90,
 )
 test('gst_video_buffer_tests', gst_video_buffer_tests)
-foreach endpoint : ['control', 'webrtc', 'runtime-logs', 'runtime-logs-empty']
+foreach endpoint : ['control', 'webrtc', 'runtime-logs', 'runtime-logs-empty', 'filter-targets']
   test(
     'opksink_websocket_json_' + endpoint,
     gst_python,
@@ -822,7 +836,7 @@ foreach endpoint : ['control', 'webrtc', 'runtime-logs', 'runtime-logs-empty']
       endpoint,
       gstopkinfer.full_path(),
       qos_delay_op.full_path(),
-    ],
+    ] + (endpoint == 'filter-targets' ? [gstopktracker] : []),
     depends : [opkinferpre, gstopkinfer, qos_delay_op],
     is_parallel : false,
     timeout : 20,
@@ -1067,9 +1081,10 @@ test('voice_pipeline_output_tests', voice_pipeline_output_tests)
 
 test('opchain_exec_packet', python,
   args: [files('opchain_exec_packet_test.py'), opchain_exec.full_path(), qos_delay_op.full_path(),
-         opk_repository_root / 'data/images/GettyImages-1129703310-thumbnail.jpg'],
+         opk_repository_root / 'data/images/GettyImages-1129703310-thumbnail.jpg',
+         pipeline_exec.full_path()],
   env: python_guest_script_test_env,
-  depends: [opchain_exec, qos_delay_op],
+  depends: [opchain_exec, pipeline_exec, qos_delay_op, gstopkinfer],
 )
 
 test('voice_pipeline_cli', python,

@@ -169,6 +169,14 @@ TrackTracesT
 `PerformanceMeasurementsT` is ignored by comparison because it is diagnostic runtime
 measurements rather than stable model output.
 
+`FrameIdentityT` is singleton transport metadata, not an observation layer. The
+normalized snapshot exposes its exact uint64 `frame_id` as a Python integer, or
+`None` when the root is absent in a legacy packet. Zero is valid. The packet ID
+overrides the compatibility `frame_counter`; without a root, only that legacy
+counter retains the wrapper value. Duplicate identity roots or a root without
+an ID fail comparison. Frame IDs do not participate in semantic comparison
+between runs.
+
 Mask comparison is enabled for all mask families. It requires explicit encoding,
 exact byte length, image space and family-specific semantics; malformed masks
 fail even when both sides contain the same malformed data. Derivation parents
@@ -215,6 +223,13 @@ source-frame pixels and normalized by each result's own source dimensions.
 Missing or invalid spatial descriptions fail comparison rather than falling back
 to a parent rectangle. This intentionally corrects the former normalized/crop
 comparison behaviour in SDK 1.0.
+
+Detection exclusions are compared per filtering member, source producer and payload type.
+Plumber resolves the excluded IDs within each packet and compares which observations
+were excluded, using the usual matching rules for those observations. Reordered or
+overlapping ID lists have the same effect. A missing or ambiguous observation fails
+comparison. An explicit empty exclusion list remains distinguishable from an absent
+record. Policy revision numbers are local to the producing run and can differ.
 
 Embeddings require a non-empty declared space ID, matching dimension and cosine
 metric, finite nonzero vectors and corresponding explicit subjects. Producer/model

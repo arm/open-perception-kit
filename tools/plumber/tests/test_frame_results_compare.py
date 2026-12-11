@@ -15,8 +15,10 @@
 
 from __future__ import annotations
 
+import io
 import sys
 import unittest
+from contextlib import redirect_stdout
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -32,7 +34,9 @@ from plumber.distance_gaze import distance_gaze  # noqa: E402
 from open_perception_kit.fb.open_perception_kit.metadata.BoundingBox import BoundingBoxT  # noqa: E402
 from open_perception_kit.fb.open_perception_kit.metadata.BoxDetection import BoxDetectionT  # noqa: E402
 from open_perception_kit.fb.open_perception_kit.metadata.BoxDetections import BoxDetectionsT  # noqa: E402
+from open_perception_kit.fb.open_perception_kit.metadata.FilteredDetections import FilteredDetectionsT  # noqa: E402
 from open_perception_kit.fb.open_perception_kit.metadata.FrameContext import FrameContextT  # noqa: E402
+from open_perception_kit.fb.open_perception_kit.metadata.FrameIdentity import FrameIdentityT  # noqa: E402
 from open_perception_kit.fb.open_perception_kit.metadata.LayerInfo import LayerInfoT  # noqa: E402
 from open_perception_kit.fb.open_perception_kit.metadata.ProducerInfo import ProducerInfoT  # noqa: E402
 from open_perception_kit.fb.open_perception_kit.metadata.ObjectMeta import ObjectMetaT  # noqa: E402
@@ -147,6 +151,33 @@ def gaze_frame(measurements, subjects=None, tracks=False):
 class FrameResultsCompareTests(unittest.TestCase):
     def setUp(self) -> None:
         self.args = SimpleNamespace(verbose=False)
+
+    def test_verbose_output_uses_packet_identity_without_wrapper_counter(self):
+        results = FrameResults()
+        results.add(FrameIdentityT(frameId=17))
+        frame = FrameResultsFrame(frame_counter=None, ndjson_record={}, frame_results=results)
+        self.args.verbose = True
+        output = io.StringIO()
+        with redirect_stdout(output):
+            ok, message = compare_frame_results_frame(self.args, frame, frame)
+        self.assertTrue(ok, message)
+        self.assertIn("comparing frame: 17 ", output.getvalue())
+        self.assertNotIn("None", output.getvalue())
+
+    def test_frame_identity_does_not_change_semantic_comparison(self):
+        reference = frame_results_frame(frame_results_with_boxes((2, 10, 10, 20, 20)))
+        for ids in ((), (0,), (2**64 - 1,), (None,), (0, 0), (0, 1)):
+            with self.subTest(ids=ids):
+                result = frame_results_with_boxes((2, 10, 10, 20, 20))
+                for frame_id in ids:
+                    result.add(FrameIdentityT(frameId=frame_id))
+                frame = frame_results_frame(FrameResults(result.serialize()))
+                valid = len(ids) < 2 and None not in ids
+                for other in (reference, frame):
+                    ok, message = compare_frame_results_frame(self.args, other, frame)
+                    self.assertEqual(ok, valid, message)
+                if valid:
+                    reference = frame
 
     def test_audio_classifications_compare_windows_without_original_buffers_or_spatial_subjects(self):
         def window(**changes):
@@ -657,6 +688,54 @@ class FrameResultsCompareTests(unittest.TestCase):
             ok, message = compare_frame_results_frame(self.args, duplicate, duplicate)
             self.assertFalse(ok)
             self.assertIn("ambiguous", message)
+
+    def test_compares_detection_exclusions_on_their_source_observations(self):
+        box_type = "open_perception_kit.metadata.BoxDetections"
+
+        def packet(records, ids=(10, 20), source="faces", family=box_type, member="gaze/input", revision=1,
+                   coincident_classes=()):
+            result = frame_results_with_boxes()
+            for producer in ("faces", "people"):
+                # Nearby boxes also pass the distance threshold when paired incorrectly.
+                boxes = box_payload(*[(obj, 0.25 * i, 5, 90, 10) for i, obj in enumerate(ids)])
+                for index, box in enumerate(boxes.detections):
+                    if coincident_classes:
+                        box.box.x = 0
+                        box.classId, box.text = coincident_classes[index]
+                    else:
+                        box.classId = index
+                boxes.layer.producer = ProducerInfoT(instanceId=producer)
+                result.add(boxes)
+            for excluded in records:
+                result.add(FilteredDetectionsT(layer=LayerInfoT(producer=ProducerInfoT(instanceId=member)),
+                                               sourceProducer=source, sourcePayloadType=family,
+                                               filteredObjectIds=excluded, policyRevision=revision))
+            return frame_results_frame(FrameResults(result.serialize()))
+
+        def compare(expected, actual, matches):
+            ok, reason = compare_frame_results_frame(self.args, expected, actual)
+            self.assertEqual(ok, matches, reason)
+
+        filtered = packet([[10]])
+        compare(filtered, filtered, True)
+        same_class = ((1, "face"), (1, "face"))
+        compare(packet([[10]], coincident_classes=same_class),
+                packet([[10]], ids=(20, 10), coincident_classes=same_class), True)
+        for driver, seat in (((0, None), (1, None)), ((None, "driver"), (None, "seat"))):
+            expected = packet([[10]], coincident_classes=(driver, seat))
+            reordered = {"ids": (30, 40), "coincident_classes": (seat, driver)}
+            compare(expected, packet([[40]], **reordered), True)
+            compare(expected, packet([[30]], **reordered), False)
+        compare(filtered, packet([[100]], ids=(100, 200), revision=2), True)
+        compare(packet([[10, 20]]), packet([[20], [10, 20]]), True)
+        compare(filtered, packet([[20]]), False)
+        compare(filtered, packet([[10]], source="people"), False)
+        compare(filtered, packet([[10]], member="tracker/input"), False)
+        compare(packet([[]]), packet([]), False)
+        compare(packet([[]]), packet([[]], source="people"), False)
+        for malformed in (packet([[99]]), packet([[0]]), packet([[10]], ids=(10, 10)),
+                          packet([[10]], family="open_perception_kit.metadata.ObjectTracks")):
+            compare(malformed, malformed, False)
 
     def test_matches_equivalent_frame_results_frames(self) -> None:
         gt_frame = frame_results_frame(frame_results_with_boxes((2, 10.0, 10.0, 20.0, 20.0)))

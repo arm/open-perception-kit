@@ -93,6 +93,12 @@ workflow.
 
 ## Runtime Envelope
 
+The first `opkinfer` in a video stream appends one `FrameIdentity` before active
+and QoS checks. Its sequence starts at zero on element start and is preserved by
+later inference elements. This identifies the carrying buffer, independently of
+per-OpChain observation IDs. Publishers reuse it rather than numbering packets.
+See the [frame identity contract](../public/sdk/results.md#match-metadata-to-a-video-frame).
+
 `FrameResults` can contain multiple independent typed payloads. Producers append
 payloads with the generated `add()` API, and consumers select known payload
 families with `for_each<T>()`. This allows a frame to accumulate results across
@@ -108,6 +114,41 @@ SDK names and major versions before typed interpretation; schema digests describ
 the producer's build but do not determine compatibility. Unknown payload entries
 can be forwarded without typed access. SDK 1.0 uses FlowData v0.7.1 identities;
 producers and consumers must upgrade together from the earlier ID scheme.
+
+### Detection exclusions
+
+A member can filter only the detections it consumes as input. Each box-driven
+inference controller in an `opkinfer` gets candidates from its configured box
+producer. A tracker gets candidates from its configured input producers. A
+callback can read other results in the same frame to inform its decision, but
+can return only keys from its own candidate list.
+
+For example, if a gaze controller uses RetinaFace boxes for its crops, its
+filter can exclude RetinaFace detections. YOLO detections in the same frame
+are outside that filter’s scope. If the controller instead takes its crops
+from YOLO boxes, those detections become its candidates.
+
+The current filter targets individual `BoxDetections` observations. Track
+observations, gaze measurements and custom payloads are not offered as
+candidates by the current receivers. A script can use readable payloads as
+context when selecting its input boxes. Frame-level metadata, timing records
+and the `FilteredDetections` decisions themselves are outside the selection.
+
+For example, showing only the highest-confidence gaze arrow would require a
+selection at the overlay input, after gaze inference has produced its scores.
+The gaze controller's input filter runs before those scores exist. An overlay
+could select a gaze measurement by its own object ID and use its `subject_id`
+to locate the face for drawing. The face would remain available for other uses.
+
+Each `FilteredDetections` entry records the filtering member’s pipeline-qualified
+instance ID as its only decision-producer field, along with
+the active filter revision, the source producer and payload type, and the IDs
+excluded on the current frame. Each receiving box controller and tracker honors
+the union of entries matching both its input producer and its input payload
+type. This keeps an exclusion for one payload family from affecting an object
+with the same numeric ID in another family. The original observations and completed inference
+results remain available through the envelope. An older SDK can forward the
+packet but its consumers need the new selection logic to enforce exclusions.
 
 ## Shared Metadata
 

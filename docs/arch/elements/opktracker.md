@@ -29,6 +29,9 @@ writes to those states. Read-only entries cannot be set.
 | Property | Purpose | Default | Accepted values / Example | Changeable in |
 | --- | --- | --- | --- | --- |
 | `input-producers` | Concrete `BoxDetections` producers to track. | `[]` | JSON array, e.g. `["detector/boxes"]`; empty is unconnected. | NULL/READY |
+| `members-supporting-detection-filter` | Member IDs accepted by `set-detection-filter`. | `["input"]` | String array | Read-only |
+| `filter-script` | Python detection filter loaded before tracking starts. | Unset | Path to a script defining `filter_candidates`. | NULL/READY |
+| `filter-params` | Keyword arguments for the startup detection filter. | `{}` | JSON object, e.g. `{"limit": 1}`. | NULL/READY |
 | `use-embeddings` | Enable ReID embedding-based association. | `false` | `true`, `false`; also requires an embedding producer. | Live |
 | `embedding-space-id` | Select an explicitly declared embedding space. | `""` | Exact space ID; empty requires one unambiguous candidate per subject. | NULL/READY |
 | `embedding-producer-id` | Select one embedding producer instance. | `""` | Exact `ProducerInfo.instance_id`; empty is unconnected. | NULL/READY |
@@ -60,7 +63,12 @@ the nearest representable float.
 
 `input-producers`, `embedding-space-id`, `embedding-producer-id`, and `infer-id` require NULL or READY.
 Their identity/source meaning must stay stable for a tracking history. Returning
-to READY clears that history before the next start. Other writable properties
+to READY clears that history before the next start. The startup filter properties
+also require NULL or READY. The tracker loads the script at start. A successful
+`set-detection-filter` action on member `input` takes precedence for subsequent
+frames, including when an empty script disables filtering. The runtime choice
+survives a restart until the user sets `filter-script` or `filter-params` in
+NULL or READY. The next start then uses the startup script and parameters. Other writable properties
 can change while playing: association thresholds and weights, confirmation/miss
 limits, history durations, Kalman tuning and output flags. `association-mode`
 accepts `iou`, `embedding`, or `hybrid`; an invalid string is rejected with a bus

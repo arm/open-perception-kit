@@ -70,7 +70,7 @@ TEST(TrackingContract, ObservationsPredictionAndHistoryAreExplicitWithoutDisplay
     opk::tracker::Tracker tracker;
     const auto settings = config();
     auto first = observed(1000000);
-    tracker.process(first, settings, 0);
+    ASSERT_TRUE(tracker.process(first, settings, 0));
     const auto initial = onlyTrack(first);
     EXPECT_NE(initial.object->id, initial.source_id.value_or(0));
     EXPECT_EQ(initial.text, "person");
@@ -80,7 +80,7 @@ TEST(TrackingContract, ObservationsPredictionAndHistoryAreExplicitWithoutDisplay
     EXPECT_EQ(initial.sample->time_source, TrackingTimeSource::FallbackDelta);
     EXPECT_EQ(initial.source_frame_index, 1U);
     FrameResults missing;
-    tracker.process(missing, settings, 100);
+    ASSERT_TRUE(tracker.process(missing, settings, 100));
     const auto predicted = onlyTrack(missing);
     EXPECT_EQ(predicted.identity->session_id, initial.identity->session_id);
     EXPECT_EQ(predicted.source_id, initial.source_id);
@@ -100,7 +100,7 @@ TEST(TrackingContract, ObservationsPredictionAndHistoryAreExplicitWithoutDisplay
         EXPECT_EQ(trace.points[1]->sample->state, TrackObservationState::Predicted);
     });
     auto reacquired = observed(1000001, "renamed");
-    tracker.process(reacquired, settings, 200);
+    ASSERT_TRUE(tracker.process(reacquired, settings, 200));
     const auto current = onlyTrack(reacquired);
     EXPECT_EQ(current.identity->track_id, initial.identity->track_id);
     EXPECT_EQ(current.source_frame_index, 3U);
@@ -115,14 +115,14 @@ TEST(TrackingContract, MultipleTrackersAndRestartHaveSeparateIdentityScopes) {
     opk::tracker::Tracker a, b;
     const auto settings = config();
     auto one = observed(1000000), two = observed(1000001);
-    a.process(one, settings, 0);
-    b.process(two, settings, 0);
+    ASSERT_TRUE(a.process(one, settings, 0));
+    ASSERT_TRUE(b.process(two, settings, 0));
     const auto first = onlyTrack(one), second = onlyTrack(two);
     EXPECT_EQ(first.identity->track_id, second.identity->track_id);
     EXPECT_NE(first.identity->session_id, second.identity->session_id);
     a.reset();
     auto restarted = observed(1000002);
-    a.process(restarted, settings, 0);
+    ASSERT_TRUE(a.process(restarted, settings, 0));
     const auto third = onlyTrack(restarted);
     EXPECT_EQ(third.identity->track_id, 1U);
     EXPECT_EQ(third.sample->frame_index, 1U);
@@ -134,9 +134,9 @@ TEST(TrackingContract, PredictionHistoryCanStandAloneWhenPredictedBoxesAreDisabl
     auto settings = config();
     settings.emitPredictedDetections = false;
     auto first = observed(1000000);
-    tracker.process(first, settings, 0);
+    ASSERT_TRUE(tracker.process(first, settings, 0));
     FrameResults prediction;
-    tracker.process(prediction, settings, 100);
+    ASSERT_TRUE(tracker.process(prediction, settings, 100));
     ASSERT_EQ(prediction.count<ObjectTracksT>(), 1U);
     prediction.for_each<ObjectTracksT>(
         [](const auto &payload) { EXPECT_TRUE(payload.tracks.empty()); });
@@ -172,12 +172,12 @@ TEST(TrackingContract, DormantReacquisitionKeepsIdentityAndStartsANewTraceSegmen
         return result;
     };
     auto first = withEmbedding(1000000);
-    tracker.process(first, settings, 0);
+    ASSERT_TRUE(tracker.process(first, settings, 0));
     const auto initial = onlyTrack(first);
     FrameResults gap;
-    tracker.process(gap, settings, 100);
+    ASSERT_TRUE(tracker.process(gap, settings, 100));
     auto next = withEmbedding(1000001);
-    tracker.process(next, settings, 200);
+    ASSERT_TRUE(tracker.process(next, settings, 200));
     const auto restored = onlyTrack(next);
     EXPECT_EQ(restored.identity->session_id, initial.identity->session_id);
     EXPECT_EQ(restored.identity->track_id, initial.identity->track_id);
@@ -215,20 +215,20 @@ TEST(TrackingContract, EmptyUnconfirmedAndExpiredResultsRemainExplicit) {
             [](const auto &payload) { EXPECT_TRUE(payload.traces.empty()); });
     };
     auto empty = emptyInput();
-    tracker.process(empty, settings, 0);
+    ASSERT_TRUE(tracker.process(empty, settings, 0));
     expectEmpty(empty, true);
     auto unconfirmed = observed(1000000);
-    tracker.process(unconfirmed, settings, 100);
+    ASSERT_TRUE(tracker.process(unconfirmed, settings, 100));
     expectEmpty(unconfirmed, true);
     auto confirmed = observed(1000001);
-    tracker.process(confirmed, settings, 200);
+    ASSERT_TRUE(tracker.process(confirmed, settings, 200));
     EXPECT_EQ(onlyTrack(confirmed).sample->state, TrackObservationState::Observed);
     auto expired = emptyInput();
-    tracker.process(expired, settings, 300);
+    ASSERT_TRUE(tracker.process(expired, settings, 300));
     expectEmpty(expired, true);
     settings.emitTrace = false;
     auto disabled = emptyInput();
-    tracker.process(disabled, settings, 400);
+    ASSERT_TRUE(tracker.process(disabled, settings, 400));
     expectEmpty(disabled, false);
 }
 
@@ -239,10 +239,10 @@ TEST(TrackingContract, TraceRetentionUsesElapsedTimeEvenWithForcedKalmanFallback
     settings.kalmanDtForceFallback = true;
     for (uint64_t time = 0; time <= 900; time += 100) {
         auto frame = observed(1000000 + time);
-        tracker.process(frame, settings, time);
+        ASSERT_TRUE(tracker.process(frame, settings, time));
     }
     auto latest = observed(2000000);
-    tracker.process(latest, settings, 1200);
+    ASSERT_TRUE(tracker.process(latest, settings, 1200));
     ASSERT_EQ(latest.count<TrackTracesT>(), 1U);
     latest.for_each<TrackTracesT>([](const auto &payload) {
         ASSERT_EQ(payload.traces.size(), 1U);
@@ -254,14 +254,14 @@ TEST(TrackingContract, TraceRetentionUsesElapsedTimeEvenWithForcedKalmanFallback
         EXPECT_EQ(trace.points.back()->sample->time_source, TrackingTimeSource::MediaDelta);
     });
     auto missingTime = observed(2000001);
-    tracker.process(missingTime, settings, std::nullopt);
+    ASSERT_TRUE(tracker.process(missingTime, settings, std::nullopt));
     EXPECT_EQ(onlyTrack(missingTime).sample->time_source, TrackingTimeSource::FallbackDelta);
 }
 
 TEST(TrackingContract, InvalidSourceRelationsAndUnorderedTracesAreNotInterpreted) {
     opk::tracker::Tracker tracker;
     auto frame = observed(1000000);
-    tracker.process(frame, config(), 0);
+    ASSERT_TRUE(tracker.process(frame, config(), 0));
     auto value = onlyTrack(frame);
     value.source_frame_index = 2;
     EXPECT_FALSE(opk::tracking::validTrack(value));

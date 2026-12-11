@@ -98,7 +98,7 @@ tar -C "${REPO_ROOT}/config" -cf - \
     --exclude=pipelines/yoloe-v8s-onnx.json \
     --exclude=models/yoloe-v8s-onnx \
     --exclude=pipelines/.last_selected_pipeline_id \
-    models opchains schemas pipelines | tar -C "${content_root}/config" -xf -
+    models opchains schemas pipelines filters | tar -C "${content_root}/config" -xf -
 cp -a "${REPO_ROOT}/data/images" "${content_root}/data/images"
 cp -a "${REPO_ROOT}/data/videos" "${content_root}/data/videos"
 

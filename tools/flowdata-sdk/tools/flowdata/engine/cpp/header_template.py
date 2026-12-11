@@ -417,6 +417,25 @@ public:
         add_keyed_blob_entry(key.value(), std::move(blob));
     }}
 
+    // Count matching entries without decoding, including malformed payload blobs.
+    template <native_payload T>
+    [[nodiscard]] std::size_t count_entries() const {{
+        using native_type = std::remove_cvref_t<T>;
+        using traits = __SDK_NAME__::detail::native_traits<native_type>;
+        std::scoped_lock lock(mutex());
+        if (!valid_) {{
+            return 0;
+        }}
+
+        std::size_t matches = 0;
+        for (const auto& entry : payloads_) {{
+            if (entry && entry->id == traits::id) {{
+                ++matches;
+            }}
+        }}
+        return matches;
+    }}
+
     template <native_payload T>
     [[nodiscard]] std::size_t count() const {{
         using native_type = std::remove_cvref_t<T>;
@@ -474,8 +493,8 @@ public:
         return external_ref_at(key, index);
     }}
 
-    template <native_payload T, typename Fn>
-    void for_each(Fn&& fn) const {{
+    template <native_payload T>
+    [[nodiscard]] auto payload_refs() const {{
         using native_type = std::remove_cvref_t<T>;
         using traits = __SDK_NAME__::detail::native_traits<native_type>;
         std::vector<payload_ref<native_type>> refs;
@@ -483,7 +502,6 @@ public:
         {{
             std::scoped_lock lock(mutex());
             if (valid_) {{
-                refs.reserve(payloads_.size());
                 for (const auto& entry : payloads_) {{
                     if (!entry || entry->id != traits::id) {{
                         continue;
@@ -496,7 +514,12 @@ public:
             }}
         }}
 
-        for (const auto& ref : refs) {{
+        return refs;
+    }}
+
+    template <native_payload T, typename Fn>
+    void for_each(Fn&& fn) const {{
+        for (const auto& ref : payload_refs<T>()) {{
             fn(ref.value());
         }}
     }}

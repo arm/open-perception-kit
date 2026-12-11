@@ -35,6 +35,7 @@
 
 #include "Log.h"
 #include "ctrl_ws.h"
+#include "detection_filter_editor.h"
 #include "gst/PipelineControl.h"
 #include "gst/Tools.h"
 #include "model_manager.h"
@@ -174,6 +175,8 @@ json serializeModel(const Model &model, const std::string &groupId, const bool c
         if (stageId && *stageId) {
             result["stageId"] = stageId;
         }
+        g_autofree gchar *path = gst_object_get_path_string(GST_OBJECT(model.getElement().get()));
+        result["elementPath"] = path;
         result["opchainPath"] = model.getOpChainPath();
         result["modelGroup"] = groupId;
         result["connected"] = connected;
@@ -410,6 +413,31 @@ void CtrlWebSocket::execute_command(const BrowserSessionId &browserSessionId, co
             rejection = "Save or discard pipeline edits first.";
         }
     }
+    if (type == detection_filter_editor::listCommand ||
+        type == detection_filter_editor::describeCommand ||
+        type == detection_filter_editor::setDetectionFilterCommand) {
+        json reply{{"type", type}};
+        try {
+            if (!rejection.empty()) {
+                throw std::runtime_error(rejection);
+            }
+            g_autoptr(GstElement) pipeline = gst::Tools::topPipeline(GST_ELEMENT(self_));
+            if (!pipeline) {
+                throw std::runtime_error("Pipeline unavailable");
+            }
+            if (type == detection_filter_editor::listCommand) {
+                reply.update(detection_filter_editor::scriptChoices());
+            } else if (type == detection_filter_editor::describeCommand) {
+                reply.update(detection_filter_editor::describeParameters(message));
+            } else {
+                reply.update(detection_filter_editor::setDetectionFilter(pipeline, message));
+            }
+        } catch (const std::exception &error) {
+            reply["error"] = error.what();
+        }
+        send_to(browserSessionId, reply);
+        return;
+    }
     if (!rejection.empty()) {
         send_to(browserSessionId, {{"type", kControlError}, {"error", rejection}});
         return;
@@ -559,12 +587,33 @@ CtrlSockerError CtrlWebSocket::setup() {
     return CtrlSockerError::OK;
 }
 
+namespace {
+void invalidateFilterTargets(GstOpkSink *sink) {
+    sink->private_data->filterTargetsChanged = true;
+}
+} // namespace
+
 CtrlSockerError CtrlWebSocket::start() {
     using namespace std::chrono_literals;
 
     if (auto error = setup(); error != CtrlSockerError::OK) {
         return error;
     }
+    g_autoptr(GstElement) pipeline = gst::Tools::topPipeline(GST_ELEMENT(self_));
+    if (pipeline) {
+        graphSignals = {g_signal_group_new(GST_TYPE_BIN), g_object_unref};
+        for (const auto *signal : {"deep-element-added",
+                                   "deep-element-removed",
+                                   "deep-notify::members-supporting-detection-filter"}) {
+            g_signal_group_connect_object(graphSignals.get(),
+                                          signal,
+                                          G_CALLBACK(invalidateFilterTargets),
+                                          self_,
+                                          G_CONNECT_SWAPPED);
+        }
+        g_signal_group_set_target(graphSignals.get(), pipeline);
+    }
+    self_->private_data->filterTargetsChanged = true;
     opk::log::debug("WebSocket++ server listening on port {}", self_->ctrl_port);
 
     ws_server_thread = std::thread(&ws_server::run, ws);
@@ -600,6 +649,7 @@ CtrlSockerError CtrlWebSocket::stop() {
     }
 
     prompt_queue.reset();
+    graphSignals.reset();
     command_queue.reset();
     report_timer.reset();
     std::scoped_lock lock(browserSessionsMutex);
@@ -788,7 +838,10 @@ void CtrlWebSocket::on_message(const BrowserSessionId &browserSessionId,
                     "The prompt session changed; refresh the model controls");
             }
             enqueue_prompt(session->second, std::move(command), msg, packetOffset);
-        } else if (type == kModelEditSession || command_handlers.contains(type)) {
+        } else if (type == kModelEditSession || type == detection_filter_editor::listCommand ||
+                   type == detection_filter_editor::describeCommand ||
+                   type == detection_filter_editor::setDetectionFilterCommand ||
+                   command_handlers.contains(type)) {
             enqueue_command(browserSessionId, command);
         }
     } catch (const json::exception &) {
@@ -824,6 +877,22 @@ void CtrlWebSocket::report() {
     rep["pipeline_state"] = self_->private_data->pipeline_state_reporter->report();
     const auto &manager = self_->private_data->modelManager;
     const auto snapshot = manager->getModelGroups();
+    const auto &state = rep["pipeline_state"]["state"];
+    if (state == "PLAYING" || state == "PAUSED") {
+        auto &targetsChanged = self_->private_data->filterTargetsChanged;
+        if (targetsChanged.exchange(false)) {
+            g_autoptr(GstElement) pipeline = gst::Tools::topPipeline(GST_ELEMENT(self_));
+            try {
+                cachedFilterTargets = pipeline
+                                          ? detection_filter_editor::inputFilterTargets(pipeline)
+                                          : json::array();
+            } catch (const std::runtime_error &) {
+                targetsChanged = true;
+                return;
+            }
+        }
+        rep["inputFilterTargets"] = cachedFilterTargets;
+    }
     rep["models"] = serializeModels(snapshot);
     if (auto targets = prompts->inventory()) {
         auto stale = prompts->staleSessions(*targets);

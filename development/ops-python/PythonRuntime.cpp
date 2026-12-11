@@ -105,8 +105,7 @@ void initializeOwnedRuntime() {
 
 void attachToRuntime(const std::vector<std::filesystem::path> &pythonPaths) {
     GILGuard gil;
-    PythonPathTemplate pathTemplate(pythonPaths);
-    PythonPathGuard pathGuard(pathTemplate);
+    const RuntimeImportPaths runtimePaths(pythonPaths);
 
     // A Python host is already initialized, so its built-in table cannot be extended.
     // Register the generated module through its CPython initialization entrypoint.
@@ -160,8 +159,7 @@ void validateInstalledRuntime() {
                                 runtimeRoot.string());
 
     GILGuard gil;
-    PythonPathTemplate pathTemplate({runtimeRoot});
-    PythonPathGuard pathGuard(pathTemplate);
+    const RuntimeImportPaths runtimePaths({runtimeRoot});
     validateInstalledModule("numpy", OPK_EXPECTED_NUMPY_VERSION, runtimeRoot);
     validateInstalledModule("flatbuffers", OPK_EXPECTED_FLATBUFFERS_VERSION, runtimeRoot);
 }
@@ -242,6 +240,34 @@ PyObject *PyObjectPtr::release() noexcept {
 
 PyObjectPtr::operator bool() const noexcept {
     return object != nullptr;
+}
+
+RuntimeImportPaths::RuntimeImportPaths(const std::vector<std::filesystem::path> &directories)
+    : m_searchPath(Py_XNewRef(PySys_GetObject("path"))), m_inserted(PyList_New(0)) {
+    if (!m_searchPath || !PyList_Check(m_searchPath.get()) || !m_inserted)
+        throw PythonBridgeError("Cannot access Python module search path");
+
+    for (const auto &directory : directories) {
+        PyObjectPtr path(PyUnicode_DecodeFSDefault(directory.c_str()));
+        if (!path || PyList_Append(m_inserted.get(), path.get()) < 0)
+            throw PythonBridgeError(formatPythonError());
+    }
+    if (PyList_SetSlice(m_searchPath.get(), 0, 0, m_inserted.get()) < 0)
+        throw PythonBridgeError(formatPythonError());
+}
+
+RuntimeImportPaths::~RuntimeImportPaths() {
+    // Imports can release the GIL. Remove only the entries this scope inserted.
+    for (Py_ssize_t i = 0; i < PyList_GET_SIZE(m_inserted.get()); ++i) {
+        const auto *entry = PyList_GET_ITEM(m_inserted.get(), i);
+        for (Py_ssize_t j = 0; j < PyList_GET_SIZE(m_searchPath.get()); ++j) {
+            if (PyList_GET_ITEM(m_searchPath.get(), j) == entry) {
+                if (PyList_SetSlice(m_searchPath.get(), j, j + 1, nullptr) < 0)
+                    PyErr_Clear();
+                break;
+            }
+        }
+    }
 }
 
 PythonPathTemplate::PythonPathTemplate(const std::vector<std::filesystem::path> &paths) {

@@ -102,13 +102,18 @@ TEST(OutputCapabilities, LocalConnectionsDoNotCollapseSameTypePublishers) {
     chain.add(second);
     chain.add(controller);
     ASSERT_TRUE(chain.bind());
+    EXPECT_EQ(chain.membersSupportingDetectionFilter(), std::vector<std::string>{"crop"});
     const auto boxes = outputCapability<BoxDetectionsT>().payloadType;
     EXPECT_EQ(chain.getProvidedOutputs("infer"),
-              (std::vector<opk::OutputReference>{{boxes, "infer/first"}, {boxes, "infer/second"}}));
+              (std::vector<opk::OutputReference>{
+                  {boxes, "infer/first"},
+                  {boxes, "infer/second"},
+                  {outputCapability<FilteredDetectionsT>().payloadType, "infer/crop"}}));
     EXPECT_TRUE(chain.getRequiredInputs("infer").empty());
     EXPECT_FALSE(chain.validateInputBindings({{"crop", "input", boxes, "other/output"}}));
     source.clear();
     ASSERT_TRUE(consumer->configure(source.set("sourceProducer", "")));
+    EXPECT_EQ(chain.membersSupportingDetectionFilter(), std::vector<std::string>{"crop"});
     EXPECT_EQ(chain.getRequiredInputs("infer"),
               (std::vector<opk::InputBinding>{{"crop", "input", boxes, ""}}));
     const std::vector<opk::InputBinding> binding{{"crop", "input", boxes, "upstream/output"}};
@@ -118,6 +123,9 @@ TEST(OutputCapabilities, LocalConnectionsDoNotCollapseSameTypePublishers) {
     EXPECT_FALSE(chain.validateInputBindings({{"crop", "wrong", boxes, "upstream/output"}}));
     EXPECT_FALSE(chain.validateInputBindings(
         {{"crop", "input", outputCapability<ClassificationsT>().payloadType, "upstream/output"}}));
+    source.clear();
+    ASSERT_TRUE(consumer->configure(source));
+    EXPECT_TRUE(chain.membersSupportingDetectionFilter().empty());
 }
 
 TEST(OutputCapabilities, MissingForwardAndIncompatibleLocalConnectionsFail) {

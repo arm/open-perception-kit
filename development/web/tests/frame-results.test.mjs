@@ -22,6 +22,7 @@ import {Builder, ByteBuffer} from 'flatbuffers';
 import {Envelope, OPEN_PERCEPTION_KIT_NAME, OPEN_PERCEPTION_KIT_VERSION, external_key} from '../../../generated/open_perception_kit/ts/dist/open_perception_kit/index.js';
 import {WireEnvelope, WireEnvelopeT} from '../../../generated/open_perception_kit/ts/dist/open_perception_kit/fb/open-perception-kit/internalfb/wire-envelope.js';
 import {BitmapDataT, BoundingBoxT, LayerInfoT, ObjectMetaT, ProducerInfoT} from '../../../generated/open_perception_kit/ts/dist/open_perception_kit/fb/open-perception-kit/metadata.js';
+import {FilteredDetectionsT} from '../../../generated/open_perception_kit/ts/dist/open_perception_kit/fb/open-perception-kit/metadata/filtered-detections.js';
 import {BoxDetectionT} from '../../../generated/open_perception_kit/ts/dist/open_perception_kit/fb/open-perception-kit/metadata/box-detection.js';
 import {BoxDetectionsT} from '../../../generated/open_perception_kit/ts/dist/open_perception_kit/fb/open-perception-kit/metadata/box-detections.js';
 import {ClassificationCandidateT} from '../../../generated/open_perception_kit/ts/dist/open_perception_kit/fb/open-perception-kit/metadata/classification-candidate.js';
@@ -35,6 +36,7 @@ import {PersonPresencesT} from '../../../generated/open_perception_kit/ts/dist/o
 import {PersonPresenceT} from '../../../generated/open_perception_kit/ts/dist/open_perception_kit/fb/open-perception-kit/metadata/person-presence.js';
 import {PersonPresenceResultT} from '../../../generated/open_perception_kit/ts/dist/open_perception_kit/fb/open-perception-kit/metadata/person-presence-result.js';
 import {FrameContextT} from '../../../generated/open_perception_kit/ts/dist/open_perception_kit/fb/open-perception-kit/metadata/frame-context.js';
+import {FrameIdentityT} from '../../../generated/open_perception_kit/ts/dist/open_perception_kit/fb/open-perception-kit/metadata/frame-identity.js';
 import {InstanceSegmentationMaskT} from '../../../generated/open_perception_kit/ts/dist/open_perception_kit/fb/open-perception-kit/metadata/instance-segmentation-mask.js';
 import {InstanceSegmentationMasksT} from '../../../generated/open_perception_kit/ts/dist/open_perception_kit/fb/open-perception-kit/metadata/instance-segmentation-masks.js';
 import {AudioFrameContextT} from '../../../generated/open_perception_kit/ts/dist/open_perception_kit/fb/open-perception-kit/metadata/audio-frame-context.js';
@@ -91,6 +93,57 @@ function layer() {
         new ProducerInfoT('infer/parser', 'opk-std-ops/GenericPostprocess', 'FixtureParser'),
     );
 }
+
+test('frame identity roundtrips exact uint64 without becoming an observation layer', () => {
+    for (const frameId of [0n, 9007199254740993n, 18446744073709551615n]) {
+        const envelope = new Envelope();
+        envelope.add(new FrameIdentityT(1, 0, frameId));
+        envelope.add(new BoxDetectionsT(1, 0, layer(), []));
+        const decoded = decodeFrameResultsMessage({frame_counter: 42,
+            frame_results_encoding: FRAME_RESULTS_ENCODING,
+            frame_results_packet_b64: Buffer.from(envelope.serialize()).toString('base64')});
+        assert.equal(decoded.frame_results.frame_id, frameId.toString());
+        assert.equal(decoded.frame_counter, frameId === 0n ? 0 : undefined);
+        assert.deepEqual(decoded.frame_results.layers.map(item => item.payloadType), ['BoxDetections']);
+        assert.equal(decoded.frame_results.unsupportedPayloadCount, 0);
+    }
+});
+
+test('absent frame identity is unavailable, not zero or the legacy wrapper counter', () => {
+    for (const frameCounter of [undefined, null, 0, 42]) {
+        const decoded = decodeFrameResultsMessage({frame_counter: frameCounter,
+            frame_results_encoding: FRAME_RESULTS_ENCODING,
+            frame_results_packet_b64: encodedFixture()});
+        assert.equal(decoded.frame_results.frame_id, null);
+        assert.equal(decoded.frame_counter, frameCounter ?? undefined);
+        assert.equal(decoded.frame_results.unsupportedPayloadCount, 0);
+    }
+});
+
+test('duplicate frame identities and present roots without an ID reject the packet', () => {
+    for (const ids of [[0n, 0n], [0n, 1n], [null], [0n, null], [null, 0n]]) {
+        const envelope = new Envelope();
+        for (const frameId of ids) envelope.add(new FrameIdentityT(1, 0, frameId));
+        assert.throws(() => decodeFrameResultsMessage({frame_counter: 42,
+            frame_results_encoding: FRAME_RESULTS_ENCODING,
+            frame_results_packet_b64: Buffer.from(envelope.serialize()).toString('base64')}),
+        FrameResultsDecodeError);
+    }
+});
+
+test('malformed frame identity cannot hide a root or a duplicate behind typed iteration', () => {
+    for (const count of [1, 2]) {
+        const envelope = new Envelope();
+        for (let index = 0; index < count; index++) envelope.add(new FrameIdentityT(1, 0, 0n));
+        const wire = WireEnvelope.getRootAsWireEnvelope(new ByteBuffer(envelope.serialize())).unpack();
+        wire.payloads[0].blob = [0, 0, 0, 0];
+        const builder = new Builder(1024);
+        WireEnvelope.finishWireEnvelopeBuffer(builder, wire.pack(builder));
+        assert.throws(() => decodeFrameResultsMessage({frame_results_encoding: FRAME_RESULTS_ENCODING,
+            frame_results_packet_b64: Buffer.from(builder.asUint8Array()).toString('base64')}),
+        FrameResultsDecodeError);
+    }
+});
 
 test('performance wire producers remain distinct in live and saved overlay selections', () => {
     const publisher = (id, fps, component = 'opkperformance') => new PerformanceMeasurementsT(
@@ -331,6 +384,28 @@ test('decodes typed FrameResults into the established WebUI view model', () => {
     assert.equal(gaze.detections[0].data.parentUuid, '999');
     assert.equal(findVideoFrame(decoded.frame_results).originalHeight, 480);
     assert.equal(indexFrame(decoded.frame_results).objects.get('20')[0].data.text, 'face');
+
+    const packet = new Envelope(Buffer.from(encodedFixture(), 'base64'));
+    packet.add(new FrameIdentityT(1, 0, 0n));
+    packet.add(new FilteredDetectionsT(1, 0, null, 'infer/parser',
+        'open_perception_kit.metadata.BoxDetections', [20n], 1n));
+    const sharedId = 20n;
+    packet.add(new AudioWindowsT(1, 0, layer(), [Object.assign(new AudioWindowT(), {object: new ObjectMetaT(sharedId)})]));
+    packet.add(new ClassificationsT(1, 0, layer(), [Object.assign(new ClassificationT(), {subjectId: sharedId})]));
+    const filtered = decodeFrameResultsMessage({
+        frame_results_encoding: FRAME_RESULTS_ENCODING,
+        frame_results_packet_b64: Buffer.from(packet.serialize()).toString('base64'),
+    }).frame_results;
+    assert.equal(filtered.frame_id, '0');
+    assert.equal(filtered.unsupportedPayloadCount, decoded.frame_results.unsupportedPayloadCount);
+    const hidden = indexFrame(filtered);
+    const visible = indexFrame(filtered, true);
+    assert.equal(hidden.byPayload.get('BoxDetections')[0].items.length, 0);
+    assert.equal(hidden.byPayload.get('GazeMeasurements')[0].items.length, 0);
+    assert.equal(hidden.byPayload.get('Classifications')[0].items.length, 1);
+    assert.equal(visible.byPayload.get('Classifications')[0].items[0].data.excluded, undefined);
+    assert.equal(visible.byPayload.get('BoxDetections')[0].items[0].data.excluded, true);
+    assert.equal(visible.byPayload.get('GazeMeasurements')[0].items[0].data.subjectUuid, '20');
 });
 
 test('classifications resolve independent audio subjects without coupling candidate validation', () => {
@@ -868,6 +943,16 @@ test('OCR projects normalized ROI subjects without parent frames and preserves a
     assert.deepEqual(resolved.regions[0].box, {x: 150, y: 62.5, width: 100, height: 50});
     assert.equal(resolved.regions[0].text, 'ROI 東京');
     assert.equal(resolved.regions[0].recognitionScore, null);
+    envelope.add(new AudioWindowsT(1, 0, layer(), [
+        Object.assign(new AudioWindowT(), {object: new ObjectMetaT(subject)}),
+    ]));
+    envelope.add(new FilteredDetectionsT(1, 0, null, 'infer/parser',
+        'open_perception_kit.metadata.BoxDetections', [subject], 1n));
+    const collision = decodeFrameResultsMessage({frame_results_encoding: FRAME_RESULTS_ENCODING,
+        frame_results_packet_b64: Buffer.from(envelope.serialize()).toString('base64')}).frame_results;
+    const ambiguous = resolveOverlay(indexFrame(collision), createOverlay('ocr', outputSource(reader)));
+    assert.equal(ambiguous.state, 'ambiguous');
+    assert.deepEqual(ambiguous.regions, []);
 });
 
 test('audio roots preserve unavailable values, zero PTS and false decisions without role guessing', () => {

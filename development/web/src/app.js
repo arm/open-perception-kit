@@ -18,6 +18,7 @@
 import './webrtc.js';
 import {ctrlSendPrompt} from './ctrlws.js';
 import {modelsManager} from './models.js';
+import './detection-filters.js';
 import './video-controls.js';
 import './audio.js';
 import './microphone.js';

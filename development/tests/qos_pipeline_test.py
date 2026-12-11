@@ -18,9 +18,14 @@
 
 from __future__ import annotations
 
+from bisect import bisect_left
+import csv
 import ctypes
 import gc
+from itertools import groupby
+import json
 from pathlib import Path
+import queue
 import sys
 import tempfile
 import threading
@@ -37,7 +42,10 @@ from pipeline_test_utils import (
 # Meson passes the test-only Delay Op first. OpChain loads that shared module through
 # its plugin ABI; it is not a GStreamer plugin and must not be given to load_file().
 DELAY_OP_PATH = Path(sys.argv[1]).resolve()
-GST_PLUGIN_PATHS = [Path(argument).resolve() for argument in sys.argv[2:]]
+COMPARE = "--compare" in sys.argv[2:]
+GST_PLUGIN_PATHS = [
+    Path(argument).resolve() for argument in sys.argv[2:] if argument != "--compare"
+]
 
 
 class DelayOpController:
@@ -53,6 +61,8 @@ class DelayOpController:
             ctypes.c_uint64
         ]
         self._library.opk_test_qos_delay_set_milliseconds.restype = ctypes.c_bool
+        self._library.opk_test_qos_delay_completed_executions.argtypes = [ctypes.c_void_p]
+        self._library.opk_test_qos_delay_completed_executions.restype = ctypes.c_uint64
         self._library.opk_test_qos_delay_block_next_process.argtypes = [
             ctypes.c_void_p
         ]
@@ -86,6 +96,9 @@ class DelayOpController:
             self.handle, milliseconds
         ):
             raise AssertionError("Delay Op instance is not available")
+
+    def completed_executions(self) -> int:
+        return self._library.opk_test_qos_delay_completed_executions(self.handle)
 
     def block_next_process(self) -> None:
         if not self._library.opk_test_qos_delay_block_next_process(
@@ -201,9 +214,7 @@ class EventFlowMonitor:
     def wait_for_qos_event(self, timeout_seconds: float = 1.0) -> bool:
         return self._qos_event_received.wait(timeout_seconds)
 
-    def push_buffer(self, pts: int) -> None:
-        self._buffer_forwarded.clear()
-        self.infer_has_frame_results_meta = False
+    def enqueue_buffer(self, pts: int) -> None:
         buffer = self._gst.Buffer.new_allocate(None, 16 * 16 * 4, None)
         buffer.pts = pts
         buffer.duration = self._gst.SECOND // 30
@@ -212,15 +223,23 @@ class EventFlowMonitor:
             != self._gst.FlowReturn.OK
         ):
             raise AssertionError("appsrc did not accept the video frame")
+
+    def push_buffer(self, pts: int) -> None:
+        self._buffer_forwarded.clear()
+        self.infer_has_frame_results_meta = False
+        self.enqueue_buffer(pts)
         if not self._buffer_forwarded.wait(1):
             raise AssertionError("opkinfer did not forward the video frame")
 
 
 class QosPipelineTest(unittest.TestCase):
     OPKSINK_TESTS = {
+        "test_adaptive_defaults_and_live_mode_switch",
         "test_qos_is_disabled_by_default",
         "test_enabling_opksink_uses_only_drain_native_qos",
         "test_opksink_feedback_reaches_opkinfer",
+        "test_sink_publishes_completed_input_windows",
+        "test_sink_feedback_reaches_inference_during_stall",
     }
 
     @classmethod
@@ -355,6 +374,10 @@ class QosPipelineTest(unittest.TestCase):
         self.elements["infer"].set_property("qos-enabled", False)
         self.elements["infer"].set_property("qos-enabled", True)
 
+    def push_gap(self, pts: int) -> None:
+        source_pad = self.elements["source"].get_static_pad("src")
+        self.assertTrue(source_pad.push_event(self.Gst.Event.new_gap(pts, self.frame_duration)))
+
     def push_qos_event(
         self, lateness: int, timestamp: int, proportion: float = 0.75
     ) -> None:
@@ -402,6 +425,285 @@ class QosPipelineTest(unittest.TestCase):
         self.assertFalse(self.elements["drain_fakesink"].get_property("sync"))
         self.assertFalse(self.elements["drain_fakesink"].get_property("qos"))
         self.assertTrue(self.elements["vconv"].get_property("qos"))
+
+    def observe_inference_stride(self) -> queue.Queue[int]:
+        changes: queue.Queue[int] = queue.Queue()
+        self.elements["infer"].connect(
+            "notify::current-inference-n",
+            lambda element, _property: changes.put(element.get_property("current-inference-n")),
+        )
+        return changes
+
+    def test_adaptive_defaults_and_live_mode_switch(self) -> None:
+        infer = self.elements["infer"]
+        self.assertFalse(infer.get_property("adaptive-enabled"))
+        self.assertEqual(infer.get_property("target-fps"), 24.0)
+        self.assertEqual(infer.get_property("max-inference-n"), 8)
+        self.assertEqual(infer.get_property("manual-inference-n"), 0)
+        self.assertEqual(infer.get_property("current-inference-n"), 1)
+        infer.set_property("target-fps", 0.0)
+        self.assertEqual(infer.get_property("target-fps"), 24.0)
+
+        self.enable_controlled_inference_qos()
+        self.start_pipeline()
+        received: queue.Queue[tuple[int, bool]] = queue.Queue()
+
+        def observe_sink_buffer(_pad: Any, info: Any) -> Any:
+            buffer = info.get_buffer()
+            api = self.GObject.type_from_name("com_arm_opk_meta_FrameResultsAPI_v2")
+            received.put((buffer.pts, buffer.get_meta(api) is not None))
+            return self.Gst.PadProbeReturn.OK
+
+        sink_pad = self.elements["output"].get_static_pad("sink")
+        probe = sink_pad.add_probe(self.Gst.PadProbeType.BUFFER, observe_sink_buffer)
+        self.addCleanup(sink_pad.remove_probe, probe)
+
+        def push_buffer(pts: int) -> None:
+            self.flow_monitor.push_buffer(pts)
+            self.assertEqual(received.get(timeout=1), (pts, True))
+
+        self.establish_segment()
+        self.assertEqual(received.get(timeout=1), (0, True))
+        stride_changes = self.observe_inference_stride()
+        infer.set_property("adaptive-enabled", True)
+        self.assertTrue(infer.get_property("adaptive-enabled"))
+        self.delay_op.set_delay(50)  # Exceeds the negotiated 30 FPS frame budget.
+        pts = self.Gst.SECOND
+        self.push_qos_event(self.Gst.SECOND, pts)
+        before = self.delay_op.completed_executions()
+        for count in (1, 2, 3):
+            push_buffer(pts)
+            self.assertEqual(self.delay_op.completed_executions() - before, count)
+            pts += self.frame_duration
+        self.assert_no_qos_message("adaptive mode applied short-term QoS skipping")
+
+        infer.set_property("manual-inference-n", 3)
+        self.assertEqual(infer.get_property("current-inference-n"), 3)
+        infer.set_property("manual-inference-n", 3)
+        before = self.delay_op.completed_executions()
+        for count in (1, 1, 1, 2, 2, 2, 3):
+            push_buffer(pts)
+            self.assertEqual(self.delay_op.completed_executions() - before, count)
+            pts += self.frame_duration
+
+        infer.set_property("manual-inference-n", 0)
+        self.assertEqual(infer.get_property("current-inference-n"), 1)
+        before = self.delay_op.completed_executions()
+        push_buffer(pts)
+        self.assertEqual(self.delay_op.completed_executions() - before, 1)
+        pts += self.frame_duration
+
+        infer.set_property("manual-inference-n", 3)
+        infer.set_property("adaptive-enabled", False)
+        self.assertEqual(infer.get_property("current-inference-n"), 1)
+        for stride in (3, 1, 3, 1):
+            self.assertEqual(stride_changes.get_nowait(), stride)
+        self.assertTrue(stride_changes.empty())
+        self.delay_op.set_delay(0)
+        self.push_qos_event(self.frame_duration, pts)
+        push_buffer(pts)
+        self.pop_qos_message("disabling adaptive mode did not restore short-term QoS")
+        self.assertEqual(self.delay_op.completed_executions() - before, 1)
+        for offset in (2, 3):
+            push_buffer(pts + offset * self.frame_duration)
+        self.assertEqual(self.delay_op.completed_executions() - before, 3)
+
+    def test_gap_preserves_manual_inference_cadence(self) -> None:
+        self.start_pipeline()
+        self.establish_segment()
+        infer = self.elements["infer"]
+        infer.set_property("adaptive-enabled", True)
+        infer.set_property("manual-inference-n", 3)
+        before = self.delay_op.completed_executions()
+
+        for frame_index, count in ((1, 1), (2, 1), (4, 1), (5, 2)):
+            if frame_index == 4:
+                self.push_gap(3 * self.frame_duration)
+            self.flow_monitor.push_buffer(frame_index * self.frame_duration)
+            self.assertEqual(self.delay_op.completed_executions() - before, count)
+
+    def test_rejected_seek_preserves_manual_inference_cadence(self) -> None:
+        self.start_pipeline()
+        self.establish_segment()
+        infer = self.elements["infer"]
+        infer.set_property("adaptive-enabled", True)
+        infer.set_property("manual-inference-n", 3)
+        before = self.delay_op.completed_executions()
+
+        for frame_index, count in ((1, 1), (2, 1), (3, 1), (4, 2)):
+            if frame_index == 3:
+                self.assertFalse(
+                    self.pipeline.seek_simple(
+                        self.Gst.Format.TIME, self.Gst.SeekFlags.FLUSH, self.Gst.SECOND
+                    )
+                )
+            self.flow_monitor.push_buffer(frame_index * self.frame_duration)
+            self.assertEqual(self.delay_op.completed_executions() - before, count)
+
+    def observe_sink_windows(self) -> queue.Queue[tuple[int, int, int]]:
+        samples: queue.Queue[tuple[int, int, int]] = queue.Queue()
+
+        def observe(_pad: Any, info: Any) -> Any:
+            event = info.get_event()
+            if event is not None and event.has_name("opk-video-input-fps"):
+                sample = event.get_structure()
+                samples.put(
+                    (
+                        sample.get_value("buffer-count"),
+                        sample.get_value("window-start"),
+                        sample.get_value("window-end"),
+                    )
+                )
+            return self.Gst.PadProbeReturn.OK
+
+        pad = self.elements["infer"].get_static_pad("src")
+        probe = pad.add_probe(self.Gst.PadProbeType.EVENT_UPSTREAM, observe)
+        self.addCleanup(pad.remove_probe, probe)
+        return samples
+
+    def observe_sink_buffers(self) -> queue.Queue[int]:
+        buffers: queue.Queue[int] = queue.Queue()
+
+        def observe(_pad: Any, info: Any) -> Any:
+            buffers.put(info.get_buffer().pts)
+            return self.Gst.PadProbeReturn.OK
+
+        pad = self.elements["output"].get_static_pad("sink")
+        probe = pad.add_probe(self.Gst.PadProbeType.BUFFER, observe)
+        self.addCleanup(pad.remove_probe, probe)
+        return buffers
+
+    def expect_sink_window(
+        self, samples: queue.Queue[tuple[int, int, int]], expected_count: int
+    ) -> tuple[int, int]:
+        count, start, end = samples.get(timeout=1.8)
+        self.assertEqual(count, expected_count)
+        self.assertEqual(end - start, self.Gst.SECOND)
+        self.assertLessEqual(end, self.Gst.util_get_timestamp())
+        return start, end
+
+    def test_sink_publishes_completed_input_windows(self) -> None:
+        output = self.elements["output"]
+        output.set_property("qos-enabled", True)
+        self.elements["vconv"].set_property("qos", False)
+        samples = self.observe_sink_windows()
+        buffers = self.observe_sink_buffers()
+        self.start_pipeline()
+
+        self.expect_sink_window(samples, 0)
+        for pts in (0, self.frame_duration):
+            self.flow_monitor.push_buffer(pts)
+            self.assertEqual(buffers.get(timeout=1), pts)
+        _, positive_end = self.expect_sink_window(samples, 2)
+        zero_start, _ = self.expect_sink_window(samples, 0)
+        self.assertEqual(zero_start, positive_end)
+
+        self.assertNotEqual(
+            self.pipeline.set_state(self.Gst.State.PAUSED),
+            self.Gst.StateChangeReturn.FAILURE,
+        )
+        self.assertEqual(self.pipeline.get_state(self.Gst.SECOND)[1], self.Gst.State.PAUSED)
+        with self.assertRaises(queue.Empty):
+            samples.get(timeout=1.15)
+        resumed_at = self.Gst.util_get_timestamp()
+        self.start_pipeline()
+        resumed_start, _ = self.expect_sink_window(samples, 0)
+        self.assertGreaterEqual(resumed_start, resumed_at)
+
+        source_pad = self.elements["source"].get_static_pad("src")
+        self.assertTrue(source_pad.push_event(self.Gst.Event.new_flush_start()))
+        with self.assertRaises(queue.Empty):
+            samples.get(timeout=1.15)
+        flush_stopped_at = self.Gst.util_get_timestamp()
+        self.assertTrue(source_pad.push_event(self.Gst.Event.new_flush_stop(False)))
+        flush_restart, _ = self.expect_sink_window(samples, 0)
+        self.assertGreaterEqual(flush_restart, flush_stopped_at)
+
+        output.set_property("qos-enabled", False)
+        with self.assertRaises(queue.Empty):
+            samples.get(timeout=1.15)
+        enabled_at = self.Gst.util_get_timestamp()
+        output.set_property("qos-enabled", True)
+        qos_restart, _ = self.expect_sink_window(samples, 0)
+        self.assertGreaterEqual(qos_restart, enabled_at)
+
+        self.assertTrue(source_pad.push_event(self.Gst.Event.new_eos()))
+        with self.assertRaises(queue.Empty):
+            samples.get(timeout=2.15)
+        self.assertEqual(self.pipeline.get_state(0)[1], self.Gst.State.PLAYING)
+
+        self.assertTrue(source_pad.push_event(self.Gst.Event.new_flush_start()))
+        replay_started_at = self.Gst.util_get_timestamp()
+        self.assertTrue(source_pad.push_event(self.Gst.Event.new_flush_stop(False)))
+        segment = self.Gst.Segment()
+        segment.init(self.Gst.Format.TIME)
+        self.assertTrue(source_pad.push_event(self.Gst.Event.new_segment(segment)))
+        self.flow_monitor.push_buffer(0)
+        self.assertEqual(buffers.get(timeout=1), 0)
+        replay_start, _ = self.expect_sink_window(samples, 1)
+        self.assertGreaterEqual(replay_start, replay_started_at)
+
+    def test_sink_feedback_reaches_inference_during_stall(self) -> None:
+        infer = self.elements["infer"]
+        infer.set_property("adaptive-enabled", True)
+        infer.set_property("max-inference-n", 4)
+        self.elements["output"].set_property("qos-enabled", True)
+        self.elements["vconv"].set_property("qos", False)
+        samples = self.observe_sink_windows()
+        buffers = self.observe_sink_buffers()
+        stride_changes = self.observe_inference_stride()
+        self.start_pipeline()
+
+        previous_end = None
+        for _ in range(3):
+            start, end = self.expect_sink_window(samples, 0)
+            if previous_end is not None:
+                self.assertEqual(start, previous_end)
+            self.assertEqual(infer.get_property("current-inference-n"), 1)
+            previous_end = end
+
+        self.flow_monitor.push_buffer(0)
+        self.assertEqual(buffers.get(timeout=1), 0)
+        _, boundary = self.expect_sink_window(samples, 1)
+        completed = self.delay_op.completed_executions()
+        self.delay_op.set_delay(8500)
+        self.delay_op.block_next_process()
+        self.flow_monitor.enqueue_buffer(self.frame_duration)
+        try:
+            self.assertTrue(self.delay_op.wait_until_blocked())
+        finally:
+            self.delay_op.release_process()
+
+        start, _ = self.expect_sink_window(samples, 0)
+        self.assertEqual(start, boundary)
+        self.assertEqual(self.delay_op.completed_executions(), completed)
+        self.assertTrue(buffers.empty(), "A buffer reached opksink before the stall sample")
+
+        self.flow_monitor.enqueue_buffer(2 * self.frame_duration)
+        self.flow_monitor.enqueue_buffer(3 * self.frame_duration)
+        self.assertEqual(stride_changes.get(timeout=4), 2)
+        self.assertEqual(stride_changes.get(timeout=4), 3)
+        self.assertEqual(self.delay_op.completed_executions(), completed)
+        self.assertTrue(buffers.empty(), "A buffer reached opksink during the stall")
+
+        self.delay_op.set_delay(0)
+        for frame_index in (1, 2, 3):
+            self.assertEqual(buffers.get(timeout=5), frame_index * self.frame_duration)
+
+        learned_stride = infer.get_property("current-inference-n")
+        self.assertGreaterEqual(learned_stride, 3)
+        for stride in range(4, learned_stride + 1):
+            self.assertEqual(stride_changes.get(timeout=1), stride)
+        self.push_gap(4 * self.frame_duration)
+        self.assertEqual(infer.get_property("current-inference-n"), learned_stride)
+        self.assertTrue(stride_changes.empty())
+
+        self.assertNotEqual(
+            self.pipeline.set_state(self.Gst.State.PAUSED),
+            self.Gst.StateChangeReturn.FAILURE,
+        )
+        self.assertEqual(stride_changes.get(timeout=1), 1)
+        self.assertTrue(stride_changes.empty())
 
     def test_enabling_opksink_uses_only_drain_native_qos(self) -> None:
         self.elements["output"].set_property("qos-enabled", True)
@@ -667,6 +969,19 @@ class QosPipelineTest(unittest.TestCase):
         )
         self.assertEqual(message.src.get_name(), "infer")
 
+    def test_gap_clears_pending_legacy_lateness_skip(self) -> None:
+        self.enable_controlled_inference_qos()
+        self.start_pipeline()
+        self.establish_segment()
+        event_timestamp = self.Gst.SECOND
+        self.push_qos_event(3 * self.frame_duration, event_timestamp)
+        before = self.delay_op.completed_executions()
+
+        self.push_gap(event_timestamp + self.frame_duration)
+        self.flow_monitor.push_buffer(event_timestamp + 2 * self.frame_duration)
+        self.assertEqual(self.delay_op.completed_executions() - before, 1)
+        self.assert_no_qos_message("Legacy lateness survived the GAP")
+
     def test_disabling_qos_clears_pending_state(self) -> None:
         self.enable_controlled_inference_qos()
         self.start_pipeline()
@@ -690,5 +1005,271 @@ class QosPipelineTest(unittest.TestCase):
         self.assert_no_qos_message("QoS event survived inference disable and re-enable")
 
 
+def push_comparison_frames(gst: Any, source: Any, stop: threading.Event) -> None:
+    frame_duration = gst.SECOND // 30
+    pixels = bytes(32 * 32 * 4)
+    deadline = time.monotonic_ns()
+    while not stop.is_set():
+        buffer = gst.Buffer.new_wrapped(pixels)
+        buffer.duration = frame_duration
+        if source.emit("push-buffer", buffer) != gst.FlowReturn.OK:
+            return
+        deadline += frame_duration
+        now = time.monotonic_ns()
+        if deadline <= now:
+            deadline += ((now - deadline) // frame_duration + 1) * frame_duration
+        stop.wait((deadline - now) / gst.SECOND)
+
+
+def measure_adaptive_inference(
+    gst: Any,
+    adaptive: bool,
+    phases: tuple[tuple[str, int, int, int], ...],
+    *,
+    paced_capture: bool = False,
+    full_onnx_output: bool = False,
+) -> list[tuple[str, float, float, float, int]]:
+    with (
+        DelayOpController(DELAY_OP_PATH) as delay,
+        tempfile.TemporaryDirectory(prefix="opk-adaptive-") as directory,
+    ):
+        descriptor = write_test_opchain(
+            directory, "compare", {"control-handle": delay.handle}
+        )
+        # Pace capture independently to avoid catch-up bursts after overload.
+        source_pipeline = (
+            "appsrc name=source is-live=true format=time do-timestamp=true "
+            "max-buffers=1 leaky-type=downstream "
+            "caps=video/x-raw,format=BGRA,width=32,height=32,framerate=30/1 ! "
+            if paced_capture
+            else "videotestsrc is-live=true pattern=black ! "
+            "video/x-raw,format=BGRA,width=32,height=32,framerate=30/1 ! "
+        )
+        output_pipeline = "opksink name=sink qos-enabled=true"
+        if full_onnx_output:
+            # Use the actual preset tail so changing its scaler settings affects the test.
+            preset_path = (
+                Path(__file__).resolve().parents[2] / "config/pipelines/full-onnx.json"
+            )
+            commands = json.loads(preset_path.read_text(encoding="utf-8"))["pipeline"]
+            rate_index = next(
+                index for index, command in enumerate(commands)
+                if command.startswith("videorate ")
+            )
+            output_pipeline = " ".join(commands[rate_index:])
+
+        pipeline = gst.parse_launch(
+            f"{source_pipeline}"
+            f'opkinfer name=infer opchain-path="{descriptor}" '
+            f"adaptive-enabled={str(adaptive).lower()} target-fps=24 max-inference-n=4 ! "
+            "identity name=downstream_delay ! "
+            f"{output_pipeline}"
+        )
+        source = pipeline.get_by_name("source")
+        infer = pipeline.get_by_name("infer")
+        downstream_delay = pipeline.get_by_name("downstream_delay")
+        pipeline.get_by_name("sink").get_by_name("vconv").set_property("qos", False)
+        pad = infer.get_static_pad("src")
+        completion_times: list[int] = []
+        pending = []
+        boundaries = []
+
+        def observe_buffer(_pad: Any, _info: Any) -> Any:
+            if delay.completed_executions() > len(completion_times):
+                completion_times.append(gst.util_get_timestamp())
+            return gst.PadProbeReturn.OK
+
+        def observe_sample(_pad: Any, info: Any) -> Any:
+            event = info.get_event()
+            if event is not None and event.has_name("opk-video-input-fps"):
+                sample = event.get_structure()
+                pending.append(
+                    (
+                        sample.get_value("window-start"),
+                        sample.get_value("window-end"),
+                        sample.get_value("buffer-count"),
+                        infer.get_property("current-inference-n"),
+                    )
+                )
+            return gst.PadProbeReturn.OK
+
+        probes = [
+            (pad, pad.add_probe(gst.PadProbeType.BUFFER, observe_buffer)),
+            (pad, pad.add_probe(gst.PadProbeType.EVENT_UPSTREAM, observe_sample)),
+        ]
+        if full_onnx_output:
+            result, scaler = pipeline.iterate_all_by_element_factory_name("videoscale").next()
+            if result != gst.IteratorResult.OK:
+                raise AssertionError("The full-onnx output is missing videoscale")
+            scaler_counts = {"sink": 0, "src": 0}
+            scaler_eos = threading.Event()
+
+            def observe_scaler(_pad: Any, info: Any, pad_name: str) -> Any:
+                if info.type & gst.PadProbeType.BUFFER:
+                    scaler_counts[pad_name] += 1
+                elif info.get_event().type == gst.EventType.EOS:
+                    scaler_eos.set()
+                return gst.PadProbeReturn.OK
+
+            for pad_name in ("sink", "src"):
+                scaler_pad = scaler.get_static_pad(pad_name)
+                probe_type = gst.PadProbeType.BUFFER
+                if pad_name == "src":
+                    probe_type |= gst.PadProbeType.EVENT_DOWNSTREAM
+                probes.append(
+                    (scaler_pad, scaler_pad.add_probe(probe_type, observe_scaler, pad_name))
+                )
+        stop_source = threading.Event()
+        feeder = (
+            threading.Thread(
+                target=push_comparison_frames,
+                args=(gst, source, stop_source),
+            )
+            if paced_capture
+            else None
+        )
+        try:
+            if pipeline.set_state(gst.State.PLAYING) == gst.StateChangeReturn.FAILURE:
+                raise AssertionError("Could not start the adaptive comparison pipeline")
+            if pipeline.get_state(2 * gst.SECOND)[1] != gst.State.PLAYING:
+                raise AssertionError("The adaptive comparison pipeline did not reach PLAYING")
+            try:
+                for phase, inference_ms, downstream_ms, seconds in phases:
+                    delay.set_delay(inference_ms)
+                    downstream_delay.set_property("sleep-time", downstream_ms * 1000)
+                    begin = gst.util_get_timestamp()
+                    if feeder is not None and feeder.ident is None:
+                        feeder.start()
+                    message = pipeline.get_bus().timed_pop_filtered(
+                        seconds * gst.SECOND, gst.MessageType.ERROR
+                    )
+                    if message is not None:
+                        raise AssertionError(f"Comparison pipeline failed: {message.parse_error()}")
+                    boundaries.append((phase, begin, gst.util_get_timestamp()))
+            finally:
+                stop_source.set()
+                if feeder is not None and feeder.ident is not None:
+                    feeder.join()
+
+            if full_onnx_output:
+                if source.emit("end-of-stream") != gst.FlowReturn.OK or not scaler_eos.wait(2):
+                    raise AssertionError("EOS did not reach the full-onnx scaler output")
+                input_count, output_count = scaler_counts["sink"], scaler_counts["src"]
+                print(
+                    f"full-onnx scaler buffers: input={input_count} output={output_count}",
+                    file=sys.stderr,
+                    flush=True,
+                )
+                if input_count <= 0 or input_count != output_count:
+                    raise AssertionError("The full-onnx scaler must forward every input buffer")
+        finally:
+            release_pipeline(pipeline, gst)
+            for probe_pad, probe in probes:
+                probe_pad.remove_probe(probe)
+
+    rows = []
+    for start, end, buffers, stride in pending:
+        elapsed = (end - start) / gst.SECOND
+        completed = bisect_left(completion_times, end) - bisect_left(completion_times, start)
+        for phase, begin, finish in boundaries:
+            if begin <= start and end <= finish:
+                rows.append(
+                    (
+                        phase,
+                        round((end - begin) / gst.SECOND, 3),
+                        buffers / elapsed,
+                        round(completed / elapsed, 2),
+                        stride,
+                    )
+                )
+                break
+    return rows
+
+
+def compare_adaptive_inference() -> None:
+    gst = load_gstreamer_plugins(GST_PLUGIN_PATHS)
+    writer = csv.writer(sys.stdout)
+    writer.writerow(
+        ("adaptive", "phase", "window_end_s", "sink_input_fps", "inferences_s", "n")
+    )
+    rows = measure_adaptive_inference(
+        gst,
+        True,
+        (("full-onnx-scaler", 57, 0, 10),),
+        paced_capture=True,
+        full_onnx_output=True,
+    )
+    writer.writerows(("on", *row) for row in rows)
+    sys.stdout.flush()
+    tail = rows[-3:]
+    # Allow one count of variation around each one-second boundary.
+    if len(tail) != 3 or any(
+        stride != 2 or not (23 <= sink_fps <= 25 and 14 <= inference_rate <= 16)
+        for _, _, sink_fps, inference_rate, stride in tail
+    ):
+        raise AssertionError(
+            "Expected stride 2, 23–25 sink FPS, and 14–16 completed inferences/s "
+            f"in the final three scaler windows: {tail}"
+        )
+
+    trial_phases = (
+        ("trial-establish", 50, 0, 7),
+        ("trial-steady-load", 32, 12, 16),
+        ("trial-lower-cost", 25, 12, 12),
+    )
+    rows = measure_adaptive_inference(gst, True, trial_phases, paced_capture=True)
+    writer.writerows(("on", *row) for row in rows)
+    sys.stdout.flush()
+
+    established = [row for row in rows if row[0] == "trial-establish"]
+    if not established or established[-1][4] != 2 or established[-1][2] < 24:
+        raise AssertionError(f"Could not establish stride 2 at target FPS: {established}")
+
+    steady = [row for row in rows if row[0] == "trial-steady-load"]
+    strides = [stride for stride, _ in groupby(row[4] for row in steady)]
+    if strides != [2, 1, 2]:
+        raise AssertionError(f"Expected exactly one failed 2 -> 1 trial: {steady}")
+    last_trial = max(index for index, row in enumerate(steady) if row[4] == 1)
+    if any(row[4] != 1 or row[2] >= 24 for row in steady[last_trial - 1: last_trial + 1]):
+        raise AssertionError(f"Expected rollback after two below-target trial windows: {steady}")
+    # The first window reported at stride 2 can overlap the rollback.
+    after_rollback = steady[last_trial + 2:]
+    if len(after_rollback) < 6 or any(row[2] < 24 for row in after_rollback):
+        raise AssertionError(f"Expected six full busy windows at stride 2: {steady}")
+
+    lower_cost = [row for row in rows if row[0] == "trial-lower-cost"]
+    strides = [stride for stride, _ in groupby(row[4] for row in lower_cost)]
+    tail = lower_cost[-5:]
+    if strides != [2, 1] or len(tail) != 5 or any(
+        row[2] < 24 or row[4] != 1 for row in tail
+    ):
+        raise AssertionError(f"Expected a successful retry after inference got cheaper: {lower_cost}")
+
+    phases = (("overload", 50, 0, 7), ("recovery", 0, 0, 9), ("unreachable", 200, 0, 11))
+    for adaptive in (False, True):
+        rows = measure_adaptive_inference(gst, adaptive, phases)
+        writer.writerows(("on" if adaptive else "off", *row) for row in rows)
+        sys.stdout.flush()
+
+        expected = {
+            "overload": (2, adaptive, 2 if adaptive else 1),
+            "recovery": (1, True, 1),
+            "unreachable": (2, False, 4 if adaptive else 1),
+        }
+        for phase, (windows, goal_reached, stride) in expected.items():
+            tail = [row for row in rows if row[0] == phase][-windows:]
+            if len(tail) != windows or not all(
+                (row[2] >= 24) == goal_reached and row[4] == stride for row in tail
+            ):
+                raise AssertionError(
+                    f"Unexpected {phase} result with adaptive={adaptive}: {tail}"
+                )
+        if not all(1 <= row[4] <= 4 for row in rows):
+            raise AssertionError("Adaptive inference cadence exceeded its bounds")
+
+
 if __name__ == "__main__":
-    unittest.main(argv=[sys.argv[0]])
+    if COMPARE:
+        compare_adaptive_inference()
+    else:
+        unittest.main(argv=[sys.argv[0]])

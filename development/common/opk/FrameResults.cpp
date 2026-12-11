@@ -25,10 +25,56 @@
 #include <cmath>
 #include <cstring>
 #include <format>
+#include <glib.h>
 #include <limits>
+#include <stdexcept>
 #include <utility>
 
 namespace open_perception_kit {
+
+std::optional<uint64_t> frameId(const FrameResults &results) {
+    const auto entries = results.count_entries<metadata::FrameIdentityT>();
+    if (entries == 0)
+        return std::nullopt;
+    if (entries != 1)
+        throw std::invalid_argument("Expected one FrameIdentity with a frame_id");
+    const auto identity = results.get<metadata::FrameIdentityT>();
+    if (!identity || !identity->value().frame_id)
+        throw std::invalid_argument("Unreadable FrameIdentity or missing frame_id");
+    return identity->value().frame_id;
+}
+
+void collectDuplicateBoxObjectIds(const metadata::BoxDetectionsT &boxes,
+                                  std::set<uint64_t> &seenObjectIds,
+                                  std::set<uint64_t> &duplicateObjectIds) {
+    if (!boxes.layer || !boxes.layer->producer || boxes.layer->producer->instance_id.empty())
+        return;
+    for (const auto &detection : boxes.detections) {
+        if (!detection || !detection->object)
+            continue;
+        const auto objectId = detection->object->id;
+        if (objectId && !seenObjectIds.insert(objectId).second &&
+            duplicateObjectIds.insert(objectId).second) {
+            g_warning("Ignoring duplicate object ID %" G_GUINT64_FORMAT
+                      " in BoxDetections from producer %s in this frame",
+                      objectId,
+                      boxes.layer->producer->instance_id.c_str());
+        }
+    }
+}
+
+std::set<uint64_t> findDuplicateObjectIdsFromProducer(const FrameResults &results,
+                                                      const std::string &producerId) {
+    std::set<uint64_t> seen;
+    std::set<uint64_t> duplicates;
+    results.for_each<metadata::BoxDetectionsT>([&](const auto &layer) {
+        if (layer.layer && layer.layer->producer &&
+            layer.layer->producer->instance_id == producerId) {
+            collectDuplicateBoxObjectIds(layer, seen, duplicates);
+        }
+    });
+    return duplicates;
+}
 
 std::unique_ptr<metadata::ObjectMetaT>
 makeObjectMeta(uint64_t id, uint64_t parentId, uint64_t creationTsNs) {

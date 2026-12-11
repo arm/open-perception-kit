@@ -20,6 +20,7 @@
 #include <array>
 #include <filesystem>
 #include <fstream>
+#include <limits>
 #include <utility>
 
 #include "op/OpChain.h"
@@ -63,6 +64,13 @@ TEST(OpChainDescriptor, ResolvesModelDescriptorRelativeToSource) {
     std::ifstream(resolved) >> marker;
     EXPECT_EQ(marker, "target");
     std::filesystem::remove_all(directory.parent_path());
+}
+
+TEST(OpChainDescriptor, PreservesUnsignedFilterParameterIds) {
+    const auto maxId = std::numeric_limits<std::uint64_t>::max();
+    const nlohmann::json parameters = {{"ids", {maxId}}};
+    const auto attributes = parameters.get<opk::AttributeMap>();
+    EXPECT_EQ(nlohmann::json(attributes).dump(), parameters.dump());
 }
 
 TEST(OpChainDescriptor, DefaultInstanceIdsUseStablePerOpOccurrences) {
