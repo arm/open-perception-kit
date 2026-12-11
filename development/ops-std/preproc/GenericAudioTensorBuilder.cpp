@@ -70,70 +70,90 @@ class PcmCopy {
         if (!destination.data() || destination.size() != sampleCount_ * sizeof(float) ||
             pcm.size() != getRequiredAudioSamples())
             return false;
-        const auto first = pcm.first();
-        const auto second = pcm.second();
 
         // The builder validates finite PCM and computes its RMS before conversion.
-        if (normalizationEpsilon_ > 0) {
-            // Double reductions avoid overflow for finite Float32 input. Read the
-            // borrowed window without modifying it or assuming tensor alignment.
-            double mean = 0;
-            for (const float value : first)
-                mean += value;
-            for (const float value : second)
-                mean += value;
-            mean /= static_cast<double>(sampleCount_);
-            double squared = 0;
-            for (const auto segment : {first, second})
-                for (const float value : segment) {
-                    const double centered = static_cast<double>(value) - mean;
-                    squared += centered * centered;
-                }
-            const double denominator = std::max(
-                std::sqrt(squared / static_cast<double>(sampleCount_ - 1)), normalizationEpsilon_);
-            size_t index = 0;
-            for (const auto segment : {first, second})
-                for (const float value : segment) {
-                    const float normalized =
-                        static_cast<float>((static_cast<double>(value) - mean) / denominator);
-                    std::memcpy(
-                        destination.data() + index++ * sizeof(float), &normalized, sizeof(float));
-                }
-            return true;
+        if (normalizationEpsilon_ > 0)
+            return normalizePcm(pcm, destination);
+        if (preEmphasis_ || padding_)
+            return preparePcm(pcm, destination, hopSampleCount, discontinuity);
+        return copyPcm(pcm, destination, hopSampleCount, discontinuity);
+    }
+
+  private:
+    bool normalizePcm(const PcmRingBuffer::View &pcm,
+                      const std::span<uint8_t> destination) const {
+        const auto first = pcm.first();
+        const auto second = pcm.second();
+        // Double reductions avoid overflow for finite Float32 input. Read the
+        // borrowed window without modifying it or assuming tensor alignment.
+        double mean = 0;
+        for (const float value : first)
+            mean += value;
+        for (const float value : second)
+            mean += value;
+        mean /= static_cast<double>(sampleCount_);
+        double squared = 0;
+        for (const auto segment : {first, second})
+            for (const float value : segment) {
+                const double centered = static_cast<double>(value) - mean;
+                squared += centered * centered;
+            }
+        const double denominator = std::max(
+            std::sqrt(squared / static_cast<double>(sampleCount_ - 1)), normalizationEpsilon_);
+        size_t index = 0;
+        for (const auto segment : {first, second})
+            for (const float value : segment) {
+                const float normalized =
+                    static_cast<float>((static_cast<double>(value) - mean) / denominator);
+                std::memcpy(
+                    destination.data() + index++ * sizeof(float), &normalized, sizeof(float));
+            }
+        return true;
+    }
+
+    bool preparePcm(const PcmRingBuffer::View &pcm,
+                    const std::span<uint8_t> destination,
+                    const size_t hopSampleCount,
+                    const bool discontinuity) {
+        const auto first = pcm.first();
+        const auto second = pcm.second();
+        // This path writes Float32 values directly; byte-copy paths below allow
+        // unaligned storage. Reject misalignment before constructing the typed span.
+        if (reinterpret_cast<std::uintptr_t>(destination.data()) % alignof(float) != 0)
+            return false;
+
+        if (preEmphasis_ && (hopSampleCount != getRequiredAudioSamples() ||
+            (!discontinuity && nextPosition_ && *nextPosition_ != pcm.beginPosition())))
+            return false;
+
+        auto *const output = reinterpret_cast<float *>(destination.data());
+        const std::span<float> outputSamples(output, sampleCount_);
+        const auto pcmDestination = outputSamples.subspan(leftPadding_, pcm.size());
+        if (preEmphasis_) {
+            const auto precedingSample = discontinuity ? std::nullopt : previousSample_;
+            if (!preEmphasis_->process(pcm, pcmDestination, precedingSample))
+                return false;
+        } else if (!pcm.copyTo(pcmDestination)) {
+            return false;
         }
 
-        if (preEmphasis_ || padding_) {
-            // This path writes Float32 values directly; byte-copy paths below allow
-            // unaligned storage. Reject misalignment before constructing the typed span.
-            if (reinterpret_cast<std::uintptr_t>(destination.data()) % alignof(float) != 0)
-                return false;
+        if (padding_ && !padding_->process(outputSamples))
+            return false;
 
-            if (preEmphasis_ && (hopSampleCount != getRequiredAudioSamples() ||
-                (!discontinuity && nextPosition_ && *nextPosition_ != pcm.beginPosition())))
-                return false;
-
-            auto *const output = reinterpret_cast<float *>(destination.data());
-            const std::span<float> outputSamples(output, sampleCount_);
-            const auto pcmDestination = outputSamples.subspan(leftPadding_, pcm.size());
-            if (preEmphasis_) {
-                const auto precedingSample = discontinuity ? std::nullopt : previousSample_;
-                if (!preEmphasis_->process(pcm, pcmDestination, precedingSample))
-                    return false;
-            } else if (!pcm.copyTo(pcmDestination)) {
-                return false;
-            }
-
-            if (padding_ && !padding_->process(outputSamples))
-                return false;
-
-            if (preEmphasis_) {
-                previousSample_ = second.empty() ? first.back() : second.back();
-                nextPosition_ = pcm.endPosition();
-            }
-
-            return true;
+        if (preEmphasis_) {
+            previousSample_ = second.empty() ? first.back() : second.back();
+            nextPosition_ = pcm.endPosition();
         }
 
+        return true;
+    }
+
+    bool copyPcm(const PcmRingBuffer::View &pcm,
+                 const std::span<uint8_t> destination,
+                 const size_t hopSampleCount,
+                 const bool discontinuity) {
+        const auto first = pcm.first();
+        const auto second = pcm.second();
         if (!context_.empty()) {
             if (hopSampleCount != getRequiredAudioSamples() ||
                 (!discontinuity && nextPosition_ && *nextPosition_ != pcm.beginPosition()))
@@ -156,11 +176,9 @@ class PcmCopy {
             nextPosition_ = pcm.endPosition();
         }
 
-
         return true;
     }
 
-  private:
     size_t sampleCount_;
     double normalizationEpsilon_;
     std::vector<float> context_;
