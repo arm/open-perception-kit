@@ -164,4 +164,21 @@ TEST_F(Yolo26SemanticSegmentationParserTest, ImageSpaceDoesNotDependOnDerivation
     EXPECT_FALSE(parser.parse(input, independent));
 }
 
+TEST_F(Yolo26SemanticSegmentationParserTest, PreservesQuantizedClassConversion) {
+    std::fill(classes.begin(), classes.end(), 40U);
+    tensor = {
+        classes.data(), classes.size(), opk::Shape(1, 1024, 1024), opk::Dtype::Uint8, 0.5F, 4.0F};
+    ASSERT_TRUE(parser.parse(input, output));
+    const auto payload = output.get<SemanticSegmentationMasksT>();
+    ASSERT_TRUE(payload.has_value());
+    ASSERT_EQ(payload->value().masks.size(), 1U);
+    ASSERT_NE(payload->value().masks[0], nullptr);
+    ASSERT_NE(payload->value().masks[0]->bitmap, nullptr);
+    EXPECT_EQ(payload->value().masks[0]->bitmap->pixels, std::vector<std::uint8_t>(6U, 18U));
+    const auto before = open_perception_kit::serialize(output);
+    classes.back() = 5U; // An unsampled fractional class must still be rejected.
+    EXPECT_FALSE(parser.parse(input, output));
+    EXPECT_EQ(open_perception_kit::serialize(output), before);
+}
+
 } // namespace
