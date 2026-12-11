@@ -120,7 +120,7 @@ negotiation; `videoconvert` performs conversion when needed.
 | --- | --- | --- |
 | `opkinfer` | `opchain-path`, `infer-id`, `audio-hop-samples`, `copy-input`, `auto-activate-model-dependencies` | NULL or READY. Returning to READY stops the OpChain and clears audio/QoS state. The next start loads the model and renegotiates media/memory. Identity must remain stable while processing. |
 | `opkinfer` | `active`, `qos-enabled` | Live. Changes affect subsequent inference decisions; an execution already in progress can finish. Activation can enable upstream content providers. Disabling QoS resets skipping. |
-| `opkinfer` | `adaptive-enabled`, `manual-inference-n` | Live. Enable cadence control or override it with a positive stride. Set the manual stride to `0` to restart automatic selection. Read `current-inference-n` for the active stride. |
+| `opkinfer` | `adaptive-enabled`, `manual-inference-n` | Live. A positive manual stride takes effect only on video with `adaptive-enabled=true`. Set the manual stride to `0` to restart automatic selection. Read `current-inference-n` for the active stride. |
 | `opkinfer` | `target-fps`, `max-inference-n` | NULL or READY. Set the desired raw sink-input rate and the maximum automatic stride. Defaults are 24 FPS and 8. |
 | `opktracker` | `input-producers`, `embedding-space-id`, `embedding-producer-id`, `infer-id` | NULL or READY. Restart clears tracking history so identities from different sources cannot mix. |
 | `opktracker` | All other writable properties | Live. Each frame takes a synchronized configuration snapshot. Initial Kalman covariance only affects newly created tracks; existing state is retained. See [tracker](https://github.com/arm/open-perception-kit/blob/main/docs/arch/elements/opktracker.md#properties). |
@@ -131,6 +131,11 @@ negotiation; `videoconvert` performs conversion when needed.
 | `opksink` | `qos-enabled` | Live. Enables drain lateness feedback and raw video input throughput sampling. |
 | `opksink` | All other writable properties | NULL only. Servers, bindings and WebRTC sessions capture these settings at initialization; stop/start disconnects clients. |
 | `opksrc` | `ws-port`, `rate` | NULL only. Signaling must restart and the receive/silence PCM output must renegotiate; existing connections are closed. |
+
+With the default settings, writing `manual-inference-n=3` succeeds and
+`current-inference-n` stays at `1`. For automatic cadence driven by FPS feedback
+from the downstream `opksink`, follow the
+[adaptive video inference setup](https://github.com/arm/open-perception-kit/blob/main/docs/arch/elements/opkinfer.md#adaptive-video-inference).
 
 An unsupported-state write is rejected with a bus WARNING naming the property.
 Readback stays unchanged. Writes racing a state transition can also be rejected;

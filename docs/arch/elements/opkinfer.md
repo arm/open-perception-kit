@@ -245,13 +245,14 @@ QoS-aware inference skipping is experimental and disabled by default. Set
 `qos-enabled=true` on the active `opkinfer`, enable QoS feedback on the sink,
 and disable native `qos` dropping on intervening transforms to try it.
 
-An enabled, active `opkinfer` observes upstream `GST_EVENT_QOS` events on its
-source-side event path and consumes them after updating its inference policy.
-This prevents earlier decoders from reacting by dropping the video buffer.
-Inactive instances and instances without `qos-enabled=true` forward QoS events
-toward the active inference element.
-When an `UNDERFLOW` event reports positive lateness, active frames skip OpChain
-execution only while their running-time is earlier than the recovery point
+An active `opkinfer` consumes upstream `GST_EVENT_QOS` events with
+`qos-enabled=true`. Active video instances with `adaptive-enabled=true` also
+consume these events even with their own `qos-enabled=false`. Other `opkinfer`
+instances forward them upstream. Lateness feedback stops at the first instance
+that consumes it, preventing earlier decoders from dropping buffers in response.
+
+When an `UNDERFLOW` event reports positive lateness under legacy QoS, frames skip
+OpChain execution only while their running-time is earlier than the recovery point
 `event timestamp + lateness`. This ignores small spikes that the next frame has
 already recovered from and can skip multiple inference executions after a larger
 delay. The original video buffers are still forwarded with `FrameResultsMeta`
@@ -266,9 +267,8 @@ ratio against the negotiated framerate determines how many following buffers
 skip inference. Counting buffers keeps dropped-frame timestamps and durations
 from resuming inference prematurely.
 
-The first enabled, active `opkinfer` encountered by an upstream QoS event consumes
-it. Pipelines with multiple active inference elements therefore need further
-scheduling work before this feature can be enabled by default.
+Pipelines with multiple active inference elements need further scheduling work
+before this feature can be enabled by default.
 
 ### Adaptive video inference
 

@@ -71,6 +71,13 @@ Stream start, caps, and segment changes discard pending counts and start a fresh
 window. Publication is suspended during a flush, while paused, and while QoS is
 disabled. Resuming starts a fresh one-second window.
 
+Setting `qos-enabled=false` on `opksink` stops new FPS windows and discards
+pending samples. An `opk-video-input-fps` event already selected for upstream
+dispatch can still reach `opkinfer` and change `current-inference-n` after the
+sink setter returns. To stop automatic cadence adjustments immediately, set
+`adaptive-enabled=false` on `opkinfer` before disabling sink QoS. Disabling
+adaptation sets `current-inference-n` to 1.
+
 The audio path always has a silence source available. If the `audiosink` request
 pad is used, an input selector switches from silence to real audio. A drain branch
 serves the same non-blocking role as the video path.
