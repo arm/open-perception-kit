@@ -1275,7 +1275,7 @@ static GstFlowReturn gst_opkinfer_process_audio_buffer(GstOpkInfer *self, GstBuf
         opk::FrameResultsMeta::mutate<GstFlowReturn>(buffer, [&](auto &results) {
             open_perception_kit::metadata::FrameContextT payload;
             const auto producer = open_perception_kit::makeProducerInfo(
-                gst_opkinfer_producer_id(self), "gstreamer/opkinfer", "audio-source");
+                GST_OBJECT_NAME(self), "gstreamer/opkinfer", "audio-source");
             payload.layer = open_perception_kit::makeLayerInfo(
                 {.inferElementId = gst_opkinfer_get_effective_inferId(self),
                  .producer = producer.get()});

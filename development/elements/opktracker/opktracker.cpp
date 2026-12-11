@@ -20,6 +20,7 @@
 
 #include "Tracker.h"
 #include "opk/InputBindings.h"
+#include <map>
 
 #include "gst/DetectionFilterControl.h"
 #include <array>
@@ -85,7 +86,13 @@ G_END_DECLS
 struct _GstOpkTracker::Members {
     opk::tracker::Tracker tracker;
     // Stream-serialized delivery state; flushing must not discard an undelivered reset.
-    std::vector<opk::OutputReference> pendingInvalidation;
+    std::vector<opk::OutputReference> pendingInvalidation{};
+    struct FilterDependency {
+        bool affectsInputs = false;
+        bool pending = false;
+    };
+    // Updated only by serialized invalidation/stream events and buffer processing.
+    std::map<std::string, FilterDependency> filterDependencies{};
 };
 
 G_DEFINE_TYPE(GstOpkTracker, gst_opktracker, GST_TYPE_BASE_TRANSFORM)
@@ -273,6 +280,60 @@ static void gst_opktracker_reset_history(GstOpkTracker *const self,
         affected,
         {opk::outputCapability<open_perception_kit::metadata::TrackTracesT>().payloadType,
          producer});
+    if (self->runtimeMembers->tracker.effectiveFilter(config).filter)
+        opk::result_invalidation_event::append(
+            affected,
+            {opk::outputCapability<open_perception_kit::metadata::FilteredDetectionsT>()
+                 .payloadType,
+             opk::tracker::filterProducerId(config)});
+    // This reset accounts for every earlier change, including unresolved filters.
+    for (auto &[id, dependency] : self->runtimeMembers->filterDependencies)
+        dependency.pending = false;
+}
+
+static GstOpkTracker::Members::FilterDependency *
+gst_opktracker_filter_dependency(GstOpkTracker *const self, const std::string &producer) {
+    auto &dependencies = self->runtimeMembers->filterDependencies;
+    const auto existing = dependencies.find(producer);
+    if (existing != dependencies.end())
+        return &existing->second;
+    // Match the sticky-invalidation address budget without evicting pending work.
+    if (dependencies.size() >= 4096) {
+        GST_ELEMENT_ERROR(self,
+                          RESOURCE,
+                          FAILED,
+                          ("Tracker filter dependency limit exceeded (4096); restart the stream"),
+                          (nullptr));
+        return nullptr;
+    }
+    return &dependencies.try_emplace(producer).first->second;
+}
+
+static bool gst_opktracker_observe_filters(GstOpkTracker *const self,
+                                           const open_perception_kit::FrameResults &results,
+                                           const opk::tracker::Config &config) {
+    const auto boxes =
+        opk::outputCapability<open_perception_kit::metadata::BoxDetectionsT>().payloadType;
+    bool valid = true;
+    bool reset = false;
+    results.for_each<open_perception_kit::metadata::FilteredDetectionsT>([&](const auto &record) {
+        if (!valid || record.source_payload_type != boxes ||
+            std::ranges::find(config.inputProducers, record.source_producer) ==
+                config.inputProducers.end() ||
+            !record.layer || !record.layer->producer || record.layer->producer->instance_id.empty())
+            return;
+        auto *const dependency =
+            gst_opktracker_filter_dependency(self, record.layer->producer->instance_id);
+        if (!dependency) {
+            valid = false;
+            return;
+        }
+        dependency->affectsInputs = true;
+        reset |= dependency->pending;
+    });
+    if (valid && reset)
+        gst_opktracker_reset_history(self, config, self->runtimeMembers->pendingInvalidation);
+    return valid;
 }
 
 static gboolean
@@ -333,13 +394,29 @@ static gboolean gst_opktracker_sink_event(GstBaseTransform *const base, GstEvent
             opk::outputCapability<open_perception_kit::metadata::BoxDetectionsT>().payloadType;
         const auto embeddings =
             opk::outputCapability<open_perception_kit::metadata::ObjectEmbeddingsT>().payloadType;
-        const bool reset = std::ranges::any_of(affected, [&](const auto &output) {
+        bool reset = std::ranges::any_of(affected, [&](const auto &output) {
             return (output.payloadType == boxes &&
                     std::ranges::find(config.inputProducers, output.producerId) !=
                         config.inputProducers.end()) ||
                    (output.payloadType == embeddings &&
                     output.producerId == config.embeddingProducerId);
         });
+        if (self->runtimeMembers) {
+            const auto filtered =
+                opk::outputCapability<open_perception_kit::metadata::FilteredDetectionsT>()
+                    .payloadType;
+            for (const auto &output : affected) {
+                if (output.payloadType != filtered)
+                    continue;
+                auto *const dependency = gst_opktracker_filter_dependency(self, output.producerId);
+                if (!dependency) {
+                    gst_event_unref(event);
+                    return FALSE;
+                }
+                dependency->pending = true;
+                reset |= dependency->affectsInputs;
+            }
+        }
         if (reset && self->runtimeMembers) {
             gst_opktracker_reset_history(self, config, affected);
         }
@@ -358,6 +435,8 @@ static gboolean gst_opktracker_sink_event(GstBaseTransform *const base, GstEvent
         (type == GST_EVENT_STREAM_START || type == GST_EVENT_FLUSH_STOP)) {
         // These events are stream-serialized. FLUSH_START may race with processing;
         // leave history and undelivered addresses alone until FLUSH_STOP completes.
+        if (type == GST_EVENT_STREAM_START)
+            self->runtimeMembers->filterDependencies.clear();
         gst_opktracker_reset_history(
             self, trackerConfigFromElement(self), self->runtimeMembers->pendingInvalidation);
     }
@@ -373,6 +452,13 @@ static GstFlowReturn gst_opktracker_transform_ip(GstBaseTransform *selfInParentT
             GST_ELEMENT_ERROR(self, RESOURCE, FAILED, ("Missing tracker runtime"), (nullptr));
             return GST_FLOW_ERROR;
         }
+
+        const auto config = trackerConfigFromElement(self);
+        // A keep-all filter may never have published a record before its change.
+        // Resolve such pending addresses from this frame before advancing history.
+        if (const auto results = opk::FrameResultsMeta::read(buffer);
+            results && !gst_opktracker_observe_filters(self, *results, config))
+            return GST_FLOW_ERROR;
 
         // Publish before preparing data; GstPad prevents the following buffer
         // from passing an undelivered sticky invalidation, including across queues.
@@ -394,7 +480,6 @@ static GstFlowReturn gst_opktracker_transform_ip(GstBaseTransform *selfInParentT
         const auto runningTimeMs = GST_CLOCK_TIME_IS_VALID(runningTime)
                                        ? std::optional<uint64_t>{GST_TIME_AS_MSECONDS(runningTime)}
                                        : std::nullopt;
-        const auto config = trackerConfigFromElement(self);
         const auto result = opk::FrameResultsMeta::mutate<opk::Result<void>>(
             buffer, [self, &config, runningTimeMs](auto &frameResults) {
                 return self->runtimeMembers->tracker.process(frameResults, config, runningTimeMs);

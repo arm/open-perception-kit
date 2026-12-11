@@ -46,15 +46,17 @@ const KalmanDeltaTimeTracking &Tracker::kalmanDeltaTimeTracking() const {
     return kalmanDeltaTime;
 }
 
+const opk::DetectionFilter &Tracker::effectiveFilter(const Config &config) const {
+    const bool filterSetAtRuntime =
+        config.runtimeFilterUpdates && config.runtimeFilterUpdates->contains("input");
+    return filterSetAtRuntime ? config.runtimeFilterUpdates->at("input") : configuredFilter;
+}
+
 opk::Result<void> Tracker::process(open_perception_kit::FrameResults &frameResults,
                                    const Config &config,
                                    std::optional<uint64_t> runningTimeMs) {
-    const bool filterSetAtRuntime =
-        config.runtimeFilterUpdates && config.runtimeFilterUpdates->contains("input");
-    const auto &activeFilter =
-        filterSetAtRuntime ? config.runtimeFilterUpdates->at("input") : configuredFilter;
     const auto ownedDetections =
-        frameinputs::collectDetections(frameResults, config, imageSpace, activeFilter);
+        frameinputs::collectDetections(frameResults, config, imageSpace, effectiveFilter(config));
     if (!ownedDetections)
         return tl::unexpected(ownedDetections.error());
     // Advance the internal frame counter for the current processing step.

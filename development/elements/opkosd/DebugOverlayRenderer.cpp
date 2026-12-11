@@ -994,9 +994,13 @@ DebugOverlayStatus drawDebugOverlay(const DebugOverlayRequest &request) noexcept
     drawLabelledBoxes(painter, request.surface, *request.frameResults, request.options);
     drawGazeVectors(painter, request.surface, *request.frameResults);
     drawCameraContactMarkers(painter, request.surface, *request.frameResults);
-    const auto subjects = open_perception_kit::indexClassificationSubjects(*request.frameResults);
-    drawPersonClassifications(painter, request.surface, *request.frameResults, subjects);
-    drawImageClassifications(painter, request.surface, *request.frameResults, subjects);
+    if (request.frameResults->count<open_perception_kit::metadata::PersonPresencesT>() ||
+        request.frameResults->count<open_perception_kit::metadata::ClassificationsT>()) {
+        const auto subjects =
+            open_perception_kit::indexClassificationSubjects(*request.frameResults);
+        drawPersonClassifications(painter, request.surface, *request.frameResults, subjects);
+        drawImageClassifications(painter, request.surface, *request.frameResults, subjects);
+    }
     if (request.options.performanceOverlayEnabled) {
         drawPerformanceOverlay(painter, request.surface, *request.frameResults);
     }

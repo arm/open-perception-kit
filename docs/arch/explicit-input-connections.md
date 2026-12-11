@@ -100,8 +100,9 @@ the element's pipeline-relative object path rather than an Op ID or `infer-id`
 alias. Each name segment is URI-escaped, segments are joined with `/`, and the top
 pipeline name is excluded. Thus a top-level `infer` keeps address `infer`, while
 sibling bins use distinct addresses such as `left/infer` and `right/infer`.
-Registration, invalidation and the element-owned source `FrameContext` use the same
-concrete identity. Names and ancestry must remain stable while running; reparent
+Registration, invalidation and the element-owned video source `FrameContext` use
+the same concrete identity. Audio source `FrameContext` retains its existing local
+element-name producer ID. Names and ancestry must remain stable while running; reparent
 or rename only while stopped. The region is available even when
 inference is inactive, so requiring that output does not activate inference. ROI,
 explicit/default configuration and source-basis changes invalidate this address
@@ -129,7 +130,22 @@ address matches `input-producers`, or an `ObjectEmbeddings` address matches
 `embedding-producer-id`. The latter applies even with `use-embeddings=false`,
 because retained active/dormant history may contain embeddings. Reset clears
 predictions, traces and diagnostics and adds the tracker's own `ObjectTracks`
-and `TrackTraces` addresses to the event. Unrelated trackers only forward it.
+and `TrackTraces` addresses to the event. An effective startup or runtime filter
+also adds `FilteredDetections` at `<infer-id>/<element-name>/input`; an explicit
+runtime disable overrides the startup filter.
+
+Trackers learn relevant filter producers from `FilteredDetections` records whose
+typed source matches their configured box inputs. Their invalidations reset
+history even if a later decision keeps everything. Discovery's element-wide
+output and external-input inventories are not complete per-filter dependency edges
+(local inputs and custom filters need not appear there). An unknown filter address
+therefore stays pending until an identifiable matching record arrives. The tracker
+resets and publishes expanded output invalidations before processing/forwarding
+that buffer; unrelated sources and payload types do not reset it. Dependency state
+is bounded to 4096 filter producers per stream and fails closed at the limit, rather
+than evicting pending work. A stream start retires the old dependency state.
+
+Unrelated trackers only forward the original event.
 GstPad owns sticky-event retention and retries before forwarding a buffer; a
 successful event push means acceptance for retention, not downstream delivery.
 The actual buffer push distinguishes deep `GST_FLOW_FLUSHING` from permanent

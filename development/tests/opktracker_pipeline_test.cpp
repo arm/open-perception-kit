@@ -54,6 +54,20 @@ FrameResults observations(const bool empty = false, const char *const producerId
     return results;
 }
 
+void addFilterDecision(
+    FrameResults &results,
+    const std::string &producer,
+    const std::string &source,
+    const std::string &type = opk::outputCapability<BoxDetectionsT>().payloadType) {
+    FilteredDetectionsT decision;
+    const auto identity = makeProducerInfo(producer, "fixture", "filter");
+    decision.layer = makeLayerInfo({.producer = identity.get()});
+    decision.source_producer = source;
+    decision.source_payload_type = type;
+    decision.filtered_object_ids = {42};
+    results.add(std::move(decision));
+}
+
 template <class T> T payload(const FrameResults &results, const std::string &producer = "t/t") {
     T selected;
     size_t count = 0;
@@ -207,6 +221,87 @@ TEST_F(TrackerPipelineTest, MetadataFreeFreshAndUnconnectedEmitEmptyRoots) {
     EXPECT_TRUE(payload<ObjectTracksT>(*unconnected).tracks.empty());
     EXPECT_TRUE(payload<TrackTracesT>(*unconnected).traces.empty());
     EXPECT_EQ(unconnected->count<BoxDetectionsT>(), 1U);
+}
+
+TEST_F(TrackerPipelineTest, FilterInvalidationWaitsForTypedProvenanceThenResetsBeforeBuffer) {
+    start();
+    const auto boxes = observations();
+    const auto initial = payload<ObjectTracksT>(*push(&boxes));
+    ASSERT_EQ(initial.tracks.size(), 1U);
+    const auto session = initial.tracks[0]->identity->session_id;
+    const opk::OutputReference filter{opk::outputCapability<FilteredDetectionsT>().payloadType,
+                                      "middle/filter"};
+    invalidated.clear();
+    ASSERT_TRUE(opk::result_invalidation_event::publish(source, {filter}));
+    EXPECT_EQ(invalidated, std::vector{filter}); // No guessed source association.
+    EXPECT_EQ(payload<ObjectTracksT>(*push(&boxes)).tracks[0]->identity->session_id, session);
+
+    FrameResults unrelated;
+    addFilterDecision(unrelated, filter.producerId, "other");
+    const auto predicted = payload<ObjectTracksT>(*push(&unrelated));
+    ASSERT_EQ(predicted.tracks.size(), 1U);
+    EXPECT_EQ(predicted.tracks[0]->identity->session_id, session);
+    EXPECT_EQ(predicted.tracks[0]->sample->state, TrackObservationState::Predicted);
+
+    auto excluded = observations();
+    addFilterDecision(excluded, filter.producerId, "detector");
+    order.clear();
+    invalidated.clear();
+    const auto changed = push(&excluded);
+    EXPECT_TRUE(payload<ObjectTracksT>(*changed).tracks.empty());
+    EXPECT_EQ(changed->count<BoxDetectionsT>(), 1U);
+    EXPECT_EQ(invalidated,
+              (std::vector<opk::OutputReference>{
+                  {opk::outputCapability<ObjectTracksT>().payloadType, "t/t"},
+                  {opk::outputCapability<TrackTracesT>().payloadType, "t/t"}}));
+    ASSERT_GE(order.size(), 3U);
+    EXPECT_EQ(order[order.size() - 2], "custom-downstream-sticky");
+    EXPECT_EQ(order.back(), "buffer");
+
+    const auto reseeded = payload<ObjectTracksT>(*push(&boxes));
+    ASSERT_EQ(reseeded.tracks.size(), 1U);
+    EXPECT_NE(reseeded.tracks[0]->identity->session_id, session);
+    invalidated.clear();
+    ASSERT_TRUE(opk::result_invalidation_event::publish(source, {filter}));
+    EXPECT_EQ(invalidated.size(), 3U); // Known filter still matters when it later keeps all.
+    EXPECT_TRUE(payload<ObjectTracksT>(*push()).tracks.empty());
+}
+
+TEST_F(TrackerPipelineTest, UnrelatedFilterSourcesAndPayloadTypesPreserveHistory) {
+    start();
+    const auto boxes = observations();
+    const auto seeded = payload<ObjectTracksT>(*push(&boxes));
+    ASSERT_EQ(seeded.tracks.size(), 1U);
+    for (const bool otherType : {false, true}) {
+        const opk::OutputReference filter{opk::outputCapability<FilteredDetectionsT>().payloadType,
+                                          otherType ? "other-type/filter" : "other-source/filter"};
+        invalidated.clear();
+        ASSERT_TRUE(opk::result_invalidation_event::publish(source, {filter}));
+        FrameResults unrelated;
+        addFilterDecision(unrelated,
+                          filter.producerId,
+                          otherType ? "detector" : "other",
+                          otherType ? opk::outputCapability<ObjectTracksT>().payloadType
+                                    : opk::outputCapability<BoxDetectionsT>().payloadType);
+        const auto predicted = payload<ObjectTracksT>(*push(&unrelated));
+        ASSERT_EQ(predicted.tracks.size(), 1U);
+        EXPECT_EQ(predicted.tracks[0]->identity->session_id,
+                  seeded.tracks[0]->identity->session_id);
+        EXPECT_EQ(invalidated, std::vector{filter});
+    }
+}
+
+TEST_F(TrackerPipelineTest, FilterDependencyCapacityFailsWithoutForwardingBuffer) {
+    start();
+    FrameResults results;
+    for (size_t index = 0; index < 4097; ++index)
+        addFilterDecision(results, "filter-" + std::to_string(index), "detector");
+    auto *const buffer = gst_buffer_new_allocate(nullptr, 40000, nullptr);
+    ASSERT_NE(Meta::add(buffer, results), nullptr);
+    EXPECT_EQ(gst_pad_push(source, buffer), GST_FLOW_ERROR);
+    EXPECT_EQ(output, nullptr);
+    g_autoptr(GstMessage) error = gst_bus_pop_filtered(bus, GST_MESSAGE_ERROR);
+    ASSERT_NE(error, nullptr);
 }
 
 TEST_F(TrackerPipelineTest, AllMetadataKindsHaveIdenticalPredictionTimingTracesAndExpiry) {

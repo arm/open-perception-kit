@@ -72,7 +72,7 @@ class InferenceRegionPipelineTest(unittest.TestCase):
             "provided-payload-type": BOXES, "emit-box": True})
         self.index = 0
 
-    def pipeline(self, independent=False, active=True, extra="", embedding=False, tracked="infer", caps=None, roi=None, tracked_op="opk-test-qos-delay-Delay-0", after_tracker=""):
+    def pipeline(self, independent=False, active=True, extra="", embedding=False, tracked="infer", caps=None, roi=None, tracked_op="opk-test-qos-delay-Delay-0", after_tracker="", tracker_filter=None):
         prefix = f'opkinfer name=other opchain-path="{self.other_descriptor}" ! ' if independent else ""
         caps = caps or 'video/x-raw,format=BGRA,width=65,height=47,pixel-aspect-ratio=4/3,framerate=30/1'
         pipeline = self.Gst.parse_launch(
@@ -88,6 +88,8 @@ class InferenceRegionPipelineTest(unittest.TestCase):
         self.addCleanup(release_pipeline, pipeline, self.Gst)
         if roi is not None:
             pipeline.get_by_name("infer").set_property("roi", roi)
+        if tracker_filter is not None:
+            pipeline.get_by_name("tracker").set_property("filter-script", str(tracker_filter))
         self.assertNotEqual(pipeline.set_state(self.Gst.State.PLAYING), self.Gst.StateChangeReturn.FAILURE)
         self.assertEqual(pipeline.get_state(5 * self.Gst.SECOND)[1], self.Gst.State.PLAYING)
         self.delay.set_delay(0)
@@ -299,6 +301,100 @@ def filter_candidates(candidates, context, *, keep: bool = True):
         error = pipeline.get_bus().timed_pop_filtered(5 * self.Gst.SECOND, self.Gst.MessageType.ERROR)
         self.assertIsNotNone(error)
         self.assertIn("combined filter failure", error.parse_error()[0].message)
+
+    def test_middle_filter_roi_clears_predictions_on_first_exclusion_and_later_keep_all(self):
+        script = Path(self.directory.name) / "middle_filter.py"
+        script.write_text('def filter_candidates(candidates, context, *, keep: bool = False):\n'
+                          '    return [item.key for item in candidates] if keep else []\n')
+        descriptor = json.loads(self.descriptor.read_text())
+        for operation in descriptor["ops"]:
+            operation["loopId"] = 1
+        descriptor["ops"][0]["instanceId"] = "crop"
+        descriptor["ops"][0]["attributes"] = {
+            "sourceProducer": "other/opk-test-qos-delay-Delay-0", "filter": {"script": str(script)}}
+        self.descriptor.write_text(json.dumps(descriptor))
+        # No eligible crop means no callback and no historical FilteredDetections record.
+        pipeline = self.pipeline(independent=True, tracked="other",
+                                 roi='{"x":0,"y":0,"width":0.1,"height":0.1}')
+        initial = self.push(pipeline)
+        self.assertEqual(list(initial.for_each(FilteredDetectionsT)), [])
+        original_session = self.tracks(initial)[0].identity.sessionId
+        infer = pipeline.get_by_name("infer")
+        infer.set_property("roi", ROI)
+        changed = self.push(pipeline)
+        self.assertTrue(any(len(item.filteredObjectIds) for item in changed.for_each(FilteredDetectionsT)))
+        self.assertEqual(self.tracks(changed), [])
+        self.assertTrue(any(item.layer.producer.instanceId == b"other/opk-test-qos-delay-Delay-0"
+                            for item in changed.for_each(BoxDetectionsT)))
+
+        self.assertFalse(infer.emit("set-detection-filter", "crop", str(script), '{"keep":true}'))
+        kept = self.push(pipeline)
+        self.assertEqual(list(kept.for_each(FilteredDetectionsT)), [])
+        kept_session = self.tracks(kept)[0].identity.sessionId
+        self.assertNotEqual(kept_session, original_session)
+        infer.set_property("roi", '{"x":0.25,"y":0.25,"width":0.25,"height":0.5}')
+        kept_after_change = self.push(pipeline)
+        self.assertEqual(list(kept_after_change.for_each(FilteredDetectionsT)), [])
+        self.assertNotEqual(self.tracks(kept_after_change)[0].identity.sessionId, kept_session)
+
+    def test_tracker_filter_output_invalidation_uses_effective_policy_and_reaches_consumer(self):
+        script = Path(self.directory.name) / "tracker_filter.py"
+        script.write_text('def filter_candidates(candidates, context):\n    return [item.key for item in candidates]\n')
+        consumer = Path(self.directory.name) / "filter_consumer.py"
+        consumer.write_text('''import json
+from open_perception_kit.guest import external_key
+count = 0
+def process(env, tensors, context):
+    global count
+    count = 1 if context.inputs_invalidated else count + 1
+    env.add(external_key("com.arm.test.filter-invalidation.v1"),
+            json.dumps([count, context.inputs_invalidated]).encode())
+''')
+        shadow = Path(self.directory.name) / "opchain-filter-consumer.json"
+        shadow.write_text(json.dumps({"version": "3.2.0", "name": "filter-consumer",
+                                      "description": "Observe tracker filter invalidation", "ops": [{
+                                          "id": "opk-python-ops/intermediate-process/PythonScript", "instanceId": "consumer",
+                                          "attributes": {"script": str(consumer), "requiredInputs": [{"inputId": "input",
+                                                                                                      "payloadType": "open_perception_kit.metadata.FilteredDetections",
+                                                                                                      "producerId": "tracker/tracker/input"}]}}]}))
+        for mode in ("none", "startup", "runtime", "disabled"):
+            with self.subTest(mode=mode):
+                pipeline = self.pipeline(
+                    tracker_filter=script if mode in ("startup", "disabled") else None,
+                    after_tracker=f'opkinfer name=shadow auto-activate-model-dependencies=false opchain-path="{shadow}" ! ')
+                tracker = pipeline.get_by_name("tracker")
+                if mode in ("runtime", "disabled"):
+                    self.assertFalse(tracker.emit("set-detection-filter", "input",
+                                                  str(script) if mode == "runtime" else "", '{}'))
+
+                def state(packet):
+                    return [json.loads(bytes(value)) for value in packet.for_each(
+                        external_key("com.arm.test.filter-invalidation.v1"))]
+
+                self.assertEqual(state(self.push(pipeline)), [[1, True]])
+                self.assertEqual(state(self.push(pipeline)), [[2, False]])
+                delivered = []
+
+                def observe(_pad, probe):
+                    event = probe.get_event()
+                    if event.type == self.Gst.EventType.CUSTOM_DOWNSTREAM_STICKY:
+                        delivered.append(event.get_structure().to_string())
+                    return self.Gst.PadProbeReturn.OK
+
+                tracker.get_static_pad("src").add_probe(self.Gst.PadProbeType.EVENT_DOWNSTREAM, observe)
+                pipeline.get_by_name("infer").set_property("roi", ROI)
+                active_filter = mode in ("startup", "runtime")
+                self.assertEqual(state(self.push(pipeline)), [[1, True]] if active_filter else [[3, False]])
+                self.assertEqual(any("tracker/tracker/input" in event and "FilteredDetections" in event
+                                     for event in delivered), active_filter)
+                # Source-basis resets must use the same output identity and policy selection.
+                delivered.clear()
+                pipeline.get_by_name("source").set_property("caps", self.Gst.Caps.from_string(
+                    'video/x-raw,format=BGRA,width=65,height=47,pixel-aspect-ratio=1/1,framerate=30/1'))
+                self.push(pipeline)
+                self.assertEqual(any("tracker/tracker/input" in event and "FilteredDetections" in event
+                                     for event in delivered), active_filter)
+                release_pipeline(pipeline, self.Gst)
 
     def test_valve_forwards_region_reset_while_dropping_buffers(self):
         for queued in (False, True):
