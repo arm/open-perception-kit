@@ -343,22 +343,30 @@ static void gst_opkinfer_reset_legacy_qos_unlocked(GstOpkInfer *self) {
     ++self->qosGeneration;
 }
 
-static void gst_opkinfer_reset_qos_unlocked(GstOpkInfer *self) {
+static void gst_opkinfer_notify_stride_change(GstOpkInfer *self, const bool strideChanged) {
+    if (strideChanged)
+        g_object_notify(G_OBJECT(self), "current-inference-n");
+}
+
+static bool gst_opkinfer_reset_qos_unlocked(GstOpkInfer *self) {
+    const guint previousN = self->adaptive.currentN();
     gst_opkinfer_reset_legacy_qos_unlocked(self);
     self->adaptive.reset(gst_util_get_timestamp());
+    return self->adaptive.currentN() != previousN;
 }
 
 static void gst_opkinfer_reset_qos(GstOpkInfer *self) {
     GST_OBJECT_LOCK(self);
-    gst_opkinfer_reset_qos_unlocked(self);
+    const bool strideChanged = gst_opkinfer_reset_qos_unlocked(self);
     GST_OBJECT_UNLOCK(self);
+    gst_opkinfer_notify_stride_change(self, strideChanged);
 }
 
 static void gst_opkinfer_reset_cadence(GstOpkInfer *self) {
     GST_OBJECT_LOCK(self);
-    if (self->adaptive.enabled)
-        gst_opkinfer_reset_qos_unlocked(self);
+    const bool strideChanged = self->adaptive.enabled && gst_opkinfer_reset_qos_unlocked(self);
     GST_OBJECT_UNLOCK(self);
+    gst_opkinfer_notify_stride_change(self, strideChanged);
 }
 
 static bool gst_opkinfer_is_yuv_format(GstVideoFormat format) {
@@ -630,6 +638,7 @@ static gboolean gst_opkinfer_src_event(GstBaseTransform *selfInParentType, GstEv
                                sample->fps(),
                                gst_opkinfer_adjustment_reason(*adjustment),
                                frozen ? ". Automatic cadence frozen after two failed trials" : "");
+                gst_opkinfer_notify_stride_change(self, previousN != currentN);
             }
             if (consume) {
                 gst_event_unref(event);
@@ -755,12 +764,13 @@ static gboolean gst_opkinfer_sink_event(GstBaseTransform *selfInParentType, GstE
             if (const auto members = gst_opkinfer_get_members(self))
                 members->resetAudio();
         }
-        GST_OBJECT_LOCK(self);
-        if (eventType == GST_EVENT_GAP)
+        if (eventType == GST_EVENT_GAP) {
+            GST_OBJECT_LOCK(self);
             gst_opkinfer_reset_legacy_qos_unlocked(self);
-        else
-            gst_opkinfer_reset_qos_unlocked(self);
-        GST_OBJECT_UNLOCK(self);
+            GST_OBJECT_UNLOCK(self);
+        } else {
+            gst_opkinfer_reset_qos(self);
+        }
         break;
     default:
         break;
@@ -1412,13 +1422,14 @@ static void gst_opkinfer_set_property(GObject *selfInParentType,
         activeChanged = self->active != active;
         emitContentRequirements = !self->active && active;
         self->active = active;
-        if (!active || (activeChanged && self->adaptive.enabled))
-            gst_opkinfer_reset_qos_unlocked(self);
+        const bool resetQos = !active || (activeChanged && self->adaptive.enabled);
+        const bool strideChanged = resetQos && gst_opkinfer_reset_qos_unlocked(self);
         GST_OBJECT_UNLOCK(self);
         if (activeChanged)
             gst_opkinfer_push_model_registration(self);
         if (emitContentRequirements)
             gst_opkinfer_emit_result_requirements(self);
+        gst_opkinfer_notify_stride_change(self, strideChanged);
         break;
     }
     case PropertyId::InferId:
@@ -1442,11 +1453,14 @@ static void gst_opkinfer_set_property(GObject *selfInParentType,
     case PropertyId::AdaptiveEnabled: {
         const bool enabled = g_value_get_boolean(value);
         GST_OBJECT_LOCK(self);
+        const guint previousN = self->adaptive.currentN();
         if (self->adaptive.enabled != enabled) {
             self->adaptive.enabled = enabled;
             gst_opkinfer_reset_qos_unlocked(self);
         }
+        const bool strideChanged = self->adaptive.currentN() != previousN;
         GST_OBJECT_UNLOCK(self);
+        gst_opkinfer_notify_stride_change(self, strideChanged);
         break;
     }
     case PropertyId::TargetFps: {
@@ -1468,10 +1482,13 @@ static void gst_opkinfer_set_property(GObject *selfInParentType,
     case PropertyId::ManualInferenceN: {
         const auto manualN = g_value_get_uint(value);
         GST_OBJECT_LOCK(self);
+        const guint previousN = self->adaptive.currentN();
         if (self->adaptive.enabled && (self->adaptive.manualN != manualN || manualN == 0))
             gst_opkinfer_reset_qos_unlocked(self);
         self->adaptive.manualN = manualN;
+        const bool strideChanged = self->adaptive.currentN() != previousN;
         GST_OBJECT_UNLOCK(self);
+        gst_opkinfer_notify_stride_change(self, strideChanged);
         break;
     }
     default:

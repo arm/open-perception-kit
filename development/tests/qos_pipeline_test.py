@@ -426,6 +426,14 @@ class QosPipelineTest(unittest.TestCase):
         self.assertFalse(self.elements["drain_fakesink"].get_property("qos"))
         self.assertTrue(self.elements["vconv"].get_property("qos"))
 
+    def observe_inference_stride(self) -> queue.Queue[int]:
+        changes: queue.Queue[int] = queue.Queue()
+        self.elements["infer"].connect(
+            "notify::current-inference-n",
+            lambda element, _property: changes.put(element.get_property("current-inference-n")),
+        )
+        return changes
+
     def test_adaptive_defaults_and_live_mode_switch(self) -> None:
         infer = self.elements["infer"]
         self.assertFalse(infer.get_property("adaptive-enabled"))
@@ -456,6 +464,7 @@ class QosPipelineTest(unittest.TestCase):
 
         self.establish_segment()
         self.assertEqual(received.get(timeout=1), (0, True))
+        stride_changes = self.observe_inference_stride()
         infer.set_property("adaptive-enabled", True)
         self.assertTrue(infer.get_property("adaptive-enabled"))
         self.delay_op.set_delay(50)  # Exceeds the negotiated 30 FPS frame budget.
@@ -470,6 +479,7 @@ class QosPipelineTest(unittest.TestCase):
 
         infer.set_property("manual-inference-n", 3)
         self.assertEqual(infer.get_property("current-inference-n"), 3)
+        infer.set_property("manual-inference-n", 3)
         before = self.delay_op.completed_executions()
         for count in (1, 1, 1, 2, 2, 2, 3):
             push_buffer(pts)
@@ -486,6 +496,9 @@ class QosPipelineTest(unittest.TestCase):
         infer.set_property("manual-inference-n", 3)
         infer.set_property("adaptive-enabled", False)
         self.assertEqual(infer.get_property("current-inference-n"), 1)
+        for stride in (3, 1, 3, 1):
+            self.assertEqual(stride_changes.get_nowait(), stride)
+        self.assertTrue(stride_changes.empty())
         self.delay_op.set_delay(0)
         self.push_qos_event(self.frame_duration, pts)
         push_buffer(pts)
@@ -604,6 +617,7 @@ class QosPipelineTest(unittest.TestCase):
         self.elements["vconv"].set_property("qos", False)
         samples = self.observe_sink_windows()
         buffers = self.observe_sink_buffers()
+        stride_changes = self.observe_inference_stride()
         self.start_pipeline()
 
         previous_end = None
@@ -633,13 +647,8 @@ class QosPipelineTest(unittest.TestCase):
 
         self.flow_monitor.enqueue_buffer(2 * self.frame_duration)
         self.flow_monitor.enqueue_buffer(3 * self.frame_duration)
-        deadline = time.monotonic() + 6
-        while (
-            infer.get_property("current-inference-n") <= 2
-            and time.monotonic() < deadline
-        ):
-            time.sleep(0.01)
-        self.assertGreater(infer.get_property("current-inference-n"), 2)
+        self.assertEqual(stride_changes.get(timeout=4), 2)
+        self.assertEqual(stride_changes.get(timeout=4), 3)
         self.assertEqual(self.delay_op.completed_executions(), completed)
         self.assertTrue(buffers.empty(), "A buffer reached opksink during the stall")
 
@@ -648,9 +657,19 @@ class QosPipelineTest(unittest.TestCase):
             self.assertEqual(buffers.get(timeout=5), frame_index * self.frame_duration)
 
         learned_stride = infer.get_property("current-inference-n")
-        self.assertGreater(learned_stride, 1)
+        self.assertGreaterEqual(learned_stride, 3)
+        for stride in range(4, learned_stride + 1):
+            self.assertEqual(stride_changes.get(timeout=1), stride)
         self.push_gap(4 * self.frame_duration)
         self.assertEqual(infer.get_property("current-inference-n"), learned_stride)
+        self.assertTrue(stride_changes.empty())
+
+        self.assertNotEqual(
+            self.pipeline.set_state(self.Gst.State.PAUSED),
+            self.Gst.StateChangeReturn.FAILURE,
+        )
+        self.assertEqual(stride_changes.get(timeout=1), 1)
+        self.assertTrue(stride_changes.empty())
 
     def test_enabling_opksink_uses_only_drain_native_qos(self) -> None:
         self.elements["output"].set_property("qos-enabled", True)
