@@ -199,7 +199,7 @@ export class PromptPanels {
 
     liveAvailable() {
         // Suspend only the live drawing surface, never the accepted runtime prompt.
-        if (document.getElementById('roiEditor')?.hidden === false) return false;
+        if (document.getElementById('roiEditEnabled')?.checked) return false;
         if (!this.video.videoWidth || !this.video.videoHeight || document.body.matches('.video-feed-hidden, .is-feed-paused')) {
             return false;
         }

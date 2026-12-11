@@ -62,7 +62,7 @@ class FakeElement {
     this.attributes = new Map();
     this.listeners = new Map();
     this.classList = new FakeClassList(this);
-    this.style = {};
+    this.style = {setProperty(name, value) { this[name] = value; }};
     this.dataset = {};
     this.textContent = "";
     this.title = "";
@@ -252,9 +252,10 @@ test('control client routes input results before legacy reports and ignores call
     socket.onmessage(message({...report, prompt_targets: [{target: 'prompts'}]}));
     assert.deepEqual(inventories.at(-1), [{target: 'prompts'}]);
     assert.equal(roiInputsAvailable(), true);
-    const button = modelsContainer.querySelector('.model-roi-button');
-    assert.equal(button.disabled, false, 'READY still permits opening a read-only snapshot');
-    button.dispatchEvent({type: 'click'});
+    const disclosure = modelsContainer.querySelector('.model-roi');
+    assert.ok(disclosure, 'READY still permits opening a read-only snapshot');
+    disclosure.open = true;
+    disclosure.dispatchEvent({type: 'toggle'});
     assert.deepEqual(dispatched.at(-1).detail.target, target);
     const pending = requestPipelineInput({operation: 'get', configurationId: 1, target});
     const sent = sentMessages.at(-1);
@@ -295,6 +296,30 @@ test('control client routes input results before legacy reports and ignores call
     window.dispatchEvent = dispatch;
     globalThis.setTimeout = timer;
   }
+});
+
+test('ROI sections belong to exact stages and preserve nodes and colors across reports and reordering', () => {
+  const stages = ['left', 'right'].map(side => ({name: 'Same model', element_name: 'same', inputPorts: [{
+    port: 'roi', supported: true, version: '1.0.0', configurationId: 1, value: null,
+    target: {port: 'roi', elementPath: [side, 'same']}, source: {available: true, width: 320, height: 240},
+    outputIdentity: {producerId: 'same', inferId: side},
+  }]}));
+  const playing = {state: 'PLAYING', pending: '', busy: false};
+  modelsManager.render(stages, null, playing);
+  const first = modelsContainer.children[0].querySelector('.model-roi');
+  const second = modelsContainer.children[1].querySelector('.model-roi');
+  const colors = [first.style['--roi-color'], second.style['--roi-color']];
+  assert.notEqual(colors[0], colors[1]);
+  first.open = true;
+  modelsManager.render([...stages].reverse(), null, playing);
+  assert.equal(modelsContainer.children[0].querySelector('.model-roi'), second);
+  assert.equal(modelsContainer.children[1].querySelector('.model-roi'), first);
+  assert.equal(first.open, true);
+  assert.deepEqual([first.style['--roi-color'], second.style['--roi-color']], colors);
+  assert.match(first.querySelector('summary').getAttribute('aria-label'), /left.*same/);
+  modelsManager.render([stages[1]], null, playing);
+  assert.equal(first.open, false);
+  assert.equal(modelsManager.roiPanels.size, 1);
 });
 
 test("selector preserves the reported pipeline order", () => {

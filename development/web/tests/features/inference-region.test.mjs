@@ -17,11 +17,11 @@
 
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import feature from '../../src/features/inference-region.js';
+import feature, {inferenceRegionOverlays} from '../../src/features/inference-region.js';
 import {featureFor, resolveOverlay, overlayStatus} from '../../src/overlay-features.js';
 import {indexFrame} from '../../src/overlay-sources.js';
-import {addDefaultOverlays, loadOverlays, saveOverlays} from '../../src/overlays.js';
 import {render, select} from '../overlay-test-utils.mjs';
+import {roiColor} from '../../src/roi-presentation.js';
 
 const region = (data = {}, producer = 'selected') => ({payloadType: 'InferenceRegion',
     producer: {instanceId: producer, component: 'gstreamer/opkinfer', implementation: 'inference-region'},
@@ -29,21 +29,27 @@ const region = (data = {}, producer = 'selected') => ({payloadType: 'InferenceRe
         frameId: '7', frameWidth: 640, frameHeight: 480, x: 160, y: 120, width: 320, height: 120, ...data}}]});
 const fresh = {displayedFrameMatched: true};
 
-test('ROI is an opt-in feature with ordinary validated presentation preferences', () => {
+test('ROI outlines use stable distinct stage colors and labels independently of metadata order', () => {
     assert.equal(featureFor(feature.id), feature);
-    const layer = region();
-    const catalog = new Map([...indexFrame({layers: [layer]}).outputs].map(([key, output]) => [key, output.source]));
-    assert.equal(feature.discover(catalog).length, 1);
-    const defaults = [];
-    assert.equal(addDefaultOverlays(defaults, catalog, new Set()), false);
-    assert.deepEqual(defaults, []);
-    const overlay = select(feature.id, layer, {lineStyle: 'dashed', label: false, opacity: .4, color: '#123456'});
-    let stored;
-    const storage = {getItem: () => stored, setItem: (_key, value) => { stored = value; }};
-    assert.equal(saveOverlays(storage, [overlay]), '');
-    assert.deepEqual(loadOverlays(storage).overlays, [overlay]);
-    assert.equal(feature.validateSettings({...overlay.settings, lineStyle: 'unknown'}), null);
-    assert.equal(feature.validateSettings({...overlay.settings, label: 'false'}), null);
+    const first = {...region(), inferElementId: 'first'}, second = {...region({}, 'other'), inferElementId: 'second'};
+    const index = indexFrame({layers: [first, second]});
+    const overlays = inferenceRegionOverlays(index);
+    assert.equal(overlays.length, 2);
+    assert.ok(overlays.every(overlay => overlay.enabled));
+    assert.notEqual(overlays[0].sourceLabel, overlays[1].sourceLabel);
+    assert.deepEqual(feature.controls, []);
+    const calls = render(index.frame, overlays, 640, 480, 640, 480, fresh).calls;
+    const drawn = calls.filter(call => call.rect);
+    assert.equal(drawn.length, 2);
+    assert.equal(new Set(drawn.map(box => box.color)).size, 2);
+    assert.ok(drawn.every(box => box.alpha === 1));
+    const reversed = indexFrame({layers: [second, first]});
+    const reversedBoxes = render(reversed.frame, inferenceRegionOverlays(reversed), 640, 480, 640, 480, fresh).calls.filter(call => call.rect);
+    assert.deepEqual(reversedBoxes.map(box => box.color), drawn.map(box => box.color).reverse());
+    const labelsDrawn = calls.filter(call => call.text);
+    assert.equal(labelsDrawn[1].y - labelsDrawn[0].y, 17, 'coincident regions keep separate stage labels');
+    assert.deepEqual(inferenceRegionOverlays(index, {producerId: 'selected', inferId: 'first'}).map(overlay => overlay.selection.primary.inferElementId), ['second']);
+    assert.equal(inferenceRegionOverlays(index, {producerId: 'selected', inferId: 'other'}).length, 2);
 });
 
 test('explicit ROI basis wins over the first FrameContext and uses contained CSS coordinates at DPR 2', () => {
@@ -51,10 +57,10 @@ test('explicit ROI basis wins over the first FrameContext and uses contained CSS
     const unrelated = {payloadType: 'FrameContext', detections: [{type: 'VideoFrame',
         data: {uuid: '99', originalWidth: 100, originalHeight: 100}}]};
     const frame = {layers: [unrelated, region({x: 0}, 'other'), selected]};
-    const overlay = select(feature.id, selected, {label: false, color: '#123456', opacity: .4});
+    const overlay = select(feature.id, selected);
     const ctx = render(frame, [overlay], 1000, 480, 1280, 960, {...fresh, dpr: 2});
     const [box] = ctx.calls.filter(call => call.rect);
-    assert.deepEqual(box, {rect: [340, 120, 320, 120], color: '#123456', alpha: .4});
+    assert.deepEqual(box, {rect: [340, 120, 320, 120], color: roiColor({producerId: 'selected'}), alpha: 1});
     assert.deepEqual(ctx.transform, [2, 0, 0, 2, 0, 0]);
     assert.equal(ctx.canvas.width, 2000);
     assert.equal(ctx.canvas.height, 960);
@@ -70,10 +76,9 @@ test('default full-frame and independent crop extents draw only in the contained
     assert.deepEqual(ctx.clips, [[0, 100, 800, 600]], 'the border cannot spill into display letterboxing');
     assert.equal(ctx.calls.find(call => call.text).text, 'Full frame');
     const cropped = region({width: 64, height: 240});
-    overlay.settings.lineStyle = 'dashed';
     const crop = render({layers: [cropped]}, [overlay], 800, 800, 640, 480, fresh);
     assert.deepEqual(crop.calls.find(call => call.rect).rect, [200, 250, 80, 300]);
-    assert.deepEqual(crop.calls.find(call => call.dash).dash, [6, 4]);
+    assert.deepEqual(crop.calls.find(call => call.dash).dash, []);
     assert.equal(crop.calls.find(call => call.text).text, 'ROI');
     overlay.enabled = false;
     assert.deepEqual(render({layers: [full]}, [overlay], 800, 800, 640, 480, fresh).calls, []);

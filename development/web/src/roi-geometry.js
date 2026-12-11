@@ -24,7 +24,7 @@ export const validSourceSize = source => Number.isInteger(source?.width) && sour
 // Numeric fields are never clipped. Pixel endpoint rounding matches the native ROI contract.
 export function roiErrors(value, source = null) {
     if (value === null) return {};
-    if (!value || typeof value !== 'object' || Array.isArray(value)) return {width: 'Enter a rectangle or choose Full frame.'};
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return {width: 'Enter a rectangle or Reset to full frame.'};
     const errors = {};
     const pixels = value.units === 'pixels';
     if (Object.keys(value).some(key => ![...ROI_FIELDS, 'units'].includes(key))
@@ -59,13 +59,6 @@ export function roiPixels(value, source) {
         height: Math.round((value.y + value.height) * source.height) - y};
 }
 
-export function pixelsToRoi(rect, units, source) {
-    if (units === 'pixels') return {...rect, units};
-    const x = rect.x / source.width, y = rect.y / source.height;
-    return {x, y, width: (rect.x + rect.width) / source.width - x,
-        height: (rect.y + rect.height) / source.height - y};
-}
-
 export function roiKey(value) {
     return value === null ? 'null' : JSON.stringify([value?.units || 'normalized', ...ROI_FIELDS.map(key => value?.[key])]);
 }
@@ -88,16 +81,11 @@ export function dragRegion(mode, start, end, base, source) {
     if (mode === 'move') return {...base,
         x: clamp(base.x + end.x - start.x, source.width - base.width),
         y: clamp(base.y + end.y - start.y, source.height - base.height)};
-    let left = mode === 'draw' ? clamp(start.x, source.width) : base.x;
-    let top = mode === 'draw' ? clamp(start.y, source.height) : base.y;
-    let right = mode === 'draw' ? clamp(end.x, source.width) : base.x + base.width;
-    let bottom = mode === 'draw' ? clamp(end.y, source.height) : base.y + base.height;
-    if (mode !== 'draw') {
-        if (mode.includes('w')) left = clamp(base.x + end.x - start.x, source.width);
-        if (mode.includes('e')) right = clamp(base.x + base.width + end.x - start.x, source.width);
-        if (mode.includes('n')) top = clamp(base.y + end.y - start.y, source.height);
-        if (mode.includes('s')) bottom = clamp(base.y + base.height + end.y - start.y, source.height);
-    }
+    let left = base.x, top = base.y, right = base.x + base.width, bottom = base.y + base.height;
+    if (mode.includes('w')) left = clamp(base.x + end.x - start.x, source.width);
+    if (mode.includes('e')) right = clamp(base.x + base.width + end.x - start.x, source.width);
+    if (mode.includes('n')) top = clamp(base.y + end.y - start.y, source.height);
+    if (mode.includes('s')) bottom = clamp(base.y + base.height + end.y - start.y, source.height);
     return {x: Math.min(left, right), y: Math.min(top, bottom), width: Math.abs(right - left), height: Math.abs(bottom - top)};
 }
 
@@ -108,8 +96,8 @@ export function regionHandles(box) {
 }
 
 export function hitRegion(point, box) {
-    if (!box) return 'draw';
+    if (!box) return 'outside';
     const handle = regionHandles(box).find(handle => Math.abs(handle.x - point.cssX) <= 8 && Math.abs(handle.y - point.cssY) <= 8);
     if (handle) return handle.mode;
-    return point.cssX >= box.x && point.cssX <= box.x + box.width && point.cssY >= box.y && point.cssY <= box.y + box.height ? 'move' : 'draw';
+    return point.cssX >= box.x && point.cssX <= box.x + box.width && point.cssY >= box.y && point.cssY <= box.y + box.height ? 'move' : 'outside';
 }

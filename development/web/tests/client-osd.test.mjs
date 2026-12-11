@@ -23,6 +23,7 @@ import {outputSource, sourceKey} from '../src/overlay-sources.js';
 import {OVERLAY_FEATURES} from '../src/overlay-features.js';
 import {fixtureFeatures} from './overlay-test-utils.mjs';
 import semanticSegmentation from '../src/features/semantic-segmentation.js';
+import {roiColor} from '../src/roi-presentation.js';
 
 // Minimal DOM double, following video-layout.test.mjs. Native focus and form
 // validation are also exercised in the browser; this checks editor transitions.
@@ -679,6 +680,8 @@ test('effective ROI follows only displayed matches through holds, redraws, reset
     const boxes = {payloadType: 'BoxDetections', producer: {instanceId: 'boxes'},
         detections: [{type: 'Rect', data: {x: 1, y: 2, width: 10, height: 20, frameWidth: 640, frameHeight: 480}}]};
     const first = {layers: [roi, boxes]};
+    storage.set(OVERLAY_STORAGE_KEY, JSON.stringify({version: 3, overlays: [{featureId: 'inference-region',
+        selection: {primary: outputSource(roi)}, enabled: false, settings: {color: '#123456', opacity: .4}}]}));
     const live = frame => window.fire('metadata-message', {detail: {frame_results: frame}});
     const match = frame => window.fire('video-frame-results', {detail: frame});
     const add = id => {
@@ -689,26 +692,27 @@ test('effective ROI follows only displayed matches through holds, redraws, reset
         get('overlayForm').fire('submit');
     };
     try {
-        const {getDisplayedFrameIndex, getInferenceRegionPresentation, setInferenceRegionVisible} = await import('../src/client-osd.js?inference-region');
-        add('inference-region'); // Configure and style it before any metadata arrives.
-        const card = get('overlayList').children[0];
-        const status = find(card, element => element.id?.startsWith('overlay-status-'));
-        const color = find(card, element => element.type === 'color');
-        const visible = find(card, element => element.role === 'switch');
-        color.value = '#123456';
-        color.fire('input');
-        color.fire('change');
+        const {getDisplayedFrameIndex, setInferenceRegionEditing} = await import('../src/client-osd.js?inference-region');
         live(first);
         add('bounding-boxes');
+        assert.ok(!get('overlayFeature').options.some(option => option.value === 'inference-region'));
         animationFrame();
         assert.deepEqual(drawn, [], 'discovery alone cannot produce a displayed ROI');
         assert.equal(getDisplayedFrameIndex(), null);
-        assert.equal(status.textContent, 'Waiting for matching video metadata');
         const saved = () => JSON.parse(storage.get(OVERLAY_STORAGE_KEY)).overlays[0];
-        assert.equal(saved().selection.primary.producerInstanceId, 'stage');
+        assert.equal(saved().selection.primary.producerInstanceId, 'boxes');
         match(first);
         assert.equal(getDisplayedFrameIndex().frame, first);
-        assert.equal(status.textContent, 'Ready');
+        assert.deepEqual(drawn.map(item => item.rect), [[160, 120, 320, 120], [1, 2, 10, 20]]);
+        const stageColor = roiColor({producerId: 'stage', inferId: 'stage'});
+        assert.equal(drawn[0].color, stageColor, 'retired hidden/color preferences cannot suppress the current ROI');
+        const preferences = storage.get(OVERLAY_STORAGE_KEY);
+        setInferenceRegionEditing({producerId: 'stage', inferId: 'other'});
+        assert.equal(drawn.length, 2, 'editing another identity cannot hide this ROI');
+        setInferenceRegionEditing({producerId: 'stage', inferId: 'stage'});
+        assert.deepEqual(drawn.map(item => item.rect), [[1, 2, 10, 20]], 'only the edited ROI is replaced by interactive drawing');
+        assert.equal(storage.get(OVERLAY_STORAGE_KEY), preferences);
+        setInferenceRegionEditing(null);
         assert.deepEqual(drawn.map(item => item.rect), [[160, 120, 320, 120], [1, 2, 10, 20]]);
         now += 60000;
         animationFrame();
@@ -722,11 +726,8 @@ test('effective ROI follows only displayed matches through holds, redraws, reset
         match(null);
         assert.equal(getDisplayedFrameIndex(), null, 'held geometry is not exposed as current');
         assert.deepEqual(drawn.map(item => item.rect), [[1, 2, 10, 20]], 'ROI disappears on the first miss, boxes hold');
-        assert.equal(status.textContent, 'Waiting for matching video metadata');
         now += 99;
         live(second);
-        color.value = '#abcdef';
-        color.fire('input');
         animationFrame();
         assert.deepEqual(drawn.map(item => item.rect), [[1, 2, 10, 20]], 'style redraw cannot revive held ROI');
         match(null);
@@ -735,27 +736,17 @@ test('effective ROI follows only displayed matches through holds, redraws, reset
         assert.deepEqual(drawn, [], 'other overlays still expire at the original 100 ms deadline');
         match(second);
         assert.equal(getDisplayedFrameIndex().frame, second);
-        assert.deepEqual(drawn[0], {rect: [320, 120, 160, 240], color: '#abcdef'});
-        assert.equal(status.textContent, 'Ready');
+        assert.deepEqual(drawn[0], {rect: [320, 120, 160, 240], color: stageColor});
         // Even fresh independent discovery of an invalid layer must not replace displayed status.
         live({layers: [{...roi, status: 'invalid'}]});
-        assert.equal(status.textContent, 'Ready');
         animationFrame();
         assert.deepEqual(drawn[0].rect, [320, 120, 160, 240]);
         match(null);
-        visible.checked = false;
-        visible.fire('change');
-        assert.equal(status.textContent, 'Hidden');
-        visible.checked = true;
-        visible.fire('change');
-        assert.equal(status.textContent, 'Waiting for matching video metadata');
         animationFrame();
         assert.deepEqual(drawn.map(item => item.rect), [[1, 2, 10, 20]]);
         match({layers: [{...roi, status: 'invalid'}, boxes]});
-        assert.match(status.textContent, /^Unsupported/);
         assert.deepEqual(drawn.map(item => item.rect), [[1, 2, 10, 20]]);
         match({layers: [boxes]});
-        assert.equal(status.textContent, 'Waiting for source');
         assert.deepEqual(drawn.map(item => item.rect), [[1, 2, 10, 20]], 'missing ROI is not full frame');
         for (const reset of [() => window.fire('video-frame-reset'), () => get('video').fire('emptied'),
             () => window.fire('pipeline-stopped'), () => window.fire('metadata-connection', {detail: {connected: false}})]) {
@@ -764,7 +755,6 @@ test('effective ROI follows only displayed matches through holds, redraws, reset
             reset();
             assert.equal(getDisplayedFrameIndex(), null);
             assert.deepEqual(drawn, []);
-            assert.equal(status.textContent, 'Waiting for matching video metadata');
             live(second);
             animationFrame();
             assert.deepEqual(drawn, [], 'live discovery cannot undo a reset');
@@ -774,18 +764,8 @@ test('effective ROI follows only displayed matches through holds, redraws, reset
         animationFrame();
         assert.deepEqual(drawn, [], 'unsupported browsers cannot render even an injected matched event');
         assert.equal(getDisplayedFrameIndex(), null);
-        assert.equal(status.textContent, 'Waiting for matching video metadata');
         assert.deepEqual(Object.keys(saved()).sort(), ['enabled', 'featureId', 'selection', 'settings']);
-        const identity = {producerId: 'stage', inferId: 'stage'};
-        assert.equal(getInferenceRegionPresentation(identity).enabled, true);
-        assert.equal(setInferenceRegionVisible(identity, false), true);
-        assert.equal(saved().enabled, false);
-        assert.equal(visible.checked, false, 'the same visibility control reflects the editor facade');
-        assert.equal(getInferenceRegionPresentation(identity).enabled, false);
-        assert.equal(setInferenceRegionVisible(identity, true), true);
-        assert.equal(JSON.parse(storage.get(OVERLAY_STORAGE_KEY)).overlays.filter(overlay => overlay.featureId === 'inference-region').length, 1);
-        assert.equal(saved().featureId, 'inference-region');
-        assert.equal(saved().settings.color, '#abcdef');
+        assert.equal(JSON.parse(storage.get(OVERLAY_STORAGE_KEY)).overlays.filter(overlay => overlay.featureId === 'inference-region').length, 0);
         assert.equal(storage.size, 1, 'only presentation preferences are persisted');
     } finally {
         for (const [name, descriptor] of Object.entries(originals)) {

@@ -96,8 +96,9 @@ overlays when their real producer identities first arrive. Each source gets its
 own row, including models enabled later. Defaults show detection boxes, movement
 trails, classifications, camera contact, gaze, performance text and supported
 mask features. Tracker boxes are not added alongside detector boxes; add
-**Tracked objects** explicitly for that presentation. OCR, circular markers and inference regions
-remain explicit choices. Styles, visibility and removal use the same controls as
+**Tracked objects** explicitly for that presentation. OCR and circular markers
+remain explicit choices. Inference regions always appear in their stage colors for current
+valid metadata, independently of saved overlay preferences. Styles, visibility and removal use the same controls as
 manually added overlays. A source is initialized only once: removing its row does
 not recreate it on later frames, reconnects or reloads. Existing saved lists,
 including empty lists, retain their exact configuration.
@@ -164,7 +165,7 @@ multiple related payloads, and one payload can support multiple features.
 | Semantic segmentation | `SemanticSegmentationMasks` with declared label namespace, encoding, image region and optional void value; per-class controls and displayed-mask presence. |
 | Instance segmentation | `InstanceSegmentationMasks` with binary membership and declared image regions; contrasting outlines and optional boxes/class/confidence labels. |
 | OCR | Explicitly selected recognized-text `Classifications` with `BoxDetections` subjects, or a `BoxDetections` source directly; explicit geometry and independent text/region controls. |
-| Inference region | `InferenceRegion` from the selected producer: the effective rectangular region for the displayed frame, with an optional ROI/Full frame label. No metadata hold. |
+| Inference region | Every valid `InferenceRegion`: a stage-colored effective rectangle for the displayed frame, labelled by stage and ROI/Full frame. No metadata hold or visibility switch. |
 
 `FrameContext` supplies video geometry rather than a selectable visualization.
 
@@ -318,22 +319,25 @@ in that source-image space.
 
 Inference regions are the exception to the hold: they disappear on the first
 unmatched frame, while other features retain the existing 100 ms window. Their
-row status and optional label use the displayed match, never the independently
-arriving discovery frame. Style, visibility and image-loading redraws cannot
+labels use the displayed match, never the independently
+arriving discovery frame. Presentation and image-loading redraws cannot
 revive a held ROI. A paused matched frame remains valid without a wall-clock
 expiry. Invalid matched packets, stream resets, metadata disconnect and Stop
 clear the region; a later valid match is required to draw it again.
 
 ## Inference region
 
-Choose **Add overlay… → Show: Inference region** and select the actual metadata
-source through **From**. The feature is available before data arrives, so its
-color, opacity, solid/dashed line style and optional **Label** can be configured
-while waiting. It is not added automatically for each inference stage. These
-preferences use the existing `opk-overlays:v3` record; visibility only changes
-drawing and never changes the runtime crop or sends an input request.
+Every producer's valid inference region is drawn automatically in its stage color, before,
+during and after editing. These outlines are not configurable entries in the
+overlay list. Old saved ROI visibility/style entries are ignored; other saved
+overlays are unchanged. Drawing never changes the runtime crop or sends an input
+request. Each model's ROI disclosure, the editing outline and the metadata outline
+share a color keyed by `(producerId, inferId)`, not by model name or list position.
+Assignments stay stable through card rebuilds, reordering and reconnects within
+the page session. Stage labels distinguish multiple producers; labels at the same origin
+are stacked.
 
-The outline is the selected producer's effective IREG snapshot for the displayed
+Each outline is its producer's effective IREG snapshot for the displayed
 frame, including frames where inference was inactive or skipped. It is not an
 acknowledged configuration value or proof that inference executed. The label is
 **ROI** for an explicitly configured region and **Full frame** only when the
@@ -351,41 +355,69 @@ backing pixels follow device-pixel ratio while drawing coordinates remain CSS
 pixels. The current video presentation is unmirrored; no arbitrary CSS-transform
 interpretation is added by this feature.
 
-Selection uses the existing full metadata source selector, not a pipeline-input
+Rendering uses the existing full metadata source identity, not a pipeline-input
 control path. An addressable control target does not make ambiguous IREG metadata
 renderable. No ROI configuration, editing draft or frame geometry is persisted
 by this overlay.
 
 ### Editing the runtime region
 
-Choose **ROI…** on an inference stage to open the non-modal editor in the controls
-sidebar. The target's pipeline-relative name segments and negotiated source size
-are shown explicitly. Opening the editor reads the current runtime value; it
-does not reset a configured startup region. Normalized or source-pixel X, Y,
-Width and Height fields support independent extents. Invalid numbers, rectangles
+Turn on **Edit ROIs** to enable editing. It starts off on each page load; with it
+off, outlines remain visible, coordinates are read-only, and Reset is disabled.
+Turning it on does not change any runtime ROI. All currently matched, uniquely
+addressable regions get handles, including regions whose model cards are collapsed.
+
+Expand **Region of interest** inside a model card to inspect that stage's ROI.
+The disclosure shows the stage identifier and its outline color; its accessible
+label and tooltip include the exact pipeline-relative target. **Coordinates**
+is a separate, initially collapsed section, and the source size is shown above it.
+ROI is a generic video-inference parameter on each `opkinfer`, not a YOLO-specific
+or pipeline-wide crop. Selecting another stage edits only that stage's ROI;
+other producers' outlines remain visible. Only one stage's coordinate panel is
+expanded at a time. Opening another stage collapses the previous one and reads
+the new stage's own value; late replies cannot replace another stage's fields.
+Card rebuilds preserve the active controls and focus; removing a stage clears its
+editor and editing handles. Opening or re-expanding the editor reads
+the current runtime value; it
+does not reset a configured startup region. X, Y, Width and Height always use
+source pixels, including normalized configurations resolved with native endpoint
+rounding. Full frame shows `(0, 0, source width, source height)`; unavailable state
+leaves the fields empty rather than inventing defaults. Invalid numbers, rectangles
 outside the source, fractional pixel values and selections rounding to zero
-pixels have associated field errors and cannot be applied.
+pixels have associated field errors and are not sent.
 
-- **Apply ROI** sends one versioned input request with the current configuration
-  ID and source dimensions. The readback is accepted configuration, not proof of
-  execution or application to a displayed frame. While paused, the effective
-  outline remains the old frame's IREG until matching metadata for a new frame arrives.
-- **Cancel** or Escape discards unapplied edits and returns focus to the stage
-  button (or Overlays if that stage is no longer available). Escape does not close
-  this editor underneath another open dialog. Cancelling an already-sent Apply
-  does not undo a runtime change.
-- **Full frame** makes the draft `null`; only Apply commits that reset.
-- **Draw new** clears the draft selection. Drag inside the image to create a new
-  rectangle, move its interior, or resize any handle. There is no aspect lock.
-  The numeric fields are keyboard equivalents of these gestures.
-- **Show effective ROI** uses the existing Inference region overlay preference,
-  not a second visibility setting or an inference switch. It creates an overlay
-  only when explicitly enabled and a unique metadata source is known. If several
-  manually added ROI overlays select that same source, this switch controls them
-  together without replacing their individual styles.
+- Moving or resizing the rectangle sends an update on pointer release. Numeric
+  changes send when a field loses focus or Enter is pressed. Each request carries
+  the current configuration ID and source dimensions. There is no separate Apply.
+- **Reset** immediately sends `null`, restoring full frame.
+- Clicking or dragging a region selects its stage. If several regions or handles
+  overlap at the pointer and none is selected, a color-coded menu asks which stage
+  to select. The chosen ROI stays selected across moves and resizes: drag its
+  interior to move it, even inside an overlap. Right-click opens the selector to
+  choose another ROI; clicking empty image space clears the selection.
+  Arrow keys, Home/End and Enter operate the menu; Escape or clicking outside
+  dismisses it without changing the ROI or the existing selection. Stale menus
+  close on source/layout changes; source changes clear the selection.
+- Collapsing a stage's panel discards unfinished edits; the global editing mode
+  and other regions' handles remain available.
+  Escape also collapses it and returns focus to the stage's ROI summary, unless
+  another dialog is open. Collapsing does not undo updates
+  already sent.
+- Drag the rectangle's interior to move it, or a white handle to resize it.
+  Clicking outside does not create another rectangle. There is no aspect lock;
+  the numeric fields provide keyboard equivalents.
 
-Dashed white handles and the **Draft ROI** / **Draft: Full frame** label belong to
-a separate, temporary interactive canvas. The regular OSD never captures input.
+While editing, every available region has white handles. The selected stage's
+rectangle shows its current settings and local changes; its matching metadata outline is temporarily suppressed,
+without changing other producers' overlays. Collapsing restores
+their normal metadata-driven rendering. The editable rectangle uses a separate,
+temporary interactive canvas; the regular OSD never captures input. A newly
+selected drag waits for fresh runtime readback. Releasing before that readback,
+disabling editing, or losing valid geometry cancels the gesture without replay.
+Disabling editing never resets a runtime ROI or undoes an already-sent update.
+Accepted
+configuration affects subsequent frames, not the already-displayed image: while
+paused the editor can show new settings while that image remains unchanged.
 Pointer capture follows a drag outside the image; pointer cancellation restores
 the pre-gesture draft. Layout changes or missing matching metadata cancel an
 active gesture. A change of target, configuration, source dimensions or producer
@@ -411,12 +443,13 @@ pointer editing rather than guessing. Numeric editing remains available. PAUSED
 uses the actual last decoded video frame instead of an older screenshot so
 matched metadata and the visible image retain the same basis.
 
-Another client's same-configuration reports do not overwrite an active draft or
-its focused controls. A notice identifies differences from the last read or
-acknowledgement without assuming report revision ordering. **Read current**
-explicitly reloads the runtime value. A timeout, cancelled sent SET or disconnect
-may leave the operation's outcome unknown: query before further changes, rather
-than retrying automatically. The browser tracks at most eight input requests,
+Another client's changed reports trigger fresh readback while the editor is idle;
+they do not overwrite an unfinished edit or assume report ordering. Only one editor request is in flight, with
+the latest completed local edit sent next; older acknowledgements cannot replace
+newer field values. Failed updates discard queued edits and query current settings
+once, preserving the error. A failed query leaves editing disabled until fresh
+readback; **Retry** appears if a manual readback retry is needed. No failed or disconnected write is automatically retried. The shared
+browser client tracks at most eight input requests,
 with a ten-second reply deadline, and ignores late or retired-connection replies.
 Uncorrelated legacy `control_error` messages never settle an arbitrary input request.
 Unsafe JavaScript configuration IDs are rejected rather than rounded.
@@ -740,7 +773,7 @@ Foundation tests use non-drawing fixture plugins. Tests under `tests/features/`
 exercise individual registered features, so feature commits remain independently
 testable.
 
-Inference-region coverage checks opt-in persistence, explicit source dimensions
+Inference-region coverage checks automatic multi-producer outlines, explicit source dimensions
 with unrelated frame contexts, contained full-frame/crop outlines, independent
 extents, DPR scaling and invalid/duplicate packet references. Client-OSD tests
 drive its event listeners through first miss, 99/100 ms expiry, independent
@@ -750,11 +783,15 @@ browser rasterization or live WebRTC alignment.
 
 The **ROI editor** Playwright tests add real Chromium checks. The live test uses
 the existing native smoke pipeline, actual control sockets and RTP-matched
-WebRTC metadata; it covers readback without startup writes, numeric Apply,
-Cancel/Full frame, effective-versus-draft rendering while paused, gestures,
-keyboard focus, visibility, reconnect, Stop and reload. A separate controlled
+WebRTC metadata; it covers pixel readback without startup writes, automatic numeric
+and gesture updates, immediate Reset, single-rectangle editing and paused frames,
+keyboard focus, collapsing/reopening, reconnect, Stop and reload. A separate controlled
 fixture checks non-square source/encoded bases, CSS reflection, cancellation,
-external reports, stale revisions and server rejection. It is not live-stream
+external reports, queued edits, per-stage colors, card reordering, independent
+model-stage targets, late replies after switching stages, stale revisions and server rejection.
+A controlled overlap test covers global enable/disable, all-region hit testing,
+keyboard selection, repeated moves after resizing an overlapping ROI, delayed
+readback, stale menus and mid-gesture cancellation. It is not live-stream
 evidence. Run the existing owner inside the development container:
 
 ```sh

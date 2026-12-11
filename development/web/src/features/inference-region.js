@@ -15,17 +15,25 @@
  * limitations under the License.
  */
 
-import {defineFeature, STYLE_CONTROLS} from '../overlay-feature.js';
+import {defineFeature} from '../overlay-feature.js';
 import {drawTextChip} from '../overlay-drawing.js';
+import {sourceKey} from '../overlay-sources.js';
+import {roiColor, roiStageLabel} from '../roi-presentation.js';
+
+// ROI outlines follow current frame producers, independently of saved overlay preferences.
+export function inferenceRegionOverlays(index, edited = null) {
+    const sources = new Map((index.byPayload.get('InferenceRegion') || []).map(output => [sourceKey(output.source), output.source]));
+    return [...sources.values()].filter(source => !edited || source.producerComponent !== 'gstreamer/opkinfer'
+        || source.producerInstanceId !== edited.producerId || source.inferElementId !== edited.inferId)
+        .map(source => ({featureId: 'inference-region', selection: {primary: source}, enabled: true, settings: {},
+            sourceLabel: roiStageLabel({producerId: source.producerInstanceId, inferId: source.inferElementId})}));
+}
 
 export default defineFeature({
     id: 'inference-region', label: 'Inference region',
     requiresFreshMatch: true,
-    defaults: {color: '#ffcc00'},
-    controls: [...STYLE_CONTROLS,
-        {key: 'lineStyle', label: 'Line style', type: 'select', value: 'solid',
-            options: [{value: 'solid', label: 'Solid'}, {value: 'dashed', label: 'Dashed'}]},
-        {key: 'label', label: 'Label', type: 'checkbox', value: true}],
+    defaults: {opacity: 1},
+    controls: [],
     accepts: source => source.payloadType === 'InferenceRegion',
     resolve(result) {
         if (result.items.length !== 1) return {...result, items: [], state: 'ambiguous',
@@ -44,30 +52,35 @@ export default defineFeature({
         }
         return result;
     },
-    render({ctx, mapper, video}, resolved, settings) {
+    render({ctx, mapper, video, overlay, layout}, resolved) {
         if (!resolved.items.length || !(video.videoWidth > 0 && video.videoHeight > 0)) return;
         const region = resolved.items[0].data;
         const box = mapper.rect(region);
         const display = mapper.display;
+        const source = resolved.output.source;
+        const color = roiColor({producerId: source.producerInstanceId, inferId: source.inferElementId});
         ctx.save();
         ctx.beginPath();
         ctx.rect(display.x, display.y, display.width, display.height);
         ctx.clip();
-        ctx.strokeStyle = settings.color;
+        ctx.strokeStyle = color;
         ctx.lineWidth = 2;
-        ctx.setLineDash(settings.lineStyle === 'dashed' ? [6, 4] : []);
+        ctx.setLineDash([]);
         ctx.strokeRect(box.x, box.y, box.width, box.height);
-        if (settings.label) {
-            const label = region.explicitlyConfigured ? 'ROI' : 'Full frame';
-            ctx.font = '13px monospace';
-            const width = ctx.measureText(label).width + 8;
-            const height = 17;
-            if (width <= display.width && height <= display.height) {
-                drawTextChip(ctx, label,
-                    Math.max(display.x, Math.min(box.x + 4, display.x + display.width - width)),
-                    Math.max(display.y, Math.min(box.y + 4, display.y + display.height - height)),
-                    13, settings.color);
-            }
+        const kind = region.explicitlyConfigured ? 'ROI' : 'Full frame';
+        const label = overlay?.sourceLabel ? `${overlay.sourceLabel} · ${kind}` : kind;
+        ctx.font = '13px monospace';
+        const width = ctx.measureText(label).width + 8;
+        const height = 17;
+        if (width <= display.width && height <= display.height) {
+            const labels = layout.roiLabels ||= new Map();
+            const anchor = `${box.x},${box.y}`;
+            const offset = labels.get(anchor) || 0;
+            labels.set(anchor, offset + height);
+            drawTextChip(ctx, label,
+                Math.max(display.x, Math.min(box.x + 4, display.x + display.width - width)),
+                Math.max(display.y, Math.min(box.y + 4 + offset, display.y + display.height - height)),
+                13, color);
         }
         ctx.restore();
     },
