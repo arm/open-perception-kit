@@ -49,7 +49,7 @@ class AudioWindowTest(unittest.TestCase):
         self.pts_base = 0
 
     def create(self, hop=0, window=512, rate=16000, extra=None, second_window=None, copy_input=False,
-               loop_id=None, preprocess=None):
+               loop_id=None, preprocess=None, start_playing=True):
         attributes = {"trace": str(self.trace), "window": window, **(extra or {})}
         ops = [{"id": "opk-test-audio-window/inference/Window", "attributes": attributes}]
         if preprocess is not None:
@@ -73,7 +73,8 @@ class AudioWindowTest(unittest.TestCase):
             '! fakesink name=sink sync=false signal-handoffs=true')
         self.pipeline.get_by_name("sink").connect("handoff", lambda *args: self.delivered.put(True))
         self.source = self.pipeline.get_by_name("source")
-        self.pipeline.set_state(self.Gst.State.PLAYING)
+        if start_playing:
+            self.pipeline.set_state(self.Gst.State.PLAYING)
 
     def push(self, count, discontinuity=False, wait=True, missing_pts=False):
         data = array.array("f", range(self.offset, self.offset + count)).tobytes()
@@ -102,6 +103,38 @@ class AudioWindowTest(unittest.TestCase):
         self.assertEqual(len(self.rows()), 2)
         self.push(1)
         self.assertEqual(self.rows()[-1], [1024, 512, 1024, 1535, 0])
+
+    def test_manual_stride_leaves_negotiated_audio_at_one(self):
+        self.create()
+        self.push(512)
+        infer = self.pipeline.get_by_name("infer")
+        changes = []
+        infer.connect("notify::current-inference-n",
+                      lambda element, _: changes.append(element.get_property("current-inference-n")))
+
+        infer.set_property("adaptive-enabled", True)
+        infer.set_property("manual-inference-n", 3)
+        self.assertEqual(infer.get_property("manual-inference-n"), 3)
+        self.assertEqual(infer.get_property("current-inference-n"), 1)
+
+        self.push(5 * 512)
+        self.assertEqual(len(self.rows()), 6)
+        self.assertEqual(changes, [])
+
+    def test_negotiating_audio_notifies_effective_stride(self):
+        self.create(start_playing=False)
+        infer = self.pipeline.get_by_name("infer")
+        infer.set_property("adaptive-enabled", True)
+        infer.set_property("manual-inference-n", 3)
+        self.assertEqual(infer.get_property("current-inference-n"), 3)
+        changes = []
+        infer.connect("notify::current-inference-n",
+                      lambda element, _: changes.append(element.get_property("current-inference-n")))
+
+        self.pipeline.set_state(self.Gst.State.PLAYING)
+        self.push(512)
+        self.assertEqual(infer.get_property("current-inference-n"), 1)
+        self.assertEqual(changes, [1])
 
     def create_logmel(self, additional_shape=None):
         extra = {"logmel": True}

@@ -348,11 +348,15 @@ static void gst_opkinfer_notify_stride_change(GstOpkInfer *self, const bool stri
         g_object_notify(G_OBJECT(self), "current-inference-n");
 }
 
+static guint gst_opkinfer_current_stride_unlocked(const GstOpkInfer *self) {
+    return g_atomic_int_get(&self->isAudio) ? 1u : self->adaptive.currentN();
+}
+
 static bool gst_opkinfer_reset_qos_unlocked(GstOpkInfer *self) {
-    const guint previousN = self->adaptive.currentN();
+    const guint previousN = gst_opkinfer_current_stride_unlocked(self);
     gst_opkinfer_reset_legacy_qos_unlocked(self);
     self->adaptive.reset(gst_util_get_timestamp());
-    return self->adaptive.currentN() != previousN;
+    return gst_opkinfer_current_stride_unlocked(self) != previousN;
 }
 
 static void gst_opkinfer_reset_qos(GstOpkInfer *self) {
@@ -515,14 +519,22 @@ static GstCaps *gst_opkinfer_transform_caps(GstBaseTransform *selfInParentType,
     return result;
 }
 
+static void gst_opkinfer_set_audio_mode(GstOpkInfer *self, const bool isAudio) {
+    GST_OBJECT_LOCK(self);
+    const guint previousN = gst_opkinfer_current_stride_unlocked(self);
+    g_atomic_int_set(&self->isAudio, isAudio);
+    if (self->adaptive.enabled)
+        gst_opkinfer_reset_qos_unlocked(self);
+    const bool strideChanged = gst_opkinfer_current_stride_unlocked(self) != previousN;
+    GST_OBJECT_UNLOCK(self);
+    gst_opkinfer_notify_stride_change(self, strideChanged);
+}
+
 static gboolean
 gst_opkinfer_set_caps(GstBaseTransform *selfInParentType, GstCaps *inCaps, GstCaps *outCaps) {
     auto *self = reinterpret_cast<GstOpkInfer *>(selfInParentType);
     (void)outCaps;
 
-    gst_opkinfer_reset_cadence(self);
-
-    g_atomic_int_set(&self->isAudio, FALSE);
     if (self->runtimeMembers)
         self->runtimeMembers->resetAudio();
     if (gst_structure_has_name(gst_caps_get_structure(inCaps, 0), "audio/x-raw")) {
@@ -547,7 +559,7 @@ gst_opkinfer_set_caps(GstBaseTransform *selfInParentType, GstCaps *inCaps, GstCa
         }
         self->runtimeMembers->audioWindowSamples = window;
         self->runtimeMembers->audioHopSamples = hopSamples;
-        g_atomic_int_set(&self->isAudio, TRUE);
+        gst_opkinfer_set_audio_mode(self, true);
         return TRUE;
     }
 
@@ -574,6 +586,7 @@ gst_opkinfer_set_caps(GstBaseTransform *selfInParentType, GstCaps *inCaps, GstCa
         return FALSE;
     }
 
+    gst_opkinfer_set_audio_mode(self, false);
     return TRUE;
 }
 
@@ -618,11 +631,11 @@ static gboolean gst_opkinfer_src_event(GstBaseTransform *selfInParentType, GstEv
             const auto sample = consume && self->adaptive.automatic()
                                     ? opk::video_input_fps::readSample(structure)
                                     : std::nullopt;
-            const guint previousN = self->adaptive.currentN();
+            const guint previousN = gst_opkinfer_current_stride_unlocked(self);
             const auto adjustment = consume && sample
                                         ? self->adaptive.observe(*sample, gst_util_get_timestamp())
                                         : std::nullopt;
-            const guint currentN = self->adaptive.currentN();
+            const guint currentN = gst_opkinfer_current_stride_unlocked(self);
             const bool frozen = self->adaptive.frozen();
             if (adjustment)
                 ++self->qosGeneration;
@@ -1450,12 +1463,12 @@ static void gst_opkinfer_set_property(GObject *selfInParentType,
     case PropertyId::AdaptiveEnabled: {
         const bool enabled = g_value_get_boolean(value);
         GST_OBJECT_LOCK(self);
-        const guint previousN = self->adaptive.currentN();
+        const guint previousN = gst_opkinfer_current_stride_unlocked(self);
         if (self->adaptive.enabled != enabled) {
             self->adaptive.enabled = enabled;
             gst_opkinfer_reset_qos_unlocked(self);
         }
-        const bool strideChanged = self->adaptive.currentN() != previousN;
+        const bool strideChanged = gst_opkinfer_current_stride_unlocked(self) != previousN;
         GST_OBJECT_UNLOCK(self);
         gst_opkinfer_notify_stride_change(self, strideChanged);
         break;
@@ -1479,11 +1492,11 @@ static void gst_opkinfer_set_property(GObject *selfInParentType,
     case PropertyId::ManualInferenceN: {
         const auto manualN = g_value_get_uint(value);
         GST_OBJECT_LOCK(self);
-        const guint previousN = self->adaptive.currentN();
+        const guint previousN = gst_opkinfer_current_stride_unlocked(self);
         if (self->adaptive.enabled && (self->adaptive.manualN != manualN || manualN == 0))
             gst_opkinfer_reset_qos_unlocked(self);
         self->adaptive.manualN = manualN;
-        const bool strideChanged = self->adaptive.currentN() != previousN;
+        const bool strideChanged = gst_opkinfer_current_stride_unlocked(self) != previousN;
         GST_OBJECT_UNLOCK(self);
         gst_opkinfer_notify_stride_change(self, strideChanged);
         break;
@@ -1586,7 +1599,7 @@ static void gst_opkinfer_get_property(GObject *selfInParentType,
         break;
     case PropertyId::CurrentInferenceN:
         GST_OBJECT_LOCK(self);
-        g_value_set_uint(value, self->adaptive.currentN());
+        g_value_set_uint(value, gst_opkinfer_current_stride_unlocked(self));
         GST_OBJECT_UNLOCK(self);
         break;
     default:
@@ -1800,7 +1813,7 @@ static void gst_opkinfer_class_init(GstOpkInferClass *inferClass) {
         static_cast<guint>(PropertyId::CurrentInferenceN),
         g_param_spec_uint("current-inference-n",
                           "Current inference interval",
-                          "Current cadence interval in manual or adaptive mode",
+                          "Effective video inference stride, or 1 for audio or disabled adaptation",
                           1,
                           G_MAXUINT,
                           1,

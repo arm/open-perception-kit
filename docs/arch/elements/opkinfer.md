@@ -405,7 +405,7 @@ writes to those states. Read-only entries cannot be set.
 | `target-fps` | Desired video throughput at the raw `opksink` input. | `24` | Finite positive FPS | NULL/READY |
 | `max-inference-n` | Maximum automatic stride. | `8` | Positive integer | NULL/READY |
 | `manual-inference-n` | Override the stride while adaptive mode is enabled. Zero restarts automatic cadence. | `0` | Nonnegative integer | Live |
-| `current-inference-n` | Current adaptive or manual stride. Reads as 1 when adaptation is disabled. | `1` | Positive integer | Read-only |
+| `current-inference-n` | Effective video inference stride. Reads as 1 on negotiated audio or when adaptation is disabled. | `1` | Positive integer | Read-only |
 | `copy-input` | Copy video into CPU memory instead of retaining the input DMA-BUF. | `false` | `true`, `false` | NULL/READY |
 | `audio-hop-samples` | New mono 16 kHz samples between audio windows. | `0` | Unsigned integer, 0–4294967295; `0` uses the model PCM window size. A nonzero value must not exceed that window; e.g. `160` for a window of at least 160 samples. | NULL/READY |
 

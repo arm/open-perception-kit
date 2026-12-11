@@ -675,6 +675,7 @@ test(
   gst_python,
   args : qos_pipeline_arguments,
   depends : qos_pipeline_dependencies,
+  timeout : 45,
 )
 benchmark(
   'adaptive_inference_comparison',

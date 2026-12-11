@@ -107,6 +107,14 @@ class VideoInputFpsSampler {
     void setFlushing(const bool flushing) {
         const std::scoped_lock lock(mutex_);
         flushing_ = flushing;
+        if (!flushing)
+            videoEos_ = false;
+        restartWindowLocked();
+    }
+
+    void setVideoEos(const bool eos) {
+        const std::scoped_lock lock(mutex_);
+        videoEos_ = eos;
         restartWindowLocked();
     }
 
@@ -132,6 +140,7 @@ class VideoInputFpsSampler {
     bool playing_ = false;
     bool qosEnabled_ = false;
     bool flushing_ = false;
+    bool videoEos_ = false;
     bool stopping_ = false;
     GstClockTime start_ = GST_CLOCK_TIME_NONE;
     // Retain the current window and the two preceding completed windows.
@@ -142,7 +151,7 @@ class VideoInputFpsSampler {
     std::thread worker_;
 
     void restartWindowLocked() {
-        const bool sampling = playing_ && qosEnabled_ && !flushing_ && !stopping_;
+        const bool sampling = playing_ && qosEnabled_ && !flushing_ && !videoEos_ && !stopping_;
         if (sampling && !worker_.joinable()) {
             try {
                 worker_ = std::thread([this] { run(); });
@@ -872,6 +881,8 @@ static gboolean gst_opk_sink_sink_event(GstPad *pad, GstObject *parent, GstEvent
 
     switch (GST_EVENT_TYPE(event)) {
     case GST_EVENT_STREAM_START:
+        self->private_data->videoInputSampler->setVideoEos(false);
+        break;
     case GST_EVENT_CAPS:
     case GST_EVENT_SEGMENT:
         self->private_data->videoInputSampler->reset();
@@ -905,6 +916,7 @@ static gboolean gst_opk_sink_sink_event(GstPad *pad, GstObject *parent, GstEvent
     }
 
     if (GST_EVENT_TYPE(event) == GST_EVENT_EOS) {
+        self->private_data->videoInputSampler->setVideoEos(true);
         GST_INFO_OBJECT(self, "End of stream received at sink pad event");
         gst_element_call_async(
             GST_ELEMENT(self), gst_opk_sink_stop_pipeline_async, nullptr, nullptr);

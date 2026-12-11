@@ -627,6 +627,22 @@ class QosPipelineTest(unittest.TestCase):
         qos_restart, _ = self.expect_sink_window(samples, 0)
         self.assertGreaterEqual(qos_restart, enabled_at)
 
+        self.assertTrue(source_pad.push_event(self.Gst.Event.new_eos()))
+        with self.assertRaises(queue.Empty):
+            samples.get(timeout=2.15)
+        self.assertEqual(self.pipeline.get_state(0)[1], self.Gst.State.PLAYING)
+
+        self.assertTrue(source_pad.push_event(self.Gst.Event.new_flush_start()))
+        replay_started_at = self.Gst.util_get_timestamp()
+        self.assertTrue(source_pad.push_event(self.Gst.Event.new_flush_stop(False)))
+        segment = self.Gst.Segment()
+        segment.init(self.Gst.Format.TIME)
+        self.assertTrue(source_pad.push_event(self.Gst.Event.new_segment(segment)))
+        self.flow_monitor.push_buffer(0)
+        self.assertEqual(buffers.get(timeout=1), 0)
+        replay_start, _ = self.expect_sink_window(samples, 1)
+        self.assertGreaterEqual(replay_start, replay_started_at)
+
     def test_sink_feedback_reaches_inference_during_stall(self) -> None:
         infer = self.elements["infer"]
         infer.set_property("adaptive-enabled", True)
@@ -1186,8 +1202,15 @@ def compare_adaptive_inference() -> None:
     writer.writerows(("on", *row) for row in rows)
     sys.stdout.flush()
     tail = rows[-3:]
-    if len(tail) != 3 or any(row[4] != 2 for row in tail):
-        raise AssertionError(f"Expected stride 2 in the final three scaler windows: {tail}")
+    # Allow one count of variation around each one-second boundary.
+    if len(tail) != 3 or any(
+        stride != 2 or not (23 <= sink_fps <= 25 and 14 <= inference_rate <= 16)
+        for _, _, sink_fps, inference_rate, stride in tail
+    ):
+        raise AssertionError(
+            "Expected stride 2, 23–25 sink FPS, and 14–16 completed inferences/s "
+            f"in the final three scaler windows: {tail}"
+        )
 
     trial_phases = (
         ("trial-establish", 50, 0, 7),

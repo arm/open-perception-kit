@@ -119,7 +119,7 @@ negotiation; `videoconvert` performs conversion when needed.
 | Element | Properties | Supported change and effects |
 | --- | --- | --- |
 | `opkinfer` | `opchain-path`, `infer-id`, `audio-hop-samples`, `copy-input`, `auto-activate-model-dependencies` | NULL or READY. Returning to READY stops the OpChain and clears audio/QoS state. The next start loads the model and renegotiates media/memory. Identity must remain stable while processing. |
-| `opkinfer` | `active`, `qos-enabled` | Live. Changes affect subsequent inference decisions; an execution already in progress can finish. Activation can enable upstream content providers. Disabling QoS resets skipping. |
+| `opkinfer` | `active`, `qos-enabled` | Live. Changes affect subsequent inference decisions; an execution already in progress can finish. Activation can enable upstream content providers. Disabling `qos-enabled` clears legacy QoS skipping. Use `adaptive-enabled` to control adaptive cadence. |
 | `opkinfer` | `adaptive-enabled`, `manual-inference-n` | Live. A positive manual stride takes effect only on video with `adaptive-enabled=true`. Set the manual stride to `0` to restart automatic selection. Read `current-inference-n` for the active stride. |
 | `opkinfer` | `target-fps`, `max-inference-n` | NULL or READY. Set the desired raw sink-input rate and the maximum automatic stride. Defaults are 24 FPS and 8. |
 | `opktracker` | `input-producers`, `embedding-space-id`, `embedding-producer-id`, `infer-id` | NULL or READY. Restart clears tracking history so identities from different sources cannot mix. |

@@ -69,7 +69,9 @@ discarded.
 
 Stream start, caps, and segment changes discard pending counts and start a fresh
 window. Publication is suspended during a flush, while paused, and while QoS is
-disabled. Resuming starts a fresh one-second window.
+disabled. Video EOS also stops sampling and discards pending windows. Sampling
+can resume on the next video stream-start or when a flush ends after a seek.
+Resuming starts a fresh one-second window.
 
 Setting `qos-enabled=false` on `opksink` stops new FPS windows and discards
 pending samples. An `opk-video-input-fps` event already selected for upstream
