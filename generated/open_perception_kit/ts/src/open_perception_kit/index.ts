@@ -17,9 +17,9 @@
 // Generated file. Do not edit.
 // SDK users: change schemas or generator inputs, then regenerate this file.
 
-export const OPEN_PERCEPTION_KIT_VERSION = '1.5.0';
+export const OPEN_PERCEPTION_KIT_VERSION = '1.6.0';
 export const OPEN_PERCEPTION_KIT_NAME = 'open_perception_kit';
-export const SCHEMA_SET_SHA256 = '57f3e4d9d7e2ea6a1eb641888029722df0eac6656a935f6cd55437192da3a992';
+export const SCHEMA_SET_SHA256 = '4f68d654678f160debd017f164ae5fc0ce4b3ef09a22fd92ad34ee586af6fe5f';
 export const FLATBUFFERS_VERSION_REQUIREMENT = '>=24.3.25 <26.0.0';
 export {
   Envelope,

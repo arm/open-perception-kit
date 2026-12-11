@@ -87,6 +87,13 @@ TEST(ClassificationResults, PersonDecisionAndRawScoresNeedNoInputFormatGuess) {
         opk::TensorParser::Input input(attributes);
         input.tensors[0] = &tensor;
         input.inferenceInfo.parentId = 42;
+        input.inferenceInfo.image = {.width = 100,
+                                     .height = 200,
+                                     .frameId = 7,
+                                     .frameWidth = 640,
+                                     .frameHeight = 480,
+                                     .cropX = 100,
+                                     .cropY = 100};
         open_perception_kit::FrameResults results;
         opk::stdop::postproc::PersonClassificationParser parser;
         ASSERT_TRUE(parser.parse(input, results));
@@ -95,6 +102,10 @@ TEST(ClassificationResults, PersonDecisionAndRawScoresNeedNoInputFormatGuess) {
         decoded.for_each<open_perception_kit::metadata::PersonPresencesT>([&](const auto &payload) {
             ASSERT_EQ(payload.presences.size(), 1U);
             const auto &presence = *payload.presences[0];
+            ASSERT_NE(presence.observed_image, nullptr);
+            EXPECT_EQ(presence.observed_image->frame_id, 7U);
+            EXPECT_EQ(presence.observed_image->origin_x, 100);
+            EXPECT_EQ(presence.observed_image->extent_width, 100);
             EXPECT_EQ(presence.subject_id, 42U);
             if (!std::isfinite(values[0]) || !std::isfinite(values[1])) {
                 EXPECT_EQ(presence.result, nullptr);
@@ -125,6 +136,13 @@ TEST(ClassificationResults, ImageNetIdentityOrderingAndEmptyOutputArePreserved) 
     opk::TensorParser::Input input(attributes);
     input.tensors[0] = &tensor;
     input.inferenceInfo.parentId = 42;
+    input.inferenceInfo.image = {.width = 100,
+                                 .height = 200,
+                                 .frameId = 7,
+                                 .frameWidth = 640,
+                                 .frameHeight = 480,
+                                 .cropX = 100,
+                                 .cropY = 100};
     open_perception_kit::FrameResults results;
     opk::stdop::postproc::ImageNetClassificationParser parser;
     ASSERT_TRUE(parser.parse(input, results));
@@ -133,6 +151,8 @@ TEST(ClassificationResults, ImageNetIdentityOrderingAndEmptyOutputArePreserved) 
     decoded.for_each<open_perception_kit::metadata::ClassificationsT>([](const auto &payload) {
         ASSERT_EQ(payload.classifications.size(), 1U);
         const auto &classification = *payload.classifications[0];
+        ASSERT_NE(classification.observed_image, nullptr);
+        EXPECT_EQ(classification.observed_image->extent_width, 100);
         EXPECT_EQ(classification.label_set, "opk:imagenet-1001");
         EXPECT_EQ(classification.kind,
                   open_perception_kit::metadata::ClassificationKind::Categorical);

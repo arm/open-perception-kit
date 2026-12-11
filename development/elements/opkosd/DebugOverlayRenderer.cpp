@@ -736,23 +736,61 @@ void drawCameraContactMarkers(opk::raster::SurfacePainter &painter,
         });
 }
 
+bool observedImageBox(const DebugOverlaySurface &surface,
+                      const open_perception_kit::ClassificationSubjectIndex &subjects,
+                      const open_perception_kit::metadata::ImageSpaceT *const observed,
+                      PixelBox &box) {
+    if (!open_perception_kit::validImageSpace(observed))
+        return false;
+    const auto found = subjects.find(observed->frame_id);
+    if (found != subjects.end()) {
+        const auto frame =
+            found->second ? std::get_if<const open_perception_kit::metadata::VideoFrameContextT *>(
+                                &*found->second)
+                          : nullptr;
+        if (!frame || (*frame)->original_width != observed->width ||
+            (*frame)->original_height != observed->height)
+            return false;
+    }
+    auto coverage = open_perception_kit::makeBoundingBox(0, 0, 1, 1);
+    coverage->space = std::make_unique<open_perception_kit::metadata::ImageSpaceT>(*observed);
+    coverage->units = open_perception_kit::metadata::CoordinateUnits::Normalized;
+    return makePixelBox(surface, *coverage, box);
+}
+
 void drawPersonPresence(opk::raster::SurfacePainter &painter,
                         const DebugOverlaySurface &surface,
+                        const open_perception_kit::ClassificationSubjectIndex &subjects,
                         const open_perception_kit::metadata::PersonPresenceT &presence) {
     if (surface.width == 0U || surface.height == 0U || opk::Time::utcMs() % 1000U >= 800U) {
         return;
     }
 
-    if (!presence.result || !opk::classification::validPresenceResult(*presence.result))
+    PixelBox box;
+    if (presence.subject_id) {
+        const auto found = subjects.find(*presence.subject_id);
+        if (found == subjects.end() || !found->second ||
+            std::holds_alternative<const open_perception_kit::metadata::AudioWindowT *>(
+                *found->second))
+            return;
+    }
+    if (!presence.result || !opk::classification::validPresenceResult(*presence.result) ||
+        !observedImageBox(surface, subjects, presence.observed_image.get(), box))
         return;
     const bool isPerson = presence.result->person_present;
     const std::string_view label = isPerson ? "PERSON" : "NON-PERSON";
     const opk::Color color = isPerson ? PersonPresenceColor : NoPersonPresenceColor;
-    const int scale = personTextScaleForHeight(surface.height);
-    const auto centerX = static_cast<int>(
-        std::min<std::uint32_t>(surface.width / 2U, std::numeric_limits<int>::max()));
-    const auto centerY = static_cast<int>(
-        std::min<std::uint32_t>(surface.height / 2U, std::numeric_limits<int>::max()));
+    if (box.x != 0 || box.y != 0 || box.width != surfaceDimensionToInt(surface.width) ||
+        box.height != surfaceDimensionToInt(surface.height))
+        painter.drawRect(box.x, box.y, box.width, box.height, color, ObjectBoxThickness);
+    const auto metrics = opk::raster::SurfacePainter::measureText(label);
+    const int scale = std::min({personTextScaleForHeight(box.height),
+                                static_cast<int>(box.width / metrics.width),
+                                static_cast<int>(box.height / metrics.height)});
+    if (scale < 1)
+        return; // The coverage outline remains visible even when the label cannot fit.
+    const int centerX = box.x + box.width / 2;
+    const int centerY = box.y + box.height / 2;
 
     painter.drawText(
         centerX, centerY, label, color, opk::Colors::black, scale, opk::raster::TextAnchor::Center);
@@ -760,12 +798,13 @@ void drawPersonPresence(opk::raster::SurfacePainter &painter,
 
 void drawPersonClassifications(opk::raster::SurfacePainter &painter,
                                const DebugOverlaySurface &surface,
-                               const open_perception_kit::FrameResults &frameResults) {
+                               const open_perception_kit::FrameResults &frameResults,
+                               const open_perception_kit::ClassificationSubjectIndex &subjects) {
     frameResults.for_each<open_perception_kit::metadata::PersonPresencesT>(
-        [&painter, &surface](const auto &payload) {
+        [&painter, &surface, &subjects](const auto &payload) {
             for (const auto &presence : payload.presences) {
                 if (presence) {
-                    drawPersonPresence(painter, surface, *presence);
+                    drawPersonPresence(painter, surface, subjects, *presence);
                 }
             }
         });
@@ -835,27 +874,50 @@ int drawClassificationList(opk::raster::SurfacePainter &painter,
 
 void drawImageClassifications(opk::raster::SurfacePainter &painter,
                               const DebugOverlaySurface &surface,
-                              const open_perception_kit::FrameResults &frameResults) {
+                              const open_perception_kit::FrameResults &frameResults,
+                              const open_perception_kit::ClassificationSubjectIndex &subjects) {
     int leftBottomOffset = 0;
     int rightBottomOffset = 0;
-    frameResults.for_each<open_perception_kit::metadata::ClassificationsT>(
-        [&painter, &surface, &frameResults, &leftBottomOffset, &rightBottomOffset](
-            const auto &payload) {
-            const bool alignRight = isBottomRightLayer(payload.layer.get());
-            const std::string_view heading =
-                payload.layer != nullptr && payload.layer->producer != nullptr
-                    ? std::string_view(payload.layer->producer->implementation)
-                    : std::string_view{};
-            int &bottomOffset = alignRight ? rightBottomOffset : leftBottomOffset;
-            for (const auto &classification : payload.classifications) {
-                if (classification && (!classification->subject_id ||
-                                       open_perception_kit::findClassificationSubject(
-                                           frameResults, *classification->subject_id))) {
-                    bottomOffset += drawClassificationList(
-                        painter, surface, alignRight, bottomOffset, heading, *classification);
-                }
+    using open_perception_kit::metadata::ClassificationsT;
+    frameResults.for_each<ClassificationsT>([&](const auto &payload) {
+        const bool alignRight = isBottomRightLayer(payload.layer.get());
+        const std::string_view heading =
+            payload.layer != nullptr && payload.layer->producer != nullptr
+                ? std::string_view(payload.layer->producer->implementation)
+                : std::string_view{};
+        int &bottomOffset = alignRight ? rightBottomOffset : leftBottomOffset;
+        for (const auto &classification : payload.classifications) {
+            if (!classification)
+                continue;
+            const auto subject = classification->subject_id
+                                     ? subjects.find(*classification->subject_id)
+                                     : subjects.end();
+            if (classification->subject_id && (subject == subjects.end() || !subject->second))
+                continue;
+            std::string description(heading);
+            if (classification->observed_image) {
+                PixelBox box;
+                if (!observedImageBox(surface, subjects, classification->observed_image.get(), box))
+                    continue;
+                painter.drawRect(
+                    box.x, box.y, box.width, box.height, opk::Colors::white, ObjectBoxThickness);
+                const auto &image = *classification->observed_image;
+                description += std::format(" [area {},{} {}x{} of {}x{}]",
+                                           image.origin_x,
+                                           image.origin_y,
+                                           image.extent_width,
+                                           image.extent_height,
+                                           image.width,
+                                           image.height);
+            } else if (subject != subjects.end() &&
+                       !std::holds_alternative<const open_perception_kit::metadata::AudioWindowT *>(
+                           *subject->second)) {
+                description += " [coverage unknown]";
             }
-        });
+            bottomOffset += drawClassificationList(
+                painter, surface, alignRight, bottomOffset, description, *classification);
+        }
+    });
 }
 
 void drawPerformanceOverlay(opk::raster::SurfacePainter &painter,
@@ -932,8 +994,13 @@ DebugOverlayStatus drawDebugOverlay(const DebugOverlayRequest &request) noexcept
     drawLabelledBoxes(painter, request.surface, *request.frameResults, request.options);
     drawGazeVectors(painter, request.surface, *request.frameResults);
     drawCameraContactMarkers(painter, request.surface, *request.frameResults);
-    drawPersonClassifications(painter, request.surface, *request.frameResults);
-    drawImageClassifications(painter, request.surface, *request.frameResults);
+    if (request.frameResults->count<open_perception_kit::metadata::PersonPresencesT>() ||
+        request.frameResults->count<open_perception_kit::metadata::ClassificationsT>()) {
+        const auto subjects =
+            open_perception_kit::indexClassificationSubjects(*request.frameResults);
+        drawPersonClassifications(painter, request.surface, *request.frameResults, subjects);
+        drawImageClassifications(painter, request.surface, *request.frameResults, subjects);
+    }
     if (request.options.performanceOverlayEnabled) {
         drawPerformanceOverlay(painter, request.surface, *request.frameResults);
     }

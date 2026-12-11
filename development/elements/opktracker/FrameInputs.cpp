@@ -179,11 +179,8 @@ collectDetections(open_perception_kit::FrameResults &frameResults,
         }
     }
     if (!detectionsInFilteringScope.empty()) {
-        const auto selection =
-            opk::filterDetections(frameResults,
-                                  detectionsInFilteringScope,
-                                  activeFilter,
-                                  config.inferId + "/" + config.producerInstanceId + "/input");
+        const auto selection = opk::filterDetections(
+            frameResults, detectionsInFilteringScope, activeFilter, filterProducerId(config));
         if (!selection)
             return tl::unexpected(selection.error());
         for (size_t i = 0; i < trackingCandidates.size(); ++i) {

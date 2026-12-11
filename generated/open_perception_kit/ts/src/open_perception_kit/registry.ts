@@ -26,6 +26,7 @@ import { FilteredDetections as FilteredDetections_7405118185953829734, FilteredD
 import { FrameContext as FrameContext_5246681475592864076, FrameContextT as FrameContextT_5246681475592864076 } from './fb/open-perception-kit/metadata/frame-context.js';
 import { FrameIdentity as FrameIdentity_2074688595509212520, FrameIdentityT as FrameIdentityT_2074688595509212520 } from './fb/open-perception-kit/metadata/frame-identity.js';
 import { GazeMeasurements as GazeMeasurements_2646100978796938776, GazeMeasurementsT as GazeMeasurementsT_2646100978796938776 } from './fb/open-perception-kit/metadata/gaze-measurements.js';
+import { InferenceRegion as InferenceRegion_6128765272610794795, InferenceRegionT as InferenceRegionT_6128765272610794795 } from './fb/open-perception-kit/metadata/inference-region.js';
 import { InstanceSegmentationMasks as InstanceSegmentationMasks_7634499802271603959, InstanceSegmentationMasksT as InstanceSegmentationMasksT_7634499802271603959 } from './fb/open-perception-kit/metadata/instance-segmentation-masks.js';
 import { ObjectEmbeddings as ObjectEmbeddings_6121378805478677067, ObjectEmbeddingsT as ObjectEmbeddingsT_6121378805478677067 } from './fb/open-perception-kit/metadata/object-embeddings.js';
 import { ObjectTracks as ObjectTracks_5316059591418463553, ObjectTracksT as ObjectTracksT_5316059591418463553 } from './fb/open-perception-kit/metadata/object-tracks.js';
@@ -69,6 +70,8 @@ const decode_2074688595509212520 = (blob: Uint8Array): unknown => FrameIdentity_
 const verify_2074688595509212520 = (blob: Uint8Array): boolean => FrameIdentity_2074688595509212520.bufferHasIdentifier(new ByteBuffer(blob));
 const decode_2646100978796938776 = (blob: Uint8Array): unknown => GazeMeasurements_2646100978796938776.getRootAsGazeMeasurements(new ByteBuffer(blob)).unpack();
 const verify_2646100978796938776 = (blob: Uint8Array): boolean => GazeMeasurements_2646100978796938776.bufferHasIdentifier(new ByteBuffer(blob));
+const decode_6128765272610794795 = (blob: Uint8Array): unknown => InferenceRegion_6128765272610794795.getRootAsInferenceRegion(new ByteBuffer(blob)).unpack();
+const verify_6128765272610794795 = (blob: Uint8Array): boolean => InferenceRegion_6128765272610794795.bufferHasIdentifier(new ByteBuffer(blob));
 const decode_7634499802271603959 = (blob: Uint8Array): unknown => InstanceSegmentationMasks_7634499802271603959.getRootAsInstanceSegmentationMasks(new ByteBuffer(blob)).unpack();
 const verify_7634499802271603959 = (blob: Uint8Array): boolean => InstanceSegmentationMasks_7634499802271603959.bufferHasIdentifier(new ByteBuffer(blob));
 const decode_6121378805478677067 = (blob: Uint8Array): unknown => ObjectEmbeddings_6121378805478677067.getRootAsObjectEmbeddings(new ByteBuffer(blob)).unpack();
@@ -170,6 +173,14 @@ export const _TYPE_REGISTRY = new Map<bigint, TypeInfo>([
     file_identifier: 'GZMS',
     decode: decode_2646100978796938776,
     verify: verify_2646100978796938776,
+  }],
+  [6128765272610794795n, {
+    name: 'open_perception_kit::metadata::InferenceRegion',
+    root_type: 'InferenceRegion',
+    qualified_root_type: 'open_perception_kit.metadata.InferenceRegion',
+    file_identifier: 'IREG',
+    decode: decode_6128765272610794795,
+    verify: verify_6128765272610794795,
   }],
   [7634499802271603959n, {
     name: 'open_perception_kit::metadata::InstanceSegmentationMasks',
@@ -295,6 +306,7 @@ export const _CLASS_TO_ID = new Map<PayloadClass, bigint>([
   [FrameContextT_5246681475592864076, 5246681475592864076n],
   [FrameIdentityT_2074688595509212520, 2074688595509212520n],
   [GazeMeasurementsT_2646100978796938776, 2646100978796938776n],
+  [InferenceRegionT_6128765272610794795, 6128765272610794795n],
   [InstanceSegmentationMasksT_7634499802271603959, 7634499802271603959n],
   [ObjectEmbeddingsT_6121378805478677067, 6121378805478677067n],
   [ObjectTracksT_5316059591418463553, 5316059591418463553n],

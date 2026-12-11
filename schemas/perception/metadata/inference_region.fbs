@@ -1,0 +1,15 @@
+include "common.fbs";
+
+namespace open_perception_kit.metadata;
+
+// Effective per-buffer configuration, not evidence that inference executed.
+table InferenceRegion {
+  schema_major:ushort = 1;
+  schema_minor:ushort = 0;
+  layer:open_perception_kit.metadata.LayerInfo;
+  space:open_perception_kit.metadata.ImageSpace;
+  explicitly_configured:bool = null;
+}
+
+root_type InferenceRegion;
+file_identifier "IREG";

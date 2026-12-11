@@ -685,6 +685,37 @@ def preserve_cpp_verifier_api(generated_root: Path) -> None:
             path.write_text(updated, encoding="utf-8")
 
 
+def preserve_typescript_classification_factory(generated_root: Path) -> None:
+    """Preserve OPK's published low-level Classification builder API.
+
+    flatc 25.12.19 CanCreateFactoryMethod rejects any non-first field with
+    BASE_TYPE_STRUCT (including tables). Appending observed_image therefore
+    removes the old factory despite being a compatible wire addition. Restore
+    only this published OPK entrypoint after verifying raw generator receipts.
+    """
+    path = generated_root / "ts/src/open_perception_kit/fb/open-perception-kit/metadata/classification.ts"
+    text = path.read_text(encoding="utf-8")
+    factory = """static createClassification(builder:flatbuffers.Builder, objectOffset:flatbuffers.Offset, candidatesOffset:flatbuffers.Offset, labelSetOffset:flatbuffers.Offset, kind:ClassificationKind, subjectId:bigint|null, observedImageOffset:flatbuffers.Offset = 0):flatbuffers.Offset {
+  Classification.startClassification(builder);
+  Classification.addObject(builder, objectOffset);
+  Classification.addCandidates(builder, candidatesOffset);
+  Classification.addLabelSet(builder, labelSetOffset);
+  Classification.addKind(builder, kind);
+  if (subjectId !== null)
+    Classification.addSubjectId(builder, subjectId);
+  Classification.addObservedImage(builder, observedImageOffset);
+  return Classification.endClassification(builder);
+}
+
+"""
+    if factory in text:
+        return
+    marker = "unpack(): ClassificationT {"
+    if "static createClassification(" in text or text.count(marker) != 1:
+        raise RuntimeError("Classification TypeScript factory shape changed; review API compatibility")
+    path.write_text(text.replace(marker, factory + marker), encoding="utf-8")
+
+
 def normalize_python_bindings(generated_root: Path) -> None:
     """Normalize flatc imports after verifying the unmodified upstream receipts."""
     for path in (generated_root / "python" / "src").rglob("*.py"):
@@ -845,6 +876,7 @@ def write_perception_manifest(
             "python_formatter": command_version([formatter_python, "-m", "autopep8", "--version"]),
             "python_bindings": "module-imports-and-required-typing",
             "typescript": {
+                "classification_factory": "published-signature-with-optional-observed-image",
                 "compiler": config.typescript_compiler.version,
                 "flatbuffers_runtime": config.typescript_runtime.version,
                 "node": f">={config.node_minimum_major}",
@@ -1003,6 +1035,7 @@ def prepare_sdk(
     prepare_typescript_package(config, generated_root)
     copy_sdk_legal_files(generated_root)
     preserve_cpp_verifier_api(generated_root)
+    preserve_typescript_classification_factory(generated_root)
     normalize_python_bindings(generated_root)
     format_cpp_sources(generated_root, clang_format)
     format_python_modules(generated_root, formatter_python)

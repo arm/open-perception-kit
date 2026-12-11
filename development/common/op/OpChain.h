@@ -30,6 +30,8 @@ namespace opk::op {
 class ExecutionSelection;
 struct PromptCacheOwner;
 
+enum class ImageInvalidationScope { DependenciesOnly, LocalRoi, SourceBasis };
+
 /**
  * @brief Container and executor for a chain of operations.
  *
@@ -48,6 +50,8 @@ class OpChain {
     std::vector<std::optional<StageRole>> roles;
     Result<void> validateWritersBeforeInference(const size_t index,
                                                 const OpInterfaceInference &inference) const;
+    std::vector<bool> imageFeedbackResetPending;
+    std::vector<bool> inputsInvalidatedPending;
     std::unique_ptr<ExecutionSelection> executionSelection;
     void clear();
     size_t firstWorkerIndexForLoop(const size_t index, const size_t loopId) const;
@@ -103,6 +107,13 @@ class OpChain {
     bool acceptsPrompt(const opk::PromptFormat format,
                        const std::string_view instanceId,
                        const std::string_view sourceName) const;
+    /// Stream-serialized invalidation through ordered stages and declared input edges.
+    std::vector<opk::OutputReference> invalidateImageState(
+        std::vector<opk::OutputReference> affected,
+        const std::string_view inferId,
+        const std::vector<opk::InputBinding> &bindings,
+        const ImageInvalidationScope scope = ImageInvalidationScope::DependenciesOnly,
+        const std::vector<std::string> &changedConsumers = {});
     /// PCM window required by the bound inference inputs; zero means no audio input.
     /// PCM and preprocessed log-mel inputs require static, agreeing PCM windows.
     /// Audio chains must be unlooped.

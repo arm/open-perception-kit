@@ -88,6 +88,15 @@ class FakeEnvelope:
         self.payloads.append((key, payload))
 
 
+def image_context(**overrides):
+    return types.SimpleNamespace(image={
+        "width": 640, "height": 480, "crop_x": 0, "crop_y": 0,
+        "frame_width": 640, "frame_height": 480,
+        "model_width": 128, "model_height": 128,
+        "letterbox_left": 0, "letterbox_right": 0,
+        "letterbox_top": 0, "letterbox_bottom": 0, **overrides})
+
+
 class RunningChild:
     def __init__(self):
         self.pid = 1234
@@ -109,11 +118,13 @@ class ByomBlazeFaceExampleTest(unittest.TestCase):
         scores[0, 400, 0] = 10.0
         envelope = FakeEnvelope()
 
-        postprocess.process(
-            envelope,
-            (FakeTensor("classificators", scores), FakeTensor("regressors", boxes)),
-            object(),
-        )
+        with mock.patch.object(postprocess, "_validate_image", wraps=postprocess._validate_image) as validate:
+            postprocess.process(
+                envelope,
+                (FakeTensor("classificators", scores), FakeTensor("regressors", boxes)),
+                image_context(),
+            )
+            validate.assert_called_once()
 
         self.assertEqual(len(envelope.payloads), 1)
         key, payload = envelope.payloads[0]
@@ -138,6 +149,110 @@ class ByomBlazeFaceExampleTest(unittest.TestCase):
 
         self.assertIs(actual_boxes, boxes)
         self.assertIs(actual_scores, scores)
+
+    def test_model_boxes_roundtrip_to_full_source_json_and_video(self):
+        for geometry in (
+            {},
+            {"width": 320, "crop_x": 320},
+            {"width": 480, "height": 120, "crop_x": 80, "crop_y": 60,
+             "letterbox_top": 48, "letterbox_bottom": 48},
+            {"width": 120, "height": 360, "crop_x": 200, "crop_y": 80,
+             "letterbox_left": 42, "letterbox_right": 43},
+        ):
+            with self.subTest(geometry=geometry):
+                context = image_context(**geometry)
+                image = context.image
+                # Synthesize a crop-local (.25, .25, .5, .5) box in model pixels.
+                inner_width = 128 - image["letterbox_left"] - image["letterbox_right"]
+                inner_height = 128 - image["letterbox_top"] - image["letterbox_bottom"]
+                boxes = numpy.zeros(postprocess.BOX_SHAPE, dtype=numpy.float32)
+                scores = numpy.full(postprocess.SCORE_SHAPE, -100.0, dtype=numpy.float32)
+                boxes[0, 400, :4] = (
+                    image["letterbox_left"] + .5 * inner_width - postprocess.ANCHORS[400, 0] * 128,
+                    image["letterbox_top"] + .5 * inner_height - postprocess.ANCHORS[400, 1] * 128,
+                    .5 * inner_width, .5 * inner_height)
+                scores[0, 400, 0] = 10
+                envelope = FakeEnvelope()
+                postprocess.process(envelope, (FakeTensor("regressors", boxes),
+                                    FakeTensor("classificators", scores)), context)
+                packet = PacketEnvelope()
+                packet.add(external_key(result_support.FACES_KEY_NAME), envelope.payloads[0][1])
+                result = result_support.FaceResultDecoder().decode_record(self._record(3, packet.serialize()), 1)
+                self.assertEqual(len(result.faces), 1)
+                face = result.faces[0]
+                self.assertAlmostEqual(face.x * 640, image["crop_x"] + .25 * image["width"])
+                self.assertAlmostEqual(face.y * 480, image["crop_y"] + .25 * image["height"])
+                self.assertAlmostEqual(face.width * 640, .5 * image["width"])
+                self.assertAlmostEqual(face.height * 480, .5 * image["height"])
+                with tempfile.TemporaryDirectory() as directory:
+                    path = Path(directory) / "filter.txt"
+                    video_support._write_filter(path, {3: result.faces})
+                    self.assertIn(f"x={face.x:.9f}*iw", path.read_text())
+                    self.assertIn(f"w={face.width:.9f}*iw", path.read_text())
+
+    def test_postprocessor_rejects_missing_or_inconsistent_geometry(self):
+        for image in (None, {}, image_context(width=0).image,
+                      image_context(crop_x=1).image, image_context(model_width=256).image,
+                      image_context(letterbox_top=128).image, image_context(width=True).image):
+            with self.subTest(image=image), self.assertRaisesRegex(RuntimeError, "image geometry"):
+                boxes = numpy.zeros(postprocess.BOX_SHAPE, dtype=numpy.float32)
+                scores = numpy.zeros(postprocess.SCORE_SHAPE, dtype=numpy.float32)
+                postprocess.process(FakeEnvelope(), (FakeTensor("regressors", boxes),
+                                    FakeTensor("classificators", scores)), types.SimpleNamespace(image=image))
+
+    def test_padding_candidates_do_not_exhaust_face_limit(self):
+        for side in ("top", "bottom", "left", "right"):
+            for partial in (False, True):
+                with self.subTest(side=side, partial=partial):
+                    vertical = side in ("top", "bottom")
+                    context = image_context(**(
+                        {"width": 480, "height": 120, "crop_x": 80, "crop_y": 60,
+                         "letterbox_top": 48, "letterbox_bottom": 48} if vertical else
+                        {"width": 120, "height": 480, "crop_x": 80,
+                         "letterbox_left": 48, "letterbox_right": 48}))
+                    boxes = numpy.zeros(postprocess.BOX_SHAPE, dtype=numpy.float32)
+                    scores = numpy.full(postprocess.SCORE_SHAPE, -100.0, dtype=numpy.float32)
+                    for index in range(11):
+                        if index < 10:
+                            along, across, size = .04 + index * .09, .1 if side in ("top", "left") else .9, .03
+                        else:
+                            along, across, size = .5, .375 if partial else .5, .1
+                        cx, cy = (along, across) if vertical else (across, along)
+                        boxes[0, index, :4] = ((cx - postprocess.ANCHORS[index, 0]) * 128,
+                                               (cy - postprocess.ANCHORS[index, 1]) * 128,
+                                               size * 128, size * 128)
+                        scores[0, index, 0] = 10 if index < 10 else 5
+                    envelope = FakeEnvelope()
+                    postprocess.process(envelope, (FakeTensor("regressors", boxes),
+                                        FakeTensor("classificators", scores)), context)
+                    faces = json.loads(envelope.payloads[0][1])["faces"]
+                    self.assertEqual(len(faces), 1)
+                    self.assertAlmostEqual(faces[0]["confidence"], 1 / (1 + numpy.exp(-5)))
+                    self.assertAlmostEqual(faces[0]["height" if vertical else "width"],
+                                           (0.2 if partial else 0.4) * 120 / (480 if vertical else 640))
+
+    def test_partially_padded_duplicates_merge_before_consuming_face_budget(self):
+        context = image_context(width=480, height=120, crop_x=80, crop_y=60,
+                                letterbox_top=48, letterbox_bottom=48)
+        boxes = numpy.zeros(postprocess.BOX_SHAPE, dtype=numpy.float32)
+        scores = numpy.full(postprocess.SCORE_SHAPE, -100.0, dtype=numpy.float32)
+        # These model-space boxes have low IoU, but the same visible intersection.
+        for index, (top, bottom) in enumerate(((0, .4), (.35, .4))):
+            boxes[0, index, :4] = ((.5 - postprocess.ANCHORS[index, 0]) * 128,
+                                   ((top + bottom) / 2 - postprocess.ANCHORS[index, 1]) * 128,
+                                   .2 * 128, (bottom - top) * 128)
+            scores[0, index, 0] = 10 - index
+        # A positive tensor width can collapse to zero when clipped endpoints round.
+        boxes[0, 2, :4] = ((.5 - postprocess.ANCHORS[2, 0]) * 128,
+                           (.5 - postprocess.ANCHORS[2, 1]) * 128, 1e-20, 10)
+        scores[0, 2, 0] = 11
+        envelope = FakeEnvelope()
+        postprocess.process(envelope, (FakeTensor("regressors", boxes),
+                            FakeTensor("classificators", scores)), context)
+        faces = json.loads(envelope.payloads[0][1])["faces"]
+        self.assertEqual(len(faces), 1)
+        self.assertAlmostEqual(faces[0]["y"] * 480, 60)
+        self.assertAlmostEqual(faces[0]["height"] * 480, 12, places=4)
 
     def test_runner_orchestrates_the_complete_example_in_order(self):
         paths = runtime_support.ExamplePaths(

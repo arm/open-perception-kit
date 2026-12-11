@@ -91,6 +91,10 @@ struct Config {
     AssociationMode associationMode = Defaults::associationMode;
 };
 
+inline std::string filterProducerId(const Config &config) {
+    return config.inferId + "/" + config.producerInstanceId + "/input";
+}
+
 class KalmanDeltaTimeTracking {
   public:
     void reset() {
@@ -180,6 +184,9 @@ class Tracker {
      * @brief Resets tracker runtime state.
      */
     void reset();
+
+    /// Borrowed from config's immutable runtime snapshot or this tracker's startup policy.
+    const opk::DetectionFilter &effectiveFilter(const Config &config) const;
 
     const KalmanDeltaTimeTracking &kalmanDeltaTimeTracking() const;
 

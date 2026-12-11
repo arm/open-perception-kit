@@ -70,6 +70,16 @@ Consumers must allow gaps, repeated delivery of the same frame ID, and restartin
 the sequence for a new stream run. This wrapper behavior change is separate from
 the additive SDK schema change.
 
+`InferenceRegion` requires SDK 1.6 or later;
+this additive root retains existing payload identities. SDK 1.6 also appends
+optional `observed_image` fields to `Classification` and `PersonPresence`.
+Old bytes decode with absent coverage, which means unknown, not full-frame.
+Older readers can read existing fields but cannot safely place spatial decisions
+using the new coverage contract. Upgrade overlays together with producers; do not
+reconstruct assessed coverage from configuration, subject boxes or producer names.
+Older same-major readers may forward these
+unknown payloads but cannot infer their meaning.
+
 ## Forwarding and editing
 
 | Requirement | Approach |

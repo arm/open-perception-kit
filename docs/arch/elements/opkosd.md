@@ -54,8 +54,17 @@ Supported paths include:
   for producers explicitly listed in `circle-producers`. `box-producers=null`
   displays other typed boxes; an explicit JSON list selects rectangle sources,
   and `[]` hides rectangles. Both properties can change while playing.
-- `Classifications`: top-k text with an explicit categorical/recognized-text kind
-- `PersonPresences`: centered person / non-person status from the explicit decision
+- `Classifications`: top-k text with an explicit categorical/recognized-text kind.
+  Image results outline and label their `observed_image` source rectangle, or
+  explicitly report unknown coverage. Audio and unlocalized lists are unaffected.
+- `PersonPresences`: person / non-person status centered inside the explicitly
+  assessed `observed_image`. No producer, subject or configured ROI substitutes
+  for missing coverage. Declared subjects still require unique valid resolution.
+  A retained source frame must uniquely match coverage dimensions; coverage does
+  not require retaining that frame. Subjects may have a different source basis.
+  Smaller regions get
+  an outline; text is fitted inside it (outline only if too small), so a negative
+  decision does not claim absence outside the analyzed region.
 - `GazeMeasurements`: finite degree-angle pairs projected from the center of an explicitly referenced, unique box or track observation; missing/ambiguous subjects and unavailable angles are omitted
 - `CameraContacts`: contact status dot from the explicit outcome and unique box/track subject
 - `SegmentationMasks`: explicit `RegionOpacity` masks use the existing tint;

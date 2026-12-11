@@ -49,12 +49,21 @@ struct OpChainContext {
     opk::FiltersSnapshot runtimeFilterUpdates;
 
     /// Per-frame snapshot of explicit external input connections.
-    std::vector<opk::InputBinding> inputBindings;
+    opk::InputBindingSnapshot inputBindings;
+
+    /// Immutable selection for this execution; absent for direct-runtime full-frame callers.
+    std::optional<opk::PixelRect> inferenceRegion;
+    /// Set by the scheduler for an affected inference Op; acknowledged only after reset succeeds.
+    bool imageFeedbackResetPending = false;
+    /// Per-Op invocation snapshot; the scheduler acknowledges only successful process calls.
+    bool inputsInvalidated = false;
 
     std::string inputProducerId(const std::string_view consumerId,
                                 const opk::InputReference &input) const {
-        return opk::resolveInputProducerId(
-            input, consumerId, inferenceInfo.inferElementId, inputBindings);
+        return opk::resolveInputProducerId(input,
+                                           consumerId,
+                                           inferenceInfo.inferElementId,
+                                           opk::inputBindingValues(inputBindings));
     }
     /// Optional immutable prompt pinned to this invocation; no GStreamer dependency.
     std::shared_ptr<const opk::PromptSnapshot> prompt;
@@ -122,6 +131,13 @@ struct OpChainContext {
     void resetVideoFrameIds() {
         videoFrameIds.clear();
     }
+
+    static uint64_t appendVideoSource(open_perception_kit::FrameResults &results,
+                                      const std::string &inferId,
+                                      const open_perception_kit::metadata::ProducerInfoT &producer,
+                                      const uint32_t width,
+                                      const uint32_t height,
+                                      const uint64_t timestampNs);
 
     /**
      * @brief Image crops for the inference loop.

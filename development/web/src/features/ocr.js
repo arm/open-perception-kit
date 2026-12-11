@@ -82,7 +82,15 @@ function resolve(result, index) {
                 continue;
             }
             if (records.some(item => item.data.subject === null)) { ambiguous = true; continue; }
-            const region = geometry(parents[0].data);
+            if (!geometry(parents[0].data)) continue;
+            const observed = records[0].data.observedImage;
+            if (!observed) { missing = true; continue; }
+            if (records.some(record => ['frameId', 'frameWidth', 'frameHeight', 'x', 'y', 'width', 'height', 'spatialValid']
+                .some(key => record.data.observedImage?.[key] !== observed[key]))) {
+                ambiguous = true;
+                continue;
+            }
+            const region = geometry({...observed, confidence: parents[0].data.confidence});
             if (!region) continue;
             const candidates = records[0].data.candidates;
             if (records.length > 1 || (Array.isArray(candidates) && candidates.length > 1)) ambiguous = true;
@@ -109,7 +117,7 @@ function resolve(result, index) {
     const resolved = {...result, items: regions, regions};
     if (ambiguous) Object.assign(resolved, {state: 'ambiguous', message: 'Ambiguous OCR relationships or candidates; unambiguous regions only, conflicting text omitted.'});
     else if (invalid) Object.assign(resolved, {state: regions.length ? 'partial' : 'unsupported', message: 'Invalid OCR geometry, text, or confidence; affected content omitted.'});
-    else if (missing) Object.assign(resolved, {state: 'partial', message: 'Waiting for subject boxes with declared image geometry.'});
+    else if (missing) Object.assign(resolved, {state: 'partial', message: 'Waiting for declared subjects and observed image coverage.'});
     resolvedFrames.set(result.output, resolved);
     return resolved;
 }

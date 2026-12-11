@@ -20,6 +20,7 @@
 
 import * as flatbuffers from 'flatbuffers';
 
+import { ImageSpace, ImageSpaceT } from '../../open-perception-kit/metadata/image-space.js';
 import { ObjectMeta, ObjectMetaT } from '../../open-perception-kit/metadata/object-meta.js';
 import { PersonPresenceResult, PersonPresenceResultT } from '../../open-perception-kit/metadata/person-presence-result.js';
 
@@ -57,8 +58,13 @@ subjectId():bigint|null {
   return offset ? this.bb!.readUint64(this.bb_pos + offset) : null;
 }
 
+observedImage(obj?:ImageSpace):ImageSpace|null {
+  const offset = this.bb!.__offset(this.bb_pos, 10);
+  return offset ? (obj || new ImageSpace()).__init(this.bb!.__indirect(this.bb_pos + offset), this.bb!) : null;
+}
+
 static startPersonPresence(builder:flatbuffers.Builder) {
-  builder.startObject(3);
+  builder.startObject(4);
 }
 
 static addObject(builder:flatbuffers.Builder, objectOffset:flatbuffers.Offset) {
@@ -73,6 +79,10 @@ static addSubjectId(builder:flatbuffers.Builder, subjectId:bigint) {
   builder.addFieldInt64(2, subjectId, null);
 }
 
+static addObservedImage(builder:flatbuffers.Builder, observedImageOffset:flatbuffers.Offset) {
+  builder.addFieldOffset(3, observedImageOffset, 0);
+}
+
 static endPersonPresence(builder:flatbuffers.Builder):flatbuffers.Offset {
   const offset = builder.endObject();
   return offset;
@@ -83,7 +93,8 @@ unpack(): PersonPresenceT {
   return new PersonPresenceT(
     (this.object() !== null ? this.object()!.unpack() : null),
     (this.result() !== null ? this.result()!.unpack() : null),
-    this.subjectId()
+    this.subjectId(),
+    (this.observedImage() !== null ? this.observedImage()!.unpack() : null)
   );
 }
 
@@ -92,6 +103,7 @@ unpackTo(_o: PersonPresenceT): void {
   _o.object = (this.object() !== null ? this.object()!.unpack() : null);
   _o.result = (this.result() !== null ? this.result()!.unpack() : null);
   _o.subjectId = this.subjectId();
+  _o.observedImage = (this.observedImage() !== null ? this.observedImage()!.unpack() : null);
 }
 }
 
@@ -99,19 +111,22 @@ export class PersonPresenceT implements flatbuffers.IGeneratedObject {
 constructor(
   public object: ObjectMetaT|null = null,
   public result: PersonPresenceResultT|null = null,
-  public subjectId: bigint|null = null
+  public subjectId: bigint|null = null,
+  public observedImage: ImageSpaceT|null = null
 ){}
 
 
 pack(builder:flatbuffers.Builder): flatbuffers.Offset {
   const object = (this.object !== null ? this.object!.pack(builder) : 0);
   const result = (this.result !== null ? this.result!.pack(builder) : 0);
+  const observedImage = (this.observedImage !== null ? this.observedImage!.pack(builder) : 0);
 
   PersonPresence.startPersonPresence(builder);
   PersonPresence.addObject(builder, object);
   PersonPresence.addResult(builder, result);
   if (this.subjectId !== null)
     PersonPresence.addSubjectId(builder, this.subjectId);
+  PersonPresence.addObservedImage(builder, observedImage);
 
   return PersonPresence.endPersonPresence(builder);
 }

@@ -148,6 +148,37 @@ TEST(FrameIdentityTest, CountsUnreadableEntriesBeforeTypedAccess) {
     }
 }
 
+TEST_F(FrameResultsPacketTest, RegionMutationPreservesUpstreamPayloadAndCopiedCache) {
+    const auto initial = Meta::readCached(buffer);
+    g_autoptr(GstBuffer) copy = gst_buffer_copy(buffer);
+    const auto mutation = Meta::mutate<bool>(copy, [](auto &results) {
+        results.add(open_perception_kit::metadata::InferenceRegionT{});
+        return true;
+    });
+    ASSERT_TRUE(std::holds_alternative<bool>(mutation));
+    EXPECT_TRUE(std::get<bool>(mutation));
+    EXPECT_EQ(Meta::readCached(buffer), initial);
+    EXPECT_NE(Meta::readCached(copy), initial);
+    const auto original = decode(initial->bytes().get());
+    const auto changed = decode(Meta::readCached(copy)->bytes().get());
+    EXPECT_EQ(original.count<Detection>(), 1U);
+    EXPECT_EQ(original.count<open_perception_kit::metadata::InferenceRegionT>(), 0U);
+    EXPECT_EQ(changed.count<Detection>(), 1U);
+    EXPECT_EQ(changed.count<open_perception_kit::metadata::InferenceRegionT>(), 1U);
+    EXPECT_EQ(gst_buffer_get_n_meta(copy, Meta::api_type()), 1U);
+}
+
+TEST_F(FrameResultsPacketTest, ExplicitAttachmentKeepsSuppliedPayload) {
+    g_autoptr(GstBuffer) target = gst_buffer_new();
+    Results supplied;
+    supplied.add(open_perception_kit::metadata::InferenceRegionT{});
+    supplied.add(Detection{});
+    ASSERT_NE(Meta::add(target, std::move(supplied)), nullptr);
+    const auto decoded = decode(Meta::readCached(target)->bytes().get());
+    EXPECT_EQ(decoded.count<Detection>(), 1U);
+    EXPECT_EQ(decoded.count<open_perception_kit::metadata::InferenceRegionT>(), 1U);
+}
+
 TEST_F(FrameResultsPacketTest, ConcurrentFirstRequestsShareSnapshotAndPacket) {
     constexpr std::size_t readers = 8;
     std::barrier<> start(static_cast<std::ptrdiff_t>(readers));

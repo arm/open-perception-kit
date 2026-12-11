@@ -170,6 +170,14 @@ multiple related payloads, and one payload can support multiple features.
 Classification candidate order is explicit in the list; coordinate fields no
 longer encode rank. Label-set identity is retained separately from display text.
 Contact/presence use their explicit SDK payload roots.
+Person-presence decisions require explicit `observed_image` coverage and are
+centered within it, with an outline when smaller than the display. Missing or
+invalid coverage draws no verdict. Producer names, subjects and configured ROIs
+never substitute for the image actually assessed. Declared subjects still require
+unique valid resolution. Generic image classifications outline their observed
+area and label its source-pixel rectangle; absent coverage is labelled unknown.
+Audio and unlocalized subjectless lists retain their normal presentation.
+Tiny regions retain the outline if the label cannot fit.
 
 Gaze subjects use `subject_id`, independently of derivation parents and persistent
 track IDs. Duplicate subjects are ambiguous even if one has invalid geometry.
@@ -350,7 +358,7 @@ numeric labels. Names are saved per overlay and survive reloads; they never
 change the class IDs or incoming metadata. Spaces around a name are trimmed.
 **Reset labels** restores all names in that overlay to their numeric defaults,
 preserving colors, opacity, and visibility; the reset is saved immediately.
-Hover the name for its ID and **In frame** or **Not in frame** status. Presence
+Hover the name for its ID and **Present in masks** or **Absent from masks** status. Presence
 follows the displayed mask's metadata, including the [overlay hold](#overlay-timing), even when the overlay or class is hidden. **Unavailable**
 means there is no valid matched output, rather than asserting the class is absent. Controls
 retain class-specific accessible labels without visible field labels.
@@ -376,12 +384,16 @@ per-class colors, visibility, and opacity still apply to their IDs.
 Only the payload's optional `voidValue` is transparent and excluded from observed
 classes. Neither `0` nor `255` is implicitly void. This is a class map, not an opacity mask.
 
-Rendering requires one tightly packed `Uint8` or little-endian `Uint32LE` class map
-per selected source and a valid `ImageSpace`. The grid spans the declared region;
+Rendering accepts tightly packed `Uint8` or little-endian `Uint32LE` class maps
+per selected source, each with a valid `ImageSpace` and a shared label set. Each grid spans its declared region;
 its resolution need not equal the source dimensions. No derivation parent selects
 placement. Grid dimensions are bounded to 8192 per side and 16,777,216 pixels,
-with at most 4096 distinct non-void classes/preferences. Invalid data and duplicate
-maps draw nothing and show a status. Nearest-neighbor placement respects crop
+with at most 4096 distinct non-void classes/preferences across the source. Sources
+are bounded to 512 masks and 16,777,216 total samples, including cached rasters.
+Any invalid member rejects the source rather than showing misleading partial
+coverage. Valid maps draw in publication order at their own positions; the legend
+combines their classes and makes no absence claim outside those masks.
+Nearest-neighbor placement respects crop
 origins and extents without reapplying model-input letterboxing.
 
 The mask and presence indicators share the [overlay timing](#overlay-timing):

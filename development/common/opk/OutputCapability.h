@@ -16,6 +16,7 @@
  */
 #pragma once
 #include "open_perception_kit.h"
+#include <memory>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -73,6 +74,12 @@ struct InputBinding {
     std::string producerId;
     bool operator==(const InputBinding &) const = default;
 };
+
+using InputBindingSnapshot = std::shared_ptr<const std::vector<InputBinding>>;
+inline const std::vector<InputBinding> &inputBindingValues(const InputBindingSnapshot &snapshot) {
+    static const std::vector<InputBinding> empty;
+    return snapshot ? *snapshot : empty;
+}
 
 inline std::string producerInstanceId(const std::string_view inferId,
                                       const std::string_view instanceId) {

@@ -157,6 +157,9 @@ opk::Result<void> PaddleOcrRecognitionParser::parse(const opk::TensorParser::Inp
 
     auto classification = std::make_unique<open_perception_kit::metadata::ClassificationT>();
     classification->object = open_perception_kit::makeObjectMeta(0U, input.inferenceInfo.parentId);
+    auto observed = open_perception_kit::makeImageSpace(input.inferenceInfo.image);
+    if (open_perception_kit::validImageSpace(observed.get()))
+        classification->observed_image = std::move(observed);
     classification->kind = open_perception_kit::metadata::ClassificationKind::RecognizedText;
     if (input.inferenceInfo.parentId != 0U)
         classification->subject_id = input.inferenceInfo.parentId;

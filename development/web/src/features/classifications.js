@@ -22,15 +22,37 @@ import {classificationHeading, drawClassification, drawPersonClassification} fro
 export default defineFeature({
     id: 'classifications', label: 'Classifications',
     accepts: (source) => ['Classifications', 'PersonPresences'].includes(source.payloadType),
+    resolve(result) {
+        const items = result.items.map(item => {
+            if (item.type !== 'PersonClassification') return item;
+            const {subject, observedImage} = item.data;
+            const coverage = validClassificationContext(item.data) && subject?.type !== 'AudioWindow'
+                && observedImage?.spatialValid === true ? observedImage : null;
+            return {...item, coverage};
+        });
+        return {...result, items, ...(items.some(item => item.type === 'PersonClassification' && !item.coverage)
+            ? {state: 'partial', message: 'Person-presence coverage is missing, invalid or ambiguous.'} : {})};
+    },
     render({ctx, mapper, layout, now}, resolved, settings) {
-        for (const {type, data, layer} of resolved.items) {
-            if (type === 'PersonClassification') drawPersonClassification(ctx, data, mapper.display, now, settings.color);
+        for (const {type, data, layer, coverage} of resolved.items) {
+            if (type === 'PersonClassification' && coverage)
+                drawPersonClassification(ctx, data, mapper.rect(coverage), now, settings.color, mapper.display);
             if (type !== 'Classification') continue;
             if (!validClassificationContext(data)) continue;
+            const observed = data.observedImage;
+            if (observed && !observed.spatialValid) continue;
+            let heading = classificationHeading(layer);
+            if (observed) {
+                const box = mapper.rect(observed);
+                ctx.strokeStyle = settings.color;
+                ctx.lineWidth = 2;
+                ctx.strokeRect(box.x, box.y, box.width, box.height);
+                heading += ` [area ${observed.x},${observed.y} ${observed.width}x${observed.height} of ${observed.frameWidth}x${observed.frameHeight}]`;
+            } else if (data.subject && data.subject.type !== 'AudioWindow') heading += ' [coverage unknown]';
             const right = layer.compositingMode === 'bottomRight';
             const side = right ? 'right' : 'left';
             layout[side] += drawClassification(ctx, data, mapper.display, settings.color,
-                classificationHeading(layer), right, layout[side]);
+                heading, right, layout[side]);
         }
     },
 });

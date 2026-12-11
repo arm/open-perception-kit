@@ -88,6 +88,13 @@ function detectionSummary(detection) {
     const type = detection?.type || 'Detection';
     const data = detection?.data || {};
 
+    if (type === 'InferenceRegion') return {
+        title: 'Inference configuration',
+        detail: data.spatialValid ? `${data.explicitlyConfigured ? 'Explicit' : 'Default'} region: x ${data.x} y ${data.y} w ${data.width} h ${data.height}`
+            : 'Invalid or unavailable inference region',
+        meta: 'Not execution evidence',
+    };
+
     if (type === 'Rect') {
         const label = data.displayText || data.text || `Class ${data.classId ?? '-'}`;
         const confidence = number(data.confidence);
