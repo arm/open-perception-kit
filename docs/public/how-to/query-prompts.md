@@ -58,7 +58,7 @@ gst-launch-1.0 -e filesrc location="$image" ! jpegdec ! imagefreeze is-live=true
   opkcomm method=websocket endpoint=/ws ! opksink static-files="$PWD/development/web/content"
 ```
 
-1. Open `http://localhost:9999` and expand **Model Prompting** on the YOLO-E
+1. Open the OPK browser URL printed by the checkout and expand **Model Prompting** on the YOLO-E
    card. Choose **Text categories**, enter one description per line, then **Apply**.
 2. Choose **Video snapshot**, select **Take snapshot**, and use **Draw box** or
    the coordinate fields to mark one object in the frozen image. Select **Apply**

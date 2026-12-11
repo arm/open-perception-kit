@@ -51,7 +51,7 @@ public Hugging Face revisions and verifies their SHA-256 checksums. No token is
 required. To refresh models in an existing container, run
 `python3 scripts/download-models.py --models-dir config/models`.
 
-Open `http://localhost:9999/` for the WebUI, or use the host's address when
+Open the OPK browser URL printed by quick-start for the WebUI, or use the host's address when
 browsing from another machine. Emulation runs on the CPU and is intended for
 functional testing, not GPU performance measurements.
 

@@ -48,7 +48,7 @@ def main() -> int:
     # the container supervisor, including when the host runner exits unexpectedly.
     with subprocess.Popen(
         ["docker", "exec", "-i", "--user", "dev", "--workdir", "/work",
-         "open-perception-kit", "python3", ".github/scripts/quick-start-smoke/server.py",
+         os.environ["OPK_CONTAINER_NAME"], "python3", ".github/scripts/quick-start-smoke/server.py",
          "--pipeline"],
         stdin=subprocess.PIPE,
         start_new_session=True,

@@ -155,30 +155,15 @@ passed through.
 
 ### Host And Bridge Networking
 
-Linux and remote Raspberry Pi development normally inherit host networking from
-`compose.base.yaml`, so services such as the OPK web UI and documentation server
-bind directly on the Docker host. WSL and macOS enable the checked-in TURN
-override: the OPK and coturn services use bridge networking, required ports are
-published, and WebRTC traffic can use the advertised host address and relay
-port range. CI and narrow helper services also use bridge networking because
-they do not need the development runtime's direct host service exposure.
+Quick-start, VS Code and the rich console use a checkout-specific bridge on
+Linux, Raspberry Pi, WSL and macOS. The development service shares its TURN
+relay's network namespace. Docker reserves the published host ports when the
+relay starts. Quick-start and VS Code share a project in each folder, while
+the rich console has its own project and port slot. Build networking is
+configured separately.
 
-See [WebRTC and TURN](../public/how-to/webrtc-turn.md) for relay requirements
-and manual setup.
-
-Build networking is a separate setting from runtime `network_mode`; changing
-one does not change the other.
-
-Opening a VS Code devcontainer stops other OPK development containers and their
-TURN sidecars before building. Checkout-specific container names do not isolate
-host ports, so only one OPK development checkout can remain running through this
-startup flow. This also stops containers left running after their VS Code window
-closed and can disconnect another active OPK development session. Cleanup uses
-Compose service and configuration-file labels, preserves the current checkout's
-containers even with a project-name override, and leaves rich-console stacks,
-unrelated containers, images, and volumes intact. Stop a rich-console stack before
-opening a devcontainer that needs the same ports. Quick-start and console
-initialization do not request this cleanup.
+See [WebRTC and TURN](../public/how-to/webrtc-turn.md) for port assignments,
+custom listeners, cleanup and migration from older checkouts.
 
 ### Browser Media Output
 

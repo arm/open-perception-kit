@@ -38,5 +38,5 @@ if [ ! -d "$DOCS_DIR" ]; then
 fi
 
 cd "$DOCS_DIR"
-echo "Serving documentation from $DOCS_DIR on http://localhost:$PORT"
+echo "Serving documentation from $DOCS_DIR on http://localhost:${OPK_PUBLISHED_PORT_8080:-$PORT}"
 python3 -m http.server "$PORT"

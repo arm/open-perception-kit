@@ -78,7 +78,7 @@ gst-launch-1.0 -e filesrc location="$model/sample_input.jpg" ! jpegdec ! \
   opkcomm method=websocket endpoint=/ws ! opksink static-files="$PWD/development/web/content"
 ```
 
-Open the DebugUI at `http://localhost:9999` on the host. Expand **Model Prompting**
+Open the DebugUI using the OPK browser URL printed by the checkout. Expand **Model Prompting**
 on the MobileSAM card. Use **Draw box** on the live view or enter normalized
 corner coordinates, then select **Apply**. A white outline marks a draft and
 an orange outline marks the accepted box. Edit one corner and apply again to

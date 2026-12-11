@@ -82,6 +82,7 @@ devices.env
 .devcontainer/*.shared_memory.yaml
 .devcontainer/*.network.yaml
 .devcontainer/*.workspace.yaml
+.devcontainer/*.platform.yaml
 .devcontainer/pc/devcontainer-lock.json
 
 

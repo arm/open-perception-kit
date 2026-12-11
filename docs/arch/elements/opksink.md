@@ -339,11 +339,12 @@ overrides the default. Element setup reports an error when the selected web root
 cannot be served.
 
 STUN defaults to nonempty `OPK_WEBRTC_STUN_SERVER`, otherwise
-`stun://<WEBRTC_HOST_IP>:3478` when that host is set, otherwise
+`stun://<WEBRTC_HOST_IP>:<port>` when that host is set, otherwise
 `stun://stun.l.google.com:19302`. TURN defaults to nonempty
 `OPK_WEBRTC_TURN_SERVER`, otherwise a URI built from `WEBRTC_HOST_IP`,
 `OPK_WEBRTC_TURN_USERNAME` and `OPK_WEBRTC_TURN_CREDENTIAL` when all are nonempty,
-otherwise an empty string. Read back the instance to obtain its resolved defaults.
+otherwise an empty string. Both host-derived URIs use `OPK_WEBRTC_TURN_PORT`,
+which defaults to 3478. Read back the instance to obtain its resolved defaults.
 
 Set network, port, static-file and WebRTC server properties in NULL. Servers
 and sessions capture those settings at initialization, so they require an

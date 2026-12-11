@@ -34,10 +34,10 @@ From an interactive container terminal at the repository root:
 ./tools/voice-pipeline
 ```
 
-Open `http://localhost:9999`, click **Mic**, and allow microphone access.
+Open the OPK browser URL printed by quick-start, click **Mic**, and allow microphone access.
 Before microphone audio arrives, the status remains `Waiting for audio...`;
 placeholder silence does not advance inference or conversation timers.
-Stop other pipelines using ports 9999, 8000, 8001 or 8003 first. The local
+Stop other pipelines using ports 9999, 8000, 8001 or 8003 in the same container first. The local
 Silero VAD and SmartTurn ONNX artifacts must already be downloaded through
 the normal model downloader. The demo never downloads models.
 Use `--pipeline PATH` to load any compatible pipeline JSON through the existing

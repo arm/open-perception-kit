@@ -214,7 +214,8 @@ package's model directory. Put the extracted package under the checkout's
 from the host shell, retaining `HF_TOKEN` if authentication is required:
 
 ```bash
-docker exec -u dev -e HF_TOKEN open-perception-kit \
+eval "$(./scripts/quick-start/detect-environment.sh --shell)"
+docker exec -u dev -e HF_TOKEN "$OPK_CONTAINER_NAME" \
   python3 /work/scripts/download-models.py \
   --models-dir /work/var/opk-<version>-linux-<architecture>/share/opk/models
 ```

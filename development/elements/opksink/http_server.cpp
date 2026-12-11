@@ -15,7 +15,11 @@
  * limitations under the License.
  */
 
+#include <charconv>
+#include <cstdint>
+#include <cstring>
 #include <string>
+#include <string_view>
 
 #include <nlohmann/json.hpp>
 
@@ -38,7 +42,28 @@ static std::string without_webrtc_url_slashes(std::string url) {
     return url;
 }
 
-static json browser_ice_server_from_url(const char *server_url) {
+static json browser_ice_urls(const std::string &url, const bool local_browser) {
+    if (!local_browser) {
+        return url;
+    }
+
+    const auto *const host = g_getenv("WEBRTC_HOST_IP");
+    const auto *const port = g_getenv("OPK_WEBRTC_TURN_PORT");
+    if (!host || !port) {
+        return url;
+    }
+
+    // A local browser can reach Docker's loopback listener even on a multihomed host.
+    const auto endpoint = std::string(host) + ":" + port;
+    for (const auto scheme : {std::string_view{"turn:"}, std::string_view{"stun:"}}) {
+        if (url.starts_with(scheme) && std::string_view(url).substr(scheme.size()) == endpoint) {
+            return json::array({std::string(scheme) + "127.0.0.1:" + port, url});
+        }
+    }
+    return url;
+}
+
+static json browser_ice_server_from_url(const char *server_url, const bool local_browser) {
     if (!server_url || server_url[0] == '\0') {
         return nullptr;
     }
@@ -68,8 +93,47 @@ static json browser_ice_server_from_url(const char *server_url) {
         }
     }
 
-    ice_server["urls"] = url;
+    ice_server["urls"] = browser_ice_urls(url, local_browser);
     return ice_server;
+}
+
+static unsigned int published_port(const unsigned int port) {
+    const auto key = "OPK_PUBLISHED_PORT_" + std::to_string(port);
+    const auto *const value = g_getenv(key.c_str());
+    if (!value) {
+        return port;
+    }
+    std::uint16_t published{};
+    const auto end = value + std::strlen(value);
+    const auto result = std::from_chars(value, end, published);
+    return result.ec == std::errc{} && result.ptr == end && published != 0 ? published : port;
+}
+
+static std::string browser_config_script(const GstOpkSink &sink, const bool local_browser) {
+    constexpr unsigned int defaultMicrophonePort = 8003;
+    json config = {
+        {"micWsPort", published_port(defaultMicrophonePort)},
+        {"wsPort", published_port(sink.ws_port)},
+        {"ctrlPort", published_port(sink.ctrl_port)},
+        {"runtimeLogPort", published_port(sink.runtime_log_port)},
+        {"metadataPort", published_port(sink.private_data->resolved_metadata_port)},
+        {"metadataEndpoint", sink.private_data->resolved_metadata_endpoint},
+    };
+
+    json ice_servers = json::array();
+    if (auto stun_server = browser_ice_server_from_url(sink.webrtc_stun_server, local_browser);
+        !stun_server.is_null()) {
+        ice_servers.push_back(stun_server);
+    }
+    if (auto turn_server = browser_ice_server_from_url(sink.webrtc_turn_server, local_browser);
+        !turn_server.is_null()) {
+        ice_servers.push_back(turn_server);
+    }
+    if (!ice_servers.empty()) {
+        config["webrtc"]["iceServers"] = ice_servers;
+    }
+
+    return "window.OPK_CONFIG = " + config.dump() + ";";
 }
 
 OpkSinkHttpServerError OpkSinkHttpServer::setup() {
@@ -90,9 +154,16 @@ OpkSinkHttpServerError OpkSinkHttpServer::setup() {
         return Server::HandlerResponse::Unhandled;
     });
 
-    // Dynamic config endpoint
-    http_server->Get("/opk-config.js",
-                     [this](const Request &req, Response &res) { get_dynamic_config(req, res); });
+    http_server->Get(
+        "/opk-config.js",
+        [local = browser_config_script(*self_, true),
+         remote = browser_config_script(*self_, false)](const Request &req, Response &res) {
+            const auto authority = req.get_header_value("Host");
+            const auto hostname = authority.substr(0, authority.find(':'));
+            const bool local_browser = hostname == "localhost" || hostname == "127.0.0.1" ||
+                                       authority == "[::1]" || authority.starts_with("[::1]:");
+            res.set_content(local_browser ? local : remote, "application/javascript");
+        });
 
     auto ret = http_server->set_mount_point("/", self_->static_files_location);
     if (!ret) {
@@ -141,30 +212,4 @@ OpkSinkHttpServerError OpkSinkHttpServer::stop() {
     http_server.reset();
 
     return OpkSinkHttpServerError::OK;
-}
-
-void OpkSinkHttpServer::get_dynamic_config(const Request &req, Response &res) {
-    json config = {
-        {"wsPort", self_->ws_port},
-        {"ctrlPort", self_->ctrl_port},
-        {"runtimeLogPort", self_->runtime_log_port},
-        {"metadataPort", self_->private_data->resolved_metadata_port},
-        {"metadataEndpoint", self_->private_data->resolved_metadata_endpoint},
-    };
-
-    json ice_servers = json::array();
-    if (auto stun_server = browser_ice_server_from_url(self_->webrtc_stun_server);
-        !stun_server.is_null()) {
-        ice_servers.push_back(stun_server);
-    }
-    if (auto turn_server = browser_ice_server_from_url(self_->webrtc_turn_server);
-        !turn_server.is_null()) {
-        ice_servers.push_back(turn_server);
-    }
-    if (!ice_servers.empty()) {
-        config["webrtc"]["iceServers"] = ice_servers;
-    }
-
-    std::string js = "window.OPK_CONFIG = " + config.dump() + ";";
-    res.set_content(js, "application/javascript");
 }

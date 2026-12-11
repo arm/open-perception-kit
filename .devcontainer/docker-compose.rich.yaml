@@ -20,9 +20,7 @@ services:
     extends:
       file: ../compose.base.yaml
       service: opk-common-dev
-    image: opk-dev-rich:local
     container_name: ${OPK_RICH_CONTAINER_NAME:-opk-dev-rich}
-    hostname: opk
     user: "0:0"
     command:
       - /usr/local/bin/opk-rich-start
