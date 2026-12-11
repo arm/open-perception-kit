@@ -165,8 +165,8 @@ var WebRtcClient = class {
     this.session = session;
     this.resetVideoElement(remoteStream);
     this.log(`Starting WebRTC session generation ${generation}: ${reason}`);
-    const message2 = this.statusError || "Connecting\u2026";
-    this.onStatus("connecting", "Connecting", message2);
+    const message = this.statusError || "Connecting\u2026";
+    this.onStatus("connecting", "Connecting", message);
     session.pc = this.createPeerConnection(session);
     session.ws = this.createSignalingSocket(session);
   }
@@ -334,8 +334,8 @@ var WebRtcClient = class {
     if (!this.isCurrent(session) || !session.ws || session.ws.readyState !== this.openState)
       return;
     try {
-      const message2 = this.statusError || "Negotiating\u2026";
-      this.onStatus("connecting", "Connecting", message2);
+      const message = this.statusError || "Negotiating\u2026";
+      this.onStatus("connecting", "Connecting", message);
       const offer = await session.pc.createOffer();
       if (!this.isCurrent(session))
         return;
@@ -565,8 +565,8 @@ var WebRtcClient = class {
   isCurrent(session) {
     return Boolean(session) && this.session === session && !session.closed && session.generation === this.generation;
   }
-  log(message2, type = "info") {
-    this.logger(message2, type);
+  log(message, type = "info") {
+    this.logger(message, type);
   }
 };
 function requireConfig(config, key) {
@@ -734,7 +734,7 @@ function applyRowVisibility(row) {
   const { source, severity, stageId } = row.dataset;
   row.hidden = excludedSources.has(source) || excludedSeverities.has(severity) || selectedStageId !== "" && !excludedSources.has("OPK runtime") && stageId !== selectedStageId;
 }
-function appendLogLine(container, { source, severity, message: message2, timestampMs, stageId, sequence }) {
+function appendLogLine(container, { source, severity, message, timestampMs, stageId, sequence }) {
   const line = document.createElement("div");
   line.className = "log-line";
   line.dataset.source = source;
@@ -759,7 +759,7 @@ function appendLogLine(container, { source, severity, message: message2, timesta
     stage.textContent = ` \xB7 ${stageLabels.get(stageId) || stageId}`;
     tag.append(stage);
   }
-  line.append(timestamp, " ", tag, " ", message2);
+  line.append(timestamp, " ", tag, " ", message);
   applyRowVisibility(line);
   container.append(line);
   return line;
@@ -801,15 +801,15 @@ function setModelStages(event) {
   }
   refreshStages();
 }
-function appendWebRtcLog(message2, type = "info") {
+function appendWebRtcLog(message, type = "info") {
   if (logEl) {
     const followTail = isFollowingTail(logEl);
     const severity = type === "error" ? "Error" : "Info";
-    const row = appendLogLine(logEl, { source: "WebRTC", severity, message: String(message2), timestampMs: Date.now() });
+    const row = appendLogLine(logEl, { source: "WebRTC", severity, message: String(message), timestampMs: Date.now() });
     finishLogUpdate(followTail, !row.hidden);
     updateCopyButtonState();
   }
-  console[type === "error" ? "error" : "log"]("[WebRTC UI]", message2);
+  console[type === "error" ? "error" : "log"]("[WebRTC UI]", message);
 }
 function readRuntimeRows(records, droppedRecords) {
   const rows = [];
@@ -823,11 +823,11 @@ function readRuntimeRows(records, droppedRecords) {
   }
   for (const record of records.slice(-MAX_RUNTIME_ROWS)) {
     if (!record || typeof record.timestampMs !== "number" || typeof record.message !== "string" || !["Error", "Warn", "Notice", "Info", "Debug"].includes(record.severity)) continue;
-    const { severity, timestampMs, message: message2 } = record;
+    const { severity, timestampMs, message } = record;
     if (!Number.isFinite(new Date(timestampMs).getTime())) continue;
     const stageId = typeof record.stageId === "string" ? record.stageId : void 0;
     const sequence = typeof record.sequence === "string" ? record.sequence : void 0;
-    rows.push({ severity, timestampMs, message: message2, stageId, sequence });
+    rows.push({ severity, timestampMs, message, stageId, sequence });
   }
   return rows;
 }
@@ -1000,8 +1000,8 @@ var client = createWebRtcClient({
   ...WEBRTC_ICE_CONFIG,
   logger: appendWebRtcLog,
   onStatus: setStatus,
-  onVideoFrame: (message2) => {
-    window.dispatchEvent(new CustomEvent("video-frame-metadata", { detail: message2 }));
+  onVideoFrame: (message) => {
+    window.dispatchEvent(new CustomEvent("video-frame-metadata", { detail: message }));
   },
   onRemoteTrack: (track) => {
     if (track.kind === "audio")
@@ -1189,9 +1189,9 @@ var MicrophoneClient = class {
     this.session = null;
     this.devices = /* @__PURE__ */ new Map();
   }
-  stop(message2 = "Microphone off") {
+  stop(message = "Microphone off") {
     for (const kind of [...this.devices.keys()])
-      this.release(kind, message2);
+      this.release(kind, message);
     const session = this.session;
     this.session = null;
     if (session) {
@@ -1200,7 +1200,7 @@ var MicrophoneClient = class {
       session.ws?.close();
     }
   }
-  release(kind, message2) {
+  release(kind, message) {
     const device = this.devices.get(kind);
     if (!device) return;
     this.devices.delete(kind);
@@ -1213,11 +1213,11 @@ var MicrophoneClient = class {
         device.transceiver.direction = "sendonly";
       });
     }
-    this.onStatus(false, message2, kind);
+    this.onStatus(false, message, kind);
   }
-  stopTrack(kind, message2 = `${kind === "audio" ? "Microphone" : "Camera"} off`) {
+  stopTrack(kind, message = `${kind === "audio" ? "Microphone" : "Camera"} off`) {
     const attached = Boolean(this.devices.get(kind)?.transceiver);
-    this.release(kind, message2);
+    this.release(kind, message);
     if (!this.devices.size) this.stop();
     else if (attached) this.session?.negotiate();
   }
@@ -1288,16 +1288,16 @@ var MicrophoneClient = class {
       const pc = session.pc = this.createPeer({ iceServers: this.iceServers });
       const ws = session.ws = this.createSocket(this.signalingUrl);
       session.timer = setTimeout(() => fail(new Error("Connection timed out")), this.timeoutMs);
-      const send = (message2) => ws.send(JSON.stringify(message2));
+      const send = (message) => ws.send(JSON.stringify(message));
       pc.onicecandidate = (event) => {
         if (!current() || !event.candidate)
           return;
-        const message2 = { type: "candidate", ice: event.candidate };
+        const message = { type: "candidate", ice: event.candidate };
         try {
           if (session.offered)
-            send(message2);
+            send(message);
           else
-            session.localIce.push(message2);
+            session.localIce.push(message);
         } catch (error2) {
           fail(error2);
         }
@@ -1336,8 +1336,8 @@ var MicrophoneClient = class {
             return;
           send({ type: "offer", sdp: pc.localDescription.sdp, capture });
           session.offered = true;
-          for (const message2 of session.localIce)
-            send(message2);
+          for (const message of session.localIce)
+            send(message);
           session.localIce = [];
         } catch (error2) {
           fail(error2);
@@ -1351,11 +1351,11 @@ var MicrophoneClient = class {
         session.messages = session.messages.then(async () => {
           if (!current())
             return;
-          const message2 = JSON.parse(event.data);
-          if (message2.type === "answer" && typeof message2.sdp === "string") {
+          const message = JSON.parse(event.data);
+          if (message.type === "answer" && typeof message.sdp === "string") {
             if (!session.negotiating || !session.offered)
               throw new Error("Unexpected answer");
-            await pc.setRemoteDescription({ type: "answer", sdp: message2.sdp });
+            await pc.setRemoteDescription({ type: "answer", sdp: message.sdp });
             if (!current()) return;
             for (const candidate of session.remoteIce) {
               if (!current())
@@ -1372,11 +1372,11 @@ var MicrophoneClient = class {
               }
             }
             if (session.dirty) await session.negotiate();
-          } else if (message2.type === "candidate" && message2.ice) {
+          } else if (message.type === "candidate" && message.ice) {
             if (pc.remoteDescription)
-              await pc.addIceCandidate(message2.ice);
+              await pc.addIceCandidate(message.ice);
             else
-              session.remoteIce.push(message2.ice);
+              session.remoteIce.push(message.ice);
           } else {
             throw new Error("Invalid signaling response");
           }
@@ -1411,7 +1411,7 @@ var client2 = new MicrophoneClient({
   createSocket: (url) => new WebSocket(url),
   signalingUrl: signalingUrl.href,
   ...resolveWebRtcIceConfig(microphoneConfig),
-  onStatus: (active, message2, kind) => {
+  onStatus: (active, message, kind) => {
     if (kind === "audio")
       window.dispatchEvent(new CustomEvent("microphone-state", { detail: { active } }));
     const control = kind === "video" ? cameraButton : button;
@@ -1425,7 +1425,7 @@ var client2 = new MicrophoneClient({
     if (kind === "audio") control.querySelector(".video-control-text").textContent = action;
     control.title = action;
     indicator.dataset.icon = active ? glyph : `${glyph}-off`;
-    output.textContent = ["Microphone off", "Camera off", "Microphone sharing", "Camera sharing"].includes(message2) ? "" : message2;
+    output.textContent = ["Microphone off", "Camera off", "Microphone sharing", "Camera sharing"].includes(message) ? "" : message;
     output.hidden = !microphoneAvailable || !output.textContent;
   }
 });
@@ -1464,859 +1464,6 @@ cameraButton.addEventListener("click", () => {
   }
 });
 window.addEventListener("pagehide", () => client2.stop());
-
-// development/web/src/models.js
-var MODEL_EDIT_ACK_TIMEOUT_MS = 15e3;
-function readableText(value) {
-  return String(value ?? "").trim();
-}
-function outputs(value) {
-  return Array.isArray(value) ? value.filter((item) => typeof item?.payloadType === "string" && item.payloadType.length > 0 && typeof item.producerId === "string") : [];
-}
-function inputs(value) {
-  return outputs(value).filter((item) => typeof item.consumerId === "string" && item.consumerId.length > 0 && typeof item.inputId === "string" && item.inputId.length > 0);
-}
-function dependencyProviderTasks(model, models2) {
-  return [...new Set(inputs(model.requiredInputs).flatMap((input) => {
-    if (!input.producerId) return ["No input connected"];
-    const providers = models2.filter((candidate) => candidate.element_name !== model.element_name && outputs(candidate.providedOutputs).some((output) => output.payloadType === input.payloadType && output.producerId === input.producerId));
-    if (!providers.length) return ["Selected source unavailable"];
-    return providers.map((candidate) => {
-      const label = readableText(candidate.task) || readableText(candidate.name) || "Unknown model";
-      return candidate.active === false ? `${label} (off)` : label;
-    });
-  }))];
-}
-function resolveModelLabels(model) {
-  const rawName = readableText(model.name) || "Unknown model";
-  const displayName = readableText(model.displayName) || rawName;
-  const task = readableText(model.task);
-  const runtime = readableText(model.runtime);
-  const primaryLabel = task || displayName;
-  let secondaryLabel = "";
-  if (task) {
-    secondaryLabel = runtime ? `${displayName} (${runtime})` : displayName;
-  } else if (runtime) {
-    secondaryLabel = runtime;
-  }
-  const fullLabel = secondaryLabel ? `${primaryLabel} - ${secondaryLabel}` : primaryLabel;
-  return { primaryLabel, secondaryLabel, fullLabel };
-}
-var ModelsManager = class {
-  constructor() {
-    this.container = document.getElementById("models-container");
-    this.models = [];
-    this.serverModels = [];
-    this.saveInProgress = false;
-    this.pendingModelEdit = null;
-    this.editor = null;
-    this.pipelineState = null;
-    this.editControls = [];
-    this.editMode = false;
-    this.editRequested = false;
-    this.draftEdits = [];
-    this.nextDraftModelId = 0;
-    this.insertionButtons = [];
-    this.insertionTargets = /* @__PURE__ */ new Map();
-    this.editPipelineButton = document.getElementById("editPipelineBtn");
-    this.discardButton = document.getElementById("discardPipelineBtn");
-    this.discardButton?.addEventListener("click", () => this.discardEdits());
-    this.editHint = document.getElementById("modelEditHint");
-    this.dialog = document.getElementById("modelPicker");
-    this.modelChoice = document.getElementById("modelChoice");
-    this.modelPickerSaveButton = document.getElementById("saveModelBtn");
-    this.editPipelineButton?.addEventListener("click", () => {
-      if (this.editDisabledReason()) return;
-      if (this.editMode) this.saveEdits();
-      else this.beginEditing();
-    });
-    document.getElementById("cancelModelBtn")?.addEventListener("click", () => this.dialog.close());
-    document.getElementById("modelPickerForm")?.addEventListener("submit", (event) => {
-      event.preventDefault();
-      this.submitEdit({ ...this.pickerRequest, path: this.modelChoice.value });
-      this.dialog.close();
-    });
-    this._lastModelsSignature = "";
-  }
-  render(models2, editor = null, pipelineState = null, control = null) {
-    if (!this.container) return;
-    this.serverModels = models2;
-    this.editor = editor;
-    this.pipelineState = pipelineState;
-    this.control = control;
-    if (!pipelineState) this.editRequested = false;
-    if (this.saveInProgress) {
-      this.acceptSaveReport(models2, editor, pipelineState);
-    } else if (this.editMode) {
-      const draftInvalidated = editor?.configurationId !== this.draftConfigurationId || pipelineState?.state !== "READY";
-      if (draftInvalidated) {
-        this.discardEdits();
-        this.editNotice = "The pipeline changed outside this editor. The unsaved draft was discarded.";
-      }
-    }
-    if (!this.editMode) this.models = models2;
-    this.repaint();
-  }
-  repaint() {
-    this.updatePicker();
-    this.updateEditorControls();
-    const nextSignature = JSON.stringify([
-      this.models.map((model) => ({ ...model, inputPorts: model.inputPorts?.map(({ value, source, ...port2 }) => port2) })),
-      this.editor?.modelGroups,
-      this.editDisabledReason(),
-      this.editMode,
-      this.liveControlsDisabledReason(),
-      this.control?.pipelineInputVersion,
-      this.promptPanels?.generation
-    ]);
-    if (nextSignature === this._lastModelsSignature) return;
-    this._lastModelsSignature = nextSignature;
-    this.clearDragPreview();
-    this.clearDropTarget();
-    this.draggedModel = null;
-    this.container.innerHTML = "";
-    this.editControls = [];
-    this.insertionButtons = [];
-    this.insertionTargets = /* @__PURE__ */ new Map();
-    if (this.models.length === 0 && !this.editMode) {
-      this.container.innerHTML = '<div class="models-empty">No models in this pipeline.</div>';
-    }
-    this.appendModelGroups();
-    this.promptPanels?.refresh();
-    this.updateEditorControls();
-  }
-  appendModelGroups() {
-    const remainingGroups = [...this.editor?.modelGroups || []];
-    const renderedGroups = /* @__PURE__ */ new Set();
-    for (const model of this.models) {
-      if (renderedGroups.has(model.modelGroup) && model.modelGroup) continue;
-      if (!model.modelGroup) {
-        this.container.appendChild(this.createModelItem(model, this.models));
-        continue;
-      }
-      const groupIndex = remainingGroups.findIndex((group) => group.id === model.modelGroup);
-      for (const group of remainingGroups.splice(0, groupIndex + 1)) {
-        this.appendModelGroup(group.id);
-        renderedGroups.add(group.id);
-      }
-      if (!renderedGroups.has(model.modelGroup)) {
-        this.appendModelGroup(model.modelGroup);
-        renderedGroups.add(model.modelGroup);
-      }
-    }
-    for (const group of remainingGroups) {
-      this.appendModelGroup(group.id);
-    }
-  }
-  appendModelGroup(modelGroupId) {
-    const groupModels = this.models.filter((model) => model.modelGroup === modelGroupId);
-    if (!groupModels.length && !this.editMode) return;
-    if (this.editor?.modelGroups?.length > 1) {
-      const heading = document.createElement("p");
-      heading.className = "wfr-txt-caption";
-      const groupIndex = this.editor.modelGroups.findIndex((group) => group.id === modelGroupId);
-      heading.textContent = `Model group ${groupIndex + 1}`;
-      this.container.appendChild(heading);
-    }
-    if (this.editMode) this.appendInsertionButton(modelGroupId, 0);
-    for (const [position, model] of groupModels.entries()) {
-      this.container.appendChild(this.createModelItem(model, this.models));
-      if (this.editMode) this.appendInsertionButton(modelGroupId, position + 1);
-    }
-  }
-  beginEditing() {
-    if (this.editDisabledReason()) return;
-    if (this.editor.editing) {
-      this.showControlError("This pipeline is being edited in another session.");
-      return;
-    }
-    this.editRequested = true;
-    this.editNotice = "";
-    try {
-      ctrlSend({ type: MODEL_EDIT_SESSION, active: true });
-    } catch (error2) {
-      this.editRequested = false;
-      this.showControlError(error2.message);
-    }
-    this.updateEditorControls();
-  }
-  acceptEditSession({ active, error: error2 }) {
-    if (!this.editRequested) return;
-    this.editRequested = false;
-    if (!active || !this.pipelineState || this.pipelineState.state !== "READY") {
-      if (active) this.releaseEditSession();
-      this.showControlError(error2 || "Stop the pipeline before editing models.");
-      return;
-    }
-    this.editMode = true;
-    this.draftConfigurationId = this.editor.configurationId;
-    this.draftEdits = [];
-    this.editNotice = "";
-    this.models = structuredClone(this.serverModels);
-    this.repaint();
-  }
-  showControlError(message2) {
-    if (this.saveInProgress) {
-      this.failSave(message2);
-      return;
-    }
-    this.editNotice = message2;
-    this.updateEditorControls();
-  }
-  discardEdits() {
-    if (this.saveInProgress) return;
-    if (this.editMode) this.releaseEditSession();
-    this.editMode = false;
-    this.draftEdits = [];
-    this.dialog?.close();
-    this.models = this.serverModels;
-    this.repaint();
-  }
-  releaseEditSession() {
-    if (!this.pipelineState) return;
-    try {
-      ctrlSend({ type: MODEL_EDIT_SESSION, active: false });
-    } catch (error2) {
-      this.editNotice = error2.message;
-    }
-  }
-  saveEdits() {
-    if (this.editDisabledReason() || !this.editMode) return;
-    if (!this.draftEdits.length) {
-      this.discardEdits();
-      return;
-    }
-    this.saveInProgress = true;
-    this.remainingModelEdits = [...this.draftEdits];
-    this.savedModelNames = /* @__PURE__ */ new Map();
-    this.sendNextEdit();
-  }
-  sendNextEdit() {
-    if (!this.remainingModelEdits.length) {
-      this.saveInProgress = false;
-      this.discardEdits();
-      return;
-    }
-    const { draftName, configurationId, ...change } = this.remainingModelEdits[0];
-    if (change.name) change.name = this.savedModelNames.get(change.name) || change.name;
-    this.pendingModelEdit = {
-      configurationId: this.editor.configurationId,
-      change,
-      draftName,
-      modelNames: this.serverModels.filter((model) => model.modelGroup === change.modelGroup).map((model) => model.element_name)
-    };
-    try {
-      ctrlSend({ type: "model_edit", ...change, configurationId: this.editor.configurationId });
-      this.saveTimeout = setTimeout(() => this.failSave("The server did not confirm the save. Reconnect and check the model list before retrying."), MODEL_EDIT_ACK_TIMEOUT_MS);
-    } catch (error2) {
-      this.failSave(error2.message);
-    }
-    this.updateEditorControls();
-  }
-  acceptSaveReport(models2, editor, state2) {
-    if (!this.pendingModelEdit || state2?.busy || state2?.pending) return;
-    if (!state2 || state2.state !== "READY" || state2.error) {
-      this.failSave(state2?.error || "The pipeline is no longer stopped.");
-      return;
-    }
-    if (editor?.configurationId === this.pendingModelEdit.configurationId) return;
-    if (editor?.configurationId !== this.pendingModelEdit.configurationId + 1 || !this.savedEditMatchesReport(models2)) {
-      this.failSave("The pipeline changed in another client.");
-      return;
-    }
-    clearTimeout(this.saveTimeout);
-    if (this.pendingModelEdit.draftName) {
-      const added = models2.find((model) => model.modelGroup === this.pendingModelEdit.change.modelGroup && !this.pendingModelEdit.modelNames.includes(model.element_name));
-      if (!added) {
-        this.failSave("The added model could not be identified.");
-        return;
-      }
-      this.savedModelNames.set(this.pendingModelEdit.draftName, added.element_name);
-    }
-    this.pendingModelEdit = null;
-    this.remainingModelEdits.shift();
-    this.sendNextEdit();
-  }
-  savedEditMatchesReport(models2) {
-    const { change, modelNames } = this.pendingModelEdit;
-    const groupModels = models2.filter((model) => model.modelGroup === change.modelGroup);
-    const expectedNames = [...modelNames];
-    const targetIndex = expectedNames.indexOf(change.name);
-    if (change.action === "add") {
-      const addedModels = groupModels.filter((model) => !modelNames.includes(model.element_name));
-      if (addedModels.length !== 1 || addedModels[0].opchainPath !== change.path) return false;
-      expectedNames.splice(change.position ?? expectedNames.length, 0, addedModels[0].element_name);
-    } else if (change.action === "remove") {
-      expectedNames.splice(targetIndex, 1);
-    } else if (change.action === "move") {
-      expectedNames.splice(targetIndex, 1);
-      expectedNames.splice(change.position, 0, change.name);
-    } else if (change.action === "replace") {
-      const replaced = groupModels.find((model) => model.element_name === change.name);
-      if (replaced?.opchainPath !== change.path) return false;
-    }
-    return JSON.stringify(expectedNames) === JSON.stringify(groupModels.map((model) => model.element_name));
-  }
-  failSave(message2) {
-    clearTimeout(this.saveTimeout);
-    this.pendingModelEdit = null;
-    this.saveInProgress = false;
-    this.editNotice = `Save stopped: ${message2} Showing the server model list; earlier saved changes may have applied.`;
-    this.discardEdits();
-  }
-  appendInsertionButton(modelGroup, position) {
-    const row = document.createElement("div");
-    row.className = "model-insertion";
-    this.insertionTargets.set(JSON.stringify([modelGroup, position]), row);
-    this.bindModelDropTarget(row, modelGroup, () => position);
-    row.addEventListener("dragleave", (event) => {
-      if (!row.contains(event.relatedTarget) && this.dropTarget === row) this.clearDropTarget();
-    });
-    const button2 = document.createElement("button");
-    button2.type = "button";
-    button2.className = "control-button model-insert-button";
-    const icon2 = document.createElement("span");
-    icon2.className = "icon";
-    icon2.setAttribute("data-icon", "plus");
-    icon2.setAttribute("aria-hidden", "true");
-    button2.appendChild(icon2);
-    button2.title = "Add model";
-    button2.setAttribute("aria-label", `Add model at position ${position + 1}`);
-    button2.addEventListener("click", () => this.openPicker(null, { modelGroup, position }));
-    row.appendChild(button2);
-    this.container.appendChild(row);
-    this.insertionButtons.push(button2);
-  }
-  editDisabledReason() {
-    if (this.editRequested) return "Requesting permission to edit the pipeline\u2026";
-    if (this.saveInProgress) return "Saving pipeline edits\u2026";
-    const state2 = this.pipelineState;
-    if (!state2) return "Reconnect to the pipeline to edit models.";
-    const serverCommandBlocksEditing = state2.busy && !this.editMode;
-    if (serverCommandBlocksEditing || state2.pending) return "Wait for the current pipeline change to finish.";
-    if (state2.state !== "READY") return "Stop the pipeline to add, replace, remove or reorder models.";
-    if (!this.editor?.modelGroups?.length) return "This pipeline has no editable model group.";
-    return "";
-  }
-  updateEditorControls() {
-    const reason = this.editDisabledReason();
-    if (this.editPipelineButton) {
-      this.editPipelineButton.disabled = Boolean(reason);
-      const label = this.editMode ? "Save" : "Edit Pipeline";
-      this.editPipelineButton.title = !this.editMode && this.pipelineState && this.pipelineState.state !== "READY" ? "Stop pipeline to edit" : reason || label;
-      this.editPipelineButton.setAttribute("aria-label", label);
-      this.editPipelineButton.querySelector(".edit-pipeline-label").textContent = label;
-      this.editPipelineButton.querySelector(".icon").setAttribute("data-icon", this.editMode ? "check" : "pencil");
-      this.editPipelineButton.setAttribute("aria-pressed", String(this.editMode));
-    }
-    if (this.discardButton) {
-      this.discardButton.hidden = !this.editMode;
-      this.discardButton.disabled = Boolean(this.saveInProgress);
-    }
-    const playButton = document.getElementById("playPauseBtn");
-    if (playButton) {
-      playButton.disabled = this.editMode || this.editRequested || this.editor?.editing || !this.pipelineState || Boolean(this.pipelineState.busy || this.pipelineState.pending);
-      playButton.title = this.editMode ? "Save or discard changes to run the pipeline again" : this.editor?.editing ? "This pipeline is being edited in another session." : playButton.getAttribute("aria-label");
-    }
-    this.updateDisabledTooltip(
-      "editTooltipAnchor",
-      "editDisabledTooltip",
-      this.editPipelineButton,
-      this.editPipelineButton?.disabled ? this.editPipelineButton.title : ""
-    );
-    this.updateDisabledTooltip(
-      "playTooltipAnchor",
-      "playDisabledTooltip",
-      playButton,
-      this.editMode ? "Save or discard changes to run the pipeline again" : ""
-    );
-    for (const button2 of this.insertionButtons) {
-      button2.disabled = Boolean(reason);
-    }
-    if (this.editHint) {
-      this.editHint.textContent = reason || this.editNotice || "";
-      this.editHint.hidden = !this.editHint.textContent;
-    }
-    for (const { control, label, limitation, item, toolbar, editableModelGroup } of this.editControls) {
-      const editable = this.editMode && editableModelGroup;
-      control.hidden = !editable;
-      toolbar.hidden = !editable;
-      item.classList.toggle("model-editable", editable);
-      const disabled = Boolean(!editable || reason || limitation);
-      control.title = reason || limitation || label;
-      if (control.classList.contains("model-drag-handle")) {
-        control.setAttribute("aria-disabled", String(disabled));
-        item.draggable = !disabled;
-      } else {
-        control.disabled = disabled;
-      }
-    }
-    if (this.modelPickerSaveButton) {
-      const staleSelection = this.pickerRequest?.configurationId !== this.editor?.configurationId;
-      this.modelPickerSaveButton.disabled = Boolean(reason || staleSelection || !this.modelChoice?.value);
-      const hint = document.getElementById("modelPickerHint");
-      hint.textContent = reason || (staleSelection ? "The model list changed. Close this dialog and select again." : this.pickerRequest?.action === "replace" ? "Replace reloads the selected JSON and clears this model\u2019s input connections, including for the same file." : "Only OpChains with model files already installed on the server are listed.");
-    }
-  }
-  updateDisabledTooltip(anchorId, tooltipId, button2, message2) {
-    const anchor = document.getElementById(anchorId);
-    const tooltip = document.getElementById(tooltipId);
-    if (!anchor || !tooltip || !button2) return;
-    tooltip.textContent = message2;
-    anchor.classList.toggle("has-tooltip", Boolean(message2));
-    anchor.tabIndex = message2 ? 0 : -1;
-    anchor.setAttribute("aria-label", button2.getAttribute("aria-label"));
-    anchor.setAttribute("aria-describedby", tooltipId);
-    if (message2) button2.title = "";
-  }
-  submitEdit(change) {
-    if (!this.editMode || this.editDisabledReason() || !this.editor.modelGroups.some((group) => group.id === change.modelGroup)) {
-      return;
-    }
-    const modelGroupModels = this.models.filter((model) => model.modelGroup === change.modelGroup);
-    const target = modelGroupModels.find((model) => model.element_name === change.name);
-    const hasValidTarget = change.action === "add" || target !== void 0;
-    const hasValidPosition = change.position === void 0 || Number.isInteger(change.position) && change.position >= 0 && change.position < modelGroupModels.length + (change.action === "add" ? 1 : 0);
-    if (!hasValidTarget || !hasValidPosition) return;
-    const opChainEntry = this.editor.availableOpChains?.find((opChain) => opChain.path === change.path);
-    if (change.action === "add" || change.action === "replace") {
-      if (!opChainEntry) return;
-      const replacement = {
-        ...opChainEntry,
-        opchainPath: change.path,
-        modelGroup: change.modelGroup,
-        element_name: target?.element_name || this.createDraftModelName(),
-        active: target?.active ?? true,
-        connected: true,
-        requiredInputs: [],
-        providedOutputs: []
-      };
-      if (change.action === "replace") modelGroupModels.splice(modelGroupModels.indexOf(target), 1, replacement);
-      else {
-        change = { ...change, draftName: replacement.element_name };
-        modelGroupModels.splice(change.position ?? modelGroupModels.length, 0, replacement);
-      }
-    } else if (change.action === "remove") {
-      modelGroupModels.splice(modelGroupModels.indexOf(target), 1);
-    } else if (change.action === "move") {
-      modelGroupModels.splice(modelGroupModels.indexOf(target), 1);
-      modelGroupModels.splice(change.position, 0, target);
-    } else {
-      return;
-    }
-    const groupIndex = this.editor.modelGroups.findIndex((group) => group.id === change.modelGroup);
-    const followingGroups = this.editor.modelGroups.slice(groupIndex).map((group) => group.id);
-    const first = this.models.findIndex((model) => followingGroups.includes(model.modelGroup));
-    this.models = this.models.filter((model) => model.modelGroup !== change.modelGroup);
-    this.models.splice(first < 0 ? this.models.length : first, 0, ...modelGroupModels);
-    this.draftEdits.push(change);
-    this.repaint();
-  }
-  createDraftModelName() {
-    let name;
-    do {
-      name = `draft-model-${++this.nextDraftModelId}`;
-    } while (this.models.some((model) => model.element_name === name));
-    return name;
-  }
-  openPicker(model = null, insertion = null) {
-    if (!this.editMode || this.editDisabledReason()) return;
-    this.pickerRequest = {
-      action: model ? "replace" : "add",
-      name: model?.element_name,
-      modelGroup: model?.modelGroup,
-      configurationId: this.editor.configurationId,
-      ...insertion
-    };
-    document.getElementById("modelPickerTitle").textContent = model ? "Replace model" : "Add model";
-    this.modelPickerSaveButton.textContent = model ? "Replace" : "Add";
-    this.pickerPath = model?.opchainPath || "";
-    this.availableOpChainsSignature = "";
-    this.updatePicker();
-    if (model && [...this.modelChoice.options].some((option) => option.value === model.opchainPath)) {
-      this.modelChoice.value = model.opchainPath;
-    }
-    this.updateEditorControls();
-    this.dialog.showModal();
-    try {
-      ctrlSend({ type: "refresh_available_opchains" });
-    } catch (error2) {
-      document.getElementById("modelPickerHint").textContent = error2.message;
-      this.modelPickerSaveButton.disabled = true;
-    }
-  }
-  updatePicker() {
-    if (!this.modelChoice) return;
-    const availableOpChains = this.editor?.availableOpChains || [];
-    const signature = JSON.stringify(availableOpChains);
-    if (signature === this.availableOpChainsSignature) return;
-    this.availableOpChainsSignature = signature;
-    const selection = this.modelChoice.value || this.pickerPath;
-    this.modelChoice.innerHTML = "";
-    if (!availableOpChains.length) {
-      const empty = document.createElement("option");
-      empty.value = "";
-      empty.textContent = "No installed models available";
-      this.modelChoice.appendChild(empty);
-    }
-    for (const opChain of availableOpChains) {
-      const option = document.createElement("option");
-      option.value = opChain.path;
-      option.textContent = `${resolveModelLabels(opChain).fullLabel} \u2014 ${opChain.path}`;
-      this.modelChoice.appendChild(option);
-    }
-    if (availableOpChains.some((opChain) => opChain.path === selection)) this.modelChoice.value = selection;
-  }
-  appendEditControls(item, model, models2) {
-    const toolbar = document.createElement("div");
-    toolbar.className = "model-edit-actions";
-    const modelGroupModels = models2.filter((candidate) => candidate.modelGroup === model.modelGroup);
-    const position = modelGroupModels.indexOf(model);
-    const modelLabel = resolveModelLabels(model).fullLabel;
-    const addButton2 = (label, text3, action, limitation = "") => {
-      const button2 = document.createElement("button");
-      button2.type = "button";
-      button2.className = "control-button";
-      button2.textContent = text3;
-      button2.setAttribute("aria-label", `${label} ${modelLabel}`);
-      button2.setAttribute("aria-describedby", "modelEditHint");
-      button2.addEventListener("click", action);
-      toolbar.appendChild(button2);
-      this.editControls.push({
-        control: button2,
-        label: `${label} ${modelLabel}`,
-        item,
-        toolbar,
-        editableModelGroup: Boolean(model.modelGroup),
-        limitation: model.modelGroup ? limitation : "This model is outside an editable model group."
-      });
-      return button2;
-    };
-    const handle = document.createElement("span");
-    handle.className = "model-drag-handle";
-    handle.textContent = "\u283F";
-    handle.setAttribute("aria-hidden", "true");
-    this.editControls.push({
-      control: handle,
-      label: `Drag to reorder ${modelLabel}`,
-      item,
-      toolbar,
-      editableModelGroup: Boolean(model.modelGroup),
-      limitation: modelGroupModels.length < 2 ? "Add another model to this model group to reorder." : ""
-    });
-    item.appendChild(handle);
-    this.bindModelReordering(item, handle, model, position);
-    addButton2("Replace", "Replace", () => this.openPicker(model));
-    const remove = addButton2("Remove", "", () => this.submitEdit({ action: "remove", name: model.element_name, modelGroup: model.modelGroup }));
-    remove.classList.add("model-remove");
-    const icon2 = document.createElement("span");
-    icon2.className = "icon";
-    icon2.setAttribute("data-icon", "trash-2");
-    icon2.setAttribute("aria-hidden", "true");
-    remove.appendChild(icon2);
-    item.appendChild(toolbar);
-    if (model.modelGroup && model.connected === false) {
-      const error2 = document.createElement("p");
-      error2.className = "model-link-error wfr-txt-body--sm";
-      error2.textContent = "Links incomplete. Edit this model group to reconnect its models.";
-      item.appendChild(error2);
-    }
-  }
-  clearDropTarget() {
-    this.dropTarget?.classList.remove("model-drop-target");
-    this.dropTarget = null;
-  }
-  dropDestination(modelGroup, boundary) {
-    if (!this.editMode || this.editDisabledReason() || this.draggedModel?.modelGroup !== modelGroup) return null;
-    const destination = boundary - (this.draggedModel.position < boundary ? 1 : 0);
-    return destination === this.draggedModel.position ? null : destination;
-  }
-  showDropTarget(modelGroup, boundary) {
-    this.dropTarget = this.insertionTargets.get(JSON.stringify([modelGroup, boundary])) || null;
-    this.dropTarget?.classList.add("model-drop-target");
-  }
-  clearDragPreview() {
-    this.dragPreview?.remove();
-    this.dragPreview = null;
-  }
-  createDragPreview(item, bounds) {
-    this.clearDragPreview();
-    const preview = item.cloneNode(true);
-    preview.classList.add("model-drag-preview");
-    preview.setAttribute("aria-hidden", "true");
-    preview.style.width = `${bounds.width}px`;
-    preview.style.height = `${bounds.height}px`;
-    const originalSelects = item.querySelectorAll("select");
-    preview.querySelectorAll("select").forEach((select, index) => {
-      select.value = originalSelects[index].value;
-    });
-    document.body.appendChild(preview);
-    this.dragPreview = preview;
-    return preview;
-  }
-  bindModelDropTarget(element2, modelGroup, boundaryAt) {
-    element2.addEventListener("dragover", (event) => {
-      this.clearDropTarget();
-      const boundary = boundaryAt(event);
-      if (this.dropDestination(modelGroup, boundary) === null) return;
-      event.preventDefault();
-      event.dataTransfer.dropEffect = "move";
-      this.showDropTarget(modelGroup, boundary);
-    });
-    element2.addEventListener("drop", (event) => {
-      event.preventDefault();
-      const destination = this.dropDestination(modelGroup, boundaryAt(event));
-      this.clearDragPreview();
-      this.clearDropTarget();
-      if (destination !== null) this.submitEdit({ action: "move", ...this.draggedModel, position: destination });
-      this.draggedModel = null;
-    });
-  }
-  bindModelReordering(item, handle, model, position) {
-    this.bindModelDropTarget(item, model.modelGroup, (event) => {
-      const bounds = item.getBoundingClientRect();
-      const midpoint = bounds.top + bounds.height / 2;
-      return position + (event.clientY >= midpoint ? 1 : 0);
-    });
-    item.addEventListener("pointerdown", (event) => {
-      const control = event.target.closest("button, input, select, textarea, a");
-      item.draggable = handle.getAttribute("aria-disabled") === "false" && !control;
-    });
-    item.addEventListener("dragstart", (event) => {
-      if (!item.draggable || handle.getAttribute("aria-disabled") !== "false") {
-        event.preventDefault();
-        return;
-      }
-      this.clearDropTarget();
-      this.draggedModel = { name: model.element_name, modelGroup: model.modelGroup, configurationId: this.editor.configurationId, position };
-      item.classList.add("model-dragging");
-      const bounds = item.getBoundingClientRect();
-      const preview = this.createDragPreview(item, bounds);
-      event.dataTransfer.setDragImage(preview, event.clientX - bounds.left, event.clientY - bounds.top);
-      event.dataTransfer.setData("text/plain", model.element_name);
-      event.dataTransfer.effectAllowed = "move";
-    });
-    item.addEventListener("dragend", () => {
-      item.classList.remove("model-dragging");
-      this.clearDragPreview();
-      this.clearDropTarget();
-      this.draggedModel = null;
-    });
-    item.addEventListener("dragleave", (event) => {
-      if (!item.contains(event.relatedTarget)) this.clearDropTarget();
-    });
-  }
-  updateDependencyInfo(info, model, models2) {
-    if (!info) return;
-    const requiredInputs = inputs(model.requiredInputs);
-    const descriptions = dependencyProviderTasks(model, models2);
-    const items = descriptions.length ? descriptions : ["No input connected"];
-    info.setAttribute("aria-label", `Depends on: ${items.join(", ")}`);
-    const inactiveSource = model.active === true && models2.some((candidate) => candidate.element_name !== model.element_name && candidate.active === false && outputs(candidate.providedOutputs).some((output) => requiredInputs.some((input) => input.producerId && input.producerId === output.producerId && input.payloadType === output.payloadType)));
-    info.classList.toggle("model-dependency-warning", inactiveSource);
-    const list2 = info.querySelector("ul");
-    list2.innerHTML = "";
-    for (const description of items) {
-      const entry = document.createElement("li");
-      entry.textContent = description;
-      list2.appendChild(entry);
-    }
-  }
-  createModelItem(model, models2) {
-    const item = document.createElement("div");
-    item.className = "model-item";
-    item.classList.toggle("model-edit-mode", this.editMode);
-    item.setAttribute("data-model-name", model.name || "");
-    item.setAttribute("data-model-element-name", model.element_name || "");
-    item.classList.toggle("model-active", Boolean(model.active));
-    const modelInfo = this.createModelInfo(model);
-    this.appendInputSelectors(modelInfo.querySelector(".model-copy"), item, model, models2);
-    const modelActions = document.createElement("div");
-    modelActions.className = "model-actions";
-    if (inputs(model.requiredInputs).length) {
-      modelActions.appendChild(this.createDependencyInfo(model, models2));
-    }
-    modelActions.appendChild(this.createModelToggle(model, item));
-    const roi = model.inputPorts?.find((port2) => port2.port === "roi");
-    if (roi) {
-      const button2 = document.createElement("button");
-      button2.type = "button";
-      button2.className = "control-button model-roi-button";
-      button2.textContent = "ROI\u2026";
-      const path = JSON.stringify(roi.target?.elementPath || []);
-      button2.setAttribute("data-roi-target", path);
-      button2.setAttribute("aria-controls", "roiEditor");
-      button2.setAttribute("aria-label", `Edit ROI for ${resolveModelLabels(model).fullLabel} ${path}`);
-      button2.disabled = !this.pipelineState || this.editMode || this.editor?.editing || !roi.supported || roi.version !== "1.0.0" || this.control?.pipelineInputVersion !== "1.0.0";
-      button2.title = button2.disabled ? "ROI control unavailable; connect to a supporting server outside pipeline edit mode." : "Edit inference region";
-      button2.addEventListener("click", () => window.dispatchEvent(new CustomEvent("roi-editor-open", {
-        detail: { target: roi.target, label: resolveModelLabels(model).fullLabel, opener: button2 }
-      })));
-      modelActions.appendChild(button2);
-    }
-    item.append(modelInfo, modelActions);
-    this.appendEditControls(item, model, models2);
-    this.promptPanels?.mount(item, model, this.liveControlsDisabledReason());
-    return item;
-  }
-  createModelInfo(model) {
-    const modelLabels = resolveModelLabels(model);
-    const modelInfo = document.createElement("div");
-    modelInfo.className = "model-info";
-    const modelCopy = document.createElement("div");
-    modelCopy.className = "model-copy";
-    modelCopy.title = modelLabels.fullLabel;
-    const modelTask = document.createElement("div");
-    modelTask.className = "model-task wfr-txt-label";
-    modelTask.textContent = modelLabels.primaryLabel;
-    modelCopy.appendChild(modelTask);
-    if (modelLabels.secondaryLabel) {
-      const modelDetails = document.createElement("div");
-      modelDetails.className = "model-details wfr-txt-caption";
-      modelDetails.textContent = modelLabels.secondaryLabel;
-      modelCopy.appendChild(modelDetails);
-    }
-    modelInfo.appendChild(modelCopy);
-    return modelInfo;
-  }
-  appendInputSelectors(modelCopy, item, model, models2) {
-    const modelLabels = resolveModelLabels(model);
-    const requiredInputs = inputs(model.requiredInputs);
-    const inputSelectors = /* @__PURE__ */ new Map();
-    for (const input of requiredInputs) {
-      const label = document.createElement("label");
-      label.className = "model-input-binding";
-      label.textContent = `${input.consumerId}/${input.inputId} \u2014 ${input.payloadType.split(".").at(-1)} `;
-      const select = document.createElement("select");
-      inputSelectors.set(input, select);
-      select.disabled = Boolean(this.liveControlsDisabledReason());
-      select.title = this.liveControlsDisabledReason();
-      select.setAttribute("aria-label", `Input source for ${modelLabels.fullLabel}, ${input.consumerId}/${input.inputId}, ${input.payloadType}`);
-      const addOption = (id, text3, disabled = false) => {
-        const option = document.createElement("option");
-        option.value = id;
-        option.textContent = text3;
-        option.disabled = disabled;
-        select.appendChild(option);
-      };
-      addOption("", "Not connected");
-      const candidates = models2.filter((candidate) => candidate.element_name !== model.element_name).flatMap((candidate) => outputs(candidate.providedOutputs).filter((output) => output.producerId && output.payloadType === input.payloadType && outputs(model.availableInputs).some((upstream) => upstream.payloadType === output.payloadType && upstream.producerId === output.producerId)).map((output) => ({ ...output, label: resolveModelLabels(candidate).fullLabel })));
-      const counts = /* @__PURE__ */ new Map();
-      for (const candidate of candidates) {
-        counts.set(candidate.producerId, (counts.get(candidate.producerId) || 0) + 1);
-      }
-      const seen = /* @__PURE__ */ new Set();
-      for (const candidate of candidates) {
-        if (seen.has(candidate.producerId)) continue;
-        seen.add(candidate.producerId);
-        const ambiguous = counts.get(candidate.producerId) !== 1;
-        addOption(candidate.producerId, `${candidate.label} \u2014 ${candidate.producerId}${ambiguous ? " (ambiguous)" : ""}`, ambiguous);
-      }
-      if (input.producerId && !seen.has(input.producerId)) {
-        addOption(input.producerId, `Unavailable: ${input.producerId}`, true);
-      }
-      select.value = input.producerId;
-      select.addEventListener("change", () => {
-        if (this.liveControlsDisabledReason()) return;
-        const bindings = requiredInputs.map((entry) => ({
-          consumerId: entry.consumerId,
-          inputId: entry.inputId,
-          payloadType: entry.payloadType,
-          producerId: inputSelectors.get(entry).value
-        }));
-        this._lastModelsSignature = "";
-        try {
-          ctrlSend({ type: "model_inputs", name: model.element_name, bindings });
-          this.updateDependencyInfo(
-            item.querySelector(".model-dependency-info"),
-            { ...model, requiredInputs: bindings },
-            models2
-          );
-        } catch (error2) {
-          select.value = input.producerId;
-          console.error("Error connecting model input:", error2);
-        }
-      });
-      label.appendChild(select);
-      modelCopy.appendChild(label);
-    }
-  }
-  createDependencyInfo(model, models2) {
-    const dependencyInfo = document.createElement("div");
-    dependencyInfo.className = "model-dependency-info";
-    dependencyInfo.setAttribute("tabindex", "0");
-    const dependencyIcon = document.createElement("span");
-    dependencyIcon.className = "model-dependency-icon icon";
-    dependencyIcon.setAttribute("data-icon", "info");
-    dependencyIcon.setAttribute("aria-hidden", "true");
-    const dependencyPopup = document.createElement("div");
-    dependencyPopup.className = "model-dependency-popup wfr-txt-caption";
-    dependencyPopup.setAttribute("role", "tooltip");
-    const dependencyHeading = document.createElement("div");
-    dependencyHeading.className = "model-dependency-heading";
-    dependencyHeading.textContent = "Depends on:";
-    dependencyPopup.appendChild(dependencyHeading);
-    const dependencyList = document.createElement("ul");
-    dependencyPopup.appendChild(dependencyList);
-    dependencyInfo.append(dependencyIcon, dependencyPopup);
-    this.updateDependencyInfo(dependencyInfo, model, models2);
-    return dependencyInfo;
-  }
-  createModelToggle(model, item) {
-    const toggleLabel = document.createElement("label");
-    toggleLabel.className = "model-toggle-switch";
-    const toggle = document.createElement("input");
-    toggle.type = "checkbox";
-    toggle.setAttribute("role", "switch");
-    toggle.checked = Boolean(model.active);
-    toggle.setAttribute("aria-label", `Toggle ${resolveModelLabels(model).fullLabel}`);
-    toggle.disabled = Boolean(this.liveControlsDisabledReason());
-    toggle.title = this.liveControlsDisabledReason();
-    const toggleTrack = document.createElement("span");
-    toggleTrack.className = "model-toggle-track";
-    toggleTrack.setAttribute("aria-hidden", "true");
-    const toggleThumb = document.createElement("span");
-    toggleThumb.className = "model-toggle-thumb";
-    toggleTrack.appendChild(toggleThumb);
-    toggleLabel.append(toggle, toggleTrack);
-    toggle.addEventListener("change", () => {
-      const shouldBeActive = toggle.checked;
-      this.handleToggle(model, shouldBeActive, item, toggle);
-    });
-    return toggleLabel;
-  }
-  liveControlsDisabledReason() {
-    if (this.editMode) return "Save or discard model list edits before changing models or input connections.";
-    if (this.editRequested || this.editor?.editing) return "This pipeline is being edited in another session.";
-    if (!this.pipelineState) return "Reconnect to the pipeline to change models or input connections.";
-    if (this.pipelineState.busy || this.pipelineState.pending) return "Wait for the current pipeline change to finish.";
-    return "";
-  }
-  handleToggle(model, shouldBeActive, item, toggle) {
-    if (this.liveControlsDisabledReason() || model.active === shouldBeActive) {
-      return;
-    }
-    const previousActive = model.active;
-    const hadFocus = document.activeElement === toggle;
-    toggle.disabled = true;
-    item.classList.add("model-pending");
-    model.active = shouldBeActive;
-    item.classList.toggle("model-active", shouldBeActive);
-    try {
-      ctrlSend({ type: "model_toggle", name: model.element_name });
-    } catch (error2) {
-      console.error("Error toggling model:", error2);
-      model.active = previousActive;
-      toggle.checked = previousActive;
-      item.classList.toggle("model-active", previousActive);
-    } finally {
-      toggle.disabled = false;
-      item.classList.remove("model-pending");
-      if (hadFocus) toggle.focus();
-    }
-  }
-};
-var modelsManager = new ModelsManager();
 
 // generated/open_perception_kit/ts/dist/open_perception_kit/fb/open-perception-kit/metadata/classification-kind.js
 var ClassificationKind;
@@ -2646,7 +1793,7 @@ var ROI_FIELDS = ["x", "y", "width", "height"];
 var validSourceSize = (source) => Number.isInteger(source?.width) && source.width > 0 && source.width <= 4294967295 && Number.isInteger(source?.height) && source.height > 0 && source.height <= 4294967295;
 function roiErrors(value, source = null) {
   if (value === null) return {};
-  if (!value || typeof value !== "object" || Array.isArray(value)) return { width: "Enter a rectangle or choose Full frame." };
+  if (!value || typeof value !== "object" || Array.isArray(value)) return { width: "Enter a rectangle or Reset to full frame." };
   const errors = {};
   const pixels = value.units === "pixels";
   if (Object.keys(value).some((key) => ![...ROI_FIELDS, "units"].includes(key)) || value.units !== void 0 && !["normalized", "pixels"].includes(value.units)) {
@@ -2682,16 +1829,6 @@ function roiPixels(value, source) {
     height: Math.round((value.y + value.height) * source.height) - y
   };
 }
-function pixelsToRoi(rect, units, source) {
-  if (units === "pixels") return { ...rect, units };
-  const x = rect.x / source.width, y = rect.y / source.height;
-  return {
-    x,
-    y,
-    width: (rect.x + rect.width) / source.width - x,
-    height: (rect.y + rect.height) / source.height - y
-  };
-}
 function roiKey(value) {
   return value === null ? "null" : JSON.stringify([value?.units || "normalized", ...ROI_FIELDS.map((key) => value?.[key])]);
 }
@@ -2718,16 +1855,11 @@ function dragRegion(mode, start, end, base, source) {
     x: clamp3(base.x + end.x - start.x, source.width - base.width),
     y: clamp3(base.y + end.y - start.y, source.height - base.height)
   };
-  let left = mode === "draw" ? clamp3(start.x, source.width) : base.x;
-  let top = mode === "draw" ? clamp3(start.y, source.height) : base.y;
-  let right = mode === "draw" ? clamp3(end.x, source.width) : base.x + base.width;
-  let bottom = mode === "draw" ? clamp3(end.y, source.height) : base.y + base.height;
-  if (mode !== "draw") {
-    if (mode.includes("w")) left = clamp3(base.x + end.x - start.x, source.width);
-    if (mode.includes("e")) right = clamp3(base.x + base.width + end.x - start.x, source.width);
-    if (mode.includes("n")) top = clamp3(base.y + end.y - start.y, source.height);
-    if (mode.includes("s")) bottom = clamp3(base.y + base.height + end.y - start.y, source.height);
-  }
+  let left = base.x, top = base.y, right = base.x + base.width, bottom = base.y + base.height;
+  if (mode.includes("w")) left = clamp3(base.x + end.x - start.x, source.width);
+  if (mode.includes("e")) right = clamp3(base.x + base.width + end.x - start.x, source.width);
+  if (mode.includes("n")) top = clamp3(base.y + end.y - start.y, source.height);
+  if (mode.includes("s")) bottom = clamp3(base.y + base.height + end.y - start.y, source.height);
   return { x: Math.min(left, right), y: Math.min(top, bottom), width: Math.abs(right - left), height: Math.abs(bottom - top) };
 }
 function regionHandles(box) {
@@ -2743,10 +1875,10 @@ function regionHandles(box) {
   ].map(([mode, x, y]) => ({ mode, x: box.x + x * box.width, y: box.y + y * box.height }));
 }
 function hitRegion(point, box) {
-  if (!box) return "draw";
+  if (!box) return "outside";
   const handle = regionHandles(box).find((handle2) => Math.abs(handle2.x - point.cssX) <= 8 && Math.abs(handle2.y - point.cssY) <= 8);
   if (handle) return handle.mode;
-  return point.cssX >= box.x && point.cssX <= box.x + box.width && point.cssY >= box.y && point.cssY <= box.y + box.height ? "move" : "draw";
+  return point.cssX >= box.x && point.cssX <= box.x + box.width && point.cssY >= box.y && point.cssY <= box.y + box.height ? "move" : "outside";
 }
 
 // development/web/src/pipeline-input-client.js
@@ -2754,8 +1886,8 @@ var INPUT_VERSION = "1.0.0";
 var targetKey = (target) => JSON.stringify([target?.port, target?.elementPath]);
 var validTarget = (target) => target?.port === "roi" && Array.isArray(target.elementPath) && Object.keys(target).every((key) => ["port", "elementPath"].includes(key)) && target.elementPath.length > 0 && target.elementPath.length <= 16 && target.elementPath.every((name) => typeof name === "string" && name.length > 0 && [...name].length <= 128 && !/[\x00-\x1f\x7f]/.test(name));
 var InputRequestError = class extends Error {
-  constructor(code, message2, outcomeUnknown = false) {
-    super(message2);
+  constructor(code, message, outcomeUnknown = false) {
+    super(message);
     this.code = code;
     this.outcomeUnknown = outcomeUnknown;
   }
@@ -2842,7 +1974,7 @@ var PipelineInputClient = class {
     const entry = this.pending.get(result.requestId);
     if (!entry) return true;
     const request2 = entry.request;
-    const fail = (message2) => this.finish(entry, null, new InputRequestError("invalid-response", message2, request2.operation === "set"));
+    const fail = (message) => this.finish(entry, null, new InputRequestError("invalid-response", message, request2.operation === "set"));
     const common = ["type", "version", "requestId", "operation", "configurationId", "target", "status"];
     const allowed = [...common, ...result.status === "rejected" ? ["error"] : ["value", "source", "outputIdentity"]];
     if (!validTarget(result.target) || Object.keys(result).some((key) => !allowed.includes(key)) || result.version !== INPUT_VERSION || result.operation !== request2.operation || result.configurationId !== request2.configurationId || targetKey(result.target) !== targetKey(request2.target)) {
@@ -2855,6 +1987,914 @@ var PipelineInputClient = class {
     return true;
   }
 };
+
+// development/web/src/roi-presentation.js
+var colors = /* @__PURE__ */ new Map();
+var palette = ["#ffcc00", "#00d4ff", "#ff6bcb", "#8bea77", "#ff9559", "#ad9bff"];
+function roiColor(identity) {
+  const key = JSON.stringify([identity?.producerId || "", identity?.inferId || ""]);
+  if (!colors.has(key)) {
+    const slot = colors.size;
+    colors.set(key, palette[slot] || `hsl(${slot * 137.508 % 360} 85% 65%)`);
+  }
+  return colors.get(key);
+}
+function roiStageLabel(identity) {
+  const producer = identity?.producerId, stage = identity?.inferId;
+  return producer && stage && producer !== stage ? `${stage} (${producer})` : stage || producer || "Inference stage";
+}
+
+// development/web/src/models.js
+var MODEL_EDIT_ACK_TIMEOUT_MS = 15e3;
+function readableText(value) {
+  return String(value ?? "").trim();
+}
+function outputs(value) {
+  return Array.isArray(value) ? value.filter((item) => typeof item?.payloadType === "string" && item.payloadType.length > 0 && typeof item.producerId === "string") : [];
+}
+function inputs(value) {
+  return outputs(value).filter((item) => typeof item.consumerId === "string" && item.consumerId.length > 0 && typeof item.inputId === "string" && item.inputId.length > 0);
+}
+function dependencyProviderTasks(model, models2) {
+  return [...new Set(inputs(model.requiredInputs).flatMap((input) => {
+    if (!input.producerId) return ["No input connected"];
+    const providers = models2.filter((candidate) => candidate.element_name !== model.element_name && outputs(candidate.providedOutputs).some((output) => output.payloadType === input.payloadType && output.producerId === input.producerId));
+    if (!providers.length) return ["Selected source unavailable"];
+    return providers.map((candidate) => {
+      const label = readableText(candidate.task) || readableText(candidate.name) || "Unknown model";
+      return candidate.active === false ? `${label} (off)` : label;
+    });
+  }))];
+}
+function resolveModelLabels(model) {
+  const rawName = readableText(model.name) || "Unknown model";
+  const displayName = readableText(model.displayName) || rawName;
+  const task = readableText(model.task);
+  const runtime = readableText(model.runtime);
+  const primaryLabel = task || displayName;
+  let secondaryLabel = "";
+  if (task) {
+    secondaryLabel = runtime ? `${displayName} (${runtime})` : displayName;
+  } else if (runtime) {
+    secondaryLabel = runtime;
+  }
+  const fullLabel = secondaryLabel ? `${primaryLabel} - ${secondaryLabel}` : primaryLabel;
+  return { primaryLabel, secondaryLabel, fullLabel };
+}
+var ModelsManager = class {
+  constructor() {
+    this.container = document.getElementById("models-container");
+    this.models = [];
+    this.serverModels = [];
+    this.saveInProgress = false;
+    this.pendingModelEdit = null;
+    this.editor = null;
+    this.pipelineState = null;
+    this.editControls = [];
+    this.editMode = false;
+    this.editRequested = false;
+    this.draftEdits = [];
+    this.nextDraftModelId = 0;
+    this.insertionButtons = [];
+    this.insertionTargets = /* @__PURE__ */ new Map();
+    this.editPipelineButton = document.getElementById("editPipelineBtn");
+    this.discardButton = document.getElementById("discardPipelineBtn");
+    this.discardButton?.addEventListener("click", () => this.discardEdits());
+    this.editHint = document.getElementById("modelEditHint");
+    this.dialog = document.getElementById("modelPicker");
+    this.modelChoice = document.getElementById("modelChoice");
+    this.modelPickerSaveButton = document.getElementById("saveModelBtn");
+    this.editPipelineButton?.addEventListener("click", () => {
+      if (this.editDisabledReason()) return;
+      if (this.editMode) this.saveEdits();
+      else this.beginEditing();
+    });
+    document.getElementById("cancelModelBtn")?.addEventListener("click", () => this.dialog.close());
+    document.getElementById("modelPickerForm")?.addEventListener("submit", (event) => {
+      event.preventDefault();
+      this.submitEdit({ ...this.pickerRequest, path: this.modelChoice.value });
+      this.dialog.close();
+    });
+    this._lastModelsSignature = "";
+    this.roiPanels = /* @__PURE__ */ new Map();
+    this.renderedRoiKeys = /* @__PURE__ */ new Set();
+  }
+  render(models2, editor = null, pipelineState = null, control = null) {
+    if (!this.container) return;
+    this.serverModels = models2;
+    this.editor = editor;
+    this.pipelineState = pipelineState;
+    this.control = control;
+    if (!pipelineState) this.editRequested = false;
+    if (this.saveInProgress) {
+      this.acceptSaveReport(models2, editor, pipelineState);
+    } else if (this.editMode) {
+      const draftInvalidated = editor?.configurationId !== this.draftConfigurationId || pipelineState?.state !== "READY";
+      if (draftInvalidated) {
+        this.discardEdits();
+        this.editNotice = "The pipeline changed outside this editor. The unsaved draft was discarded.";
+      }
+    }
+    if (!this.editMode) this.models = models2;
+    this.repaint();
+  }
+  repaint() {
+    this.updatePicker();
+    this.updateEditorControls();
+    const nextSignature = JSON.stringify([
+      this.models.map((model) => ({ ...model, inputPorts: model.inputPorts?.map(({ value, source, ...port2 }) => port2) })),
+      this.editor?.modelGroups,
+      this.editDisabledReason(),
+      this.editMode,
+      this.liveControlsDisabledReason(),
+      this.control?.pipelineInputVersion,
+      this.promptPanels?.generation
+    ]);
+    if (nextSignature === this._lastModelsSignature) return;
+    this._lastModelsSignature = nextSignature;
+    const focusedRoiControl = document.activeElement?.closest?.(".model-roi") ? document.activeElement : null;
+    this.renderedRoiKeys = /* @__PURE__ */ new Set();
+    this.clearDragPreview();
+    this.clearDropTarget();
+    this.draggedModel = null;
+    window.dispatchEvent(new CustomEvent("roi-panels-change", { detail: { repainting: true } }));
+    try {
+      this.container.innerHTML = "";
+      this.editControls = [];
+      this.insertionButtons = [];
+      this.insertionTargets = /* @__PURE__ */ new Map();
+      if (this.models.length === 0 && !this.editMode) {
+        this.container.innerHTML = '<div class="models-empty">No models in this pipeline.</div>';
+      }
+      this.appendModelGroups();
+      for (const [key, entry] of this.roiPanels) {
+        if (!this.renderedRoiKeys.has(key)) {
+          entry.node.open = false;
+          entry.node.remove();
+          this.roiPanels.delete(key);
+        }
+      }
+      if (focusedRoiControl?.closest?.(".model-roi")?.isConnected) focusedRoiControl.focus({ preventScroll: true });
+      else if (focusedRoiControl) document.getElementById("clientOsdControlsBtn")?.focus();
+      this.promptPanels?.refresh();
+      this.updateEditorControls();
+    } finally {
+      window.dispatchEvent(new CustomEvent("roi-panels-change", { detail: { repainting: false } }));
+    }
+  }
+  appendModelGroups() {
+    const remainingGroups = [...this.editor?.modelGroups || []];
+    const renderedGroups = /* @__PURE__ */ new Set();
+    for (const model of this.models) {
+      if (renderedGroups.has(model.modelGroup) && model.modelGroup) continue;
+      if (!model.modelGroup) {
+        this.container.appendChild(this.createModelItem(model, this.models));
+        continue;
+      }
+      const groupIndex = remainingGroups.findIndex((group) => group.id === model.modelGroup);
+      for (const group of remainingGroups.splice(0, groupIndex + 1)) {
+        this.appendModelGroup(group.id);
+        renderedGroups.add(group.id);
+      }
+      if (!renderedGroups.has(model.modelGroup)) {
+        this.appendModelGroup(model.modelGroup);
+        renderedGroups.add(model.modelGroup);
+      }
+    }
+    for (const group of remainingGroups) {
+      this.appendModelGroup(group.id);
+    }
+  }
+  appendModelGroup(modelGroupId) {
+    const groupModels = this.models.filter((model) => model.modelGroup === modelGroupId);
+    if (!groupModels.length && !this.editMode) return;
+    if (this.editor?.modelGroups?.length > 1) {
+      const heading = document.createElement("p");
+      heading.className = "wfr-txt-caption";
+      const groupIndex = this.editor.modelGroups.findIndex((group) => group.id === modelGroupId);
+      heading.textContent = `Model group ${groupIndex + 1}`;
+      this.container.appendChild(heading);
+    }
+    if (this.editMode) this.appendInsertionButton(modelGroupId, 0);
+    for (const [position, model] of groupModels.entries()) {
+      this.container.appendChild(this.createModelItem(model, this.models));
+      if (this.editMode) this.appendInsertionButton(modelGroupId, position + 1);
+    }
+  }
+  beginEditing() {
+    if (this.editDisabledReason()) return;
+    if (this.editor.editing) {
+      this.showControlError("This pipeline is being edited in another session.");
+      return;
+    }
+    this.editRequested = true;
+    this.editNotice = "";
+    try {
+      ctrlSend({ type: MODEL_EDIT_SESSION, active: true });
+    } catch (error2) {
+      this.editRequested = false;
+      this.showControlError(error2.message);
+    }
+    this.updateEditorControls();
+  }
+  acceptEditSession({ active, error: error2 }) {
+    if (!this.editRequested) return;
+    this.editRequested = false;
+    if (!active || !this.pipelineState || this.pipelineState.state !== "READY") {
+      if (active) this.releaseEditSession();
+      this.showControlError(error2 || "Stop the pipeline before editing models.");
+      return;
+    }
+    this.editMode = true;
+    this.draftConfigurationId = this.editor.configurationId;
+    this.draftEdits = [];
+    this.editNotice = "";
+    this.models = structuredClone(this.serverModels);
+    this.repaint();
+  }
+  showControlError(message) {
+    if (this.saveInProgress) {
+      this.failSave(message);
+      return;
+    }
+    this.editNotice = message;
+    this.updateEditorControls();
+  }
+  discardEdits() {
+    if (this.saveInProgress) return;
+    if (this.editMode) this.releaseEditSession();
+    this.editMode = false;
+    this.draftEdits = [];
+    this.dialog?.close();
+    this.models = this.serverModels;
+    this.repaint();
+  }
+  releaseEditSession() {
+    if (!this.pipelineState) return;
+    try {
+      ctrlSend({ type: MODEL_EDIT_SESSION, active: false });
+    } catch (error2) {
+      this.editNotice = error2.message;
+    }
+  }
+  saveEdits() {
+    if (this.editDisabledReason() || !this.editMode) return;
+    if (!this.draftEdits.length) {
+      this.discardEdits();
+      return;
+    }
+    this.saveInProgress = true;
+    this.remainingModelEdits = [...this.draftEdits];
+    this.savedModelNames = /* @__PURE__ */ new Map();
+    this.sendNextEdit();
+  }
+  sendNextEdit() {
+    if (!this.remainingModelEdits.length) {
+      this.saveInProgress = false;
+      this.discardEdits();
+      return;
+    }
+    const { draftName, configurationId, ...change } = this.remainingModelEdits[0];
+    if (change.name) change.name = this.savedModelNames.get(change.name) || change.name;
+    this.pendingModelEdit = {
+      configurationId: this.editor.configurationId,
+      change,
+      draftName,
+      modelNames: this.serverModels.filter((model) => model.modelGroup === change.modelGroup).map((model) => model.element_name)
+    };
+    try {
+      ctrlSend({ type: "model_edit", ...change, configurationId: this.editor.configurationId });
+      this.saveTimeout = setTimeout(() => this.failSave("The server did not confirm the save. Reconnect and check the model list before retrying."), MODEL_EDIT_ACK_TIMEOUT_MS);
+    } catch (error2) {
+      this.failSave(error2.message);
+    }
+    this.updateEditorControls();
+  }
+  acceptSaveReport(models2, editor, state2) {
+    if (!this.pendingModelEdit || state2?.busy || state2?.pending) return;
+    if (!state2 || state2.state !== "READY" || state2.error) {
+      this.failSave(state2?.error || "The pipeline is no longer stopped.");
+      return;
+    }
+    if (editor?.configurationId === this.pendingModelEdit.configurationId) return;
+    if (editor?.configurationId !== this.pendingModelEdit.configurationId + 1 || !this.savedEditMatchesReport(models2)) {
+      this.failSave("The pipeline changed in another client.");
+      return;
+    }
+    clearTimeout(this.saveTimeout);
+    if (this.pendingModelEdit.draftName) {
+      const added = models2.find((model) => model.modelGroup === this.pendingModelEdit.change.modelGroup && !this.pendingModelEdit.modelNames.includes(model.element_name));
+      if (!added) {
+        this.failSave("The added model could not be identified.");
+        return;
+      }
+      this.savedModelNames.set(this.pendingModelEdit.draftName, added.element_name);
+    }
+    this.pendingModelEdit = null;
+    this.remainingModelEdits.shift();
+    this.sendNextEdit();
+  }
+  savedEditMatchesReport(models2) {
+    const { change, modelNames } = this.pendingModelEdit;
+    const groupModels = models2.filter((model) => model.modelGroup === change.modelGroup);
+    const expectedNames = [...modelNames];
+    const targetIndex = expectedNames.indexOf(change.name);
+    if (change.action === "add") {
+      const addedModels = groupModels.filter((model) => !modelNames.includes(model.element_name));
+      if (addedModels.length !== 1 || addedModels[0].opchainPath !== change.path) return false;
+      expectedNames.splice(change.position ?? expectedNames.length, 0, addedModels[0].element_name);
+    } else if (change.action === "remove") {
+      expectedNames.splice(targetIndex, 1);
+    } else if (change.action === "move") {
+      expectedNames.splice(targetIndex, 1);
+      expectedNames.splice(change.position, 0, change.name);
+    } else if (change.action === "replace") {
+      const replaced = groupModels.find((model) => model.element_name === change.name);
+      if (replaced?.opchainPath !== change.path) return false;
+    }
+    return JSON.stringify(expectedNames) === JSON.stringify(groupModels.map((model) => model.element_name));
+  }
+  failSave(message) {
+    clearTimeout(this.saveTimeout);
+    this.pendingModelEdit = null;
+    this.saveInProgress = false;
+    this.editNotice = `Save stopped: ${message} Showing the server model list; earlier saved changes may have applied.`;
+    this.discardEdits();
+  }
+  appendInsertionButton(modelGroup, position) {
+    const row = document.createElement("div");
+    row.className = "model-insertion";
+    this.insertionTargets.set(JSON.stringify([modelGroup, position]), row);
+    this.bindModelDropTarget(row, modelGroup, () => position);
+    row.addEventListener("dragleave", (event) => {
+      if (!row.contains(event.relatedTarget) && this.dropTarget === row) this.clearDropTarget();
+    });
+    const button2 = document.createElement("button");
+    button2.type = "button";
+    button2.className = "control-button model-insert-button";
+    const icon2 = document.createElement("span");
+    icon2.className = "icon";
+    icon2.setAttribute("data-icon", "plus");
+    icon2.setAttribute("aria-hidden", "true");
+    button2.appendChild(icon2);
+    button2.title = "Add model";
+    button2.setAttribute("aria-label", `Add model at position ${position + 1}`);
+    button2.addEventListener("click", () => this.openPicker(null, { modelGroup, position }));
+    row.appendChild(button2);
+    this.container.appendChild(row);
+    this.insertionButtons.push(button2);
+  }
+  editDisabledReason() {
+    if (this.editRequested) return "Requesting permission to edit the pipeline\u2026";
+    if (this.saveInProgress) return "Saving pipeline edits\u2026";
+    const state2 = this.pipelineState;
+    if (!state2) return "Reconnect to the pipeline to edit models.";
+    const serverCommandBlocksEditing = state2.busy && !this.editMode;
+    if (serverCommandBlocksEditing || state2.pending) return "Wait for the current pipeline change to finish.";
+    if (state2.state !== "READY") return "Stop the pipeline to add, replace, remove or reorder models.";
+    if (!this.editor?.modelGroups?.length) return "This pipeline has no editable model group.";
+    return "";
+  }
+  updateEditorControls() {
+    const reason = this.editDisabledReason();
+    if (this.editPipelineButton) {
+      this.editPipelineButton.disabled = Boolean(reason);
+      const label = this.editMode ? "Save" : "Edit Pipeline";
+      this.editPipelineButton.title = !this.editMode && this.pipelineState && this.pipelineState.state !== "READY" ? "Stop pipeline to edit" : reason || label;
+      this.editPipelineButton.setAttribute("aria-label", label);
+      this.editPipelineButton.querySelector(".edit-pipeline-label").textContent = label;
+      this.editPipelineButton.querySelector(".icon").setAttribute("data-icon", this.editMode ? "check" : "pencil");
+      this.editPipelineButton.setAttribute("aria-pressed", String(this.editMode));
+    }
+    if (this.discardButton) {
+      this.discardButton.hidden = !this.editMode;
+      this.discardButton.disabled = Boolean(this.saveInProgress);
+    }
+    const playButton = document.getElementById("playPauseBtn");
+    if (playButton) {
+      playButton.disabled = this.editMode || this.editRequested || this.editor?.editing || !this.pipelineState || Boolean(this.pipelineState.busy || this.pipelineState.pending);
+      playButton.title = this.editMode ? "Save or discard changes to run the pipeline again" : this.editor?.editing ? "This pipeline is being edited in another session." : playButton.getAttribute("aria-label");
+    }
+    this.updateDisabledTooltip(
+      "editTooltipAnchor",
+      "editDisabledTooltip",
+      this.editPipelineButton,
+      this.editPipelineButton?.disabled ? this.editPipelineButton.title : ""
+    );
+    this.updateDisabledTooltip(
+      "playTooltipAnchor",
+      "playDisabledTooltip",
+      playButton,
+      this.editMode ? "Save or discard changes to run the pipeline again" : ""
+    );
+    for (const button2 of this.insertionButtons) {
+      button2.disabled = Boolean(reason);
+    }
+    if (this.editHint) {
+      this.editHint.textContent = reason || this.editNotice || "";
+      this.editHint.hidden = !this.editHint.textContent;
+    }
+    for (const { control, label, limitation, item, toolbar, editableModelGroup } of this.editControls) {
+      const editable = this.editMode && editableModelGroup;
+      control.hidden = !editable;
+      toolbar.hidden = !editable;
+      item.classList.toggle("model-editable", editable);
+      const disabled = Boolean(!editable || reason || limitation);
+      control.title = reason || limitation || label;
+      if (control.classList.contains("model-drag-handle")) {
+        control.setAttribute("aria-disabled", String(disabled));
+        item.draggable = !disabled;
+      } else {
+        control.disabled = disabled;
+      }
+    }
+    if (this.modelPickerSaveButton) {
+      const staleSelection = this.pickerRequest?.configurationId !== this.editor?.configurationId;
+      this.modelPickerSaveButton.disabled = Boolean(reason || staleSelection || !this.modelChoice?.value);
+      const hint = document.getElementById("modelPickerHint");
+      hint.textContent = reason || (staleSelection ? "The model list changed. Close this dialog and select again." : this.pickerRequest?.action === "replace" ? "Replace reloads the selected JSON and clears this model\u2019s input connections, including for the same file." : "Only OpChains with model files already installed on the server are listed.");
+    }
+  }
+  updateDisabledTooltip(anchorId, tooltipId, button2, message) {
+    const anchor = document.getElementById(anchorId);
+    const tooltip = document.getElementById(tooltipId);
+    if (!anchor || !tooltip || !button2) return;
+    tooltip.textContent = message;
+    anchor.classList.toggle("has-tooltip", Boolean(message));
+    anchor.tabIndex = message ? 0 : -1;
+    anchor.setAttribute("aria-label", button2.getAttribute("aria-label"));
+    anchor.setAttribute("aria-describedby", tooltipId);
+    if (message) button2.title = "";
+  }
+  submitEdit(change) {
+    if (!this.editMode || this.editDisabledReason() || !this.editor.modelGroups.some((group) => group.id === change.modelGroup)) {
+      return;
+    }
+    const modelGroupModels = this.models.filter((model) => model.modelGroup === change.modelGroup);
+    const target = modelGroupModels.find((model) => model.element_name === change.name);
+    const hasValidTarget = change.action === "add" || target !== void 0;
+    const hasValidPosition = change.position === void 0 || Number.isInteger(change.position) && change.position >= 0 && change.position < modelGroupModels.length + (change.action === "add" ? 1 : 0);
+    if (!hasValidTarget || !hasValidPosition) return;
+    const opChainEntry = this.editor.availableOpChains?.find((opChain) => opChain.path === change.path);
+    if (change.action === "add" || change.action === "replace") {
+      if (!opChainEntry) return;
+      const replacement = {
+        ...opChainEntry,
+        opchainPath: change.path,
+        modelGroup: change.modelGroup,
+        element_name: target?.element_name || this.createDraftModelName(),
+        active: target?.active ?? true,
+        connected: true,
+        requiredInputs: [],
+        providedOutputs: []
+      };
+      if (change.action === "replace") modelGroupModels.splice(modelGroupModels.indexOf(target), 1, replacement);
+      else {
+        change = { ...change, draftName: replacement.element_name };
+        modelGroupModels.splice(change.position ?? modelGroupModels.length, 0, replacement);
+      }
+    } else if (change.action === "remove") {
+      modelGroupModels.splice(modelGroupModels.indexOf(target), 1);
+    } else if (change.action === "move") {
+      modelGroupModels.splice(modelGroupModels.indexOf(target), 1);
+      modelGroupModels.splice(change.position, 0, target);
+    } else {
+      return;
+    }
+    const groupIndex = this.editor.modelGroups.findIndex((group) => group.id === change.modelGroup);
+    const followingGroups = this.editor.modelGroups.slice(groupIndex).map((group) => group.id);
+    const first = this.models.findIndex((model) => followingGroups.includes(model.modelGroup));
+    this.models = this.models.filter((model) => model.modelGroup !== change.modelGroup);
+    this.models.splice(first < 0 ? this.models.length : first, 0, ...modelGroupModels);
+    this.draftEdits.push(change);
+    this.repaint();
+  }
+  createDraftModelName() {
+    let name;
+    do {
+      name = `draft-model-${++this.nextDraftModelId}`;
+    } while (this.models.some((model) => model.element_name === name));
+    return name;
+  }
+  openPicker(model = null, insertion = null) {
+    if (!this.editMode || this.editDisabledReason()) return;
+    this.pickerRequest = {
+      action: model ? "replace" : "add",
+      name: model?.element_name,
+      modelGroup: model?.modelGroup,
+      configurationId: this.editor.configurationId,
+      ...insertion
+    };
+    document.getElementById("modelPickerTitle").textContent = model ? "Replace model" : "Add model";
+    this.modelPickerSaveButton.textContent = model ? "Replace" : "Add";
+    this.pickerPath = model?.opchainPath || "";
+    this.availableOpChainsSignature = "";
+    this.updatePicker();
+    if (model && [...this.modelChoice.options].some((option) => option.value === model.opchainPath)) {
+      this.modelChoice.value = model.opchainPath;
+    }
+    this.updateEditorControls();
+    this.dialog.showModal();
+    try {
+      ctrlSend({ type: "refresh_available_opchains" });
+    } catch (error2) {
+      document.getElementById("modelPickerHint").textContent = error2.message;
+      this.modelPickerSaveButton.disabled = true;
+    }
+  }
+  updatePicker() {
+    if (!this.modelChoice) return;
+    const availableOpChains = this.editor?.availableOpChains || [];
+    const signature = JSON.stringify(availableOpChains);
+    if (signature === this.availableOpChainsSignature) return;
+    this.availableOpChainsSignature = signature;
+    const selection = this.modelChoice.value || this.pickerPath;
+    this.modelChoice.innerHTML = "";
+    if (!availableOpChains.length) {
+      const empty = document.createElement("option");
+      empty.value = "";
+      empty.textContent = "No installed models available";
+      this.modelChoice.appendChild(empty);
+    }
+    for (const opChain of availableOpChains) {
+      const option = document.createElement("option");
+      option.value = opChain.path;
+      option.textContent = `${resolveModelLabels(opChain).fullLabel} \u2014 ${opChain.path}`;
+      this.modelChoice.appendChild(option);
+    }
+    if (availableOpChains.some((opChain) => opChain.path === selection)) this.modelChoice.value = selection;
+  }
+  appendEditControls(item, model, models2) {
+    const toolbar = document.createElement("div");
+    toolbar.className = "model-edit-actions";
+    const modelGroupModels = models2.filter((candidate) => candidate.modelGroup === model.modelGroup);
+    const position = modelGroupModels.indexOf(model);
+    const modelLabel = resolveModelLabels(model).fullLabel;
+    const addButton2 = (label, text3, action, limitation = "") => {
+      const button2 = document.createElement("button");
+      button2.type = "button";
+      button2.className = "control-button";
+      button2.textContent = text3;
+      button2.setAttribute("aria-label", `${label} ${modelLabel}`);
+      button2.setAttribute("aria-describedby", "modelEditHint");
+      button2.addEventListener("click", action);
+      toolbar.appendChild(button2);
+      this.editControls.push({
+        control: button2,
+        label: `${label} ${modelLabel}`,
+        item,
+        toolbar,
+        editableModelGroup: Boolean(model.modelGroup),
+        limitation: model.modelGroup ? limitation : "This model is outside an editable model group."
+      });
+      return button2;
+    };
+    const handle = document.createElement("span");
+    handle.className = "model-drag-handle";
+    handle.textContent = "\u283F";
+    handle.setAttribute("aria-hidden", "true");
+    this.editControls.push({
+      control: handle,
+      label: `Drag to reorder ${modelLabel}`,
+      item,
+      toolbar,
+      editableModelGroup: Boolean(model.modelGroup),
+      limitation: modelGroupModels.length < 2 ? "Add another model to this model group to reorder." : ""
+    });
+    item.appendChild(handle);
+    this.bindModelReordering(item, handle, model, position);
+    addButton2("Replace", "Replace", () => this.openPicker(model));
+    const remove = addButton2("Remove", "", () => this.submitEdit({ action: "remove", name: model.element_name, modelGroup: model.modelGroup }));
+    remove.classList.add("model-remove");
+    const icon2 = document.createElement("span");
+    icon2.className = "icon";
+    icon2.setAttribute("data-icon", "trash-2");
+    icon2.setAttribute("aria-hidden", "true");
+    remove.appendChild(icon2);
+    item.appendChild(toolbar);
+    if (model.modelGroup && model.connected === false) {
+      const error2 = document.createElement("p");
+      error2.className = "model-link-error wfr-txt-body--sm";
+      error2.textContent = "Links incomplete. Edit this model group to reconnect its models.";
+      item.appendChild(error2);
+    }
+  }
+  clearDropTarget() {
+    this.dropTarget?.classList.remove("model-drop-target");
+    this.dropTarget = null;
+  }
+  dropDestination(modelGroup, boundary) {
+    if (!this.editMode || this.editDisabledReason() || this.draggedModel?.modelGroup !== modelGroup) return null;
+    const destination = boundary - (this.draggedModel.position < boundary ? 1 : 0);
+    return destination === this.draggedModel.position ? null : destination;
+  }
+  showDropTarget(modelGroup, boundary) {
+    this.dropTarget = this.insertionTargets.get(JSON.stringify([modelGroup, boundary])) || null;
+    this.dropTarget?.classList.add("model-drop-target");
+  }
+  clearDragPreview() {
+    this.dragPreview?.remove();
+    this.dragPreview = null;
+  }
+  createDragPreview(item, bounds) {
+    this.clearDragPreview();
+    const preview = item.cloneNode(true);
+    preview.classList.add("model-drag-preview");
+    preview.setAttribute("aria-hidden", "true");
+    for (const node2 of preview.querySelectorAll("[id]")) node2.removeAttribute("id");
+    preview.style.width = `${bounds.width}px`;
+    preview.style.height = `${bounds.height}px`;
+    const originalSelects = item.querySelectorAll("select");
+    preview.querySelectorAll("select").forEach((select, index) => {
+      select.value = originalSelects[index].value;
+    });
+    document.body.appendChild(preview);
+    this.dragPreview = preview;
+    return preview;
+  }
+  bindModelDropTarget(element2, modelGroup, boundaryAt) {
+    element2.addEventListener("dragover", (event) => {
+      this.clearDropTarget();
+      const boundary = boundaryAt(event);
+      if (this.dropDestination(modelGroup, boundary) === null) return;
+      event.preventDefault();
+      event.dataTransfer.dropEffect = "move";
+      this.showDropTarget(modelGroup, boundary);
+    });
+    element2.addEventListener("drop", (event) => {
+      event.preventDefault();
+      const destination = this.dropDestination(modelGroup, boundaryAt(event));
+      this.clearDragPreview();
+      this.clearDropTarget();
+      if (destination !== null) this.submitEdit({ action: "move", ...this.draggedModel, position: destination });
+      this.draggedModel = null;
+    });
+  }
+  bindModelReordering(item, handle, model, position) {
+    this.bindModelDropTarget(item, model.modelGroup, (event) => {
+      const bounds = item.getBoundingClientRect();
+      const midpoint = bounds.top + bounds.height / 2;
+      return position + (event.clientY >= midpoint ? 1 : 0);
+    });
+    item.addEventListener("pointerdown", (event) => {
+      const control = event.target.closest("button, input, select, textarea, a, summary");
+      item.draggable = handle.getAttribute("aria-disabled") === "false" && !control;
+    });
+    item.addEventListener("dragstart", (event) => {
+      if (!item.draggable || handle.getAttribute("aria-disabled") !== "false") {
+        event.preventDefault();
+        return;
+      }
+      this.clearDropTarget();
+      this.draggedModel = { name: model.element_name, modelGroup: model.modelGroup, configurationId: this.editor.configurationId, position };
+      item.classList.add("model-dragging");
+      const bounds = item.getBoundingClientRect();
+      const preview = this.createDragPreview(item, bounds);
+      event.dataTransfer.setDragImage(preview, event.clientX - bounds.left, event.clientY - bounds.top);
+      event.dataTransfer.setData("text/plain", model.element_name);
+      event.dataTransfer.effectAllowed = "move";
+    });
+    item.addEventListener("dragend", () => {
+      item.classList.remove("model-dragging");
+      this.clearDragPreview();
+      this.clearDropTarget();
+      this.draggedModel = null;
+    });
+    item.addEventListener("dragleave", (event) => {
+      if (!item.contains(event.relatedTarget)) this.clearDropTarget();
+    });
+  }
+  updateDependencyInfo(info, model, models2) {
+    if (!info) return;
+    const requiredInputs = inputs(model.requiredInputs);
+    const descriptions = dependencyProviderTasks(model, models2);
+    const items = descriptions.length ? descriptions : ["No input connected"];
+    info.setAttribute("aria-label", `Depends on: ${items.join(", ")}`);
+    const inactiveSource = model.active === true && models2.some((candidate) => candidate.element_name !== model.element_name && candidate.active === false && outputs(candidate.providedOutputs).some((output) => requiredInputs.some((input) => input.producerId && input.producerId === output.producerId && input.payloadType === output.payloadType)));
+    info.classList.toggle("model-dependency-warning", inactiveSource);
+    const list2 = info.querySelector("ul");
+    list2.innerHTML = "";
+    for (const description of items) {
+      const entry = document.createElement("li");
+      entry.textContent = description;
+      list2.appendChild(entry);
+    }
+  }
+  createModelItem(model, models2) {
+    const item = document.createElement("div");
+    item.className = "model-item";
+    item.classList.toggle("model-edit-mode", this.editMode);
+    item.setAttribute("data-model-name", model.name || "");
+    item.setAttribute("data-model-element-name", model.element_name || "");
+    item.classList.toggle("model-active", Boolean(model.active));
+    const modelInfo = this.createModelInfo(model);
+    this.appendInputSelectors(modelInfo.querySelector(".model-copy"), item, model, models2);
+    const modelActions = document.createElement("div");
+    modelActions.className = "model-actions";
+    if (inputs(model.requiredInputs).length) {
+      modelActions.appendChild(this.createDependencyInfo(model, models2));
+    }
+    modelActions.appendChild(this.createModelToggle(model, item));
+    item.append(modelInfo, modelActions);
+    this.appendEditControls(item, model, models2);
+    this.mountRoi(item, model);
+    this.promptPanels?.mount(item, model, this.liveControlsDisabledReason());
+    return item;
+  }
+  mountRoi(item, model) {
+    const port2 = model.inputPorts?.find((port3) => port3.port === "roi");
+    if (!validTarget(port2?.target)) return;
+    const key = targetKey(port2.target);
+    this.renderedRoiKeys.add(key);
+    let entry = this.roiPanels.get(key);
+    if (!entry) {
+      const node2 = document.createElement("details");
+      node2.className = "model-roi";
+      const summary = document.createElement("summary");
+      summary.className = "model-roi-summary wfr-txt-body--sm";
+      const swatch = document.createElement("span");
+      swatch.className = "roi-swatch";
+      swatch.setAttribute("aria-hidden", "true");
+      const label = document.createElement("span");
+      label.textContent = "Region of interest";
+      const stage = document.createElement("span");
+      stage.className = "roi-stage wfr-txt-caption";
+      summary.append(swatch, label, stage);
+      node2.append(summary);
+      entry = { node: node2, summary, stage };
+      node2.addEventListener("toggle", () => window.dispatchEvent(new CustomEvent("roi-editor-toggle", {
+        detail: { host: node2, target: entry.port.target, label: entry.label }
+      })));
+      this.roiPanels.set(key, entry);
+    }
+    entry.port = port2;
+    entry.label = resolveModelLabels(model).fullLabel;
+    const path = JSON.stringify(port2.target.elementPath);
+    entry.summary.setAttribute("data-roi-target", path);
+    entry.summary.setAttribute("aria-label", `Region of interest for ${entry.label} ${path}`);
+    entry.summary.title = path;
+    entry.stage.textContent = roiStageLabel(port2.outputIdentity);
+    entry.node.style.setProperty("--roi-color", roiColor(port2.outputIdentity));
+    item.append(entry.node);
+  }
+  createModelInfo(model) {
+    const modelLabels = resolveModelLabels(model);
+    const modelInfo = document.createElement("div");
+    modelInfo.className = "model-info";
+    const modelCopy = document.createElement("div");
+    modelCopy.className = "model-copy";
+    modelCopy.title = modelLabels.fullLabel;
+    const modelTask = document.createElement("div");
+    modelTask.className = "model-task wfr-txt-label";
+    modelTask.textContent = modelLabels.primaryLabel;
+    modelCopy.appendChild(modelTask);
+    if (modelLabels.secondaryLabel) {
+      const modelDetails = document.createElement("div");
+      modelDetails.className = "model-details wfr-txt-caption";
+      modelDetails.textContent = modelLabels.secondaryLabel;
+      modelCopy.appendChild(modelDetails);
+    }
+    modelInfo.appendChild(modelCopy);
+    return modelInfo;
+  }
+  appendInputSelectors(modelCopy, item, model, models2) {
+    const modelLabels = resolveModelLabels(model);
+    const requiredInputs = inputs(model.requiredInputs);
+    const inputSelectors = /* @__PURE__ */ new Map();
+    for (const input of requiredInputs) {
+      const label = document.createElement("label");
+      label.className = "model-input-binding";
+      label.textContent = `${input.consumerId}/${input.inputId} \u2014 ${input.payloadType.split(".").at(-1)} `;
+      const select = document.createElement("select");
+      inputSelectors.set(input, select);
+      select.disabled = Boolean(this.liveControlsDisabledReason());
+      select.title = this.liveControlsDisabledReason();
+      select.setAttribute("aria-label", `Input source for ${modelLabels.fullLabel}, ${input.consumerId}/${input.inputId}, ${input.payloadType}`);
+      const addOption = (id, text3, disabled = false) => {
+        const option = document.createElement("option");
+        option.value = id;
+        option.textContent = text3;
+        option.disabled = disabled;
+        select.appendChild(option);
+      };
+      addOption("", "Not connected");
+      const candidates = models2.filter((candidate) => candidate.element_name !== model.element_name).flatMap((candidate) => outputs(candidate.providedOutputs).filter((output) => output.producerId && output.payloadType === input.payloadType && outputs(model.availableInputs).some((upstream) => upstream.payloadType === output.payloadType && upstream.producerId === output.producerId)).map((output) => ({ ...output, label: resolveModelLabels(candidate).fullLabel })));
+      const counts = /* @__PURE__ */ new Map();
+      for (const candidate of candidates) {
+        counts.set(candidate.producerId, (counts.get(candidate.producerId) || 0) + 1);
+      }
+      const seen = /* @__PURE__ */ new Set();
+      for (const candidate of candidates) {
+        if (seen.has(candidate.producerId)) continue;
+        seen.add(candidate.producerId);
+        const ambiguous = counts.get(candidate.producerId) !== 1;
+        addOption(candidate.producerId, `${candidate.label} \u2014 ${candidate.producerId}${ambiguous ? " (ambiguous)" : ""}`, ambiguous);
+      }
+      if (input.producerId && !seen.has(input.producerId)) {
+        addOption(input.producerId, `Unavailable: ${input.producerId}`, true);
+      }
+      select.value = input.producerId;
+      select.addEventListener("change", () => {
+        if (this.liveControlsDisabledReason()) return;
+        const bindings = requiredInputs.map((entry) => ({
+          consumerId: entry.consumerId,
+          inputId: entry.inputId,
+          payloadType: entry.payloadType,
+          producerId: inputSelectors.get(entry).value
+        }));
+        this._lastModelsSignature = "";
+        try {
+          ctrlSend({ type: "model_inputs", name: model.element_name, bindings });
+          this.updateDependencyInfo(
+            item.querySelector(".model-dependency-info"),
+            { ...model, requiredInputs: bindings },
+            models2
+          );
+        } catch (error2) {
+          select.value = input.producerId;
+          console.error("Error connecting model input:", error2);
+        }
+      });
+      label.appendChild(select);
+      modelCopy.appendChild(label);
+    }
+  }
+  createDependencyInfo(model, models2) {
+    const dependencyInfo = document.createElement("div");
+    dependencyInfo.className = "model-dependency-info";
+    dependencyInfo.setAttribute("tabindex", "0");
+    const dependencyIcon = document.createElement("span");
+    dependencyIcon.className = "model-dependency-icon icon";
+    dependencyIcon.setAttribute("data-icon", "info");
+    dependencyIcon.setAttribute("aria-hidden", "true");
+    const dependencyPopup = document.createElement("div");
+    dependencyPopup.className = "model-dependency-popup wfr-txt-caption";
+    dependencyPopup.setAttribute("role", "tooltip");
+    const dependencyHeading = document.createElement("div");
+    dependencyHeading.className = "model-dependency-heading";
+    dependencyHeading.textContent = "Depends on:";
+    dependencyPopup.appendChild(dependencyHeading);
+    const dependencyList = document.createElement("ul");
+    dependencyPopup.appendChild(dependencyList);
+    dependencyInfo.append(dependencyIcon, dependencyPopup);
+    this.updateDependencyInfo(dependencyInfo, model, models2);
+    return dependencyInfo;
+  }
+  createModelToggle(model, item) {
+    const toggleLabel = document.createElement("label");
+    toggleLabel.className = "model-toggle-switch";
+    const toggle = document.createElement("input");
+    toggle.type = "checkbox";
+    toggle.setAttribute("role", "switch");
+    toggle.checked = Boolean(model.active);
+    toggle.setAttribute("aria-label", `Toggle ${resolveModelLabels(model).fullLabel}`);
+    toggle.disabled = Boolean(this.liveControlsDisabledReason());
+    toggle.title = this.liveControlsDisabledReason();
+    const toggleTrack = document.createElement("span");
+    toggleTrack.className = "model-toggle-track";
+    toggleTrack.setAttribute("aria-hidden", "true");
+    const toggleThumb = document.createElement("span");
+    toggleThumb.className = "model-toggle-thumb";
+    toggleTrack.appendChild(toggleThumb);
+    toggleLabel.append(toggle, toggleTrack);
+    toggle.addEventListener("change", () => {
+      const shouldBeActive = toggle.checked;
+      this.handleToggle(model, shouldBeActive, item, toggle);
+    });
+    return toggleLabel;
+  }
+  liveControlsDisabledReason() {
+    if (this.editMode) return "Save or discard model list edits before changing models or input connections.";
+    if (this.editRequested || this.editor?.editing) return "This pipeline is being edited in another session.";
+    if (!this.pipelineState) return "Reconnect to the pipeline to change models or input connections.";
+    if (this.pipelineState.busy || this.pipelineState.pending) return "Wait for the current pipeline change to finish.";
+    return "";
+  }
+  handleToggle(model, shouldBeActive, item, toggle) {
+    if (this.liveControlsDisabledReason() || model.active === shouldBeActive) {
+      return;
+    }
+    const previousActive = model.active;
+    const hadFocus = document.activeElement === toggle;
+    toggle.disabled = true;
+    item.classList.add("model-pending");
+    model.active = shouldBeActive;
+    item.classList.toggle("model-active", shouldBeActive);
+    try {
+      ctrlSend({ type: "model_toggle", name: model.element_name });
+    } catch (error2) {
+      console.error("Error toggling model:", error2);
+      model.active = previousActive;
+      toggle.checked = previousActive;
+      item.classList.toggle("model-active", previousActive);
+    } finally {
+      toggle.disabled = false;
+      item.classList.remove("model-pending");
+      if (hadFocus) toggle.focus();
+    }
+  }
+};
+var modelsManager = new ModelsManager();
 
 // development/web/src/control-messages.js
 function parseControlMessage(raw) {
@@ -2878,13 +2918,13 @@ function parseControlMessage(raw) {
   }
   return { kind: "status", data };
 }
-function sendConnected(socket2, message2, openState) {
+function sendConnected(socket2, message, openState) {
   if (!socket2 || socket2.readyState !== openState) {
     return false;
   }
   try {
-    if (message2.binaryPayload instanceof Uint8Array) {
-      const { binaryPayload, ...command } = message2;
+    if (message.binaryPayload instanceof Uint8Array) {
+      const { binaryPayload, ...command } = message;
       const header = new TextEncoder().encode(JSON.stringify(command));
       if (header.length > 1024 || (socket2.bufferedAmount || 0) !== 0) {
         return false;
@@ -2893,7 +2933,7 @@ function sendConnected(socket2, message2, openState) {
       new DataView(prefix.buffer).setUint32(0, header.length, true);
       socket2.send(new Blob([prefix, header, binaryPayload]));
     } else {
-      socket2.send(JSON.stringify(message2));
+      socket2.send(JSON.stringify(message));
     }
     return true;
   } catch {
@@ -2930,12 +2970,12 @@ function connectCtrl(manual = false) {
   };
   socket2.onmessage = (event) => {
     if (ctrl !== socket2) return;
-    const message2 = parseControlMessage(event.data);
-    if (!message2) {
+    const message = parseControlMessage(event.data);
+    if (!message) {
       return;
     }
-    const { data } = message2;
-    if (message2.kind === "prompt") {
+    const { data } = message;
+    if (message.kind === "prompt") {
       modelsManager.promptPanels?.receive(data);
       return;
     }
@@ -2993,8 +3033,8 @@ function ctrlSend(obj) {
   connectCtrl();
   throw new Error("Control connection lost; reconnect before making changes");
 }
-function ctrlSendPrompt(message2) {
-  return sendConnected(ctrl, message2, WebSocket.OPEN);
+function ctrlSendPrompt(message) {
+  return sendConnected(ctrl, message, WebSocket.OPEN);
 }
 connectCtrl();
 
@@ -4163,8 +4203,8 @@ function createNode(tag, className, text3) {
   }
   return node2;
 }
-function renderEmpty(message2) {
-  return createNode("div", "inference-output-empty wfr-txt-empty-state", message2);
+function renderEmpty(message) {
+  return createNode("div", "inference-output-empty wfr-txt-empty-state", message);
 }
 function renderDetection(row) {
   const item = createNode("div", "inference-detection");
@@ -12516,13 +12556,13 @@ function decodeBase64(value) {
   for (let index = 0; index < decoded.length; index++) bytes[index] = decoded.charCodeAt(index);
   return bytes;
 }
-function decodeFrameResultsMessage(message2) {
-  if (message2?.frame_results_encoding !== FRAME_RESULTS_ENCODING) {
+function decodeFrameResultsMessage(message) {
+  if (message?.frame_results_encoding !== FRAME_RESULTS_ENCODING) {
     throw new FrameResultsDecodeError(
-      `unsupported frame_results_encoding: ${String(message2?.frame_results_encoding)}`
+      `unsupported frame_results_encoding: ${String(message?.frame_results_encoding)}`
     );
   }
-  const packet = decodeBase64(message2.frame_results_packet_b64);
+  const packet = decodeBase64(message.frame_results_packet_b64);
   const envelope = new Envelope(packet);
   if (!envelope.valid()) {
     throw new FrameResultsDecodeError(
@@ -12745,7 +12785,7 @@ function decodeFrameResultsMessage(message2) {
     item.data.subject = subject ? { type: subject.type, data: subject.data, valid: Boolean(valid) } : null;
   }
   return {
-    frame_counter: Number.isInteger(message2.frame_counter) ? message2.frame_counter : void 0,
+    frame_counter: Number.isInteger(message.frame_counter) ? message.frame_counter : void 0,
     frame_results: { layers, performance: performance2, unsupportedPayloadCount: envelope.size() - layers.length }
   };
 }
@@ -12797,24 +12837,24 @@ function publishMetadata(frameCounter, frameResults, decodeError = null) {
   }));
 }
 function handleMetadataMessage(raw) {
-  let message2;
+  let message;
   try {
-    message2 = JSON.parse(String(raw).trim());
+    message = JSON.parse(String(raw).trim());
   } catch (error2) {
     console.warn("Invalid metadata WebSocket message", error2);
     publishMetadata(void 0, null, "Invalid metadata JSON");
     return;
   }
-  if (message2?.frame_results_encoding == null && message2?.frame_results_packet_b64 == null) {
-    publishMetadata(message2?.frame_counter, null);
+  if (message?.frame_results_encoding == null && message?.frame_results_packet_b64 == null) {
+    publishMetadata(message?.frame_counter, null);
     return;
   }
   let decoded;
   try {
-    decoded = decodeFrameResultsMessage(message2);
+    decoded = decodeFrameResultsMessage(message);
   } catch (error2) {
     console.warn("Invalid FrameResults metadata message", error2);
-    publishMetadata(message2?.frame_counter, null, error2 instanceof Error ? error2.message : String(error2));
+    publishMetadata(message?.frame_counter, null, error2 instanceof Error ? error2.message : String(error2));
     return;
   }
   publishMetadata(decoded.frame_counter, decoded.frame_results);
@@ -13237,9 +13277,9 @@ function classStyle(id, settings) {
     label: style?.label?.trim() || (id === -1 ? "Unclassified" : `Class ${id}`)
   };
 }
-function classLegend(present, settings, message2 = "") {
+function classLegend(present, settings, message = "") {
   const ids = /* @__PURE__ */ new Set([...present, ...Object.keys(settings?.classes || {}).map(Number)]);
-  return { entries: [...ids].sort((a, b) => a - b).map((id) => ({ id, ...classStyle(id, settings), present: present.has(id) })), message: message2 };
+  return { entries: [...ids].sort((a, b) => a - b).map((id) => ({ id, ...classStyle(id, settings), present: present.has(id) })), message };
 }
 function classRenderSignature(settings) {
   return JSON.stringify(Object.entries(settings.classes).map(([id, style]) => [id, style.enabled, style.color, style.opacity]));
@@ -13299,7 +13339,7 @@ function classesIn(mask) {
   return presentClasses.get(mask);
 }
 function colorize(mask, settings) {
-  const colors = new Map([...classesIn(mask)].map((id) => {
+  const colors2 = new Map([...classesIn(mask)].map((id) => {
     const style = classStyle(id, settings);
     const rgb = style.color.slice(1).match(/../g).map((hex) => parseInt(hex, 16));
     return [id, [...rgb, style.enabled ? Math.round(style.opacity * 255) : 0]];
@@ -13309,7 +13349,7 @@ function colorize(mask, settings) {
   for (let i = 0; i < mask.width * mask.height; i++) {
     const id = sample(i);
     if (id === mask.voidValue) continue;
-    const color = colors.get(id);
+    const color = colors2.get(id);
     const offset = i * 4;
     rgba[offset] = color[0];
     rgba[offset + 1] = color[1];
@@ -13320,7 +13360,7 @@ function colorize(mask, settings) {
 }
 function resolve2(result) {
   const items = result.items.filter((item) => item.type === "SemanticSegmentationMask");
-  const invalid = (state2, message2) => ({ ...result, items: [], masks: [], state: state2, message: message2 });
+  const invalid = (state2, message) => ({ ...result, items: [], masks: [], state: state2, message });
   const masks = items.map((item) => item.data);
   if (masks.length > 512 || masks.reduce((sum, mask) => sum + mask.width * mask.height, 0) > MAX_MASK_PIXELS)
     return invalid("unsupported", "Too many mask samples for this source.");
@@ -13365,9 +13405,9 @@ var semantic_segmentation_default = withClassSettings(defineFeature({
   resolve: resolve2,
   render: render2,
   legend(resolved, settings = resolved.settings) {
-    const message2 = !resolved.masks?.length ? resolved.message || "No class map in the displayed frame." : "";
+    const message = !resolved.masks?.length ? resolved.message || "No class map in the displayed frame." : "";
     return {
-      ...classLegend(resolved.present || /* @__PURE__ */ new Set(), settings, message2),
+      ...classLegend(resolved.present || /* @__PURE__ */ new Set(), settings, message),
       presenceLabels: ["Present in masks", "Absent from masks"]
     };
   }
@@ -13383,7 +13423,7 @@ function resolve3(result) {
     resolvedFrames.set(result.output, value);
     return value;
   };
-  const invalid = (state2, message2) => finish({ ...result, items: [], state: state2, message: message2 });
+  const invalid = (state2, message) => finish({ ...result, items: [], state: state2, message });
   const items = result.items.filter((item) => item.type === "InstanceSegmentationMask");
   if (items.length > 512) return invalid("unsupported", "Too many instance masks (maximum 512).");
   const totalPixels = items.reduce((total, { data }) => total + (data.pixels instanceof Uint8Array ? data.pixels.length : 0), 0);
@@ -13725,22 +13765,22 @@ var ocr_default = {
 };
 
 // development/web/src/features/inference-region.js
+function inferenceRegionOverlays(index, edited = null) {
+  const sources = new Map((index.byPayload.get("InferenceRegion") || []).map((output) => [sourceKey(output.source), output.source]));
+  return [...sources.values()].filter((source) => !edited || source.producerComponent !== "gstreamer/opkinfer" || source.producerInstanceId !== edited.producerId || source.inferElementId !== edited.inferId).map((source) => ({
+    featureId: "inference-region",
+    selection: { primary: source },
+    enabled: true,
+    settings: {},
+    sourceLabel: roiStageLabel({ producerId: source.producerInstanceId, inferId: source.inferElementId })
+  }));
+}
 var inference_region_default = defineFeature({
   id: "inference-region",
   label: "Inference region",
   requiresFreshMatch: true,
-  defaults: { color: "#ffcc00" },
-  controls: [
-    ...STYLE_CONTROLS,
-    {
-      key: "lineStyle",
-      label: "Line style",
-      type: "select",
-      value: "solid",
-      options: [{ value: "solid", label: "Solid" }, { value: "dashed", label: "Dashed" }]
-    },
-    { key: "label", label: "Label", type: "checkbox", value: true }
-  ],
+  defaults: { opacity: 1 },
+  controls: [],
   accepts: (source) => source.payloadType === "InferenceRegion",
   resolve(result) {
     if (result.items.length !== 1) return {
@@ -13755,34 +13795,39 @@ var inference_region_default = defineFeature({
     }
     return result;
   },
-  render({ ctx, mapper, video: video6 }, resolved, settings) {
+  render({ ctx, mapper, video: video6, overlay: overlay2, layout }, resolved) {
     if (!resolved.items.length || !(video6.videoWidth > 0 && video6.videoHeight > 0)) return;
     const region = resolved.items[0].data;
     const box = mapper.rect(region);
     const display = mapper.display;
+    const source = resolved.output.source;
+    const color = roiColor({ producerId: source.producerInstanceId, inferId: source.inferElementId });
     ctx.save();
     ctx.beginPath();
     ctx.rect(display.x, display.y, display.width, display.height);
     ctx.clip();
-    ctx.strokeStyle = settings.color;
+    ctx.strokeStyle = color;
     ctx.lineWidth = 2;
-    ctx.setLineDash(settings.lineStyle === "dashed" ? [6, 4] : []);
+    ctx.setLineDash([]);
     ctx.strokeRect(box.x, box.y, box.width, box.height);
-    if (settings.label) {
-      const label = region.explicitlyConfigured ? "ROI" : "Full frame";
-      ctx.font = "13px monospace";
-      const width = ctx.measureText(label).width + 8;
-      const height = 17;
-      if (width <= display.width && height <= display.height) {
-        drawTextChip(
-          ctx,
-          label,
-          Math.max(display.x, Math.min(box.x + 4, display.x + display.width - width)),
-          Math.max(display.y, Math.min(box.y + 4, display.y + display.height - height)),
-          13,
-          settings.color
-        );
-      }
+    const kind = region.explicitlyConfigured ? "ROI" : "Full frame";
+    const label = overlay2?.sourceLabel ? `${overlay2.sourceLabel} \xB7 ${kind}` : kind;
+    ctx.font = "13px monospace";
+    const width = ctx.measureText(label).width + 8;
+    const height = 17;
+    if (width <= display.width && height <= display.height) {
+      const labels = layout.roiLabels || (layout.roiLabels = /* @__PURE__ */ new Map());
+      const anchor = `${box.x},${box.y}`;
+      const offset = labels.get(anchor) || 0;
+      labels.set(anchor, offset + height);
+      drawTextChip(
+        ctx,
+        label,
+        Math.max(display.x, Math.min(box.x + 4, display.x + display.width - width)),
+        Math.max(display.y, Math.min(box.y + 4 + offset, display.y + display.height - height)),
+        13,
+        color
+      );
     }
     ctx.restore();
   }
@@ -13994,7 +14039,7 @@ try {
 } catch {
 }
 var restored = loadOverlays(storage);
-var overlays = restored.overlays;
+var overlays = restored.overlays.filter((overlay2) => overlay2.featureId !== "inference-region");
 notice.textContent = restored.notice;
 var frameIndex = indexFrame(null);
 var displayedFrameIndex = indexFrame(null);
@@ -14008,25 +14053,14 @@ var editing = null;
 var draft = null;
 var returnFocus = addButton;
 var nextControlId = 0;
+var editedRegion = null;
+function setInferenceRegionEditing(identity) {
+  if (identity?.producerId === editedRegion?.producerId && identity?.inferId === editedRegion?.inferId) return;
+  editedRegion = identity ? { ...identity } : null;
+  drawDisplayedFrame();
+}
 function getDisplayedFrameIndex() {
   return displayedFrameMatched ? displayedFrameIndex : null;
-}
-function getInferenceRegionPresentation(identity) {
-  const sources = [...knownOutputs.values()].filter((source2) => source2.payloadType === "InferenceRegion" && source2.producerComponent === "gstreamer/opkinfer" && source2.producerInstanceId === identity?.producerId && source2.inferElementId === identity?.inferId);
-  if (sources.length !== 1) return null;
-  const source = sources[0];
-  const matches = overlays.filter((overlay2) => overlay2.featureId === "inference-region" && overlay2.selection.primary && selectionKey(overlay2) === sourceKey(source));
-  return { source, enabled: matches.some((overlay2) => overlay2.enabled) };
-}
-function setInferenceRegionVisible(identity, enabled) {
-  const presentation = getInferenceRegionPresentation(identity);
-  if (!presentation || typeof enabled !== "boolean") return false;
-  const matches = overlays.filter((overlay2) => overlay2.featureId === "inference-region" && overlay2.selection.primary && selectionKey(overlay2) === sourceKey(presentation.source));
-  if (!matches.length && enabled) overlays.push(createOverlay("inference-region", presentation.source));
-  else for (const overlay2 of matches) overlay2.enabled = enabled;
-  persist();
-  renderList();
-  return true;
 }
 function node(tag, className, text3) {
   const result = document.createElement(tag);
@@ -14327,8 +14361,8 @@ function updateLegends() {
         "Class opacity is multiplied by the overlay opacity. Hidden classes reveal the video."
       ));
     }
-    const message2 = overlay2.enabled ? legend.message : "Overlay hidden.";
-    if (row.legendMessage.textContent !== message2) row.legendMessage.textContent = message2;
+    const message = overlay2.enabled ? legend.message : "Overlay hidden.";
+    if (row.legendMessage.textContent !== message) row.legendMessage.textContent = message;
     const present = new Set(legend.entries.filter((entry) => entry.present).map((entry) => entry.id));
     for (const entry of legend.entries) {
       let item = row.legendNodes.get(entry.id);
@@ -14436,7 +14470,7 @@ function availableDescriptors() {
 function refreshFeatures() {
   const previous = featureSelect.value;
   const catalog = availableDescriptors();
-  const features = new Map(OVERLAY_FEATURES.filter((feature2) => feature2.render || feature2.discover(catalog).length).map((feature2) => [feature2.id, feature2.label]));
+  const features = new Map(OVERLAY_FEATURES.filter((feature2) => feature2.id !== "inference-region" && (feature2.render || feature2.discover(catalog).length)).map((feature2) => [feature2.id, feature2.label]));
   for (const overlay2 of [editing, draft]) {
     if (overlay2 && !features.has(overlay2.featureId)) features.set(overlay2.featureId, featureFor(overlay2.featureId)?.label || overlay2.featureId);
   }
@@ -14507,11 +14541,11 @@ function updateDraft() {
   if (editorHint.textContent !== hint) editorHint.textContent = hint;
   submitButton.disabled = resolved.state === "unsupported" || needsChoice;
 }
-function openEditor(overlay2, opener2) {
+function openEditor(overlay2, opener) {
   editing = overlay2;
   draft = null;
   editorDetails.open = false;
-  returnFocus = opener2;
+  returnFocus = opener;
   document.getElementById("overlayDialogTitle").textContent = overlay2 ? "Edit overlay" : "Add overlay";
   submitButton.textContent = overlay2 ? "Apply" : "Add";
   refreshFeatures();
@@ -14600,11 +14634,11 @@ function clearDisplayedFrame() {
 }
 video4.addEventListener("emptied", clearDisplayedFrame);
 window.addEventListener("video-frame-reset", clearDisplayedFrame);
-function resetSources(message2) {
+function resetSources(message) {
   frameIndex = indexFrame(null);
   knownOutputs.clear();
   clearDisplayedFrame();
-  connection.textContent = message2;
+  connection.textContent = message;
   updateStatuses();
   updateSourceLabels();
   if (dialog.open) {
@@ -14621,7 +14655,13 @@ function drawDisplayedFrame() {
     clearDisplayedFrame();
     return;
   }
-  renderOsd(canvas, video4, displayedFrameIndex, overlays, { displayedFrameMatched });
+  renderOsd(
+    canvas,
+    video4,
+    displayedFrameIndex,
+    [...inferenceRegionOverlays(displayedFrameIndex, editedRegion), ...overlays],
+    { displayedFrameMatched }
+  );
 }
 function renderFrame() {
   drawDisplayedFrame();
@@ -14918,9 +14958,9 @@ var PromptPanel = class {
     if (visual && this.draft.reference?.number !== applied.snapshotNumber) {
       return false;
     }
-    const draftBox2 = visual ? this.draft.box : this.draft;
+    const draftBox = visual ? this.draft.box : this.draft;
     const appliedBox = visual ? applied.box : applied;
-    return draftBox2 && edges.every((key) => draftBox2[key] === appliedBox[key]);
+    return draftBox && edges.every((key) => draftBox[key] === appliedBox[key]);
   }
   render() {
     const { state: state2, fields: fields2, sections } = this;
@@ -14969,8 +15009,8 @@ var PromptPanel = class {
 };
 
 // development/web/src/prompt-session.js
-function matchesIdentity(message2, request2) {
-  return request2 && message2.request_id === String(request2.requestId) && message2.revision === String(request2.revision);
+function matchesIdentity(message, request2) {
+  return request2 && message.request_id === String(request2.requestId) && message.revision === String(request2.revision);
 }
 var PromptSession = class {
   constructor(send) {
@@ -14984,15 +15024,15 @@ var PromptSession = class {
     this.nextRequestId = 1n;
     this.nextCommandId = 1n;
   }
-  capabilities(message2) {
-    if (message2.version !== 1 || typeof message2.session_id !== "string" || !message2.session_id || !Array.isArray(message2.targets)) {
+  capabilities(message) {
+    if (message.version !== 1 || typeof message.session_id !== "string" || !message.session_id || !Array.isArray(message.targets)) {
       return false;
     }
-    if (this.sessionId !== message2.session_id) {
+    if (this.sessionId !== message.session_id) {
       this.disconnect();
     }
-    this.sessionId = message2.session_id;
-    this.updateTargets(message2.targets);
+    this.sessionId = message.session_id;
+    this.updateTargets(message.targets);
     return true;
   }
   updateTargets(targets) {
@@ -15064,52 +15104,52 @@ var PromptSession = class {
     state2.message = "Awaiting ingress reply.";
     return true;
   }
-  receive(message2) {
-    if (message2.version !== 1 || message2.session_id && message2.session_id !== this.sessionId) {
+  receive(message) {
+    if (message.version !== 1 || message.session_id && message.session_id !== this.sessionId) {
       return false;
     }
-    const state2 = this.states.get(message2.target);
+    const state2 = this.states.get(message.target);
     if (!state2) {
       return false;
     }
     const pending = state2.pending;
-    if (message2.type === "prompt_failure") {
-      if (message2.session_id !== this.sessionId) {
+    if (message.type === "prompt_failure") {
+      if (message.session_id !== this.sessionId) {
         return false;
       }
-      const failure = `Invocation failed: ${message2.reason || "Unknown failure"}`;
-      if (pending?.command === "submit" && matchesIdentity(message2, pending.request)) {
+      const failure = `Invocation failed: ${message.reason || "Unknown failure"}`;
+      if (pending?.command === "submit" && matchesIdentity(message, pending.request)) {
         pending.failure = failure;
-      } else if (matchesIdentity(message2, state2.active)) {
+      } else if (matchesIdentity(message, state2.active)) {
         state2.message = failure;
       } else {
         return false;
       }
       return true;
     }
-    if (!pending || message2.command_id !== pending.commandId) {
+    if (!pending || message.command_id !== pending.commandId) {
       return false;
     }
-    if (message2.type === "prompt_error") {
+    if (message.type === "prompt_error") {
       state2.pending = null;
-      state2.message = `Command not dispatched: ${message2.reason || "Unknown transport error"}`;
+      state2.message = `Command not dispatched: ${message.reason || "Unknown transport error"}`;
       return true;
     }
-    if (message2.type !== "prompt_ack" || message2.session_id !== this.sessionId || message2.command !== pending.command || typeof message2.accepted !== "boolean") {
+    if (message.type !== "prompt_ack" || message.session_id !== this.sessionId || message.command !== pending.command || typeof message.accepted !== "boolean") {
       return false;
     }
-    const identityMatches = matchesIdentity(message2, pending.request);
-    if (message2.accepted && !identityMatches && !(message2.basis === "event-return" && message2.request_id === "0" && message2.revision === "0")) {
+    const identityMatches = matchesIdentity(message, pending.request);
+    if (message.accepted && !identityMatches && !(message.basis === "event-return" && message.request_id === "0" && message.revision === "0")) {
       return false;
     }
     state2.pending = null;
-    if (message2.accepted) {
+    if (message.accepted) {
       state2.active = pending.command === "submit" ? pending.request : null;
       state2.applied = pending.command === "submit" ? pending.value : null;
       state2.observed = Boolean(pending.observed);
       state2.message = pending.command === "cancel" ? "Prompt cleared." : pending.failure || "";
     } else {
-      state2.message = `Ingress rejected command: ${message2.reason || "No reason supplied"}`;
+      state2.message = `Ingress rejected command: ${message.reason || "No reason supplied"}`;
     }
     return true;
   }
@@ -15184,13 +15224,13 @@ var PromptPanels = class {
       ++this.generation;
     }
   }
-  receive(message2) {
-    if (message2.type === "prompt_capabilities") {
-      if (this.session.capabilities(message2)) {
+  receive(message) {
+    if (message.type === "prompt_capabilities") {
+      if (this.session.capabilities(message)) {
         this.reconcile();
         this.repaintCards();
       }
-    } else if (this.session.receive(message2)) {
+    } else if (this.session.receive(message)) {
       this.refresh();
     }
   }
@@ -15279,7 +15319,7 @@ var PromptPanels = class {
     this.refresh();
   }
   liveAvailable() {
-    if (document.getElementById("roiEditor")?.hidden === false) return false;
+    if (document.getElementById("roiEditEnabled")?.checked) return false;
     if (!this.video.videoWidth || !this.video.videoHeight || document.body.matches(".video-feed-hidden, .is-feed-paused")) {
       return false;
     }
@@ -15398,13 +15438,36 @@ function displayedRegion(index, port2) {
   const region = resolved.items[0].data;
   return region.frameWidth === port2.source.width && region.frameHeight === port2.source.height ? { source, region } : null;
 }
+function portStatus(port2, pipeline2, connected) {
+  const supported = Boolean(connected && port2?.supported === true && port2.version === INPUT_VERSION && validTarget(port2.target) && Number.isSafeInteger(port2.configurationId) && port2.configurationId >= 0);
+  const stopped = !pipeline2 || ["READY", "NULL"].includes(pipeline2.state) || pipeline2.pending === "READY";
+  const reason = !connected ? "Control disconnected. Waiting for fresh state." : !supported ? "ROI input is unavailable for this stage." : stopped ? "Waiting for video. Start the pipeline to edit ROI." : pipeline2.pending ? "Pipeline is changing state." : !["PAUSED", "PLAYING"].includes(pipeline2.state) || !port2.source?.available || !validSourceSize(port2.source) ? "Waiting for negotiated video dimensions." : "";
+  return { supported, stopped, reason };
+}
+function editableRegions(index, models2, pipeline2, connected) {
+  const ports = models2.flatMap((model) => model.inputPorts || []).filter((port2) => validTarget(port2?.target));
+  const targets = /* @__PURE__ */ new Map(), identities = /* @__PURE__ */ new Map();
+  const identityKey = (port2) => JSON.stringify([port2.outputIdentity?.producerId, port2.outputIdentity?.inferId]);
+  for (const port2 of ports) {
+    const target = targetKey(port2.target), identity = identityKey(port2);
+    targets.set(target, (targets.get(target) || 0) + 1);
+    identities.set(identity, (identities.get(identity) || 0) + 1);
+  }
+  return ports.flatMap((port2) => {
+    if (targets.get(targetKey(port2.target)) !== 1 || identities.get(identityKey(port2)) !== 1 || portStatus(port2, pipeline2, connected).reason) return [];
+    const displayed = displayedRegion(index, port2);
+    return displayed ? [{ port: port2, region: displayed.region }] : [];
+  });
+}
 var RoiEditorState = class {
   constructor() {
     this.revision = 0;
+    this.editRevision = 0;
     this.close();
   }
   invalidate() {
     this.revision++;
+    this.editRevision++;
     this.known = false;
     this.draft = void 0;
     this.confirmed = void 0;
@@ -15420,13 +15483,11 @@ var RoiEditorState = class {
   open(target) {
     this.close();
     this.target = structuredClone(target);
-    this.units = "normalized";
   }
   observe(models2, pipeline2, connected) {
     const ports = models2.flatMap((model) => model.inputPorts || []).filter((port3) => targetKey(port3.target) === targetKey(this.target));
     const port2 = ports.length === 1 ? ports[0] : null;
-    const supported = connected && port2?.supported === true && port2.version === INPUT_VERSION && validTarget(port2.target) && Number.isSafeInteger(port2.configurationId) && port2.configurationId >= 0;
-    const stopped = !pipeline2 || ["READY", "NULL"].includes(pipeline2.state) || pipeline2.pending === "READY";
+    const { supported, stopped, reason } = portStatus(port2, pipeline2, connected);
     const basis = JSON.stringify([
       supported,
       stopped,
@@ -15441,34 +15502,50 @@ var RoiEditorState = class {
     if (changed) this.invalidate();
     this.basis = basis;
     this.port = port2;
-    this.canRead = Boolean(supported);
-    this.reason = !connected ? "Control disconnected. Waiting for fresh state." : !supported ? "ROI input is unavailable for this stage." : stopped ? "Waiting for video. Start the pipeline to edit ROI." : pipeline2.pending ? "Pipeline is changing state." : !["PAUSED", "PLAYING"].includes(pipeline2.state) || !port2.source?.available || !validSourceSize(port2.source) ? "Waiting for negotiated video dimensions." : "";
+    this.canRead = supported;
+    this.reason = reason;
     return changed;
   }
-  accept(result, revision) {
+  accept(result, revision, editRevision = this.editRevision) {
     if (revision !== this.revision || result.configurationId !== this.port?.configurationId || targetKey(result.target) !== targetKey(this.target)) return false;
     if (result.source.available !== this.port.source?.available || result.source.available && (result.source.width !== this.port.source.width || result.source.height !== this.port.source.height) || result.outputIdentity.producerId !== this.port.outputIdentity?.producerId || result.outputIdentity.inferId !== this.port.outputIdentity?.inferId) return false;
     this.known = true;
     this.confirmed = structuredClone(result.value);
-    this.draft = structuredClone(result.value);
-    this.units = result.value?.units || "normalized";
-    this.dirty = false;
+    if (editRevision === this.editRevision) this.restore();
+    else this.dirty = roiKey(this.draft) !== roiKey(this.currentValue);
     return true;
   }
+  get currentValue() {
+    const pixels = this.port?.source?.available ? roiPixels(this.confirmed, this.port.source) : null;
+    return this.confirmed === null ? null : pixels ? { ...pixels, units: "pixels" } : void 0;
+  }
+  restore() {
+    this.draft = this.currentValue;
+    this.dirty = false;
+    this.editRevision++;
+  }
+  edit(value) {
+    this.draft = value;
+    this.dirty = this.pending || roiKey(value) !== roiKey(this.currentValue);
+    this.editRevision++;
+  }
+  get pixels() {
+    return this.known && this.port?.source?.available ? roiPixels(this.draft, this.port.source) : null;
+  }
   get editable() {
-    return this.canRead && this.known && !this.reason && !this.pending;
+    return this.canRead && this.known && !this.reason;
   }
   get errors() {
     return roiErrors(this.draft, this.port?.source?.available ? this.port.source : null);
   }
-  get canApply() {
-    return this.editable && !Object.keys(this.errors).length;
+  get canCommit() {
+    return this.editable && !this.pending && this.dirty && !Object.keys(this.errors).length;
   }
   get reportDiffers() {
     return this.known && roiKey(this.port?.value) !== roiKey(this.confirmed);
   }
   request(operation) {
-    if (operation === "set" && !this.canApply) throw new Error("ROI is not ready to apply.");
+    if (operation === "set" && !this.canCommit) throw new Error("ROI is not ready to update.");
     return {
       operation,
       target: structuredClone(this.target),
@@ -15484,65 +15561,67 @@ var RoiEditorState = class {
 // development/web/src/roi-editor.js
 var element = (id) => document.getElementById(id);
 var panel2 = element("roiEditor");
-var canvas2 = element("roiDraftCanvas");
+var canvas2 = element("roiEditCanvas");
 var video5 = element("video");
+var parking = element("roiEditorParking");
+var editToggle = element("roiEditEnabled");
+var picker = element("roiPicker");
 var state = new RoiEditorState();
 var fields = Object.fromEntries(ROI_FIELDS.map((key) => [key, element(`roi${key[0].toUpperCase()}${key.slice(1)}`)]));
 var models = [];
 var pipeline = null;
-var opener = null;
+var host = null;
 var ticket = null;
 var attemptedRevision = -1;
 var gesture = null;
-var message = "";
 var error = "";
-var hoverMode = "draw";
-var discardedDraft = false;
+var hoverMode = "outside";
+var queued = false;
+var refreshNeeded = false;
+var repainting = false;
+var pendingPointer = null;
+var pointerTarget = null;
+var pickerSnapshot = null;
 function text2(node2, value) {
   if (node2.textContent !== value) node2.textContent = value;
 }
 function writeFields() {
-  element("roiUnits").value = state.units;
-  const value = state.draft === null ? state.units === "normalized" ? { x: 0, y: 0, width: 1, height: 1 } : state.port?.source?.available ? roiPixels(null, state.port.source) : null : state.draft;
+  const value = state.pixels;
   for (const key of ROI_FIELDS) fields[key].value = value?.[key] ?? "";
-}
-function showVisibility() {
-  if (!state.target) return;
-  const presentation = getInferenceRegionPresentation(state.port?.outputIdentity);
-  element("roiShow").disabled = !presentation;
-  element("roiShow").checked = presentation?.enabled || false;
 }
 function updateUi() {
   if (!state.target) return;
-  element("roiFields").disabled = !state.editable;
-  element("roiApply").disabled = !state.canApply;
+  element("roiFields").disabled = !editToggle.checked || !state.editable;
+  element("roiReset").disabled = !editToggle.checked || !state.editable;
   element("roiRead").disabled = !state.canRead || state.pending;
+  element("roiRead").hidden = state.known || state.pending || !state.canRead;
   const source = state.port?.source;
-  text2(element("roiSource"), source?.available ? `Source: ${source.width} \xD7 ${source.height} pixels` : "Source dimensions unavailable");
+  text2(element("roiSource"), source?.available ? `${source.width} \xD7 ${source.height} px` : "Source size unavailable");
   const errors = state.dirty ? state.errors : {};
   for (const key of ROI_FIELDS) {
     const detail = errors[key] || "";
     fields[key].setCustomValidity(detail);
     fields[key].setAttribute("aria-invalid", String(Boolean(detail)));
-    fields[key].step = state.units === "pixels" ? "1" : "any";
+    fields[key].step = "1";
     fields[key].min = "0";
-    fields[key].max = state.units === "pixels" ? source?.[key === "x" || key === "width" ? "width" : "height"] ?? "" : "1";
+    fields[key].max = source?.[key === "x" || key === "width" ? "width" : "height"] ?? "";
     text2(element(`${fields[key].id}Error`), detail);
   }
-  text2(element("roiStatus"), state.pending ? "Waiting for runtime readback\u2026" : state.reason || (!state.known ? "Read current state before editing." : message));
-  text2(element("roiReportNotice"), state.reportDiffers ? "The latest runtime report differs from the last read/acknowledgement. Your draft is unchanged. Read current to reconcile." : "");
+  text2(element("roiStatus"), state.pending ? ticket?.operation === "set" ? "Updating\u2026" : "Loading\u2026" : state.reason || "");
+  text2(element("roiReportNotice"), refreshNeeded && state.dirty ? "Settings changed in another client." : "");
   text2(element("roiError"), error);
   element("roiError").hidden = !error;
-  showVisibility();
 }
 function cancelGesture(restore = true) {
+  const waiting = pendingPointer;
+  pendingPointer = null;
+  if (waiting && canvas2.hasPointerCapture(waiting.pointerId)) canvas2.releasePointerCapture(waiting.pointerId);
   if (!gesture) return;
   const previous = gesture;
   gesture = null;
   if (canvas2.hasPointerCapture(previous.pointerId)) canvas2.releasePointerCapture(previous.pointerId);
   if (restore) {
-    state.draft = previous.before;
-    state.dirty = previous.dirty;
+    state.edit(previous.before);
     writeFields();
     updateUi();
   }
@@ -15553,90 +15632,115 @@ function abandonRequest() {
   previous?.controller.abort();
 }
 function observe() {
-  if (!state.target) return;
-  const hadDraft = state.dirty || Boolean(gesture);
+  if (!state.target || !host?.open) return;
+  const previousValue = roiKey(state.port?.value);
   if (state.observe(models, pipeline, roiInputsAvailable())) {
-    discardedDraft || (discardedDraft = hadDraft);
     cancelGesture(false);
+    pointerTarget = null;
+    hidePicker();
     abandonRequest();
-    message = "Stage or source changed; the old draft was discarded.";
+    queued = refreshNeeded = false;
     error = "";
     writeFields();
-  }
+  } else if (previousValue !== roiKey(state.port?.value) && state.reportDiffers) refreshNeeded = true;
   updateUi();
   if (state.canRead && !state.known && !ticket && attemptedRevision !== state.revision) void request("get");
+  else if (refreshNeeded && !state.dirty && !gesture && !state.pending && state.canRead) void request("get");
 }
-async function request(operation) {
-  if (!state.canRead || state.pending || operation === "set" && !state.canApply) return;
+function commit() {
+  if (!editToggle.checked || repainting || !state.editable || !state.dirty || Object.keys(state.errors).length) return;
+  queued = true;
+  if (!state.pending) void request("set");
+}
+async function request(operation, keepError = false) {
+  if (!state.canRead || state.pending || operation === "set" && (!editToggle.checked || !state.canCommit)) return;
   cancelGesture(operation !== "set");
   const input = state.request(operation);
-  const current = { controller: new AbortController(), revision: state.revision };
+  const current = { controller: new AbortController(), operation, revision: state.revision, editRevision: state.editRevision };
+  let recover = false;
+  if (operation === "set") queued = false;
+  else refreshNeeded = false;
   ticket = current;
   attemptedRevision = state.revision;
   state.pending = true;
-  error = "";
+  if (!keepError) error = "";
   updateUi();
   try {
     const result = await requestPipelineInput(input, { signal: current.controller.signal });
     if (ticket !== current || !state.target) return;
-    if (!state.accept(result, current.revision)) {
+    const edited = current.editRevision !== state.editRevision;
+    if (!state.accept(result, current.revision, current.editRevision)) {
       state.invalidate();
       attemptedRevision = state.revision;
       writeFields();
-      throw new Error("Source changed during readback. Wait for fresh state, then Read current.");
+      throw new Error("Source changed during readback. Retry after fresh state arrives.");
     }
-    writeFields();
-    message = operation === "set" ? "Configuration accepted. Only matched video metadata shows the effective ROI; acceptance does not mean inference executed." : `${discardedDraft ? "Stage or source changed; previous draft discarded. " : ""}Runtime configuration read. Edit the draft, then Apply.`;
-    discardedDraft = false;
+    if (!edited) writeFields();
   } catch (failure) {
     if (ticket !== current || !state.target) return;
     error = `${failure.outcomeUnknown ? "Outcome unknown. " : ""}${failure.message}`;
-    if (failure.outcomeUnknown || operation === "get") state.known = false;
-    if (["source-mismatch", "stale-configuration", "target-unavailable"].includes(failure.code)) {
-      state.invalidate();
-      attemptedRevision = state.revision;
-      writeFields();
-    }
+    cancelGesture(false);
+    pointerTarget = null;
+    hidePicker();
+    queued = refreshNeeded = false;
+    state.invalidate();
+    attemptedRevision = state.revision;
+    writeFields();
+    recover = operation === "set";
   } finally {
     if (ticket === current) {
       ticket = null;
       state.pending = false;
       updateUi();
+      armPendingGesture();
+      if (recover && state.canRead) void request("get", true);
+      else if (queued && state.canCommit) void request("set");
+      else if (refreshNeeded && !state.dirty && !gesture && state.canRead) void request("get");
     }
   }
 }
-function close() {
-  const target = JSON.stringify(state.target?.elementPath);
+function closeEditor() {
+  if (host) host.open = false;
+  host = null;
   cancelGesture(false);
   abandonRequest();
   state.close();
-  discardedDraft = false;
+  queued = refreshNeeded = false;
+  pointerTarget = null;
+  hidePicker();
   panel2.hidden = true;
-  window.dispatchEvent(new Event("roi-editor-visibility-change"));
-  canvas2.hidden = true;
+  parking.append(panel2);
+  setInferenceRegionEditing(null);
   canvas2.width = canvas2.height = 1;
-  const fallback = [...document.querySelectorAll("[data-roi-target]")].find((button2) => button2.dataset.roiTarget === target);
-  const focus = opener?.isConnected && !opener.disabled ? opener : fallback && !fallback.disabled ? fallback : element("clientOsdControlsBtn");
-  focus?.focus();
+  window.dispatchEvent(new Event("roi-editor-visibility-change"));
 }
-window.addEventListener("roi-editor-open", (event) => {
-  if (!validTarget(event.detail?.target)) return;
+function openEditor2(detail) {
+  const nextHost = detail?.host;
+  if (!nextHost?.open || !nextHost.isConnected) {
+    if (host === nextHost) closeEditor();
+    return;
+  }
+  if (host === nextHost) return;
+  if (!validTarget(detail.target)) return;
+  if (host && host !== nextHost) host.open = false;
   cancelGesture(false);
   abandonRequest();
-  state.open(event.detail.target);
-  discardedDraft = false;
-  opener = event.detail.opener;
+  state.open(detail.target);
+  queued = refreshNeeded = false;
+  host = nextHost;
   error = "";
-  message = "";
-  text2(element("roiTarget"), `${event.detail.label} \xB7 ${JSON.stringify(state.target.elementPath)}`);
+  pointerTarget = null;
+  hidePicker();
+  panel2.setAttribute("aria-label", `Region of interest for ${detail.label}`);
+  host.append(panel2);
   panel2.hidden = false;
-  window.dispatchEvent(new Event("roi-editor-visibility-change"));
-  canvas2.hidden = false;
-  canvas2.style.visibility = "hidden";
-  canvas2.style.pointerEvents = "none";
-  panel2.scrollIntoView({ block: "nearest" });
   observe();
-  element("roiCancel").focus();
+  window.dispatchEvent(new Event("roi-editor-visibility-change"));
+}
+window.addEventListener("roi-editor-toggle", (event) => openEditor2(event.detail));
+window.addEventListener("roi-panels-change", (event) => {
+  repainting = event.detail.repainting;
+  if (!repainting && host && !host.isConnected) closeEditor();
 });
 window.addEventListener("pipeline-state-change", (event) => {
   pipeline = event.detail;
@@ -15647,90 +15751,84 @@ window.addEventListener("models-change", (event) => {
   observe();
 });
 window.addEventListener("pipeline-stopped", () => {
+  hidePicker();
+  cancelGesture(false);
+  pointerTarget = null;
   if (!state.target) return;
-  discardedDraft || (discardedDraft = state.dirty || Boolean(gesture));
+  queued = refreshNeeded = false;
   state.invalidate();
   cancelGesture(false);
   abandonRequest();
   writeFields();
   updateUi();
 });
-window.addEventListener("overlay-preferences-change", showVisibility);
-element("roiCancel").addEventListener("click", close);
 document.addEventListener("keydown", (event) => {
-  if (event.key === "Escape" && !event.defaultPrevented && !event.isComposing && !panel2.hidden && !document.querySelector("dialog[open]")) {
+  if (event.key !== "Escape" || event.defaultPrevented || event.isComposing || document.querySelector("dialog[open]")) return;
+  if (picker.matches(":popover-open")) {
     event.preventDefault();
-    close();
+    hidePicker();
+    (host?.querySelector("summary") || editToggle).focus({ preventScroll: true });
+  } else if (host?.open) {
+    event.preventDefault();
+    const summary = host.querySelector("summary");
+    closeEditor();
+    summary?.focus();
+  } else if (pendingPointer) {
+    event.preventDefault();
+    cancelGesture();
   }
 });
 element("roiForm").addEventListener("submit", (event) => {
   event.preventDefault();
-  if (!state.canApply) {
-    updateUi();
-    Object.keys(state.errors).map((key) => fields[key])[0]?.focus();
-    return;
-  }
-  void request("set");
+  commit();
 });
 element("roiRead").addEventListener("click", () => {
   cancelGesture();
+  queued = false;
+  state.restore();
   void request("get");
 });
-for (const field of Object.values(fields)) field.addEventListener("input", () => {
-  cancelGesture(false);
-  state.draft = {
-    ...Object.fromEntries(ROI_FIELDS.map((key) => [key, fields[key].valueAsNumber])),
-    ...state.units === "pixels" ? { units: "pixels" } : {}
-  };
-  state.dirty = true;
-  error = "";
-  message = "Draft changed; Apply to commit.";
-  updateUi();
-});
-element("roiUnits").addEventListener("change", () => {
-  if (!state.editable) return;
-  cancelGesture(false);
-  const units = element("roiUnits").value;
-  const pixels = roiPixels(state.draft, state.port.source);
-  if (!pixels) {
-    element("roiUnits").value = state.units;
-    error = "Correct the rectangle before changing units.";
-  } else {
-    state.units = units;
-    if (state.draft !== null) state.draft = pixelsToRoi(pixels, units, state.port.source);
-    state.dirty = true;
-    writeFields();
+for (const field of Object.values(fields)) {
+  field.addEventListener("input", () => {
+    if (!editToggle.checked || !state.editable) return;
+    cancelGesture(false);
+    state.edit({ ...Object.fromEntries(ROI_FIELDS.map((key) => [key, fields[key].valueAsNumber])), units: "pixels" });
+    queued = false;
     error = "";
-    message = "Draft units changed; normalized endpoints round to source pixels.";
+    updateUi();
+  });
+  field.addEventListener("change", commit);
+  field.addEventListener("keydown", (event) => {
+    if (event.key === "Enter") {
+      event.preventDefault();
+      commit();
+    }
+  });
+}
+element("roiReset").addEventListener("click", () => {
+  if (!editToggle.checked || !state.editable) return;
+  cancelGesture(false);
+  state.edit(null);
+  error = "";
+  writeFields();
+  updateUi();
+  commit();
+});
+editToggle.addEventListener("change", () => {
+  hidePicker();
+  cancelGesture(false);
+  pointerTarget = null;
+  queued = refreshNeeded = false;
+  if (state.target) {
+    abandonRequest();
+    state.invalidate();
+    writeFields();
+    observe();
   }
-  updateUi();
-});
-element("roiFullFrame").addEventListener("click", () => {
-  if (!state.editable) return;
-  cancelGesture(false);
-  state.draft = null;
-  state.dirty = true;
-  error = "";
-  message = "Full frame is a draft. Apply to commit the reset.";
-  writeFields();
-  updateUi();
-});
-element("roiDrawNew").addEventListener("click", () => {
-  if (!state.editable) return;
-  cancelGesture(false);
-  state.draft = void 0;
-  state.dirty = true;
-  error = "";
-  message = "Drag within the image to draw a new region, or enter coordinates.";
-  writeFields();
-  updateUi();
-});
-element("roiShow").addEventListener("change", () => {
-  setInferenceRegionVisible(state.port?.outputIdentity, element("roiShow").checked);
-  showVisibility();
+  window.dispatchEvent(new Event("roi-editor-visibility-change"));
 });
 function pointerGeometry() {
-  if (!state.editable || !displayedRegion(getDisplayedFrameIndex(), state.port) || document.body.classList.contains("video-feed-hidden") || document.body.classList.contains("sidebar-hidden") || document.querySelector("dialog[open]") || video5.readyState < 2 || element("videoFreezeFrame")?.classList.contains("is-visible")) return null;
+  if (!editToggle.checked || document.body.classList.contains("video-feed-hidden") || document.querySelector("dialog[open]") || video5.readyState < 2 || element("videoFreezeFrame")?.classList.contains("is-visible")) return null;
   const reference = element("clientOsdCanvas");
   const draftStyle = getComputedStyle(canvas2);
   if (draftStyle.display === "none" || draftStyle.opacity === "0" || draftStyle.transform !== "none" || [draftStyle.scale, draftStyle.rotate, draftStyle.translate, draftStyle.perspective].some((value) => value && value !== "none")) return null;
@@ -15782,7 +15880,7 @@ function pointerGeometry() {
 function* ancestors(node2) {
   for (; node2; node2 = node2.parentElement) yield node2;
 }
-function pointer(event, geometry) {
+function pointer(event, geometry, port2 = state.port) {
   return pointerPosition(
     event.clientX,
     event.clientY,
@@ -15791,38 +15889,197 @@ function pointer(event, geometry) {
     geometry.height,
     video5.videoWidth,
     video5.videoHeight,
-    state.port.source,
+    port2.source,
     geometry.mirrorX
   );
 }
-function draftBox(geometry) {
-  const pixels = roiPixels(state.draft, state.port.source);
-  return pixels && geometry.mapper.rect({ ...pixels, frameWidth: state.port.source.width, frameHeight: state.port.source.height });
+function regionsFor(geometry) {
+  return editableRegions(getDisplayedFrameIndex(), models, pipeline, roiInputsAvailable()).map(({ port: port2, region }) => {
+    const key = targetKey(port2.target);
+    const rect = key === targetKey(state.target) && state.pixels ? state.pixels : region;
+    return { key, port: port2, rect, box: geometry.mapper.rect({ ...rect, frameWidth: port2.source.width, frameHeight: port2.source.height }) };
+  });
 }
-canvas2.addEventListener("pointerdown", (event) => {
-  if (event.button !== 0 || event.isPrimary === false || gesture) return;
+function regionSignature(regions) {
+  return JSON.stringify(regions.map(({ key, port: port2, rect }) => [
+    key,
+    port2.configurationId,
+    port2.outputIdentity.producerId,
+    port2.outputIdentity.inferId,
+    port2.source.width,
+    port2.source.height,
+    ...ROI_FIELDS.map((field) => rect[field])
+  ]).sort((a, b) => a[0].localeCompare(b[0])));
+}
+function regionsAt(event, geometry, regions) {
+  return regions.filter((region) => {
+    const point = pointer(event, geometry, region.port);
+    return point?.inside && hitRegion(point, region.box) !== "outside";
+  });
+}
+function selectRoi(region) {
+  if (!editToggle.checked) return false;
+  const path = JSON.stringify(region.port.target.elementPath);
+  const summary = [...document.querySelectorAll(".model-roi-summary")].find((node2) => node2.dataset.roiTarget === path);
+  if (!summary?.isConnected) return false;
+  const nextHost = summary.parentElement;
+  nextHost.open = true;
+  openEditor2({ host: nextHost, target: region.port.target, label: roiStageLabel(region.port.outputIdentity) });
+  if (!state.known && !state.pending && state.canRead) void request("get");
+  return host === nextHost;
+}
+function hidePicker() {
+  pickerSnapshot = null;
+  if (picker.matches(":popover-open")) picker.hidePopover();
+}
+document.addEventListener("pointerdown", (event) => {
+  if (picker.matches(":popover-open") && !picker.contains(event.target)) hidePicker();
+});
+function showPicker(event, geometry, regions) {
+  const choices = regionsAt(event, geometry, regions);
+  if (!choices.length) return;
+  hidePicker();
+  const signature = regionSignature(regions), layoutKey = geometry.layoutKey;
+  pickerSnapshot = { signature, layoutKey };
+  picker.replaceChildren();
+  for (const [index, region] of choices.entries()) {
+    const button2 = document.createElement("button");
+    button2.type = "button";
+    button2.setAttribute("role", "menuitem");
+    button2.tabIndex = index === 0 ? 0 : -1;
+    button2.title = JSON.stringify(region.port.target.elementPath);
+    button2.style.setProperty("--roi-color", roiColor(region.port.outputIdentity));
+    const swatch = document.createElement("span");
+    swatch.className = "roi-swatch";
+    swatch.setAttribute("aria-hidden", "true");
+    const label = document.createElement("span");
+    label.textContent = roiStageLabel(region.port.outputIdentity);
+    button2.append(swatch, label);
+    button2.addEventListener("click", () => {
+      const currentGeometry = pointerGeometry();
+      const current = currentGeometry ? regionsFor(currentGeometry) : [];
+      hidePicker();
+      if (currentGeometry?.layoutKey !== layoutKey || regionSignature(current) !== signature) return;
+      const selected = current.find((item) => item.key === region.key);
+      if (selected && selectRoi(selected)) {
+        pointerTarget = selected.key;
+        host.querySelector("summary").focus({ preventScroll: true });
+      }
+    });
+    picker.append(button2);
+  }
+  picker.style.left = picker.style.top = "0px";
+  picker.showPopover();
+  const bounds = picker.getBoundingClientRect(), gap = parseFloat(getComputedStyle(picker).paddingLeft);
+  picker.style.left = `${Math.max(gap, Math.min(event.clientX, window.innerWidth - bounds.width - gap))}px`;
+  picker.style.top = `${Math.max(gap, Math.min(event.clientY, window.innerHeight - bounds.height - gap))}px`;
+  picker.querySelector("button").focus();
+}
+picker.addEventListener("keydown", (event) => {
+  const buttons = [...picker.querySelectorAll("button")];
+  if (["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) {
+    event.preventDefault();
+    const index = buttons.indexOf(document.activeElement);
+    const next = event.key === "Home" ? 0 : event.key === "End" ? buttons.length - 1 : (index + (event.key === "ArrowDown" ? 1 : -1) + buttons.length) % buttons.length;
+    buttons.forEach((button2, at) => {
+      button2.tabIndex = at === next ? 0 : -1;
+    });
+    buttons[next]?.focus();
+  }
+});
+function updateGesture(event, geometry) {
+  const end = pointer(event, geometry);
+  if (!end) {
+    cancelGesture();
+    return;
+  }
+  const rect = dragRegion(gesture.mode, gesture.start, end, gesture.base, state.port.source);
+  if (roiKey({ ...rect, units: "pixels" }) === roiKey({ ...state.pixels, units: "pixels" })) return;
+  state.edit({ ...rect, units: "pixels" });
+  queued = false;
+  error = "";
+  writeFields();
+  updateUi();
+}
+function armPendingGesture() {
+  if (pendingPointer?.kind !== "drag" || !state.editable) return;
+  const waiting = pendingPointer;
   const geometry = pointerGeometry();
-  if (!geometry) return;
-  const start = pointer(event, geometry);
-  if (!start?.inside) return;
-  event.preventDefault();
+  const region = geometry && regionsFor(geometry).find((item) => item.key === waiting.key);
+  if (!region || state.revision !== waiting.revision || geometry.layoutKey !== waiting.layoutKey || !state.pixels) {
+    cancelGesture(false);
+    return;
+  }
+  const start = pointer(waiting.start, geometry);
+  const mode = start?.inside ? hitRegion(start, region.box) : "outside";
+  if (mode === "outside") {
+    cancelGesture(false);
+    return;
+  }
+  pendingPointer = null;
   gesture = {
-    pointerId: event.pointerId,
+    pointerId: waiting.pointerId,
     start,
-    base: roiPixels(state.draft, state.port.source),
-    mode: hitRegion(start, draftBox(geometry)),
+    base: state.pixels,
+    mode,
     before: structuredClone(state.draft),
-    dirty: state.dirty,
     revision: state.revision,
     layoutKey: geometry.layoutKey
   };
+  updateGesture(waiting.last, geometry);
+}
+canvas2.addEventListener("pointerdown", (event) => {
+  if (event.button !== 0 || event.isPrimary === false || gesture || pendingPointer) return;
+  const geometry = pointerGeometry();
+  if (!geometry) return;
+  const regions = regionsFor(geometry), hits = regionsAt(event, geometry, regions);
+  if (!hits.length) {
+    pointerTarget = null;
+    return;
+  }
+  event.preventDefault();
+  const selected = hits.length === 1 ? hits[0] : hits.find((item) => item.key === pointerTarget);
+  const start = { clientX: event.clientX, clientY: event.clientY };
+  if (!selected) {
+    pendingPointer = {
+      kind: "choose",
+      pointerId: event.pointerId,
+      start,
+      signature: regionSignature(regions),
+      layoutKey: geometry.layoutKey
+    };
+  } else {
+    hidePicker();
+    if (!selectRoi(selected)) return;
+    if (state.known && Object.keys(state.errors).length) {
+      state.restore();
+      writeFields();
+      updateUi();
+    }
+    pendingPointer = {
+      kind: "drag",
+      pointerId: event.pointerId,
+      start,
+      last: start,
+      key: selected.key,
+      revision: state.revision,
+      layoutKey: geometry.layoutKey
+    };
+    pointerTarget = selected.key;
+  }
   canvas2.setPointerCapture(event.pointerId);
+  armPendingGesture();
 });
 canvas2.addEventListener("pointermove", (event) => {
   const geometry = pointerGeometry();
+  if (pendingPointer) {
+    if (pendingPointer.pointerId === event.pointerId) pendingPointer.last = { clientX: event.clientX, clientY: event.clientY };
+    return;
+  }
   if (!gesture) {
-    const point = geometry && pointer(event, geometry);
-    hoverMode = point?.inside ? hitRegion(point, draftBox(geometry)) : "outside";
+    const hits = geometry ? regionsAt(event, geometry, regionsFor(geometry)) : [];
+    const selected = hits.length === 1 ? hits[0] : hits.find((item) => item.key === pointerTarget);
+    hoverMode = selected ? hitRegion(pointer(event, geometry, selected.port), selected.box) : hits.length ? "choose" : "outside";
     return;
   }
   if (gesture.pointerId !== event.pointerId) return;
@@ -15830,20 +16087,17 @@ canvas2.addEventListener("pointermove", (event) => {
     cancelGesture();
     return;
   }
-  const end = pointer(event, geometry);
-  if (!end) {
-    cancelGesture();
-    return;
-  }
-  const rect = dragRegion(gesture.mode, gesture.start, end, gesture.base, state.port.source);
-  state.draft = pixelsToRoi(rect, state.units, state.port.source);
-  state.dirty = true;
-  error = "";
-  message = "Draft changed; Apply to commit.";
-  writeFields();
-  updateUi();
+  updateGesture(event, geometry);
 });
 canvas2.addEventListener("pointerup", (event) => {
+  if (pendingPointer?.pointerId === event.pointerId) {
+    const waiting = pendingPointer, geometry2 = pointerGeometry();
+    cancelGesture(false);
+    const regions = geometry2 ? regionsFor(geometry2) : [];
+    if (waiting.kind === "choose" && geometry2?.layoutKey === waiting.layoutKey && regionSignature(regions) === waiting.signature)
+      showPicker(waiting.start, geometry2, regions);
+    return;
+  }
   if (!gesture || gesture.pointerId !== event.pointerId) return;
   const geometry = pointerGeometry();
   if (!geometry || geometry.layoutKey !== gesture.layoutKey) {
@@ -15851,59 +16105,71 @@ canvas2.addEventListener("pointerup", (event) => {
     return;
   }
   cancelGesture(false);
+  commit();
 });
 canvas2.addEventListener("pointercancel", () => cancelGesture());
 canvas2.addEventListener("lostpointercapture", () => cancelGesture());
-function drawDraft() {
-  if (!panel2.hidden) {
-    const geometry = pointerGeometry();
-    if (gesture && (!geometry || geometry.layoutKey !== gesture.layoutKey)) cancelGesture();
-    canvas2.style.visibility = geometry ? "visible" : "hidden";
-    canvas2.style.pointerEvents = geometry ? "auto" : "none";
+canvas2.addEventListener("contextmenu", (event) => {
+  const geometry = pointerGeometry();
+  if (!geometry) return;
+  event.preventDefault();
+  cancelGesture();
+  showPicker(event, geometry, regionsFor(geometry));
+});
+function drawEditor() {
+  canvas2.hidden = !editToggle.checked;
+  const geometry = pointerGeometry(), regions = geometry ? regionsFor(geometry) : [];
+  const visible = Boolean(geometry && regions.length);
+  if (gesture && (!visible || geometry.layoutKey !== gesture.layoutKey || !regions.some((region) => region.key === targetKey(state.target)))) cancelGesture();
+  if (pendingPointer && (!visible || geometry.layoutKey !== pendingPointer.layoutKey)) cancelGesture(false);
+  if (pickerSnapshot && (!visible || geometry.layoutKey !== pickerSnapshot.layoutKey || regionSignature(regions) !== pickerSnapshot.signature)) hidePicker();
+  canvas2.style.visibility = visible ? "visible" : "hidden";
+  canvas2.style.pointerEvents = visible ? "auto" : "none";
+  const selected = regions.find((region) => region.key === targetKey(state.target) && state.pixels && host?.open);
+  setInferenceRegionEditing(selected ? selected.port.outputIdentity : null);
+  if (visible) {
     const mode = gesture?.mode || hoverMode;
-    canvas2.style.cursor = ["nw", "se"].includes(mode) ? geometry?.mirrorX ? "nesw-resize" : "nwse-resize" : ["ne", "sw"].includes(mode) ? geometry?.mirrorX ? "nwse-resize" : "nesw-resize" : ["n", "s"].includes(mode) ? "ns-resize" : ["e", "w"].includes(mode) ? "ew-resize" : mode === "move" ? "move" : mode === "outside" ? "default" : "crosshair";
-    element("roiDrawNew").disabled = !geometry;
-    text2(element("roiPointerHint"), geometry ? "Drag to draw, move the interior, or resize a handle. Numeric fields are the keyboard equivalent." : "Mouse editing needs matching, unambiguous video metadata and a visible contain layout. Video-only transforms, rotation and skew are unsupported.");
-    if (geometry) {
-      const dpr = window.devicePixelRatio || 1;
-      const width = Math.max(1, Math.round(canvas2.clientWidth * dpr)), height = Math.max(1, Math.round(canvas2.clientHeight * dpr));
-      if (canvas2.width !== width || canvas2.height !== height) {
-        canvas2.width = width;
-        canvas2.height = height;
-      }
-      const ctx = canvas2.getContext("2d");
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      ctx.clearRect(0, 0, canvas2.clientWidth, canvas2.clientHeight);
-      const box = draftBox(geometry);
-      if (box) {
-        const display = geometry.mapper.display;
-        ctx.save();
-        ctx.beginPath();
-        ctx.rect(display.x, display.y, display.width, display.height);
-        ctx.clip();
-        ctx.setLineDash([6, 4]);
+    canvas2.style.cursor = ["nw", "se"].includes(mode) ? geometry?.mirrorX ? "nesw-resize" : "nwse-resize" : ["ne", "sw"].includes(mode) ? geometry?.mirrorX ? "nwse-resize" : "nesw-resize" : ["n", "s"].includes(mode) ? "ns-resize" : ["e", "w"].includes(mode) ? "ew-resize" : mode === "move" ? "move" : mode === "choose" ? "pointer" : "default";
+    const dpr = window.devicePixelRatio || 1;
+    const width = Math.max(1, Math.round(canvas2.clientWidth * dpr)), height = Math.max(1, Math.round(canvas2.clientHeight * dpr));
+    if (canvas2.width !== width || canvas2.height !== height) {
+      canvas2.width = width;
+      canvas2.height = height;
+    }
+    const ctx = canvas2.getContext("2d");
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, canvas2.clientWidth, canvas2.clientHeight);
+    for (const region of regions) {
+      const { box } = region;
+      const display = geometry.mapper.display;
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(display.x, display.y, display.width, display.height);
+      ctx.clip();
+      if (region === selected) {
         ctx.strokeStyle = "#000000";
         ctx.lineWidth = 4;
         ctx.strokeRect(box.x, box.y, box.width, box.height);
-        ctx.strokeStyle = "#ffffff";
+        const color = roiColor(region.port.outputIdentity);
+        ctx.strokeStyle = color;
         ctx.lineWidth = 2;
         ctx.strokeRect(box.x, box.y, box.width, box.height);
-        ctx.setLineDash([]);
-        for (const handle of regionHandles(box)) {
-          ctx.fillStyle = "#ffffff";
-          ctx.fillRect(handle.x - 4, handle.y - 4, 8, 8);
-          ctx.strokeStyle = "#000000";
-          ctx.lineWidth = 1;
-          ctx.strokeRect(handle.x - 4, handle.y - 4, 8, 8);
-        }
-        drawTextChip(ctx, state.draft === null ? "Draft: Full frame" : "Draft ROI", box.x + 8, box.y + 8, 13);
-        ctx.restore();
+        const kind = state.dirty || state.pending ? "Updating ROI" : state.draft === null ? "Full frame" : "ROI";
+        drawTextChip(ctx, `${roiStageLabel(region.port.outputIdentity)} \xB7 ${kind}`, box.x + 8, box.y + 8, 13, color);
       }
+      for (const handle of regionHandles(box)) {
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(handle.x - 4, handle.y - 4, 8, 8);
+        ctx.strokeStyle = "#000000";
+        ctx.lineWidth = 1;
+        ctx.strokeRect(handle.x - 4, handle.y - 4, 8, 8);
+      }
+      ctx.restore();
     }
   }
-  window.requestAnimationFrame(drawDraft);
+  window.requestAnimationFrame(drawEditor);
 }
-window.requestAnimationFrame(drawDraft);
+window.requestAnimationFrame(drawEditor);
 
 // development/web/src/app.js
 modelsManager.promptPanels = new PromptPanels(ctrlSendPrompt, () => modelsManager.repaint());

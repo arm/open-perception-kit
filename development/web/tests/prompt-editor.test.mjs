@@ -191,7 +191,7 @@ test('mounting a card restores its numeric fields without selecting it for drawi
 
 test('ROI editing suspends live prompt drawing without cancelling the accepted prompt', () => {
     const previousDocument = globalThis.document, previousStyle = globalThis.getComputedStyle;
-    const roi = {hidden: true};
+    const roi = {checked: false};
     const sent = [];
     const session = new PromptSession(message => { sent.push(message); return true; });
     const route = target('yolo', [textFormat]);
@@ -208,13 +208,13 @@ test('ROI editing suspends live prompt drawing without cancelling the accepted p
         globalThis.document = {getElementById: () => roi, body: {matches: () => false}};
         globalThis.getComputedStyle = () => ({objectPosition: '50% 50%', objectFit: 'contain', transform: 'none'});
         assert.equal(panels.liveAvailable(), true);
-        roi.hidden = false;
+        roi.checked = true;
         panels.refresh();
         assert.equal(panels.liveAvailable(), false);
         assert.equal(panels.drawing, null);
         assert.equal(session.state('yolo').active, active);
         assert.equal(sent.length, 1, 'opening ROI must not send prompt cancellation');
-        roi.hidden = true;
+        roi.checked = false;
         assert.equal(panels.liveAvailable(), true);
     } finally {
         globalThis.document = previousDocument;

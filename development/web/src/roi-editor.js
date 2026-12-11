@@ -16,69 +16,65 @@
  */
 
 import {requestPipelineInput, roiInputsAvailable} from './ctrlws.js';
-import {getDisplayedFrameIndex, getInferenceRegionPresentation, setInferenceRegionVisible} from './client-osd.js';
-import {RoiEditorState, displayedRegion} from './roi-editor-state.js';
-import {ROI_FIELDS, roiPixels, pixelsToRoi, pointerPosition, dragRegion, hitRegion, regionHandles} from './roi-geometry.js';
+import {getDisplayedFrameIndex, setInferenceRegionEditing} from './client-osd.js';
+import {RoiEditorState, editableRegions} from './roi-editor-state.js';
+import {ROI_FIELDS, roiKey, pointerPosition, dragRegion, hitRegion, regionHandles} from './roi-geometry.js';
 import {createCoordinateMapper, drawTextChip} from './overlay-drawing.js';
-import {validTarget} from './pipeline-input-client.js';
+import {targetKey, validTarget} from './pipeline-input-client.js';
+import {roiColor, roiStageLabel} from './roi-presentation.js';
 
 const element = id => document.getElementById(id);
-const panel = element('roiEditor'), canvas = element('roiDraftCanvas'), video = element('video');
+const panel = element('roiEditor'), canvas = element('roiEditCanvas'), video = element('video');
+const parking = element('roiEditorParking');
+const editToggle = element('roiEditEnabled'), picker = element('roiPicker');
 const state = new RoiEditorState();
 const fields = Object.fromEntries(ROI_FIELDS.map(key => [key, element(`roi${key[0].toUpperCase()}${key.slice(1)}`)]));
-let models = [], pipeline = null, opener = null, ticket = null, attemptedRevision = -1, gesture = null;
-let message = '', error = '';
-let hoverMode = 'draw';
-let discardedDraft = false;
+let models = [], pipeline = null, host = null, ticket = null, attemptedRevision = -1, gesture = null;
+let error = '';
+let hoverMode = 'outside', queued = false, refreshNeeded = false, repainting = false;
+let pendingPointer = null, pointerTarget = null, pickerSnapshot = null;
 
 function text(node, value) { if (node.textContent !== value) node.textContent = value; }
 
 function writeFields() {
-    element('roiUnits').value = state.units;
-    const value = state.draft === null ? state.units === 'normalized' ? {x: 0, y: 0, width: 1, height: 1}
-        : state.port?.source?.available ? roiPixels(null, state.port.source) : null : state.draft;
+    const value = state.pixels;
     for (const key of ROI_FIELDS) fields[key].value = value?.[key] ?? '';
-}
-
-function showVisibility() {
-    if (!state.target) return;
-    const presentation = getInferenceRegionPresentation(state.port?.outputIdentity);
-    element('roiShow').disabled = !presentation;
-    element('roiShow').checked = presentation?.enabled || false;
 }
 
 function updateUi() {
     if (!state.target) return;
-    element('roiFields').disabled = !state.editable;
-    element('roiApply').disabled = !state.canApply;
+    element('roiFields').disabled = !editToggle.checked || !state.editable;
+    element('roiReset').disabled = !editToggle.checked || !state.editable;
     element('roiRead').disabled = !state.canRead || state.pending;
+    element('roiRead').hidden = state.known || state.pending || !state.canRead;
     const source = state.port?.source;
-    text(element('roiSource'), source?.available ? `Source: ${source.width} × ${source.height} pixels` : 'Source dimensions unavailable');
+    text(element('roiSource'), source?.available ? `${source.width} × ${source.height} px` : 'Source size unavailable');
     const errors = state.dirty ? state.errors : {};
     for (const key of ROI_FIELDS) {
         const detail = errors[key] || '';
         fields[key].setCustomValidity(detail);
         fields[key].setAttribute('aria-invalid', String(Boolean(detail)));
-        fields[key].step = state.units === 'pixels' ? '1' : 'any';
+        fields[key].step = '1';
         fields[key].min = '0';
-        fields[key].max = state.units === 'pixels' ? source?.[key === 'x' || key === 'width' ? 'width' : 'height'] ?? '' : '1';
+        fields[key].max = source?.[key === 'x' || key === 'width' ? 'width' : 'height'] ?? '';
         text(element(`${fields[key].id}Error`), detail);
     }
-    text(element('roiStatus'), state.pending ? 'Waiting for runtime readback…'
-        : state.reason || (!state.known ? 'Read current state before editing.' : message));
-    text(element('roiReportNotice'), state.reportDiffers
-        ? 'The latest runtime report differs from the last read/acknowledgement. Your draft is unchanged. Read current to reconcile.' : '');
+    text(element('roiStatus'), state.pending ? ticket?.operation === 'set' ? 'Updating…' : 'Loading…' : state.reason || '');
+    text(element('roiReportNotice'), refreshNeeded && state.dirty
+        ? 'Settings changed in another client.' : '');
     text(element('roiError'), error);
     element('roiError').hidden = !error;
-    showVisibility();
 }
 
 function cancelGesture(restore = true) {
+    const waiting = pendingPointer;
+    pendingPointer = null;
+    if (waiting && canvas.hasPointerCapture(waiting.pointerId)) canvas.releasePointerCapture(waiting.pointerId);
     if (!gesture) return;
     const previous = gesture;
     gesture = null;
     if (canvas.hasPointerCapture(previous.pointerId)) canvas.releasePointerCapture(previous.pointerId);
-    if (restore) { state.draft = previous.before; state.dirty = previous.dirty; writeFields(); updateUi(); }
+    if (restore) { state.edit(previous.before); writeFields(); updateUi(); }
 }
 
 function abandonRequest() {
@@ -88,90 +84,116 @@ function abandonRequest() {
 }
 
 function observe() {
-    if (!state.target) return;
-    const hadDraft = state.dirty || Boolean(gesture);
+    if (!state.target || !host?.open) return;
+    const previousValue = roiKey(state.port?.value);
     if (state.observe(models, pipeline, roiInputsAvailable())) {
-        discardedDraft ||= hadDraft;
         cancelGesture(false);
+        pointerTarget = null; hidePicker();
         abandonRequest();
-        message = 'Stage or source changed; the old draft was discarded.';
+        queued = refreshNeeded = false;
         error = '';
         writeFields();
-    }
+    } else if (previousValue !== roiKey(state.port?.value) && state.reportDiffers) refreshNeeded = true;
     updateUi();
     if (state.canRead && !state.known && !ticket && attemptedRevision !== state.revision) void request('get');
+    else if (refreshNeeded && !state.dirty && !gesture && !state.pending && state.canRead) void request('get');
 }
 
-async function request(operation) {
-    if (!state.canRead || state.pending || operation === 'set' && !state.canApply) return;
+function commit() {
+    // Detaching a focused number input during card repaint can emit change without a user commit.
+    if (!editToggle.checked || repainting || !state.editable || !state.dirty || Object.keys(state.errors).length) return;
+    queued = true;
+    if (!state.pending) void request('set');
+}
+
+async function request(operation, keepError = false) {
+    if (!state.canRead || state.pending || operation === 'set' && (!editToggle.checked || !state.canCommit)) return;
     cancelGesture(operation !== 'set');
     const input = state.request(operation);
-    const current = {controller: new AbortController(), revision: state.revision};
+    const current = {controller: new AbortController(), operation, revision: state.revision, editRevision: state.editRevision};
+    let recover = false;
+    if (operation === 'set') queued = false;
+    else refreshNeeded = false;
     ticket = current;
     attemptedRevision = state.revision;
     state.pending = true;
-    error = '';
+    if (!keepError) error = '';
     updateUi();
     try {
         const result = await requestPipelineInput(input, {signal: current.controller.signal});
         if (ticket !== current || !state.target) return;
-        if (!state.accept(result, current.revision)) {
+        const edited = current.editRevision !== state.editRevision;
+        if (!state.accept(result, current.revision, current.editRevision)) {
             state.invalidate();
             attemptedRevision = state.revision;
             writeFields();
-            throw new Error('Source changed during readback. Wait for fresh state, then Read current.');
+            throw new Error('Source changed during readback. Retry after fresh state arrives.');
         }
-        writeFields();
-        message = operation === 'set'
-            ? 'Configuration accepted. Only matched video metadata shows the effective ROI; acceptance does not mean inference executed.'
-            : `${discardedDraft ? 'Stage or source changed; previous draft discarded. ' : ''}Runtime configuration read. Edit the draft, then Apply.`;
-        discardedDraft = false;
+        if (!edited) writeFields();
     } catch (failure) {
         if (ticket !== current || !state.target) return;
         error = `${failure.outcomeUnknown ? 'Outcome unknown. ' : ''}${failure.message}`;
-        if (failure.outcomeUnknown || operation === 'get') state.known = false;
-        if (['source-mismatch', 'stale-configuration', 'target-unavailable'].includes(failure.code)) {
-            state.invalidate();
-            attemptedRevision = state.revision;
-            writeFields();
-        }
+        cancelGesture(false);
+        pointerTarget = null; hidePicker();
+        queued = refreshNeeded = false;
+        state.invalidate();
+        attemptedRevision = state.revision;
+        writeFields();
+        recover = operation === 'set'; // Read back once after failure; never retry a write.
     } finally {
-        if (ticket === current) { ticket = null; state.pending = false; updateUi(); }
+        if (ticket === current) {
+            ticket = null; state.pending = false; updateUi();
+            armPendingGesture();
+            if (recover && state.canRead) void request('get', true);
+            else if (queued && state.canCommit) void request('set');
+            else if (refreshNeeded && !state.dirty && !gesture && state.canRead) void request('get');
+        }
     }
 }
 
-function close() {
-    const target = JSON.stringify(state.target?.elementPath);
+function closeEditor() {
+    if (host) host.open = false;
+    host = null;
     cancelGesture(false);
     abandonRequest();
     state.close();
-    discardedDraft = false;
+    queued = refreshNeeded = false;
+    pointerTarget = null;
+    hidePicker();
     panel.hidden = true;
-    window.dispatchEvent(new Event('roi-editor-visibility-change'));
-    canvas.hidden = true;
+    parking.append(panel);
+    setInferenceRegionEditing(null);
     canvas.width = canvas.height = 1;
-    const fallback = [...document.querySelectorAll('[data-roi-target]')].find(button => button.dataset.roiTarget === target);
-    const focus = opener?.isConnected && !opener.disabled ? opener : fallback && !fallback.disabled ? fallback : element('clientOsdControlsBtn');
-    focus?.focus();
+    window.dispatchEvent(new Event('roi-editor-visibility-change'));
 }
 
-window.addEventListener('roi-editor-open', event => {
-    if (!validTarget(event.detail?.target)) return;
+function openEditor(detail) {
+    const nextHost = detail?.host;
+    if (!nextHost?.open || !nextHost.isConnected) {
+        if (host === nextHost) closeEditor();
+        return;
+    }
+    if (host === nextHost) return; // Reattaching an open details node is not a new edit session.
+    if (!validTarget(detail.target)) return;
+    if (host && host !== nextHost) host.open = false;
     cancelGesture(false);
     abandonRequest();
-    state.open(event.detail.target);
-    discardedDraft = false;
-    opener = event.detail.opener;
-    error = ''; message = '';
-    text(element('roiTarget'), `${event.detail.label} · ${JSON.stringify(state.target.elementPath)}`);
+    state.open(detail.target);
+    queued = refreshNeeded = false;
+    host = nextHost;
+    error = '';
+    pointerTarget = null;
+    hidePicker();
+    panel.setAttribute('aria-label', `Region of interest for ${detail.label}`);
+    host.append(panel);
     panel.hidden = false;
-    window.dispatchEvent(new Event('roi-editor-visibility-change'));
-    canvas.hidden = false;
-    canvas.style.visibility = 'hidden';
-    canvas.style.pointerEvents = 'none';
-    panel.scrollIntoView({block: 'nearest'});
     observe();
-    element('roiCancel').focus();
+    window.dispatchEvent(new Event('roi-editor-visibility-change'));
+}
+window.addEventListener('roi-editor-toggle', event => openEditor(event.detail));
+window.addEventListener('roi-panels-change', event => {
+    repainting = event.detail.repainting;
+    if (!repainting && host && !host.isConnected) closeEditor();
 });
 window.addEventListener('pipeline-state-change', event => {
     pipeline = event.detail;
@@ -179,70 +201,63 @@ window.addEventListener('pipeline-state-change', event => {
 });
 window.addEventListener('models-change', event => { models = event.detail || []; observe(); });
 window.addEventListener('pipeline-stopped', () => {
+    hidePicker(); cancelGesture(false); pointerTarget = null;
     if (!state.target) return;
-    discardedDraft ||= state.dirty || Boolean(gesture);
+    queued = refreshNeeded = false;
     state.invalidate(); cancelGesture(false); abandonRequest(); writeFields(); updateUi();
 });
-window.addEventListener('overlay-preferences-change', showVisibility);
-element('roiCancel').addEventListener('click', close);
 document.addEventListener('keydown', event => {
-    if (event.key === 'Escape' && !event.defaultPrevented && !event.isComposing && !panel.hidden && !document.querySelector('dialog[open]')) {
-        event.preventDefault(); close();
+    if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing || document.querySelector('dialog[open]')) return;
+    if (picker.matches(':popover-open')) {
+        event.preventDefault(); hidePicker();
+        (host?.querySelector('summary') || editToggle).focus({preventScroll: true});
+    } else if (host?.open) {
+        event.preventDefault();
+        const summary = host.querySelector('summary');
+        closeEditor();
+        summary?.focus();
+    } else if (pendingPointer) {
+        event.preventDefault(); cancelGesture();
     }
 });
 element('roiForm').addEventListener('submit', event => {
     event.preventDefault();
-    if (!state.canApply) { updateUi(); Object.keys(state.errors).map(key => fields[key])[0]?.focus(); return; }
-    void request('set');
+    commit();
 });
-element('roiRead').addEventListener('click', () => { cancelGesture(); void request('get'); });
-for (const field of Object.values(fields)) field.addEventListener('input', () => {
-    cancelGesture(false);
-    state.draft = {...Object.fromEntries(ROI_FIELDS.map(key => [key, fields[key].valueAsNumber])),
-        ...(state.units === 'pixels' ? {units: 'pixels'} : {})};
-    state.dirty = true;
-    error = ''; message = 'Draft changed; Apply to commit.';
-    updateUi();
+element('roiRead').addEventListener('click', () => {
+    cancelGesture(); queued = false; state.restore(); void request('get');
 });
-element('roiUnits').addEventListener('change', () => {
-    if (!state.editable) return;
-    cancelGesture(false);
-    const units = element('roiUnits').value;
-    const pixels = roiPixels(state.draft, state.port.source);
-    if (!pixels) {
-        element('roiUnits').value = state.units;
-        error = 'Correct the rectangle before changing units.';
-    } else {
-        state.units = units;
-        if (state.draft !== null) state.draft = pixelsToRoi(pixels, units, state.port.source);
-        state.dirty = true;
-        writeFields();
-        error = ''; message = 'Draft units changed; normalized endpoints round to source pixels.';
+for (const field of Object.values(fields)) {
+    field.addEventListener('input', () => {
+        if (!editToggle.checked || !state.editable) return;
+        cancelGesture(false);
+        state.edit({...Object.fromEntries(ROI_FIELDS.map(key => [key, fields[key].valueAsNumber])), units: 'pixels'});
+        queued = false;
+        error = '';
+        updateUi();
+    });
+    field.addEventListener('change', commit);
+    field.addEventListener('keydown', event => {
+        if (event.key === 'Enter') { event.preventDefault(); commit(); }
+    });
+}
+element('roiReset').addEventListener('click', () => {
+    if (!editToggle.checked || !state.editable) return;
+    cancelGesture(false); state.edit(null);
+    error = ''; writeFields(); updateUi(); commit();
+});
+editToggle.addEventListener('change', () => {
+    hidePicker(); cancelGesture(false); pointerTarget = null;
+    queued = refreshNeeded = false;
+    if (state.target) {
+        abandonRequest(); state.invalidate(); writeFields(); observe();
     }
-    updateUi();
+    window.dispatchEvent(new Event('roi-editor-visibility-change'));
 });
-element('roiFullFrame').addEventListener('click', () => {
-    if (!state.editable) return;
-    cancelGesture(false); state.draft = null; state.dirty = true;
-    error = ''; message = 'Full frame is a draft. Apply to commit the reset.';
-    writeFields(); updateUi();
-});
-element('roiDrawNew').addEventListener('click', () => {
-    if (!state.editable) return;
-    cancelGesture(false); state.draft = undefined; state.dirty = true;
-    error = ''; message = 'Drag within the image to draw a new region, or enter coordinates.';
-    writeFields(); updateUi();
-});
-element('roiShow').addEventListener('change', () => {
-    setInferenceRegionVisible(state.port?.outputIdentity, element('roiShow').checked);
-    showVisibility();
-});
-
 // Support the native contain layout and horizontal reflection of the common video/OSD parent.
 // Video-only transforms, rotation, skew and independent CSS transforms fail closed for pointer use.
 function pointerGeometry() {
-    if (!state.editable || !displayedRegion(getDisplayedFrameIndex(), state.port)
-        || document.body.classList.contains('video-feed-hidden') || document.body.classList.contains('sidebar-hidden')
+    if (!editToggle.checked || document.body.classList.contains('video-feed-hidden')
         || document.querySelector('dialog[open]') || video.readyState < 2
         || element('videoFreezeFrame')?.classList.contains('is-visible')) return null;
     const reference = element('clientOsdCanvas');
@@ -277,89 +292,241 @@ function pointerGeometry() {
 }
 
 function* ancestors(node) { for (; node; node = node.parentElement) yield node; }
-function pointer(event, geometry) {
+function pointer(event, geometry, port = state.port) {
     return pointerPosition(event.clientX, event.clientY, geometry.bounds, geometry.width, geometry.height,
-        video.videoWidth, video.videoHeight, state.port.source, geometry.mirrorX);
+        video.videoWidth, video.videoHeight, port.source, geometry.mirrorX);
 }
-function draftBox(geometry) {
-    const pixels = roiPixels(state.draft, state.port.source);
-    return pixels && geometry.mapper.rect({...pixels, frameWidth: state.port.source.width, frameHeight: state.port.source.height});
+
+function regionsFor(geometry) {
+    return editableRegions(getDisplayedFrameIndex(), models, pipeline, roiInputsAvailable()).map(({port, region}) => {
+        const key = targetKey(port.target);
+        const rect = key === targetKey(state.target) && state.pixels ? state.pixels : region;
+        return {key, port, rect, box: geometry.mapper.rect({...rect, frameWidth: port.source.width, frameHeight: port.source.height})};
+    });
+}
+
+function regionSignature(regions) {
+    return JSON.stringify(regions.map(({key, port, rect}) => [key, port.configurationId,
+        port.outputIdentity.producerId, port.outputIdentity.inferId, port.source.width, port.source.height,
+        ...ROI_FIELDS.map(field => rect[field])]).sort((a, b) => a[0].localeCompare(b[0])));
+}
+
+function regionsAt(event, geometry, regions) {
+    return regions.filter(region => {
+        const point = pointer(event, geometry, region.port);
+        return point?.inside && hitRegion(point, region.box) !== 'outside';
+    });
+}
+
+function selectRoi(region) {
+    if (!editToggle.checked) return false;
+    const path = JSON.stringify(region.port.target.elementPath);
+    const summary = [...document.querySelectorAll('.model-roi-summary')].find(node => node.dataset.roiTarget === path);
+    if (!summary?.isConnected) return false;
+    const nextHost = summary.parentElement;
+    nextHost.open = true;
+    openEditor({host: nextHost, target: region.port.target, label: roiStageLabel(region.port.outputIdentity)});
+    if (!state.known && !state.pending && state.canRead) void request('get');
+    return host === nextHost;
+}
+
+function hidePicker() {
+    pickerSnapshot = null;
+    if (picker.matches(':popover-open')) picker.hidePopover();
+}
+
+// Automatic popover dismissal can consume the pointer-up that opens a captured-pointer menu.
+document.addEventListener('pointerdown', event => {
+    if (picker.matches(':popover-open') && !picker.contains(event.target)) hidePicker();
+});
+
+function showPicker(event, geometry, regions) {
+    const choices = regionsAt(event, geometry, regions);
+    if (!choices.length) return;
+    hidePicker();
+    const signature = regionSignature(regions), layoutKey = geometry.layoutKey;
+    pickerSnapshot = {signature, layoutKey};
+    picker.replaceChildren();
+    for (const [index, region] of choices.entries()) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.setAttribute('role', 'menuitem');
+        button.tabIndex = index === 0 ? 0 : -1;
+        button.title = JSON.stringify(region.port.target.elementPath);
+        button.style.setProperty('--roi-color', roiColor(region.port.outputIdentity));
+        const swatch = document.createElement('span');
+        swatch.className = 'roi-swatch';
+        swatch.setAttribute('aria-hidden', 'true');
+        const label = document.createElement('span');
+        label.textContent = roiStageLabel(region.port.outputIdentity);
+        button.append(swatch, label);
+        button.addEventListener('click', () => {
+            const currentGeometry = pointerGeometry();
+            const current = currentGeometry ? regionsFor(currentGeometry) : [];
+            hidePicker();
+            if (currentGeometry?.layoutKey !== layoutKey || regionSignature(current) !== signature) return;
+            const selected = current.find(item => item.key === region.key);
+            if (selected && selectRoi(selected)) {
+                pointerTarget = selected.key; // Keep the chosen ROI selected across moves and resizes.
+                host.querySelector('summary').focus({preventScroll: true});
+            }
+        });
+        picker.append(button);
+    }
+    picker.style.left = picker.style.top = '0px';
+    picker.showPopover();
+    const bounds = picker.getBoundingClientRect(), gap = parseFloat(getComputedStyle(picker).paddingLeft);
+    picker.style.left = `${Math.max(gap, Math.min(event.clientX, window.innerWidth - bounds.width - gap))}px`;
+    picker.style.top = `${Math.max(gap, Math.min(event.clientY, window.innerHeight - bounds.height - gap))}px`;
+    picker.querySelector('button').focus();
+}
+
+picker.addEventListener('keydown', event => {
+    const buttons = [...picker.querySelectorAll('button')];
+    if (['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) {
+        event.preventDefault();
+        const index = buttons.indexOf(document.activeElement);
+        const next = event.key === 'Home' ? 0 : event.key === 'End' ? buttons.length - 1
+            : (index + (event.key === 'ArrowDown' ? 1 : -1) + buttons.length) % buttons.length;
+        buttons.forEach((button, at) => { button.tabIndex = at === next ? 0 : -1; });
+        buttons[next]?.focus();
+    }
+});
+
+function updateGesture(event, geometry) {
+    const end = pointer(event, geometry);
+    if (!end) { cancelGesture(); return; }
+    const rect = dragRegion(gesture.mode, gesture.start, end, gesture.base, state.port.source);
+    if (roiKey({...rect, units: 'pixels'}) === roiKey({...state.pixels, units: 'pixels'})) return;
+    state.edit({...rect, units: 'pixels'});
+    queued = false; error = '';
+    writeFields(); updateUi();
+}
+
+function armPendingGesture() {
+    if (pendingPointer?.kind !== 'drag' || !state.editable) return;
+    const waiting = pendingPointer;
+    const geometry = pointerGeometry();
+    const region = geometry && regionsFor(geometry).find(item => item.key === waiting.key);
+    if (!region || state.revision !== waiting.revision || geometry.layoutKey !== waiting.layoutKey || !state.pixels) {
+        cancelGesture(false); return;
+    }
+    const start = pointer(waiting.start, geometry);
+    const mode = start?.inside ? hitRegion(start, region.box) : 'outside';
+    if (mode === 'outside') { cancelGesture(false); return; }
+    pendingPointer = null;
+    gesture = {pointerId: waiting.pointerId, start, base: state.pixels,
+        mode, before: structuredClone(state.draft),
+         revision: state.revision, layoutKey: geometry.layoutKey};
+    updateGesture(waiting.last, geometry);
 }
 
 canvas.addEventListener('pointerdown', event => {
-    if (event.button !== 0 || event.isPrimary === false || gesture) return;
+    if (event.button !== 0 || event.isPrimary === false || gesture || pendingPointer) return;
     const geometry = pointerGeometry();
     if (!geometry) return;
-    const start = pointer(event, geometry);
-    if (!start?.inside) return;
+    const regions = regionsFor(geometry), hits = regionsAt(event, geometry, regions);
+    if (!hits.length) { pointerTarget = null; return; }
     event.preventDefault();
-    gesture = {pointerId: event.pointerId, start, base: roiPixels(state.draft, state.port.source),
-        mode: hitRegion(start, draftBox(geometry)), before: structuredClone(state.draft), dirty: state.dirty,
-        revision: state.revision, layoutKey: geometry.layoutKey};
+    const selected = hits.length === 1 ? hits[0] : hits.find(item => item.key === pointerTarget);
+    const start = {clientX: event.clientX, clientY: event.clientY};
+    if (!selected) {
+        pendingPointer = {kind: 'choose', pointerId: event.pointerId, start,
+            signature: regionSignature(regions), layoutKey: geometry.layoutKey};
+    } else {
+        hidePicker();
+        if (!selectRoi(selected)) return;
+        if (state.known && Object.keys(state.errors).length) { state.restore(); writeFields(); updateUi(); }
+        pendingPointer = {kind: 'drag', pointerId: event.pointerId, start, last: start, key: selected.key,
+            revision: state.revision, layoutKey: geometry.layoutKey};
+        pointerTarget = selected.key;
+    }
     canvas.setPointerCapture(event.pointerId);
+    armPendingGesture();
 });
 canvas.addEventListener('pointermove', event => {
     const geometry = pointerGeometry();
+    if (pendingPointer) {
+        if (pendingPointer.pointerId === event.pointerId) pendingPointer.last = {clientX: event.clientX, clientY: event.clientY};
+        return;
+    }
     if (!gesture) {
-        const point = geometry && pointer(event, geometry);
-        hoverMode = point?.inside ? hitRegion(point, draftBox(geometry)) : 'outside';
+        const hits = geometry ? regionsAt(event, geometry, regionsFor(geometry)) : [];
+        const selected = hits.length === 1 ? hits[0] : hits.find(item => item.key === pointerTarget);
+        hoverMode = selected ? hitRegion(pointer(event, geometry, selected.port), selected.box) : hits.length ? 'choose' : 'outside';
         return;
     }
     if (gesture.pointerId !== event.pointerId) return;
     if (!geometry || gesture.revision !== state.revision || gesture.layoutKey !== geometry.layoutKey) { cancelGesture(); return; }
-    const end = pointer(event, geometry);
-    if (!end) { cancelGesture(); return; }
-    const rect = dragRegion(gesture.mode, gesture.start, end, gesture.base, state.port.source);
-    state.draft = pixelsToRoi(rect, state.units, state.port.source);
-    state.dirty = true; error = ''; message = 'Draft changed; Apply to commit.';
-    writeFields(); updateUi();
+    updateGesture(event, geometry);
 });
 canvas.addEventListener('pointerup', event => {
+    if (pendingPointer?.pointerId === event.pointerId) {
+        const waiting = pendingPointer, geometry = pointerGeometry();
+        cancelGesture(false);
+        const regions = geometry ? regionsFor(geometry) : [];
+        if (waiting.kind === 'choose' && geometry?.layoutKey === waiting.layoutKey && regionSignature(regions) === waiting.signature)
+            showPicker(waiting.start, geometry, regions);
+        return;
+    }
     if (!gesture || gesture.pointerId !== event.pointerId) return;
     const geometry = pointerGeometry();
     if (!geometry || geometry.layoutKey !== gesture.layoutKey) { cancelGesture(); return; }
     cancelGesture(false);
+    commit();
 });
 canvas.addEventListener('pointercancel', () => cancelGesture());
 canvas.addEventListener('lostpointercapture', () => cancelGesture());
+canvas.addEventListener('contextmenu', event => {
+    const geometry = pointerGeometry();
+    if (!geometry) return;
+    event.preventDefault(); cancelGesture();
+    showPicker(event, geometry, regionsFor(geometry));
+});
 
-function drawDraft() {
-    if (!panel.hidden) {
-        const geometry = pointerGeometry();
-        if (gesture && (!geometry || geometry.layoutKey !== gesture.layoutKey)) cancelGesture();
-        canvas.style.visibility = geometry ? 'visible' : 'hidden';
-        canvas.style.pointerEvents = geometry ? 'auto' : 'none';
+function drawEditor() {
+    canvas.hidden = !editToggle.checked;
+    const geometry = pointerGeometry(), regions = geometry ? regionsFor(geometry) : [];
+    const visible = Boolean(geometry && regions.length);
+    if (gesture && (!visible || geometry.layoutKey !== gesture.layoutKey
+        || !regions.some(region => region.key === targetKey(state.target)))) cancelGesture();
+    if (pendingPointer && (!visible || geometry.layoutKey !== pendingPointer.layoutKey)) cancelGesture(false);
+    if (pickerSnapshot && (!visible || geometry.layoutKey !== pickerSnapshot.layoutKey
+        || regionSignature(regions) !== pickerSnapshot.signature)) hidePicker();
+    canvas.style.visibility = visible ? 'visible' : 'hidden';
+    canvas.style.pointerEvents = visible ? 'auto' : 'none';
+    const selected = regions.find(region => region.key === targetKey(state.target) && state.pixels && host?.open);
+    setInferenceRegionEditing(selected ? selected.port.outputIdentity : null);
+    if (visible) {
         const mode = gesture?.mode || hoverMode;
         canvas.style.cursor = ['nw', 'se'].includes(mode) ? geometry?.mirrorX ? 'nesw-resize' : 'nwse-resize'
             : ['ne', 'sw'].includes(mode) ? geometry?.mirrorX ? 'nwse-resize' : 'nesw-resize'
                 : ['n', 's'].includes(mode) ? 'ns-resize' : ['e', 'w'].includes(mode) ? 'ew-resize'
-                    : mode === 'move' ? 'move' : mode === 'outside' ? 'default' : 'crosshair';
-        element('roiDrawNew').disabled = !geometry;
-        text(element('roiPointerHint'), geometry ? 'Drag to draw, move the interior, or resize a handle. Numeric fields are the keyboard equivalent.'
-            : 'Mouse editing needs matching, unambiguous video metadata and a visible contain layout. Video-only transforms, rotation and skew are unsupported.');
-        if (geometry) {
-            const dpr = window.devicePixelRatio || 1;
-            const width = Math.max(1, Math.round(canvas.clientWidth * dpr)), height = Math.max(1, Math.round(canvas.clientHeight * dpr));
-            if (canvas.width !== width || canvas.height !== height) { canvas.width = width; canvas.height = height; }
-            const ctx = canvas.getContext('2d');
-            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-            ctx.clearRect(0, 0, canvas.clientWidth, canvas.clientHeight);
-            const box = draftBox(geometry);
-            if (box) {
-                const display = geometry.mapper.display;
-                ctx.save(); ctx.beginPath(); ctx.rect(display.x, display.y, display.width, display.height); ctx.clip();
-                ctx.setLineDash([6, 4]); ctx.strokeStyle = '#000000'; ctx.lineWidth = 4; ctx.strokeRect(box.x, box.y, box.width, box.height);
-                ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2; ctx.strokeRect(box.x, box.y, box.width, box.height);
-                ctx.setLineDash([]);
-                for (const handle of regionHandles(box)) {
-                    ctx.fillStyle = '#ffffff'; ctx.fillRect(handle.x - 4, handle.y - 4, 8, 8);
-                    ctx.strokeStyle = '#000000'; ctx.lineWidth = 1; ctx.strokeRect(handle.x - 4, handle.y - 4, 8, 8);
-                }
-                drawTextChip(ctx, state.draft === null ? 'Draft: Full frame' : 'Draft ROI', box.x + 8, box.y + 8, 13);
-                ctx.restore();
+                    : mode === 'move' ? 'move' : mode === 'choose' ? 'pointer' : 'default';
+        const dpr = window.devicePixelRatio || 1;
+        const width = Math.max(1, Math.round(canvas.clientWidth * dpr)), height = Math.max(1, Math.round(canvas.clientHeight * dpr));
+        if (canvas.width !== width || canvas.height !== height) { canvas.width = width; canvas.height = height; }
+        const ctx = canvas.getContext('2d');
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        ctx.clearRect(0, 0, canvas.clientWidth, canvas.clientHeight);
+        for (const region of regions) {
+            const {box} = region;
+            const display = geometry.mapper.display;
+            ctx.save(); ctx.beginPath(); ctx.rect(display.x, display.y, display.width, display.height); ctx.clip();
+            if (region === selected) {
+                ctx.strokeStyle = '#000000'; ctx.lineWidth = 4; ctx.strokeRect(box.x, box.y, box.width, box.height);
+                const color = roiColor(region.port.outputIdentity);
+                ctx.strokeStyle = color; ctx.lineWidth = 2; ctx.strokeRect(box.x, box.y, box.width, box.height);
+                const kind = state.dirty || state.pending ? 'Updating ROI' : state.draft === null ? 'Full frame' : 'ROI';
+                drawTextChip(ctx, `${roiStageLabel(region.port.outputIdentity)} · ${kind}`, box.x + 8, box.y + 8, 13, color);
             }
+            for (const handle of regionHandles(box)) {
+                ctx.fillStyle = '#ffffff'; ctx.fillRect(handle.x - 4, handle.y - 4, 8, 8);
+                ctx.strokeStyle = '#000000'; ctx.lineWidth = 1; ctx.strokeRect(handle.x - 4, handle.y - 4, 8, 8);
+            }
+            ctx.restore();
         }
     }
-    window.requestAnimationFrame(drawDraft);
+    window.requestAnimationFrame(drawEditor);
 }
-window.requestAnimationFrame(drawDraft);
+window.requestAnimationFrame(drawEditor);

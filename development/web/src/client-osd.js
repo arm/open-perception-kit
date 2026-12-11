@@ -20,6 +20,7 @@ import {OVERLAY_FEATURES, featureFor, overlayStatus, resolveOverlay} from './ove
 import {addDefaultOverlays, bindPendingOverlays, createOverlay, loadOverlays, saveOverlays} from './overlays.js';
 import {indexFrame, sourceDetails, sourceKey, sourceLabels} from './overlay-sources.js';
 import {loadLocalImage} from './overlay-image.js';
+import {inferenceRegionOverlays} from './features/inference-region.js';
 
 const canvas = document.getElementById('clientOsdCanvas');
 const video = document.getElementById('video');
@@ -47,7 +48,7 @@ try {
     // Storage access can be disabled; overlays still work for this page session.
 }
 const restored = loadOverlays(storage);
-const overlays = restored.overlays;
+const overlays = restored.overlays.filter(overlay => overlay.featureId !== 'inference-region');
 notice.textContent = restored.notice;
 let frameIndex = indexFrame(null);
 // Drawing uses matched metadata; overlays may briefly retain the last matched frame.
@@ -64,33 +65,18 @@ let editing = null;
 let draft = null;
 let returnFocus = addButton;
 let nextControlId = 0;
+let editedRegion = null;
+
+// The editor draws this producer's interactive rectangle without changing saved overlays.
+export function setInferenceRegionEditing(identity) {
+    if (identity?.producerId === editedRegion?.producerId && identity?.inferId === editedRegion?.inferId) return;
+    editedRegion = identity ? {...identity} : null;
+    drawDisplayedFrame();
+}
 
 // Borrowed, read-only current-frame index. A retained frame is not a fresh geometry basis.
 export function getDisplayedFrameIndex() {
     return displayedFrameMatched ? displayedFrameIndex : null;
-}
-
-export function getInferenceRegionPresentation(identity) {
-    const sources = [...knownOutputs.values()].filter(source => source.payloadType === 'InferenceRegion'
-        && source.producerComponent === 'gstreamer/opkinfer' && source.producerInstanceId === identity?.producerId
-        && source.inferElementId === identity?.inferId);
-    if (sources.length !== 1) return null;
-    const source = sources[0];
-    const matches = overlays.filter(overlay => overlay.featureId === 'inference-region'
-        && overlay.selection.primary && selectionKey(overlay) === sourceKey(source));
-    return {source, enabled: matches.some(overlay => overlay.enabled)};
-}
-
-export function setInferenceRegionVisible(identity, enabled) {
-    const presentation = getInferenceRegionPresentation(identity);
-    if (!presentation || typeof enabled !== 'boolean') return false;
-    const matches = overlays.filter(overlay => overlay.featureId === 'inference-region'
-        && overlay.selection.primary && selectionKey(overlay) === sourceKey(presentation.source));
-    if (!matches.length && enabled) overlays.push(createOverlay('inference-region', presentation.source));
-    else for (const overlay of matches) overlay.enabled = enabled;
-    persist();
-    renderList();
-    return true;
 }
 
 function node(tag, className, text) {
@@ -498,7 +484,8 @@ function availableDescriptors() {
 function refreshFeatures() {
     const previous = featureSelect.value;
     const catalog = availableDescriptors();
-    const features = new Map(OVERLAY_FEATURES.filter((feature) => feature.render || feature.discover(catalog).length)
+    const features = new Map(OVERLAY_FEATURES.filter(feature => feature.id !== 'inference-region'
+        && (feature.render || feature.discover(catalog).length))
         .map((feature) => [feature.id, feature.label]));
     for (const overlay of [editing, draft]) {
         if (overlay && !features.has(overlay.featureId)) features.set(overlay.featureId, featureFor(overlay.featureId)?.label || overlay.featureId);
@@ -704,7 +691,8 @@ function drawDisplayedFrame() {
         clearDisplayedFrame();
         return;
     }
-    renderOsd(canvas, video, displayedFrameIndex, overlays, {displayedFrameMatched});
+    renderOsd(canvas, video, displayedFrameIndex,
+        [...inferenceRegionOverlays(displayedFrameIndex, editedRegion), ...overlays], {displayedFrameMatched});
 }
 
 function renderFrame() {

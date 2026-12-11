@@ -94,7 +94,7 @@ function layer() {
     );
 }
 
-test('inference region decoding supplies only validated unique geometry to the opt-in overlay', () => {
+test('inference region decoding supplies only validated unique geometry to the ROI overlay', () => {
     const source = new FrameContextT();
     source.video = new VideoFrameContextT();
     source.video.object = new ObjectMetaT(7n);
