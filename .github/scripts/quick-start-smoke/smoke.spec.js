@@ -1751,6 +1751,8 @@ test.describe('OCR overlays', () => {
       }}]};
       const reader = {payloadType: 'Classifications', model, contentType: '', detections: [{type: 'Classification', data: {
         uuid: '300', parentUuid: 'unrelated', subjectUuid: '200', kind: 2, labelSet: '', candidates: [{text, confidence: score}],
+        observedImage: {frameId: '42', frameWidth: 640, frameHeight: 480,
+          x: 80, y: 0, width: 160, height: 40, spatialValid: true},
       }}]};
       const frame = {layers: [
         {payloadType: 'FrameContext', detections: [{type: 'VideoFrame', data: {uuid: '42', originalWidth: 640, originalHeight: 480}}]},
@@ -1815,7 +1817,7 @@ test.describe('OCR overlays', () => {
     await expect(page.locator('img[src="x"]')).toHaveCount(0);
     expect(await page.evaluate(() => window.ocrText.every(item => item.x >= 0 && item.x < 800 && item.y >= 100 && item.y < 700))).toBe(true);
     await emit({missing: true});
-    await expect(card).toContainText('Waiting for subject boxes');
+    await expect(card).toContainText('Waiting for declared subjects and observed image coverage');
     await expect.poll(texts).toEqual([]);
     await expect.poll(samples).toEqual(clear);
     await emit({duplicate: true});

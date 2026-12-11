@@ -92,6 +92,9 @@ class OpChainExecPacketTest(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertIn("FrameIdentity: frame_id=0", result.stdout)
             self.assertIn("FrameIdentity: frame_id=1", result.stdout)
+            self.assertIn("InferenceRegion:", result.stdout)
+            self.assertIn("explicitly_configured=false", result.stdout)
+            self.assertIn("original=16x16 origin=(0,0) extent=(16,16)", result.stdout)
             self.assertNotIn("Unknown payload type", result.stdout)
 
 

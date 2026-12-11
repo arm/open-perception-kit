@@ -28,6 +28,34 @@ TEST(MetadataTextDisplay, FrameIdentityShowsZeroAndFullWidthIds) {
     EXPECT_EQ(TextDisplay::formatText(payload), "FrameIdentity: frame_id=18446744073709551615");
 }
 
+TEST(MetadataTextDisplay, InferenceRegionShowsGeometryAndOptionalConfiguration) {
+    open_perception_kit::metadata::InferenceRegionT payload;
+    const auto absent = TextDisplay::formatText(payload);
+    EXPECT_NE(absent.find("explicitly_configured=unavailable"), std::string::npos);
+    EXPECT_NE(absent.find("space=unavailable"), std::string::npos);
+    payload.space = std::make_unique<open_perception_kit::metadata::ImageSpaceT>();
+    payload.space->frame_id = 7;
+    payload.space->width = 640;
+    payload.space->height = 480;
+    payload.space->origin_x = 10;
+    payload.space->origin_y = 20;
+    payload.space->extent_width = 100;
+    payload.space->extent_height = 50;
+    payload.explicitly_configured = true;
+    const auto configured = TextDisplay::formatText(payload);
+    EXPECT_NE(configured.find("explicitly_configured=true"), std::string::npos);
+    EXPECT_NE(configured.find("frame=7 original=640x480 origin=(10,20) extent=(100,50)"),
+              std::string::npos);
+    payload.explicitly_configured = false;
+    payload.space->origin_x = payload.space->origin_y = 0;
+    payload.space->extent_width = 640;
+    payload.space->extent_height = 480;
+    EXPECT_NE(TextDisplay::formatText(payload).find("explicitly_configured=false"),
+              std::string::npos);
+    payload.space->extent_width = 0;
+    EXPECT_NE(TextDisplay::formatText(payload).find("space=unavailable"), std::string::npos);
+}
+
 TEST(MetadataTextDisplay, UnknownBitmapTypesAreNotReinterpretedAsBytes) {
     open_perception_kit::metadata::SegmentationMasksT payload;
     auto mask = std::make_unique<open_perception_kit::metadata::SegmentationMaskT>();
