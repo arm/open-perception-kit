@@ -20,7 +20,6 @@
 #include <algorithm>
 #include <deque>
 #include <optional>
-#include <unordered_map>
 
 #include "gst/VideoInputFpsEvent.h"
 
@@ -54,7 +53,7 @@ class AdaptiveInference {
 
     void reset(const GstClockTime now) {
         trial_.reset();
-        failedTransitions_.clear();
+        failedTransition_.reset();
         rollbackCount_ = 0;
         cancelInference();
         changeStride(1, now);
@@ -170,6 +169,11 @@ class AdaptiveInference {
         } windows{};
     };
 
+    struct FailedTransition {
+        guint startingStride;
+        double baselineCost;
+    };
+
     static constexpr auto historyDuration =
         video_input_fps::maxSampleAge + video_input_fps::windowDuration;
     static constexpr auto pressureBudget = 8 * video_input_fps::windowDuration / 10;
@@ -194,8 +198,7 @@ class AdaptiveInference {
     RecoveryStreak recovery_;
     std::optional<Trial> trial_;
     guint rollbackCount_ = 0;
-    // Failed trial costs keyed by the stride at which the trial started.
-    std::unordered_map<guint, double> failedTransitions_;
+    std::optional<FailedTransition> failedTransition_;
 
     void clearStreaks() {
         pressureWindows_ = 0;
@@ -222,10 +225,9 @@ class AdaptiveInference {
         const double meanOverhead = static_cast<double>(work.overhead) / work.frames;
         const double meanInference = static_cast<double>(work.inference) / work.inferences;
         const double projectedCost = meanOverhead + meanInference / (stride_ - 1);
-        const auto failed = failedTransitions_.find(stride_);
         if (projectedCost > recoveryBudget / targetFps ||
-            (failed != failedTransitions_.end() &&
-             projectedCost > retryCostFactor * failed->second)) {
+            (failedTransition_ && failedTransition_->startingStride == stride_ &&
+             projectedCost > retryCostFactor * failedTransition_->baselineCost)) {
             recovery_ = {};
             return std::nullopt;
         }
@@ -248,7 +250,8 @@ class AdaptiveInference {
         windows.belowTarget = atTarget ? 0 : windows.belowTarget + 1;
 
         if (windows.atTarget == recoveryWindows) {
-            failedTransitions_.erase(trial.startingStride);
+            if (failedTransition_ && failedTransition_->startingStride == trial.startingStride)
+                failedTransition_.reset();
             trial_.reset();
             return std::nullopt;
         }
@@ -258,8 +261,10 @@ class AdaptiveInference {
             return std::nullopt;
 
         const guint startingStride = trial.startingStride;
-        failedTransitions_.insert_or_assign(startingStride, trial.baselineCost);
         ++rollbackCount_;
+        // Only the first rollback leaves automatic cadence active.
+        if (rollbackCount_ == 1)
+            failedTransition_ = FailedTransition{startingStride, trial.baselineCost};
         trial_.reset();
         changeStride(startingStride, now);
         return belowTarget ? Adjustment::TrialBelowTarget : Adjustment::TrialInconclusive;
