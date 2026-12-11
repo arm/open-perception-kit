@@ -20,6 +20,8 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <cstring>
+#include <limits>
 #include <memory>
 #include <ostream>
 #include <span>
@@ -236,11 +238,35 @@ TEST(Yolo26InstanceSegmentationParser, FractionalBoxClippingIsIndependentOfCandi
     }
 }
 
+TEST(Yolo26InstanceSegmentationParser, RejectsNonfinitePrototypeWithoutDetections) {
+    ParserFixture fixture(4U, 3U);
+    std::fill(fixture.detections.begin(), fixture.detections.end(), 0.0F);
+    ASSERT_TRUE(fixture.parser.parse(fixture.input, fixture.output));
+    ASSERT_TRUE(fixture.masks().masks.empty());
+    const auto before = open_perception_kit::serialize(fixture.output);
+
+    fixture.prototypes.back() = std::numeric_limits<float>::quiet_NaN();
+    const auto result = fixture.parser.parse(fixture.input, fixture.output);
+    ASSERT_FALSE(result.has_value());
+    EXPECT_EQ(result.error().flag, opk::ErrorFlag::InvalidData);
+    EXPECT_EQ(open_perception_kit::serialize(fixture.output), before);
+}
+
 TEST(Yolo26InstanceSegmentationParser, SerializesMaskPixelsAndMetadata) {
     ParserFixture fixture(4U, 3U);
     std::fill_n(fixture.prototypes.begin(), PrototypePixels, 1.0F);
+    std::vector<std::uint8_t> storage(fixture.prototypes.size() * sizeof(float) + 1U);
+    std::memcpy(storage.data() + 1U, fixture.prototypes.data(), storage.size() - 1U);
+    const auto original = storage;
+    fixture.prototypeTensor = {storage.data() + 1U,
+                               storage.size() - 1U,
+                               opk::Shape(1, 32, 160, 160),
+                               opk::Dtype::Float32,
+                               1.0F,
+                               0.0F};
     const auto parsed = fixture.parser.parse(fixture.input, fixture.output);
     ASSERT_TRUE(parsed.has_value()) << parsed.error().toString();
+    EXPECT_EQ(storage, original);
     const auto packet = open_perception_kit::serialize(fixture.output);
     const open_perception_kit::FrameResults decoded{std::span<const std::uint8_t>(packet)};
     ASSERT_TRUE(decoded.valid()) << decoded.error();
