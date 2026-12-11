@@ -274,9 +274,12 @@ static std::string gst_opkinfer_producer_id(GstOpkInfer *const self) {
     while (current && !GST_IS_PIPELINE(current)) {
         g_autofree gchar *name = gst_object_get_name(current);
         g_autofree gchar *escaped = g_uri_escape_string(name, nullptr, FALSE);
-        path = std::string(escaped) + (path.empty() ? "" : "/" + path);
-        g_autoptr(GstObject) parent = gst_object_get_parent(current);
-        g_set_object(&current, parent);
+        if (!path.empty())
+            path.insert(0, 1, '/');
+        path.insert(0, escaped);
+        GstObject *const parent = gst_object_get_parent(current);
+        gst_object_unref(current);
+        current = parent;
     }
     return path;
 }
@@ -1400,7 +1403,6 @@ static GstFlowReturn gst_opkinfer_process_video_buffer(GstOpkInfer *self, GstBuf
     const auto framePolicy = gst_opkinfer_get_frame_policy_unlocked(self, runningTime);
     const auto resolved = self->region.accepted.resolve(self->region.width, self->region.height);
     const auto configured = self->region.accepted.explicitlyConfigured;
-    const auto active = framePolicy.active;
     const auto bindings = self->inputBindings;
     const auto roiGeometryChanged = std::exchange(self->region.roiGeometryChanged, false);
     const auto regionSnapshotChanged = std::exchange(self->region.regionSnapshotChanged, false);
@@ -1454,8 +1456,7 @@ static GstFlowReturn gst_opkinfer_process_video_buffer(GstOpkInfer *self, GstBuf
                           (nullptr));
         return GST_FLOW_ERROR;
     }
-    const GstOpkInferRegionSnapshot snapshot{
-        *resolved, configured, static_cast<bool>(active), bindings};
+    const GstOpkInferRegionSnapshot snapshot{*resolved, configured, framePolicy.active, bindings};
     auto &members = *self->runtimeMembers;
     members.appliedInputBindings = snapshot.bindings;
     const auto scope = sourceBasisChanged   ? opk::op::ImageInvalidationScope::SourceBasis

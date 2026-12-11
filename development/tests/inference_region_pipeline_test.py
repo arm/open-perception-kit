@@ -183,6 +183,59 @@ class InferenceRegionPipelineTest(unittest.TestCase):
         self.delay.set_delay(0)
         self.assertTrue(self.region(self.push(pipeline)).explicitlyConfigured)
 
+    def test_manual_and_learned_cadence_publish_changed_roi_before_tracker_progress(self):
+        for mode, stride in (("manual", 3), ("automatic", 2)):
+            with self.subTest(mode=mode):
+                pipeline = self.pipeline(independent=True)
+                infer = pipeline.get_by_name("infer")
+                self.push(pipeline)  # Negotiate caps before selecting the cadence.
+                infer.set_property("adaptive-enabled", True)
+                if mode == "manual":
+                    infer.set_property("manual-inference-n", stride)
+                else:
+                    # Two real occupied windows teach N=2 while inference is in flight.
+                    self.delay.block_next_process()
+                    self.push(pipeline, pull=False)
+                    try:
+                        self.assertTrue(self.delay.wait_until_blocked())
+                        start = self.Gst.util_get_timestamp()
+                        for window in range(2):
+                            end = start + (window + 1) * self.Gst.SECOND
+                            time.sleep(max(0, (end - self.Gst.util_get_timestamp()) / self.Gst.SECOND) + .02)
+                            sample = self.Gst.Structure.new_from_string(
+                                f'opk-video-input-fps, buffer-count=(guint64)0, '
+                                f'window-start=(guint64){start + window * self.Gst.SECOND}, '
+                                f'window-end=(guint64){end}')
+                            self.assertTrue(infer.get_static_pad("src").send_event(
+                                self.Gst.Event.new_custom(self.Gst.EventType.CUSTOM_UPSTREAM, sample)))
+                        self.assertEqual(infer.get_property("current-inference-n"), stride)
+                    finally:
+                        self.delay.release_process()
+                    self.pull(pipeline)
+
+                selected = self.push(pipeline)  # Each new stride starts with inference.
+                completed = self.delay.completed_executions()
+                session = self.tracks(selected)[0].identity.sessionId
+                unrelated = self.tracks(selected, "unrelated")[0].identity.sessionId
+                frame_id = next(selected.for_each(FrameIdentityT)).frameId
+                infer.set_property("roi", ROI)
+                for skipped in range(1, stride):
+                    packet = self.push(pipeline)
+                    self.assertEqual(self.delay.completed_executions(), completed)
+                    self.assertEqual(next(packet.for_each(FrameIdentityT)).frameId, frame_id + skipped)
+                    region = self.region(packet)
+                    self.assertTrue(region.explicitlyConfigured)
+                    self.assertEqual((region.space.originX, region.space.originY,
+                                      region.space.extentWidth, region.space.extentHeight), (16, 12, 33, 23))
+                    self.assertEqual(self.tracks(packet), [])  # Reset arrived before this skipped frame.
+                    self.assertEqual(self.tracks(packet, "unrelated")[0].identity.sessionId, unrelated)
+                resumed = self.push(pipeline)
+                self.assertEqual(self.delay.completed_executions(), completed + 1)
+                self.assertEqual(next(resumed.for_each(FrameIdentityT)).frameId, frame_id + stride)
+                self.assertNotEqual(self.tracks(resumed)[0].identity.sessionId, session)
+                self.assertEqual(self.tracks(resumed, "unrelated")[0].identity.sessionId, unrelated)
+                release_pipeline(pipeline, self.Gst)
+
     def test_filter_roi_and_tracker_preserve_one_packet_identity_and_filter_errors(self):
         script = Path(self.directory.name) / "filter.py"
         script.write_text('''from open_perception_kit.fb.open_perception_kit.metadata.FrameContext import FrameContextT
@@ -224,6 +277,20 @@ def filter_candidates(candidates, context, *, keep: bool = True):
         packet = self.push(pipeline)
         self.assertEqual(next(packet.for_each(FrameIdentityT)).frameId, 3)
         self.assertTrue(any(t.sample.state == TrackObservationState.Observed for t in self.tracks(packet)))
+        infer.set_property("adaptive-enabled", True)
+        infer.set_property("manual-inference-n", 2)
+        self.push(pipeline)
+        self.assertFalse(infer.emit("set-detection-filter", "crop", str(script), '{"keep":false}'))
+        skipped = self.push(pipeline)
+        self.assertEqual(next(skipped.for_each(FrameIdentityT)).frameId, 5)
+        self.assertEqual(list(skipped.for_each(FilteredDetectionsT)), [])
+        # A skipped filter has no decision for this frame; the original upstream boxes remain usable.
+        self.assertTrue(any(t.sample.state == TrackObservationState.Observed for t in self.tracks(skipped)))
+        selected = self.push(pipeline)
+        self.assertEqual(next(selected.for_each(FrameIdentityT)).frameId, 6)
+        self.assertTrue(any(len(p.filteredObjectIds) for p in selected.for_each(FilteredDetectionsT)))
+        self.assertFalse(any(t.sample.state == TrackObservationState.Observed for t in self.tracks(selected)))
+        self.assertFalse(infer.emit("set-detection-filter", "crop", str(script), '{"keep":true}'))
         failing = Path(self.directory.name) / "failing_filter.py"
         failing.write_text(
             'def filter_candidates(candidates, context):\n    raise RuntimeError("combined filter failure")\n')
@@ -406,6 +473,7 @@ def process(env, tensors, context):
 
         self.assertEqual(observations(), [[1, True]])
         self.assertEqual(observations(), [[2, False]])
+
         infer.set_property("active", False)
         other.set_property("roi", ROI)
         self.assertEqual(observations(), [])
@@ -418,6 +486,14 @@ def process(env, tensors, context):
         infer.set_property("qos-enabled", False)
         self.assertEqual(observations(), [[1, True]])
         self.assertEqual(observations(), [[2, False]])
+
+        infer.set_property("adaptive-enabled", True)
+        infer.set_property("manual-inference-n", 3)
+        self.assertEqual(observations(), [[3, False]])
+        other.set_property("roi", ROI)
+        self.assertEqual(observations(), [])
+        self.assertEqual(observations(), [])
+        self.assertEqual(observations(), [[1, True]])
 
     def test_units_switch_preserves_equivalent_geometry_and_pixel_readback_across_ready(self):
         pipeline = self.pipeline(independent=True, roi=ROI)

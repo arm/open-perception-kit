@@ -171,7 +171,7 @@ the default reads back as `null`. A READY
 stop/start preserves the property but recreates execution state.
 
 The element snapshots ROI and input bindings once at each video-buffer boundary,
-before inactive, QoS and device-startup skips. Changes during inference apply only
+before inactive, cadence, QoS and device-startup skips. Changes during inference apply only
 to a later buffer. `InferenceController` selects that region for root inference;
 cascade box crops retain their existing projection/truncation and are then
 intersected with the integer ROI. Disjoint crops are skipped and retained crops
@@ -185,7 +185,7 @@ default-full↔explicit-full alone does not. Switching units without changing th
 resolved pixel rectangle under known caps does not invalidate state. A later caps
 change still invalidates the image basis. ONNX feedback reset stays pending per
 inference Op until that Op actually runs and resets successfully. Inactive,
-QoS/device skips and empty cascade crops do not consume it. Source stream changes
+cadence/QoS/device skips and empty cascade crops do not consume it. Source stream changes
 and changes to the negotiated video interpretation (including dimensions, pixel
 aspect ratio and colorimetry) also invalidate the image basis. Repeating equivalent
 video caps does not invalidate it. ROI and source-basis changes are latched separately;
@@ -348,6 +348,10 @@ on the downstream `opksink`. Configure the source capture rate through GStreamer
 caps. Set `target-fps` to the desired FPS at the raw `opksink` input, within any
 intervening frame rate cap. The default is 24 FPS. Adaptation skips only OpChain
 work and forwards every buffer with its `FrameResultsMeta`.
+Every forwarded frame still receives its ROI/source snapshot after pending
+invalidation. Skipped OpChains publish no new detection or filter decisions;
+downstream trackers continue advancing. Automatic timing includes snapshot
+publication on skipped frames, without acknowledging pending image-state resets.
 
 Automatic stride starts at `N=1`. Two consecutive one-second windows below
 `target-fps` increase N by one when inference occupied at least 80% of each
