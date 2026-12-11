@@ -374,6 +374,10 @@ class QosPipelineTest(unittest.TestCase):
         self.elements["infer"].set_property("qos-enabled", False)
         self.elements["infer"].set_property("qos-enabled", True)
 
+    def push_gap(self, pts: int) -> None:
+        source_pad = self.elements["source"].get_static_pad("src")
+        self.assertTrue(source_pad.push_event(self.Gst.Event.new_gap(pts, self.frame_duration)))
+
     def push_qos_event(
         self, lateness: int, timestamp: int, proportion: float = 0.75
     ) -> None:
@@ -490,6 +494,20 @@ class QosPipelineTest(unittest.TestCase):
         for offset in (2, 3):
             push_buffer(pts + offset * self.frame_duration)
         self.assertEqual(self.delay_op.completed_executions() - before, 3)
+
+    def test_gap_preserves_manual_inference_cadence(self) -> None:
+        self.start_pipeline()
+        self.establish_segment()
+        infer = self.elements["infer"]
+        infer.set_property("adaptive-enabled", True)
+        infer.set_property("manual-inference-n", 3)
+        before = self.delay_op.completed_executions()
+
+        for frame_index, count in ((1, 1), (2, 1), (4, 1), (5, 2)):
+            if frame_index == 4:
+                self.push_gap(3 * self.frame_duration)
+            self.flow_monitor.push_buffer(frame_index * self.frame_duration)
+            self.assertEqual(self.delay_op.completed_executions() - before, count)
 
     def observe_sink_windows(self) -> queue.Queue[tuple[int, int, int]]:
         samples: queue.Queue[tuple[int, int, int]] = queue.Queue()
@@ -617,9 +635,14 @@ class QosPipelineTest(unittest.TestCase):
         deadline = time.monotonic() + 6
         while infer.get_property("current-inference-n") == 1 and time.monotonic() < deadline:
             time.sleep(0.01)
-        self.assertGreater(infer.get_property("current-inference-n"), 1)
         self.delay_op.set_delay(0)
-        self.assertEqual(buffers.get(timeout=2), self.frame_duration)
+        for frame_index in (1, 2, 3):
+            self.assertEqual(buffers.get(timeout=2), frame_index * self.frame_duration)
+
+        learned_stride = infer.get_property("current-inference-n")
+        self.assertGreater(learned_stride, 1)
+        self.push_gap(4 * self.frame_duration)
+        self.assertEqual(infer.get_property("current-inference-n"), learned_stride)
 
     def test_enabling_opksink_uses_only_drain_native_qos(self) -> None:
         self.elements["output"].set_property("qos-enabled", True)
@@ -884,6 +907,19 @@ class QosPipelineTest(unittest.TestCase):
             "opkinfer processed a frame at the inclusive recovery boundary"
         )
         self.assertEqual(message.src.get_name(), "infer")
+
+    def test_gap_clears_pending_legacy_lateness_skip(self) -> None:
+        self.enable_controlled_inference_qos()
+        self.start_pipeline()
+        self.establish_segment()
+        event_timestamp = self.Gst.SECOND
+        self.push_qos_event(3 * self.frame_duration, event_timestamp)
+        before = self.delay_op.completed_executions()
+
+        self.push_gap(event_timestamp + self.frame_duration)
+        self.flow_monitor.push_buffer(event_timestamp + 2 * self.frame_duration)
+        self.assertEqual(self.delay_op.completed_executions() - before, 1)
+        self.assert_no_qos_message("Legacy lateness survived the GAP")
 
     def test_disabling_qos_clears_pending_state(self) -> None:
         self.enable_controlled_inference_qos()

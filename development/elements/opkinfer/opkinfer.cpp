@@ -333,15 +333,19 @@ static void gst_opkinfer_push_model_registration(GstOpkInfer *self) {
     gst_object_unref(sourcePad);
 }
 
-static void gst_opkinfer_reset_qos_unlocked(GstOpkInfer *self) {
+static void gst_opkinfer_reset_legacy_qos_unlocked(GstOpkInfer *self) {
     self->qosEarliestTime = GST_CLOCK_TIME_NONE;
     self->processingSkipFrames = 0;
     self->qosProportion = 1.0;
     self->qosTimestamp = GST_CLOCK_TIME_NONE;
     self->qosProcessed = 0;
     self->qosDropped = 0;
-    self->adaptive.reset(gst_util_get_timestamp());
     ++self->qosGeneration;
+}
+
+static void gst_opkinfer_reset_qos_unlocked(GstOpkInfer *self) {
+    gst_opkinfer_reset_legacy_qos_unlocked(self);
+    self->adaptive.reset(gst_util_get_timestamp());
 }
 
 static void gst_opkinfer_reset_qos(GstOpkInfer *self) {
@@ -697,9 +701,9 @@ static gboolean gst_opkinfer_src_event(GstBaseTransform *selfInParentType, GstEv
 }
 
 static gboolean gst_opkinfer_sink_event(GstBaseTransform *selfInParentType, GstEvent *event) {
+    auto *const self = GST_OPKINFER(selfInParentType);
     const auto eventType = GST_EVENT_TYPE(event);
     if (eventType == GST_EVENT_CUSTOM_DOWNSTREAM_OOB) {
-        auto *const self = GST_OPKINFER(selfInParentType);
         const auto *const structure = gst_event_get_structure(event);
         if (structure && gst_structure_has_name(structure, "opk-model-register")) {
             const auto *const element = gst_structure_get_string(structure, "element-name");
@@ -733,25 +737,30 @@ static gboolean gst_opkinfer_sink_event(GstBaseTransform *selfInParentType, GstE
     }
     switch (eventType) {
     case GST_EVENT_STREAM_START:
-        gst_opkinfer_reset_cadence(GST_OPKINFER(selfInParentType));
-        if (const auto members = gst_opkinfer_get_members(GST_OPKINFER(selfInParentType))) {
+        gst_opkinfer_reset_cadence(self);
+        if (const auto members = gst_opkinfer_get_members(self)) {
             members->resetAudio();
             members->inputIsLive.reset();
         }
-        if (gst_opkinfer_is_active(GST_OPKINFER(selfInParentType)))
-            gst_opkinfer_emit_result_requirements(GST_OPKINFER(selfInParentType));
+        if (gst_opkinfer_is_active(self))
+            gst_opkinfer_emit_result_requirements(self);
         break;
     case GST_EVENT_SEGMENT:
     case GST_EVENT_GAP:
     case GST_EVENT_FLUSH_START:
     case GST_EVENT_FLUSH_STOP:
-        // FLUSH_START can arrive concurrently with processing. Clear only on
+        // FLUSH_START can arrive concurrently with processing. Reset audio only on
         // serialized stream events or FLUSH_STOP, once processing has stopped.
         if (eventType != GST_EVENT_FLUSH_START) {
-            if (const auto members = gst_opkinfer_get_members(GST_OPKINFER(selfInParentType)))
+            if (const auto members = gst_opkinfer_get_members(self))
                 members->resetAudio();
         }
-        gst_opkinfer_reset_qos(GST_OPKINFER(selfInParentType));
+        GST_OBJECT_LOCK(self);
+        if (eventType == GST_EVENT_GAP)
+            gst_opkinfer_reset_legacy_qos_unlocked(self);
+        else
+            gst_opkinfer_reset_qos_unlocked(self);
+        GST_OBJECT_UNLOCK(self);
         break;
     default:
         break;
