@@ -93,6 +93,7 @@ class DelayOp final : public opk::op::Op,
             }
         }
         std::this_thread::sleep_for(std::chrono::milliseconds(delayMilliseconds_.load()));
+        ++completedExecutions_;
         return opk::op::OpSignal::Continue;
     }
 
@@ -108,6 +109,10 @@ class DelayOp final : public opk::op::Op,
 
     void setDelay(std::uint64_t milliseconds) {
         delayMilliseconds_.store(milliseconds);
+    }
+
+    std::uint64_t completedExecutions() const {
+        return completedExecutions_.load();
     }
 
     void blockNextProcess() {
@@ -136,6 +141,7 @@ class DelayOp final : public opk::op::Op,
     opk::InputReference required_;
     DelayOpHandle *handle_ = nullptr;
     std::atomic<std::uint64_t> delayMilliseconds_{50};
+    std::atomic<std::uint64_t> completedExecutions_{0};
     std::mutex gateMutex_;
     std::condition_variable gateCondition_;
     bool blockNextProcess_ = false;
@@ -177,6 +183,11 @@ extern "C" bool opk_test_qos_delay_set_milliseconds(void *handle, std::uint64_t 
         return false;
     instance->setDelay(milliseconds);
     return true;
+}
+
+extern "C" std::uint64_t opk_test_qos_delay_completed_executions(void *handle) {
+    const auto *const instance = getInstance(handle);
+    return instance ? instance->completedExecutions() : 0;
 }
 
 extern "C" bool opk_test_qos_delay_block_next_process(void *handle) {

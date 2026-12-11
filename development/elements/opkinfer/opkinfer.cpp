@@ -23,6 +23,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <cmath>
 #include <fmt/core.h>
 #include <memory>
 #include <nlohmann/json.hpp>
@@ -34,6 +35,7 @@
 #include "glib-object.h"
 #include "glib.h"
 
+#include "AdaptiveInference.h"
 #include "Log.h"
 #include "LogReplay.h"
 #include "opk/InputBindings.h"
@@ -141,6 +143,7 @@ struct _GstOpkInfer {
     guint64 qosDropped;
     guint64 qosGeneration;
     guint64 qosAcceptedEventsDebug;
+    opk::AdaptiveInference adaptive;
 
     // a safe place for c++ stuff
     std::shared_ptr<GstOpkInferMembers> runtimeMembers;
@@ -330,7 +333,7 @@ static void gst_opkinfer_push_model_registration(GstOpkInfer *self) {
     gst_object_unref(sourcePad);
 }
 
-static void gst_opkinfer_reset_qos_unlocked(GstOpkInfer *self) {
+static void gst_opkinfer_reset_legacy_qos_unlocked(GstOpkInfer *self) {
     self->qosEarliestTime = GST_CLOCK_TIME_NONE;
     self->processingSkipFrames = 0;
     self->qosProportion = 1.0;
@@ -340,10 +343,34 @@ static void gst_opkinfer_reset_qos_unlocked(GstOpkInfer *self) {
     ++self->qosGeneration;
 }
 
+static void gst_opkinfer_notify_stride_change(GstOpkInfer *self, const bool strideChanged) {
+    if (strideChanged)
+        g_object_notify(G_OBJECT(self), "current-inference-n");
+}
+
+static guint gst_opkinfer_current_stride_unlocked(const GstOpkInfer *self) {
+    return g_atomic_int_get(&self->isAudio) ? 1u : self->adaptive.currentN();
+}
+
+static bool gst_opkinfer_reset_qos_unlocked(GstOpkInfer *self) {
+    const guint previousN = gst_opkinfer_current_stride_unlocked(self);
+    gst_opkinfer_reset_legacy_qos_unlocked(self);
+    self->adaptive.reset(gst_util_get_timestamp());
+    return gst_opkinfer_current_stride_unlocked(self) != previousN;
+}
+
 static void gst_opkinfer_reset_qos(GstOpkInfer *self) {
     GST_OBJECT_LOCK(self);
-    gst_opkinfer_reset_qos_unlocked(self);
+    const bool strideChanged = gst_opkinfer_reset_qos_unlocked(self);
     GST_OBJECT_UNLOCK(self);
+    gst_opkinfer_notify_stride_change(self, strideChanged);
+}
+
+static void gst_opkinfer_reset_cadence(GstOpkInfer *self) {
+    GST_OBJECT_LOCK(self);
+    const bool strideChanged = self->adaptive.enabled && gst_opkinfer_reset_qos_unlocked(self);
+    GST_OBJECT_UNLOCK(self);
+    gst_opkinfer_notify_stride_change(self, strideChanged);
 }
 
 static bool gst_opkinfer_is_yuv_format(GstVideoFormat format) {
@@ -453,6 +480,10 @@ static gboolean gst_opkinfer_stop(GstBaseTransform *selfInParentType) {
 
 static GstStateChangeReturn gst_opkinfer_change_state(GstElement *selfInParentType,
                                                       GstStateChange transition) {
+    if (transition == GST_STATE_CHANGE_PLAYING_TO_PAUSED ||
+        transition == GST_STATE_CHANGE_PAUSED_TO_PLAYING)
+        gst_opkinfer_reset_cadence(GST_OPKINFER(selfInParentType));
+
     const auto result =
         GST_ELEMENT_CLASS(gst_opkinfer_parent_class)->change_state(selfInParentType, transition);
     if (result != GST_STATE_CHANGE_FAILURE && transition == GST_STATE_CHANGE_PAUSED_TO_PLAYING &&
@@ -488,12 +519,22 @@ static GstCaps *gst_opkinfer_transform_caps(GstBaseTransform *selfInParentType,
     return result;
 }
 
+static void gst_opkinfer_set_audio_mode(GstOpkInfer *self, const bool isAudio) {
+    GST_OBJECT_LOCK(self);
+    const guint previousN = gst_opkinfer_current_stride_unlocked(self);
+    g_atomic_int_set(&self->isAudio, isAudio);
+    if (self->adaptive.enabled)
+        gst_opkinfer_reset_qos_unlocked(self);
+    const bool strideChanged = gst_opkinfer_current_stride_unlocked(self) != previousN;
+    GST_OBJECT_UNLOCK(self);
+    gst_opkinfer_notify_stride_change(self, strideChanged);
+}
+
 static gboolean
 gst_opkinfer_set_caps(GstBaseTransform *selfInParentType, GstCaps *inCaps, GstCaps *outCaps) {
     auto *self = reinterpret_cast<GstOpkInfer *>(selfInParentType);
     (void)outCaps;
 
-    self->isAudio = FALSE;
     if (self->runtimeMembers)
         self->runtimeMembers->resetAudio();
     if (gst_structure_has_name(gst_caps_get_structure(inCaps, 0), "audio/x-raw")) {
@@ -518,7 +559,7 @@ gst_opkinfer_set_caps(GstBaseTransform *selfInParentType, GstCaps *inCaps, GstCa
         }
         self->runtimeMembers->audioWindowSamples = window;
         self->runtimeMembers->audioHopSamples = hopSamples;
-        self->isAudio = TRUE;
+        gst_opkinfer_set_audio_mode(self, true);
         return TRUE;
     }
 
@@ -545,12 +586,29 @@ gst_opkinfer_set_caps(GstBaseTransform *selfInParentType, GstCaps *inCaps, GstCa
         return FALSE;
     }
 
+    gst_opkinfer_set_audio_mode(self, false);
     return TRUE;
 }
 
 static GstClockTime gst_opkinfer_saturating_add(GstClockTime timestamp, GstClockTime duration) {
     return duration >= GST_CLOCK_TIME_NONE - timestamp ? GST_CLOCK_TIME_NONE - 1
                                                        : timestamp + duration;
+}
+
+static const char *
+gst_opkinfer_adjustment_reason(const opk::AdaptiveInference::Adjustment adjustment) {
+    using Adjustment = opk::AdaptiveInference::Adjustment;
+    switch (adjustment) {
+    case Adjustment::SustainedPressure:
+        return "two low FPS windows with sustained inference load";
+    case Adjustment::TrialStarted:
+        return "starting recovery trial after three qualifying windows";
+    case Adjustment::TrialBelowTarget:
+        return "rolling back recovery trial after two windows below target FPS";
+    case Adjustment::TrialInconclusive:
+        return "rolling back recovery trial after six inconclusive windows";
+    }
+    return "";
 }
 
 static gboolean gst_opkinfer_src_event(GstBaseTransform *selfInParentType, GstEvent *event) {
@@ -565,11 +623,45 @@ static gboolean gst_opkinfer_src_event(GstBaseTransform *selfInParentType, GstEv
             if (required && gst_opkinfer_provides_result(self, *required))
                 gst_opkinfer_activate_for_result_requirement(self);
         }
+
+        if (structure && gst_structure_has_name(structure, opk::video_input_fps::eventName)) {
+            GST_OBJECT_LOCK(self);
+            const bool consume =
+                self->active && self->adaptive.enabled && !g_atomic_int_get(&self->isAudio);
+            const auto sample = consume && self->adaptive.automatic()
+                                    ? opk::video_input_fps::readSample(structure)
+                                    : std::nullopt;
+            const guint previousN = gst_opkinfer_current_stride_unlocked(self);
+            const auto adjustment = consume && sample
+                                        ? self->adaptive.observe(*sample, gst_util_get_timestamp())
+                                        : std::nullopt;
+            const guint currentN = gst_opkinfer_current_stride_unlocked(self);
+            const bool frozen = self->adaptive.frozen();
+            if (adjustment)
+                ++self->qosGeneration;
+            GST_OBJECT_UNLOCK(self);
+            if (adjustment) {
+                opk::log::info("{}: adaptive inference N {} -> {} at {:.2f} sink-input FPS ({}{})",
+                               GST_ELEMENT_NAME(self),
+                               previousN,
+                               currentN,
+                               sample->fps(),
+                               gst_opkinfer_adjustment_reason(*adjustment),
+                               frozen ? ". Automatic cadence frozen after two failed trials" : "");
+                gst_opkinfer_notify_stride_change(self, previousN != currentN);
+            }
+            if (consume) {
+                gst_event_unref(event);
+                return TRUE;
+            }
+        }
     }
 
     if (eventType == GST_EVENT_QOS) {
         GST_OBJECT_LOCK(self);
-        const gboolean handleQos = self->qosEnabled && self->active;
+        const bool handleQos =
+            self->active &&
+            (self->qosEnabled || (self->adaptive.enabled && !g_atomic_int_get(&self->isAudio)));
         const guint64 qosGeneration = self->qosGeneration;
         GST_OBJECT_UNLOCK(self);
 
@@ -591,10 +683,12 @@ static gboolean gst_opkinfer_src_event(GstBaseTransform *selfInParentType, GstEv
         }
 
         GST_OBJECT_LOCK(self);
-        const gboolean publishQos =
-            self->qosEnabled && self->active && qosGeneration == self->qosGeneration;
+        const bool controlsCadence = self->adaptive.enabled && !g_atomic_int_get(&self->isAudio);
+        const bool publishQos = self->active && (self->qosEnabled || controlsCadence) &&
+                                qosGeneration == self->qosGeneration;
         if (publishQos) {
-            self->qosEarliestTime = qosEarliestTime;
+            if (!controlsCadence)
+                self->qosEarliestTime = qosEarliestTime;
             self->qosProportion = proportion;
             self->qosTimestamp = timestamp;
             ++self->qosAcceptedEventsDebug;
@@ -626,9 +720,9 @@ static gboolean gst_opkinfer_src_event(GstBaseTransform *selfInParentType, GstEv
 }
 
 static gboolean gst_opkinfer_sink_event(GstBaseTransform *selfInParentType, GstEvent *event) {
+    auto *const self = GST_OPKINFER(selfInParentType);
     const auto eventType = GST_EVENT_TYPE(event);
     if (eventType == GST_EVENT_CUSTOM_DOWNSTREAM_OOB) {
-        auto *const self = GST_OPKINFER(selfInParentType);
         const auto *const structure = gst_event_get_structure(event);
         if (structure && gst_structure_has_name(structure, "opk-model-register")) {
             const auto *const element = gst_structure_get_string(structure, "element-name");
@@ -662,24 +756,31 @@ static gboolean gst_opkinfer_sink_event(GstBaseTransform *selfInParentType, GstE
     }
     switch (eventType) {
     case GST_EVENT_STREAM_START:
-        if (const auto members = gst_opkinfer_get_members(GST_OPKINFER(selfInParentType))) {
+        gst_opkinfer_reset_cadence(self);
+        if (const auto members = gst_opkinfer_get_members(self)) {
             members->resetAudio();
             members->inputIsLive.reset();
         }
-        if (gst_opkinfer_is_active(GST_OPKINFER(selfInParentType)))
-            gst_opkinfer_emit_result_requirements(GST_OPKINFER(selfInParentType));
+        if (gst_opkinfer_is_active(self))
+            gst_opkinfer_emit_result_requirements(self);
         break;
     case GST_EVENT_SEGMENT:
     case GST_EVENT_GAP:
     case GST_EVENT_FLUSH_START:
     case GST_EVENT_FLUSH_STOP:
-        // FLUSH_START can arrive concurrently with processing. Clear only on
+        // FLUSH_START can arrive concurrently with processing. Reset audio only on
         // serialized stream events or FLUSH_STOP, once processing has stopped.
         if (eventType != GST_EVENT_FLUSH_START) {
-            if (const auto members = gst_opkinfer_get_members(GST_OPKINFER(selfInParentType)))
+            if (const auto members = gst_opkinfer_get_members(self))
                 members->resetAudio();
         }
-        gst_opkinfer_reset_qos(GST_OPKINFER(selfInParentType));
+        if (eventType == GST_EVENT_GAP) {
+            GST_OBJECT_LOCK(self);
+            gst_opkinfer_reset_legacy_qos_unlocked(self);
+            GST_OBJECT_UNLOCK(self);
+        } else {
+            gst_opkinfer_reset_qos(self);
+        }
         break;
     default:
         break;
@@ -688,8 +789,10 @@ static gboolean gst_opkinfer_sink_event(GstBaseTransform *selfInParentType, GstE
 }
 
 struct GstOpkInferFramePolicy {
-    gboolean qosEnabled;
-    gboolean skipInference;
+    bool active;
+    GstClockTime frameStartedAt;
+    bool legacyQos;
+    bool skipInference;
     gdouble qosProportion;
     GstClockTimeDiff qosJitter;
     GstClockTime qosTimestamp;
@@ -699,24 +802,28 @@ struct GstOpkInferFramePolicy {
 static GstOpkInferFramePolicy gst_opkinfer_get_frame_policy(GstOpkInfer *self,
                                                             GstClockTime runningTime) {
     GST_OBJECT_LOCK(self);
-    const gboolean qosEnabled = self->qosEnabled;
-    const gboolean qosSkip = GST_CLOCK_TIME_IS_VALID(runningTime) && qosEnabled &&
-                             GST_CLOCK_TIME_IS_VALID(self->qosEarliestTime) &&
-                             runningTime <= self->qosEarliestTime;
-    const gboolean processingSkip = qosEnabled && self->processingSkipFrames > 0;
+    const bool controlsCadence = self->adaptive.enabled;
+    const bool legacyQos = self->active && self->qosEnabled && !controlsCadence;
+    const bool qosSkip = legacyQos && GST_CLOCK_TIME_IS_VALID(runningTime) &&
+                         GST_CLOCK_TIME_IS_VALID(self->qosEarliestTime) &&
+                         runningTime <= self->qosEarliestTime;
+    const bool processingSkip = legacyQos && self->processingSkipFrames > 0;
     if (processingSkip)
         --self->processingSkipFrames;
     if (GST_CLOCK_TIME_IS_VALID(runningTime) && GST_CLOCK_TIME_IS_VALID(self->qosEarliestTime) &&
         runningTime > self->qosEarliestTime) {
         self->qosEarliestTime = GST_CLOCK_TIME_NONE;
     }
-    const GstOpkInferFramePolicy policy{qosEnabled,
-                                        qosSkip || processingSkip,
-                                        qosSkip ? self->qosProportion : 1.0,
-                                        qosSkip ? GST_CLOCK_DIFF(runningTime, self->qosEarliestTime)
-                                                : 0,
-                                        self->qosTimestamp,
-                                        self->qosGeneration};
+    const bool cadenceSkip = self->active && controlsCadence && self->adaptive.skipFrame();
+    const GstOpkInferFramePolicy policy{
+        self->active != FALSE,
+        self->active && self->adaptive.automatic() ? gst_util_get_timestamp() : GST_CLOCK_TIME_NONE,
+        legacyQos,
+        qosSkip || processingSkip || cadenceSkip,
+        qosSkip ? self->qosProportion : 1.0,
+        qosSkip ? GST_CLOCK_DIFF(runningTime, self->qosEarliestTime) : 0,
+        self->qosTimestamp,
+        self->qosGeneration};
     GST_OBJECT_UNLOCK(self);
     return policy;
 }
@@ -750,7 +857,7 @@ static GstFlowReturn gst_opkinfer_prepare_output_buffer(GstBaseTransform *const 
                                                         GstBuffer *const inputBuffer,
                                                         GstBuffer **const outputBuffer) {
     auto *const self = GST_OPKINFER(selfInParentType);
-    if (self->isAudio)
+    if (g_atomic_int_get(&self->isAudio))
         return GST_BASE_TRANSFORM_CLASS(gst_opkinfer_parent_class)
             ->prepare_output_buffer(selfInParentType, inputBuffer, outputBuffer);
     return gst::Tools::prepareVideoBuffer(
@@ -1064,6 +1171,13 @@ gst_opkinfer_consume_prompt(GstOpkInfer *const self,
 
 /// Apply video QoS policy, map the frame, and run inference when scheduled.
 static GstFlowReturn gst_opkinfer_process_video_buffer(GstOpkInfer *self, GstBuffer *buffer) {
+    const GstClockTime runningTime = GST_BUFFER_PTS_IS_VALID(buffer)
+                                         ? gst_segment_to_running_time(&self->parent.segment,
+                                                                       GST_FORMAT_TIME,
+                                                                       GST_BUFFER_PTS(buffer))
+                                         : GST_CLOCK_TIME_NONE;
+    const auto framePolicy = gst_opkinfer_get_frame_policy(self, runningTime);
+
     // Identity belongs to the buffer, even when inference is inactive or skipped.
     try {
         if (!opk::FrameResultsMeta::has(buffer) && !opk::FrameResultsMeta::add(buffer))
@@ -1101,20 +1215,19 @@ static GstFlowReturn gst_opkinfer_process_video_buffer(GstOpkInfer *self, GstBuf
     if (consumed != GST_FLOW_OK) {
         return consumed;
     }
-    if (!gst_opkinfer_is_active(self))
+    if (!framePolicy.active)
         return GST_FLOW_OK;
 
-    const GstClockTime runningTime = GST_BUFFER_PTS_IS_VALID(buffer)
-                                         ? gst_segment_to_running_time(&self->parent.segment,
-                                                                       GST_FORMAT_TIME,
-                                                                       GST_BUFFER_PTS(buffer))
-                                         : GST_CLOCK_TIME_NONE;
-
-    const auto framePolicy = gst_opkinfer_get_frame_policy(self, runningTime);
-
+    const bool measure = GST_CLOCK_TIME_IS_VALID(framePolicy.frameStartedAt);
     if (framePolicy.skipInference) {
         GST_OBJECT_LOCK(self);
         if (framePolicy.qosGeneration != self->qosGeneration) {
+            GST_OBJECT_UNLOCK(self);
+            return GST_FLOW_OK;
+        }
+        if (!framePolicy.legacyQos) {
+            if (measure)
+                self->adaptive.finishFrame(framePolicy.frameStartedAt, gst_util_get_timestamp());
             GST_OBJECT_UNLOCK(self);
             return GST_FLOW_OK;
         }
@@ -1142,27 +1255,43 @@ static GstFlowReturn gst_opkinfer_process_video_buffer(GstOpkInfer *self, GstBuf
         return GST_FLOW_OK;
 
     const GstClockTime processingStartedAt =
-        framePolicy.qosEnabled ? gst_util_get_timestamp() : GST_CLOCK_TIME_NONE;
+        framePolicy.legacyQos ? gst_util_get_timestamp() : GST_CLOCK_TIME_NONE;
+
+    bool startedInferenceTimer = false;
+    if (measure) {
+        GST_OBJECT_LOCK(self);
+        startedInferenceTimer = framePolicy.qosGeneration == self->qosGeneration;
+        if (startedInferenceTimer)
+            self->adaptive.beginInference(gst_util_get_timestamp());
+        GST_OBJECT_UNLOCK(self);
+    }
+
+    const auto cancelInferenceTiming = [self, startedInferenceTimer] {
+        if (startedInferenceTimer) {
+            GST_OBJECT_LOCK(self);
+            self->adaptive.cancelInference();
+            GST_OBJECT_UNLOCK(self);
+        }
+    };
 
     // Retain after attaching FrameResultsMeta: the extra reference prevents adding metadata.
-    auto sharedMediaFrame{gst_opkinfer_retain_video_frame(self, buffer)};
+    const auto sharedMediaFrame = gst_opkinfer_retain_video_frame(self, buffer);
     if (!sharedMediaFrame) {
+        cancelInferenceTiming();
         return GST_FLOW_ERROR;
     }
 
-    // Keep the frame and its metadata alive throughout the op-chain execution.
     std::string opChainError;
-    auto mutationResult = opk::FrameResultsMeta::mutate<GstFlowReturn>(
-        buffer, [self, sharedMediaFrame, prompt, &opChainError](auto &frameResults) {
+    const auto mutationResult = opk::FrameResultsMeta::mutate<GstFlowReturn>(
+        buffer, [self, &sharedMediaFrame, &prompt, &opChainError](auto &frameResults) {
             return gst_opkinfer_process_video_frame(
                 self, sharedMediaFrame, prompt, frameResults, opChainError);
         });
 
-    // Collapse op-chain failures and metadata mutation failures into a GStreamer
-    // element error so the pipeline fails consistently.
     if ((std::holds_alternative<GstFlowReturn>(mutationResult) &&
          std::get<GstFlowReturn>(mutationResult) != GST_FLOW_OK) ||
         std::holds_alternative<opk::MetaError>(mutationResult)) {
+        cancelInferenceTiming();
         GST_ELEMENT_ERROR(self,
                           RESOURCE,
                           FAILED,
@@ -1171,23 +1300,32 @@ static GstFlowReturn gst_opkinfer_process_video_buffer(GstOpkInfer *self, GstBuf
                                ? "Failed to update FrameResults metadata."
                                : opChainError.c_str()),
                           ("%s", self->opChainPath));
-
         return GST_FLOW_ERROR;
     }
 
-    const GstClockTime processingLatency =
-        framePolicy.qosEnabled ? gst_util_get_timestamp() - processingStartedAt : 0;
-    GstClockTime frameDuration = GST_BUFFER_DURATION(buffer);
-    if (GST_VIDEO_INFO_FPS_N(&self->videoInfo) > 0 && GST_VIDEO_INFO_FPS_D(&self->videoInfo) > 0) {
-        frameDuration = gst_util_uint64_scale(GST_SECOND,
-                                              GST_VIDEO_INFO_FPS_D(&self->videoInfo),
-                                              GST_VIDEO_INFO_FPS_N(&self->videoInfo));
-    }
+    if (!startedInferenceTimer && !framePolicy.legacyQos)
+        return GST_FLOW_OK;
+
+    const auto finishedAt = gst_util_get_timestamp();
     GST_OBJECT_LOCK(self);
-    const gboolean publishProcessing = framePolicy.qosEnabled && self->qosEnabled && self->active &&
-                                       framePolicy.qosGeneration == self->qosGeneration;
-    if (publishProcessing) {
+    if (framePolicy.qosGeneration != self->qosGeneration) {
+        if (startedInferenceTimer)
+            self->adaptive.finishInference(finishedAt);
+        GST_OBJECT_UNLOCK(self);
+        return GST_FLOW_OK;
+    }
+    if (startedInferenceTimer)
+        self->adaptive.finishFrame(framePolicy.frameStartedAt, finishedAt);
+    if (framePolicy.legacyQos) {
         ++self->qosProcessed;
+        const auto processingLatency = finishedAt - processingStartedAt;
+        GstClockTime frameDuration = GST_BUFFER_DURATION(buffer);
+        if (GST_VIDEO_INFO_FPS_N(&self->videoInfo) > 0 &&
+            GST_VIDEO_INFO_FPS_D(&self->videoInfo) > 0) {
+            frameDuration = gst_util_uint64_scale(GST_SECOND,
+                                                  GST_VIDEO_INFO_FPS_D(&self->videoInfo),
+                                                  GST_VIDEO_INFO_FPS_N(&self->videoInfo));
+        }
         if (GST_CLOCK_TIME_IS_VALID(frameDuration) && frameDuration > 0 &&
             processingLatency > frameDuration) {
             // Integer division already rounds down for nonmultiples. Subtracting one nanosecond
@@ -1205,7 +1343,7 @@ static GstFlowReturn gst_opkinfer_transform_ip(GstBaseTransform *selfInParentTyp
     auto *self = GST_OPKINFER(selfInParentType);
     const opk::log::ScopedStageLog stageLog(self->runtimeMembers ? self->runtimeMembers->logStage
                                                                  : nullptr);
-    if (self->isAudio)
+    if (g_atomic_int_get(&self->isAudio))
         return gst_opkinfer_process_audio_buffer(self, buffer);
     return gst_opkinfer_process_video_buffer(self, buffer);
 }
@@ -1227,6 +1365,11 @@ enum class PropertyId : guint {
     InputBindings,
     PromptGeneration,
     MembersSupportingDetectionFilter,
+    AdaptiveEnabled,
+    TargetFps,
+    MaxInferenceN,
+    ManualInferenceN,
+    CurrentInferenceN,
 };
 
 } // namespace
@@ -1289,13 +1432,14 @@ static void gst_opkinfer_set_property(GObject *selfInParentType,
         activeChanged = self->active != active;
         emitContentRequirements = !self->active && active;
         self->active = active;
-        if (!self->active)
-            gst_opkinfer_reset_qos_unlocked(self);
+        const bool resetQos = !active || (activeChanged && self->adaptive.enabled);
+        const bool strideChanged = resetQos && gst_opkinfer_reset_qos_unlocked(self);
         GST_OBJECT_UNLOCK(self);
         if (activeChanged)
             gst_opkinfer_push_model_registration(self);
         if (emitContentRequirements)
             gst_opkinfer_emit_result_requirements(self);
+        gst_opkinfer_notify_stride_change(self, strideChanged);
         break;
     }
     case PropertyId::InferId:
@@ -1312,10 +1456,51 @@ static void gst_opkinfer_set_property(GObject *selfInParentType,
     case PropertyId::QosEnabled:
         GST_OBJECT_LOCK(self);
         self->qosEnabled = g_value_get_boolean(value);
-        if (!self->qosEnabled)
+        if (!self->qosEnabled && !self->adaptive.enabled)
             gst_opkinfer_reset_qos_unlocked(self);
         GST_OBJECT_UNLOCK(self);
         break;
+    case PropertyId::AdaptiveEnabled: {
+        const bool enabled = g_value_get_boolean(value);
+        GST_OBJECT_LOCK(self);
+        const guint previousN = gst_opkinfer_current_stride_unlocked(self);
+        if (self->adaptive.enabled != enabled) {
+            self->adaptive.enabled = enabled;
+            gst_opkinfer_reset_qos_unlocked(self);
+        }
+        const bool strideChanged = gst_opkinfer_current_stride_unlocked(self) != previousN;
+        GST_OBJECT_UNLOCK(self);
+        gst_opkinfer_notify_stride_change(self, strideChanged);
+        break;
+    }
+    case PropertyId::TargetFps: {
+        const auto fps = g_value_get_double(value);
+        if (!std::isfinite(fps) || fps <= 0.0) {
+            GST_WARNING_OBJECT(self, "target-fps must be finite and positive");
+            break;
+        }
+        GST_OBJECT_LOCK(self);
+        self->adaptive.targetFps = fps;
+        GST_OBJECT_UNLOCK(self);
+        break;
+    }
+    case PropertyId::MaxInferenceN:
+        GST_OBJECT_LOCK(self);
+        self->adaptive.maxN = g_value_get_uint(value);
+        GST_OBJECT_UNLOCK(self);
+        break;
+    case PropertyId::ManualInferenceN: {
+        const auto manualN = g_value_get_uint(value);
+        GST_OBJECT_LOCK(self);
+        const guint previousN = gst_opkinfer_current_stride_unlocked(self);
+        if (self->adaptive.enabled && (self->adaptive.manualN != manualN || manualN == 0))
+            gst_opkinfer_reset_qos_unlocked(self);
+        self->adaptive.manualN = manualN;
+        const bool strideChanged = gst_opkinfer_current_stride_unlocked(self) != previousN;
+        GST_OBJECT_UNLOCK(self);
+        gst_opkinfer_notify_stride_change(self, strideChanged);
+        break;
+    }
     default:
         G_OBJECT_WARN_INVALID_PROPERTY_ID(selfInParentType, propertyId, propertySpec);
     }
@@ -1392,6 +1577,31 @@ static void gst_opkinfer_get_property(GObject *selfInParentType,
         g_value_set_uint64(value, self->qosAcceptedEventsDebug);
         GST_OBJECT_UNLOCK(self);
         break;
+    case PropertyId::AdaptiveEnabled:
+        GST_OBJECT_LOCK(self);
+        g_value_set_boolean(value, self->adaptive.enabled);
+        GST_OBJECT_UNLOCK(self);
+        break;
+    case PropertyId::TargetFps:
+        GST_OBJECT_LOCK(self);
+        g_value_set_double(value, self->adaptive.targetFps);
+        GST_OBJECT_UNLOCK(self);
+        break;
+    case PropertyId::MaxInferenceN:
+        GST_OBJECT_LOCK(self);
+        g_value_set_uint(value, self->adaptive.maxN);
+        GST_OBJECT_UNLOCK(self);
+        break;
+    case PropertyId::ManualInferenceN:
+        GST_OBJECT_LOCK(self);
+        g_value_set_uint(value, self->adaptive.manualN);
+        GST_OBJECT_UNLOCK(self);
+        break;
+    case PropertyId::CurrentInferenceN:
+        GST_OBJECT_LOCK(self);
+        g_value_set_uint(value, gst_opkinfer_current_stride_unlocked(self));
+        GST_OBJECT_UNLOCK(self);
+        break;
     default:
         G_OBJECT_WARN_INVALID_PROPERTY_ID(selfInParentType, propertyId, propertySpec);
     }
@@ -1400,6 +1610,7 @@ static void gst_opkinfer_get_property(GObject *selfInParentType,
 static void gst_opkinfer_finalize(GObject *selfInParentType) {
     auto *self = reinterpret_cast<GstOpkInfer *>(selfInParentType);
 
+    std::destroy_at(&self->adaptive);
     std::destroy_at(&self->runtimeMembers);
     std::destroy_at(&self->inputBindings);
     g_clear_pointer(&self->opChainPath, g_free);
@@ -1551,6 +1762,63 @@ static void gst_opkinfer_class_init(GstOpkInferClass *inferClass) {
                             0,
                             (GParamFlags)(G_PARAM_READABLE | G_PARAM_STATIC_STRINGS)));
 
+    constexpr auto startupFlags = static_cast<GParamFlags>(
+        G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS | GST_PARAM_MUTABLE_READY);
+    g_object_class_install_property(
+        objectClass,
+        static_cast<guint>(PropertyId::AdaptiveEnabled),
+        g_param_spec_boolean("adaptive-enabled",
+                             "Adaptive video inference",
+                             "Adjust inference cadence to sustain target-fps at the video sink"
+                             ". Changeable while playing",
+                             FALSE,
+                             static_cast<GParamFlags>(G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS |
+                                                      GST_PARAM_MUTABLE_PLAYING)));
+    g_object_class_install_property(
+        objectClass,
+        static_cast<guint>(PropertyId::TargetFps),
+        g_param_spec_double("target-fps",
+                            "Target video FPS",
+                            "Positive throughput goal at the opksink input. Set in NULL or READY",
+                            0.0,
+                            G_MAXDOUBLE,
+                            opk::AdaptiveInference::defaultTargetFps,
+                            startupFlags));
+    g_object_class_install_property(
+        objectClass,
+        static_cast<guint>(PropertyId::MaxInferenceN),
+        g_param_spec_uint("max-inference-n",
+                          "Maximum automatic inference interval",
+                          "Largest every-Nth-frame interval selected in adaptive mode"
+                          ". Set in NULL or READY",
+                          1,
+                          G_MAXUINT,
+                          opk::AdaptiveInference::defaultMaxN,
+                          startupFlags));
+    g_object_class_install_property(
+        objectClass,
+        static_cast<guint>(PropertyId::ManualInferenceN),
+        g_param_spec_uint(
+            "manual-inference-n",
+            "Manual inference interval",
+            "Run on every Nth input frame in adaptive mode (0 restarts automatic cadence)"
+            ". Changeable while playing",
+            0,
+            G_MAXUINT,
+            0,
+            static_cast<GParamFlags>(G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS |
+                                     GST_PARAM_MUTABLE_PLAYING)));
+    g_object_class_install_property(
+        objectClass,
+        static_cast<guint>(PropertyId::CurrentInferenceN),
+        g_param_spec_uint("current-inference-n",
+                          "Current inference interval",
+                          "Effective video inference stride, or 1 for audio or disabled adaptation",
+                          1,
+                          G_MAXUINT,
+                          1,
+                          static_cast<GParamFlags>(G_PARAM_READABLE | G_PARAM_STATIC_STRINGS)));
+
 #if G_BYTE_ORDER == G_LITTLE_ENDIAN
 #define OPKINFER_AUDIO_FORMATS "{U8,S16LE,S24LE,S32LE,F32LE}"
 #else
@@ -1623,6 +1891,7 @@ static void gst_opkinfer_init(GstOpkInfer *self) {
     self->copyInput = false;
     std::construct_at(&self->runtimeMembers);
     std::construct_at(&self->inputBindings);
+    std::construct_at(&self->adaptive);
     self->inferId = nullptr;
     self->qosEnabled = false;
     self->qosAcceptedEventsDebug = 0;
@@ -1636,7 +1905,7 @@ static void gst_opkinfer_init(GstOpkInfer *self) {
 
     gst_video_info_init(&self->videoInfo);
     gst_audio_info_init(&self->audioInfo);
-    self->isAudio = FALSE;
+    g_atomic_int_set(&self->isAudio, FALSE);
     self->audioHopSamples = 0;
 
     gst_base_transform_set_in_place(GST_BASE_TRANSFORM(self), TRUE);

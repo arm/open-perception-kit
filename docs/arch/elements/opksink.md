@@ -58,6 +58,28 @@ by default. When enabled, the drain `fakesink` uses its normal clocked QoS behav
 to provide feedback without a WebRTC client. Set `qos-enabled=true` on the active
 `opkinfer` to enable its experimental inference-skipping policy.
 
+The same sink setting enables throughput sampling for [adaptive inference](opkinfer.md#adaptive-video-inference).
+While the sink is PLAYING with QoS enabled, a dedicated thread publishes completed
+one-second windows on the monotonic clock. `opksink` counts raw video buffers and
+buffer-list entries before conversion, queueing, or encoding. A buffer observed at
+a window boundary belongs to the new window. The thread sends counts and window
+timestamps upstream, including zero counts before the first buffer and during
+inference stalls. Samples that reach two seconds of age after the window ends are
+discarded.
+
+Stream start, caps, and segment changes discard pending counts and start a fresh
+window. Publication is suspended during a flush, while paused, and while QoS is
+disabled. Video EOS also stops sampling and discards pending windows. Sampling
+can resume on the next video stream-start or when a flush ends after a seek.
+Resuming starts a fresh one-second window.
+
+Setting `qos-enabled=false` on `opksink` stops new FPS windows and discards
+pending samples. An `opk-video-input-fps` event already selected for upstream
+dispatch can still reach `opkinfer` and change `current-inference-n` after the
+sink setter returns. To stop automatic cadence adjustments immediately, set
+`adaptive-enabled=false` on `opkinfer` before disabling sink QoS. Disabling
+adaptation sets `current-inference-n` to 1.
+
 The audio path always has a silence source available. If the `audiosink` request
 pad is used, an input selector switches from silence to real audio. A drain branch
 serves the same non-blocking role as the video path.
@@ -308,7 +330,7 @@ writes to those states. Read-only entries cannot be set.
 | `static-files` | Static content directory served over HTTP. | Resolved path; see below | Directory path; e.g. `development/web/content`. | NULL |
 | `webrtc-stun-server` | STUN URI passed to new WebRTC sessions. | Resolved URI; see below | URI; e.g. `stun://stun.example.com:3478`. | NULL |
 | `webrtc-turn-server` | TURN URI advertised to browsers. | Resolved URI or empty; see below | URI; e.g. `turn://user:password@turn.example.com:3478`. | NULL |
-| `qos-enabled` | Enable experimental QoS feedback from the video drain. | `false` | `true`, `false` | Live |
+| `qos-enabled` | Enable drain lateness feedback and raw video input throughput samples. | `false` | `true`, `false` | Live |
 
 An unset `static-files` property resolves to
 `<plugin-directory>/../../web/content` for development and archive layouts, or

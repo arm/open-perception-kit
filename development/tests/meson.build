@@ -651,26 +651,38 @@ test(
   ],
   depends : [gstopkinfer, qos_delay_op, stdops, opkinferpre],
 )
+adaptive_inference_tests = executable(
+  'adaptive_inference_tests',
+  'adaptive_inference_test.cpp',
+  include_directories : [common_include],
+  dependencies : [gtest_main_dep, gtest_dep, gst_dep],
+)
+test('adaptive_inference_tests', adaptive_inference_tests)
+qos_pipeline_dependencies = [
+  qos_delay_op,
+  gstopkinfer,
+  gstopktracker,
+  gstopkperformance,
+  gstopkosd,
+  opkinferpre,
+]
+qos_pipeline_arguments = [files('qos_pipeline_test.py')]
+foreach plugin : qos_pipeline_dependencies
+  qos_pipeline_arguments += [plugin.full_path()]
+endforeach
 test(
   'qos_pipeline_tests',
   gst_python,
-  args : [
-    files('qos_pipeline_test.py'),
-    qos_delay_op.full_path(),
-    gstopkinfer.full_path(),
-    gstopktracker.full_path(),
-    gstopkperformance.full_path(),
-    gstopkosd.full_path(),
-    opkinferpre.full_path(),
-  ],
-  depends : [
-    gstopkinfer,
-    qos_delay_op,
-    gstopktracker,
-    gstopkperformance,
-    gstopkosd,
-    opkinferpre,
-  ],
+  args : qos_pipeline_arguments,
+  depends : qos_pipeline_dependencies,
+  timeout : 45,
+)
+benchmark(
+  'adaptive_inference_comparison',
+  gst_python,
+  args : qos_pipeline_arguments + ['--compare'],
+  depends : qos_pipeline_dependencies,
+  timeout : 120,
 )
 test(
   'element_properties_tests',
