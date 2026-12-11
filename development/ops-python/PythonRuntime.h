@@ -59,6 +59,19 @@ class PyObjectPtr {
     PyObject *object;
 };
 
+/// Makes OPK dependencies importable during bootstrap without replacing the host's sys.path.
+class RuntimeImportPaths {
+  public:
+    explicit RuntimeImportPaths(const std::vector<std::filesystem::path> &directories);
+    ~RuntimeImportPaths();
+    RuntimeImportPaths(const RuntimeImportPaths &) = delete;
+    RuntimeImportPaths &operator=(const RuntimeImportPaths &) = delete;
+
+  private:
+    PyObjectPtr m_searchPath;
+    PyObjectPtr m_inserted;
+};
+
 class PythonPathTemplate {
   public:
     PythonPathTemplate() = default;

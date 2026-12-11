@@ -206,13 +206,8 @@ PyObject* list_known_payloads(container::envelope& envelope, PyTypeObject& type)
         return nullptr;
     }}
 
-    const auto count = envelope.count<T>();
-    for (std::size_t index = 0; index < count; ++index) {{
-        auto ref = envelope.get<T>(index);
-        if (!ref) {{
-            continue;
-        }}
-        PyObject* item = proxy_from_payload_ref<T>(std::move(*ref), type);
+    for (auto& ref : envelope.payload_refs<T>()) {{
+        PyObject* item = proxy_from_payload_ref<T>(std::move(ref), type);
         if (item == nullptr) {{
             Py_DECREF(result);
             return nullptr;

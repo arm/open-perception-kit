@@ -246,6 +246,7 @@ if python_ops_enabled
     'PYTHONPATH',
     meson.project_source_root() / '../generated/open_perception_kit/python/src',
   )
+  python_script_pipeline_test_env.prepend('PYTHONPATH', meson.project_source_root() / 'ops-python')
   test(
     'image_geometry_pipeline_tests',
     test_python,
@@ -813,7 +814,7 @@ test(
   timeout : 90,
 )
 test('gst_video_buffer_tests', gst_video_buffer_tests)
-foreach endpoint : ['control', 'webrtc', 'runtime-logs', 'runtime-logs-empty']
+foreach endpoint : ['control', 'webrtc', 'runtime-logs', 'runtime-logs-empty', 'filter-targets']
   test(
     'opksink_websocket_json_' + endpoint,
     gst_python,
@@ -823,7 +824,7 @@ foreach endpoint : ['control', 'webrtc', 'runtime-logs', 'runtime-logs-empty']
       endpoint,
       gstopkinfer.full_path(),
       qos_delay_op.full_path(),
-    ],
+    ] + (endpoint == 'filter-targets' ? [gstopktracker] : []),
     depends : [opkinferpre, gstopkinfer, qos_delay_op],
     is_parallel : false,
     timeout : 20,

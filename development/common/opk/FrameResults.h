@@ -25,6 +25,7 @@
 #include <cstdint>
 #include <memory>
 #include <optional>
+#include <set>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -102,6 +103,14 @@ std::optional<std::array<double, 4>> projectBitmap(const metadata::BitmapDataT &
 // Display-only rows; numeric consumers read PerformanceMeasurements directly.
 std::vector<std::pair<std::string, std::string>>
 formatPerformanceRows(const metadata::PerformanceMeasurementsT &measurements);
+
+/// Accumulates nonzero IDs across one producer's box layers and warns once per duplicate.
+void collectDuplicateBoxObjectIds(const metadata::BoxDetectionsT &boxes,
+                                  std::set<uint64_t> &seenObjectIds,
+                                  std::set<uint64_t> &duplicateObjectIds);
+/// Returns repeated nonzero object IDs in this producer's box detections and warns once per ID.
+std::set<uint64_t> findDuplicateObjectIdsFromProducer(const FrameResults &results,
+                                                      const std::string &producerId);
 
 template <typename Fn>
 void forEachBoxDetectionFromProducer(const FrameResults &frameResults,

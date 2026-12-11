@@ -20,7 +20,7 @@ import {enableAudioButton} from "./audio.js"
 import {enableMicrophoneButton} from "./microphone.js"
 import {modelsManager} from "./models.js"
 
-import {parseControlMessage, sendConnected} from './control-messages.js';
+import {encodeControlText, parseControlMessage, sendConnected} from './control-messages.js';
 
 const CTRL_PROTO = location.protocol === 'https:' ? 'wss' : 'ws';
 const CTRL_HOST = location.hostname;
@@ -59,6 +59,10 @@ function connectCtrl(manual = false) {
             return;
         }
         const {data} = message;
+        if (message.kind === 'filter') {
+            window.dispatchEvent(new CustomEvent('detection-filter-reply', {detail: data}));
+            return;
+        }
         if (message.kind === 'prompt') {
             modelsManager.promptPanels?.receive(data);
             return;
@@ -82,7 +86,7 @@ function connectCtrl(manual = false) {
                 modelsManager.promptPanels?.inventory(data.prompt_targets, data.model_editor?.configurationId);
             }
             window.dispatchEvent(new CustomEvent('models-change', {detail: data.models}));
-            modelsManager.render(data.models, data.model_editor, data.pipeline_state);
+            modelsManager.render(data.models, data.model_editor, data.pipeline_state, data.inputFilterTargets);
         }
     };
 
@@ -102,7 +106,7 @@ function connectCtrl(manual = false) {
 }
 
 export function ctrlSend(obj) {
-    const payload = JSON.stringify(obj);
+    const payload = encodeControlText(obj);
 
     if (ctrl && ctrl.readyState === WebSocket.OPEN) {
         ctrl.send(payload);

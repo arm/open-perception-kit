@@ -54,15 +54,16 @@ class FaceGazePipeline(unittest.TestCase):
             self.assertLess(time.monotonic(), deadline, "opkcomm output timed out")
             time.sleep(0.01)
 
-    def assert_linked_gaze(self, envelope):
+    def assert_linked_gaze(self, envelope, *, highest_confidence_only=False):
         boxes = [box for layer in envelope.for_each(BoxDetectionsT) for box in layer.detections]
         gazes = [gaze for layer in envelope.for_each(GazeMeasurementsT) for gaze in layer.measurements]
         self.assertGreater(len(boxes), 0, "test image must contain detectable faces")
-        self.assertEqual(len(gazes), len(boxes))
         face_ids = {box.object.id for box in boxes}
         self.assertEqual(len(face_ids), len(boxes))
         self.assertNotIn(0, face_ids)
-        self.assertEqual({gaze.subjectId for gaze in gazes}, face_ids)
+        expected_ids = {max(boxes, key=lambda box: box.confidence).object.id} if highest_confidence_only else face_ids
+        self.assertEqual(len(gazes), len(expected_ids))
+        self.assertEqual({gaze.subjectId for gaze in gazes}, expected_ids)
         for box in boxes:
             self.assertIsNotNone(box.box.space)
             self.assertNotEqual(box.box.space.frameId, 0)
@@ -99,14 +100,15 @@ class FaceGazePipeline(unittest.TestCase):
 
     def test_original_models_produce_faces_and_linked_gaze(self):
         gst, root, image = self.gst, self.root, self.image
-        for width in (1080, 1920):
-            for backbone in (34, 50):
-                name = f"retinaface-{width}x1080-gaze-resnet{backbone}"
-                chain = root / "config/opchains" / name / "opchain.json"
-                with self.subTest(pipeline=name):
-                    envelope = self.run_pipeline(gst, chain, f'filesrc location="{image}" ! decodebin')
-                    boxes, gazes = self.assert_linked_gaze(envelope)
-                    print(f"{name}: {len(boxes)} faces, {len(gazes)} linked gaze results", flush=True)
+        presets = [f"retinaface-{width}x1080-gaze-resnet{backbone}"
+                   for width in (1080, 1920) for backbone in (34, 50)]
+        for name in [*presets, "filter-demo"]:
+            chain = root / "config/opchains" / name / "opchain.json"
+            with self.subTest(pipeline=name):
+                envelope = self.run_pipeline(gst, chain, f'filesrc location="{image}" ! decodebin')
+                boxes, gazes = self.assert_linked_gaze(
+                    envelope, highest_confidence_only=name == "filter-demo")
+                print(f"{name}: {len(boxes)} faces, {len(gazes)} linked gaze results", flush=True)
         chain = root / "config/opchains/retinaface-1080x1080-gaze-resnet34/opchain.json"
         envelope = self.run_pipeline(
             gst, chain, "videotestsrc num-buffers=1 pattern=black ! video/x-raw,width=640,height=480")

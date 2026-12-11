@@ -16,6 +16,7 @@
  */
 
 import {Envelope, ProducerIdentityStatus} from '../../../generated/open_perception_kit/ts/dist/open_perception_kit/index.js';
+import {FilteredDetectionsT} from '../../../generated/open_perception_kit/ts/dist/open_perception_kit/fb/open-perception-kit/metadata/filtered-detections.js';
 import {BoxDetectionsT} from '../../../generated/open_perception_kit/ts/dist/open_perception_kit/fb/open-perception-kit/metadata/box-detections.js';
 import {ByteBuffer} from 'flatbuffers';
 import {WireEnvelope} from '../../../generated/open_perception_kit/ts/dist/open_perception_kit/fb/open-perception-kit/internalfb/wire-envelope.js';
@@ -229,6 +230,7 @@ export function decodeFrameResultsMessage(message) {
     const frameCounter = frameId === null ? message.frame_counter : Number(frameId);
     const layers = [];
     const performance = [];
+    const exclusions = Array.from(envelope.for_each(FilteredDetectionsT));
 
     addPayloadLayers(envelope, AudioWindowsT, 'AudioWindows', payload => payload.windows.map(item => ({
         type: 'AudioWindow', data: {...objectData(item.object),
@@ -385,8 +387,10 @@ export function decodeFrameResultsMessage(message) {
             if (item.type === 'AudioWindow') item.data.ambiguousSubject = true;
     }
     for (const output of layers) for (const item of output.detections) {
-        if (item.type !== 'Classification' || item.data.subjectUuid == null) continue;
-        const candidates = subjects.get(item.data.subjectUuid) || [];
+        if (!['Classification', 'PersonClassification'].includes(item.type) || item.data.subjectUuid == null) continue;
+        let candidates = subjects.get(item.data.subjectUuid) || [];
+        if (item.type === 'PersonClassification')
+            candidates = candidates.filter(candidate => candidate.type === 'Rect' || candidate.type === 'VideoFrame');
         const subject = candidates.length === 1 ? candidates[0] : null;
         const valid = subject?.type === 'AudioWindow' ? validAudioWindow(subject.data)
             : subject?.type === 'VideoFrame' ? subject.data.originalWidth > 0 && subject.data.originalHeight > 0
@@ -395,7 +399,13 @@ export function decodeFrameResultsMessage(message) {
     }
     return {
         frame_counter: Number.isSafeInteger(frameCounter) ? frameCounter : undefined,
-        frame_results: {frame_id: frameId, layers, performance,
-            unsupportedPayloadCount: envelope.size() - layers.length - identityCount},
+        frame_results: {
+            frame_id: frameId, layers, performance,
+            exclusions: exclusions.map(record => ({
+                source: text(record.sourceProducer), payloadType: text(record.sourcePayloadType),
+                ids: record.filteredObjectIds.map(identifier),
+            })),
+            unsupportedPayloadCount: envelope.size() - layers.length - identityCount - exclusions.length,
+        },
     };
 }

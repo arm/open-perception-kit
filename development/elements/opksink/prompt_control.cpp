@@ -275,7 +275,7 @@ void PromptControl::start() {
         G_CALLBACK(PromptControl::busMessage),
         weak,
         [](gpointer data, GClosure *) { delete static_cast<std::weak_ptr<PromptControl> *>(data); },
-        G_CONNECT_DEFAULT);
+        GConnectFlags{});
     gst_bus_enable_sync_message_emission(bus_);
 }
 

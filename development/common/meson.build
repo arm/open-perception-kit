@@ -19,6 +19,7 @@ common = shared_library(
 
     'gst/Tools.cpp',
     'gst/FrameResultsPacket.cpp',
+    'gst/DetectionFilterControl.cpp',
     'gst/PipelineControl.cpp',
     'gst/TensorMeta.cpp',
     'gst/PromptInputsMeta.cpp',
@@ -43,6 +44,7 @@ common = shared_library(
     'opk/QueryPromptInputs.cpp',
     'opk/BoxPromptCodec.cpp',
     'opk/PromptCodecs.cpp',
+    'opk/DetectionFilter.cpp',
 
     'op/Op.cpp',
     'op/PromptAdapter.cpp',

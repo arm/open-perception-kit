@@ -224,6 +224,13 @@ Missing or invalid spatial descriptions fail comparison rather than falling back
 to a parent rectangle. This intentionally corrects the former normalized/crop
 comparison behaviour in SDK 1.0.
 
+Detection exclusions are compared per filtering member, source producer and payload type.
+Plumber resolves the excluded IDs within each packet and compares which observations
+were excluded, using the usual matching rules for those observations. Reordered or
+overlapping ID lists have the same effect. A missing or ambiguous observation fails
+comparison. An explicit empty exclusion list remains distinguishable from an absent
+record. Policy revision numbers are local to the producing run and can differ.
+
 Embeddings require a non-empty declared space ID, matching dimension and cosine
 metric, finite nonzero vectors and corresponding explicit subjects. Producer/model
 names and vector length alone cannot establish comparability. Parent links are

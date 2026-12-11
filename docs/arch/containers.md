@@ -284,11 +284,8 @@ stages inherit everything from their parent unless noted otherwise.
   `tools/perception` and updated manually, not fetched during the build.
   Release builds reuse the same Meson build to create
   the validated architecture tarball in `/opt/opk-release-artifacts`. The native
-  archive contains the Python operation module and its type stub under
-  `share/opk/python`. Python runtime packages are installed in a host environment
-  outside the archive. Cross builds omit the embedded Python
-  operation module because its target Python development dependency cannot be
-  discovered through the current cross file.
+  archive contains the Python operation module, its type stub and detection filter helper.
+  Arm64 cross builds require the selected Python minor to be available in Debian Trixie.
 - `opk-python-ops-runtime`: uses the selected Python and its matching shared library
   on the target platform. The embedded Python venv contains the pinned
   target-architecture NumPy wheel, the pinned FlatBuffers wheel, and the

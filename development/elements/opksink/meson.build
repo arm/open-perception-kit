@@ -22,6 +22,9 @@ openssl_dep = dependency('openssl', required : true)
 gst_rtp_dep = dependency('gstreamer-rtp-1.0', required: true)
 
 opksink_cpp_args = []
+if deb_package
+  opksink_cpp_args += ['-DOPK_INSTALLED_FILTER_SCRIPT_DIR="/usr/share/opk/config/filters"']
+endif
 if get_option('tests') or get_option('debug')
   opksink_cpp_args += ['-DOPK_ENABLE_FACTORY_FAILURE_INJECTION']
 endif
@@ -37,6 +40,7 @@ opkinferpre = shared_module(
     'runtime_log_ws.cpp',
     'prompt_control.cpp',
     'prompt_targets.cpp',
+    'detection_filter_editor.cpp',
     'utils.cpp',
     'model.cpp',
     'model_group.cpp',

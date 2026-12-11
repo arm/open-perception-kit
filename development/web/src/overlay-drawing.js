@@ -95,7 +95,8 @@ export function drawObjectBox(ctx, rect, mapper, color) {
   ctx.lineWidth = 2;
   ctx.strokeRect(box.x, box.y, box.width, box.height);
 
-  const label = rect.displayText || rect.label || rect.text || confidenceLabel(rect.confidence);
+  const description = rect.displayText || rect.label || rect.text || confidenceLabel(rect.confidence);
+  const label = rect.excluded ? ['Excluded', description].filter(Boolean).join(' · ') : description;
   if (label) {
     drawTextChip(ctx, label, box.x, Math.max(2, box.y - 22), 13, color);
   }

@@ -42,12 +42,15 @@ EmbeddingBatch collectEmbeddings(const open_perception_kit::FrameResults &frameR
  *
  * @param frameResults Input frame results for the current frame.
  * @param config Tracker configuration controlling detection selection.
- * @param imageSpace Established tracking basis, initialized by the first valid detection.
+ * @param imageSpace Established tracking basis, initialized by the first detection accepted for
+ * tracking.
+ * @param activeFilter Optional rule to apply before copying detections for association.
  * @return Owned detections in processing order; invalid spatial references are omitted.
  */
-std::vector<open_perception_kit::metadata::BoxDetectionT>
-collectDetections(const open_perception_kit::FrameResults &frameResults,
+opk::Result<std::vector<open_perception_kit::metadata::BoxDetectionT>>
+collectDetections(open_perception_kit::FrameResults &frameResults,
                   const Config &config,
-                  std::unique_ptr<open_perception_kit::metadata::ImageSpaceT> &imageSpace);
+                  std::unique_ptr<open_perception_kit::metadata::ImageSpaceT> &imageSpace,
+                  const opk::DetectionFilter &activeFilter = {});
 
 } // namespace opk::tracker::frameinputs

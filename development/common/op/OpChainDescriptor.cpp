@@ -29,18 +29,18 @@ using namespace opk::op;
 
 namespace {
 
-std::filesystem::path resolvePath(const std::filesystem::path &directory,
-                                  std::filesystem::path reference) {
+std::filesystem::path resolvePathAgainstDirectory(std::filesystem::path reference,
+                                                  const std::filesystem::path &directory) {
     return reference.is_absolute() ? std::move(reference) : directory / reference;
 }
 
-void resolvePathAttribute(OpChainDescriptor::Op &op,
+void resolvePathAttribute(opk::AttributeMap &attributes,
                           std::string_view attribute,
                           const std::filesystem::path &directory) {
     const std::string key(attribute);
-    if (!op.attributes.contains(key))
+    if (!attributes.contains(key))
         return;
-    op.attributes.set(key, resolvePath(directory, op.attributes.getString(key)).string());
+    attributes.set(key, resolvePathAgainstDirectory(attributes.getString(key), directory).string());
 }
 
 void resolvePathArrayAttribute(OpChainDescriptor::Op &op,
@@ -52,7 +52,7 @@ void resolvePathArrayAttribute(OpChainDescriptor::Op &op,
 
     opk::AttributeValue::Array resolved;
     for (const auto &value : op.attributes.getArray(key)) {
-        resolved.emplace_back(resolvePath(directory, value.asString()).string());
+        resolved.emplace_back(resolvePathAgainstDirectory(value.asString(), directory).string());
     }
     op.attributes.setArray(key, std::move(resolved));
 }
@@ -87,9 +87,14 @@ opk::Result<void> resolveDescriptorPaths(OpChainDescriptor &descriptor,
     for (auto &op : descriptor.ops) {
         if (op.id == "opk-std-ops/GenericPostprocess" &&
             op.attributes.getStringOrDefault("parser", "") == "PaddleOcrRecognitionParser") {
-            resolvePathAttribute(op, "dictionaryFile", descriptor.directory);
+            resolvePathAttribute(op.attributes, "dictionaryFile", descriptor.directory);
         }
-        resolvePathAttribute(op, "modelDescriptor", descriptor.directory);
+        if (op.id == "opk-std-ops/InferenceController") {
+            const auto filter = op.attributes.getObjectOrNull("filter");
+            if (filter)
+                resolvePathAttribute(*filter, "script", descriptor.directory);
+        }
+        resolvePathAttribute(op.attributes, "modelDescriptor", descriptor.directory);
         if (op.role != StageRole::Inference || !op.attributes.contains("modelDescriptor")) {
             continue;
         }
@@ -118,7 +123,7 @@ opk::Result<void> resolveDescriptorPaths(OpChainDescriptor &descriptor,
         }
 
         const auto &modelDirectory = *modelDirectories.begin();
-        resolvePathAttribute(op, "script", modelDirectory);
+        resolvePathAttribute(op.attributes, "script", modelDirectory);
         resolvePathArrayAttribute(op, "pythonPaths", modelDirectory);
     }
 

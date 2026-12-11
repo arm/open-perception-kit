@@ -77,3 +77,5 @@ Use `softmax` for logits or `none` for probabilities.
 - `byom-blazeface`: Python/config application sketch that brings a BlazeFace
   model through OPK model, OpChain, pipeline, Python postprocessing, and
   FrameResults packet consumption surfaces.
+- [filter-demo](detection-filter/README.md) runs gaze estimation on the face with the
+  highest detection confidence and shows how to change the filter during playback.

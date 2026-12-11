@@ -29,8 +29,9 @@ Sources were imported from the [v0.7.1 generator release](https://github.com/Arm
 - Source commit: `3ed972470e9341cd0eec8800ec99c78960f6a628`
 
 Local adaptations are OPK licence/formatting decoration, repository documentation
-links, and a bridge type-resolution fix that matches flatc's enum-first namespace
-lookup. The latter has a generated C++ compilation regression. This README is
+links, linear typed-payload enumeration in the Python bridge, and a type-resolution
+fix that matches flatc's enum-first namespace lookup. The latter has a generated
+C++ compilation regression. This README is
 OPK-owned; upstream demos and release tooling are not vendored. Keep generator
 updates separate from OPK payload redesigns.
 

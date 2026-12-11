@@ -345,6 +345,16 @@ make_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e4269746d61704461
     std::shared_ptr<const native_proxy_anchor> anchor);
 
 PyTypeObject &
+pytype_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e46696c7465726564446574656374696f6e73() {
+    static PyTypeObject type = make_py_type_object();
+    return type;
+}
+PyObject *
+make_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e46696c7465726564446574656374696f6e73_proxy(
+    const open_perception_kit::metadata::FilteredDetectionsT *value,
+    std::shared_ptr<const native_proxy_anchor> anchor);
+
+PyTypeObject &
 pytype_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e566964656f4672616d65436f6e74657874() {
     static PyTypeObject type = make_py_type_object();
     return type;
@@ -890,6 +900,17 @@ pytype_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e4269746d617044
 }
 
 PySequenceMethods &
+seq_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e46696c7465726564446574656374696f6e732e66696c74657265645f6f626a6563745f6964732e766563746f72() {
+    static PySequenceMethods methods = {};
+    return methods;
+}
+PyTypeObject &
+pytype_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e46696c7465726564446574656374696f6e732e66696c74657265645f6f626a6563745f6964732e766563746f72() {
+    static PyTypeObject type = make_py_type_object();
+    return type;
+}
+
+PySequenceMethods &
 seq_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e47617a654d6561737572656d656e74732e6d6561737572656d656e74732e766563746f72() {
     static PySequenceMethods methods = {};
     return methods;
@@ -1300,6 +1321,7 @@ enum class known_payload_kind {
     kind_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e426f7850726f6d7074496e70757473,
     kind_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e43616d657261436f6e7461637473,
     kind_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e436c617373696669636174696f6e73,
+    kind_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e46696c7465726564446574656374696f6e73,
     kind_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e4672616d65436f6e74657874,
     kind_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e4672616d654964656e74697479,
     kind_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e47617a654d6561737572656d656e7473,
@@ -1440,6 +1462,12 @@ std::optional<known_payload_kind> known_payload_kind_from_type(PyObject *type_ob
                         "ClassificationsT")) {
         return known_payload_kind::
             kind_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e436c617373696669636174696f6e73;
+    }
+    if (py_type_matches(type_object,
+                        "open_perception_kit.fb.open_perception_kit.metadata.FilteredDetections",
+                        "FilteredDetectionsT")) {
+        return known_payload_kind::
+            kind_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e46696c7465726564446574656374696f6e73;
     }
     if (py_type_matches(type_object,
                         "open_perception_kit.fb.open_perception_kit.metadata.FrameContext",
@@ -1587,6 +1615,13 @@ std::optional<known_payload_kind> known_payload_kind_from_value(PyObject *value)
         return known_payload_kind::
             kind_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e436c617373696669636174696f6e73;
     }
+    if (py_object_type_matches(
+            value,
+            "open_perception_kit.fb.open_perception_kit.metadata.FilteredDetections",
+            "FilteredDetectionsT")) {
+        return known_payload_kind::
+            kind_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e46696c7465726564446574656374696f6e73;
+    }
     if (py_object_type_matches(value,
                                "open_perception_kit.fb.open_perception_kit.metadata.FrameContext",
                                "FrameContextT")) {
@@ -1730,13 +1765,8 @@ PyObject *list_known_payloads(container::envelope &envelope, PyTypeObject &type)
         return nullptr;
     }
 
-    const auto count = envelope.count<T>();
-    for (std::size_t index = 0; index < count; ++index) {
-        auto ref = envelope.get<T>(index);
-        if (!ref) {
-            continue;
-        }
-        PyObject *item = proxy_from_payload_ref<T>(std::move(*ref), type);
+    for (auto &ref : envelope.payload_refs<T>()) {
+        PyObject *item = proxy_from_payload_ref<T>(std::move(ref), type);
         if (item == nullptr) {
             Py_DECREF(result);
             return nullptr;
@@ -1886,6 +1916,10 @@ PyObject *live_envelope_count(PyObject *self, PyObject *args) {
         return PyLong_FromSize_t(
             live->envelope->count<open_perception_kit::metadata::ClassificationsT>());
     case known_payload_kind::
+        kind_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e46696c7465726564446574656374696f6e73:
+        return PyLong_FromSize_t(
+            live->envelope->count<open_perception_kit::metadata::FilteredDetectionsT>());
+    case known_payload_kind::
         kind_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e4672616d65436f6e74657874:
         return PyLong_FromSize_t(
             live->envelope->count<open_perception_kit::metadata::FrameContextT>());
@@ -2013,6 +2047,12 @@ PyObject *live_envelope_contains(PyObject *self, PyObject *args) {
     case known_payload_kind::
         kind_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e436c617373696669636174696f6e73:
         if (live->envelope->contains<open_perception_kit::metadata::ClassificationsT>()) {
+            Py_RETURN_TRUE;
+        }
+        Py_RETURN_FALSE;
+    case known_payload_kind::
+        kind_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e46696c7465726564446574656374696f6e73:
+        if (live->envelope->contains<open_perception_kit::metadata::FilteredDetectionsT>()) {
             Py_RETURN_TRUE;
         }
         Py_RETURN_FALSE;
@@ -2188,6 +2228,12 @@ PyObject *live_envelope_get(PyObject *self, PyObject *args, PyObject *kwargs) {
         return get_known_payload<open_perception_kit::metadata::ClassificationsT>(
             *live->envelope,
             pytype_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e436c617373696669636174696f6e73(),
+            index);
+    case known_payload_kind::
+        kind_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e46696c7465726564446574656374696f6e73:
+        return get_known_payload<open_perception_kit::metadata::FilteredDetectionsT>(
+            *live->envelope,
+            pytype_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e46696c7465726564446574656374696f6e73(),
             index);
     case known_payload_kind::
         kind_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e4672616d65436f6e74657874:
@@ -2371,6 +2417,11 @@ PyObject *live_envelope_for_each(PyObject *self, PyObject *args) {
             *live->envelope,
             pytype_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e436c617373696669636174696f6e73());
     case known_payload_kind::
+        kind_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e46696c7465726564446574656374696f6e73:
+        return list_known_payloads<open_perception_kit::metadata::FilteredDetectionsT>(
+            *live->envelope,
+            pytype_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e46696c7465726564446574656374696f6e73());
+    case known_payload_kind::
         kind_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e4672616d65436f6e74657874:
         return list_known_payloads<open_perception_kit::metadata::FrameContextT>(
             *live->envelope,
@@ -2538,6 +2589,10 @@ PyObject *live_envelope_add(PyObject *self, PyObject *args) {
         kind_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e436c617373696669636174696f6e73:
         return add_known_payload<open_perception_kit::metadata::ClassificationsT>(
             *live->envelope, value, "CLSF");
+    case known_payload_kind::
+        kind_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e46696c7465726564446574656374696f6e73:
+        return add_known_payload<open_perception_kit::metadata::FilteredDetectionsT>(
+            *live->envelope, value, "FDET");
     case known_payload_kind::
         kind_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e4672616d65436f6e74657874:
         return add_known_payload<open_perception_kit::metadata::FrameContextT>(
@@ -2999,6 +3054,64 @@ bool ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e4269746d6
         type.tp_basicsize = sizeof(native_proxy_object<std::vector<std::uint8_t>>);
         type.tp_itemsize = 0;
         type.tp_dealloc = native_proxy_dealloc<std::vector<std::uint8_t>>;
+        type.tp_as_sequence = &sequence;
+        type.tp_flags = Py_TPFLAGS_DEFAULT;
+        type.tp_doc = "open_perception_kit read-only live vector proxy";
+        type.tp_new = nullptr;
+    }
+
+    if ((type.tp_flags & Py_TPFLAGS_READY) != 0) {
+        return true;
+    }
+
+    return PyType_Ready(&type) >= 0;
+}
+
+Py_ssize_t
+len_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e46696c7465726564446574656374696f6e732e66696c74657265645f6f626a6563745f6964732e766563746f72(
+    PyObject *self) {
+    const auto *proxy =
+        reinterpret_cast<const native_proxy_object<std::vector<std::uint64_t>> *>(self);
+    const auto *vector = proxy->value;
+    if (vector == nullptr) {
+        return 0;
+    }
+    return static_cast<Py_ssize_t>(vector->size());
+}
+
+PyObject *
+item_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e46696c7465726564446574656374696f6e732e66696c74657265645f6f626a6563745f6964732e766563746f72(
+    PyObject *self, Py_ssize_t index) {
+    const auto *proxy =
+        reinterpret_cast<const native_proxy_object<std::vector<std::uint64_t>> *>(self);
+    const auto *vector = proxy->value;
+    if (vector == nullptr) {
+        PyErr_SetString(PyExc_RuntimeError, "open_perception_kit vector proxy is invalid");
+        return nullptr;
+    }
+    if (index < 0 || static_cast<std::size_t>(index) >= vector->size()) {
+        PyErr_SetString(PyExc_IndexError, "open_perception_kit vector proxy index out of range");
+        return nullptr;
+    }
+    return py_long_from_unsigned((*vector)[static_cast<std::size_t>(index)]);
+}
+
+bool ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e46696c7465726564446574656374696f6e732e66696c74657265645f6f626a6563745f6964732e766563746f72_type() {
+    auto &type =
+        pytype_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e46696c7465726564446574656374696f6e732e66696c74657265645f6f626a6563745f6964732e766563746f72();
+    auto &sequence =
+        seq_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e46696c7465726564446574656374696f6e732e66696c74657265645f6f626a6563745f6964732e766563746f72();
+    if (type.tp_name == nullptr) {
+        sequence.sq_length =
+            len_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e46696c7465726564446574656374696f6e732e66696c74657265645f6f626a6563745f6964732e766563746f72;
+        sequence.sq_item =
+            item_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e46696c7465726564446574656374696f6e732e66696c74657265645f6f626a6563745f6964732e766563746f72;
+        type.tp_name = "open_perception_kit_bridge."
+                       "n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e46696c7465726564"
+                       "446574656374696f6e732e66696c74657265645f6f626a6563745f6964732e766563746f72";
+        type.tp_basicsize = sizeof(native_proxy_object<std::vector<std::uint64_t>>);
+        type.tp_itemsize = 0;
+        type.tp_dealloc = native_proxy_dealloc<std::vector<std::uint64_t>>;
         type.tp_as_sequence = &sequence;
         type.tp_flags = Py_TPFLAGS_DEFAULT;
         type.tp_doc = "open_perception_kit read-only live vector proxy";
@@ -4294,6 +4407,19 @@ bool ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e566f69636
     return PyType_Ready(&type) >= 0;
 }
 
+bool ready_schema_type(PyTypeObject &type, const char *name) {
+    if (PyType_Ready(&type) < 0) {
+        return false;
+    }
+    py_object_handle schema_name(PyUnicode_FromString(name));
+    if (!schema_name.get() ||
+        PyDict_SetItemString(type.tp_dict, "schema_type", schema_name.get()) < 0) {
+        return false;
+    }
+    PyType_Modified(&type);
+    return true;
+}
+
 PyObject *
 get_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e417564696f57696e646f77_n6f626a656374(
     PyObject *self, void *) {
@@ -4534,11 +4660,11 @@ bool ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e417564696
         type.tp_new = nullptr;
     }
 
-    if ((type.tp_flags & Py_TPFLAGS_READY) != 0) {
-        return true;
+    static bool schema_registered = false;
+    if (!schema_registered) {
+        schema_registered = ready_schema_type(type, "open_perception_kit.metadata.AudioWindow");
     }
-
-    return PyType_Ready(&type) >= 0;
+    return schema_registered;
 }
 
 PyObject *
@@ -4666,11 +4792,11 @@ bool ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e417564696
         type.tp_new = nullptr;
     }
 
-    if ((type.tp_flags & Py_TPFLAGS_READY) != 0) {
-        return true;
+    static bool schema_registered = false;
+    if (!schema_registered) {
+        schema_registered = ready_schema_type(type, "open_perception_kit.metadata.AudioWindows");
     }
-
-    return PyType_Ready(&type) >= 0;
+    return schema_registered;
 }
 
 PyObject *
@@ -4822,11 +4948,11 @@ bool ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e426f78446
         type.tp_new = nullptr;
     }
 
-    if ((type.tp_flags & Py_TPFLAGS_READY) != 0) {
-        return true;
+    static bool schema_registered = false;
+    if (!schema_registered) {
+        schema_registered = ready_schema_type(type, "open_perception_kit.metadata.BoxDetection");
     }
-
-    return PyType_Ready(&type) >= 0;
+    return schema_registered;
 }
 
 PyObject *
@@ -4950,11 +5076,11 @@ bool ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e426f78446
         type.tp_new = nullptr;
     }
 
-    if ((type.tp_flags & Py_TPFLAGS_READY) != 0) {
-        return true;
+    static bool schema_registered = false;
+    if (!schema_registered) {
+        schema_registered = ready_schema_type(type, "open_perception_kit.metadata.BoxDetections");
     }
-
-    return PyType_Ready(&type) >= 0;
+    return schema_registered;
 }
 
 PyObject *
@@ -5071,11 +5197,11 @@ bool ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e50726f6d7
         type.tp_new = nullptr;
     }
 
-    if ((type.tp_flags & Py_TPFLAGS_READY) != 0) {
-        return true;
+    static bool schema_registered = false;
+    if (!schema_registered) {
+        schema_registered = ready_schema_type(type, "open_perception_kit.metadata.PromptBox");
     }
-
-    return PyType_Ready(&type) >= 0;
+    return schema_registered;
 }
 
 PyObject *make_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e50726f6d7074426f78_proxy(
@@ -5137,11 +5263,12 @@ bool ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e426f78507
         type.tp_new = nullptr;
     }
 
-    if ((type.tp_flags & Py_TPFLAGS_READY) != 0) {
-        return true;
+    static bool schema_registered = false;
+    if (!schema_registered) {
+        schema_registered =
+            ready_schema_type(type, "open_perception_kit.metadata.BoxPromptPayload");
     }
-
-    return PyType_Ready(&type) >= 0;
+    return schema_registered;
 }
 
 PyObject *
@@ -5266,11 +5393,11 @@ bool ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e426f78507
         type.tp_new = nullptr;
     }
 
-    if ((type.tp_flags & Py_TPFLAGS_READY) != 0) {
-        return true;
+    static bool schema_registered = false;
+    if (!schema_registered) {
+        schema_registered = ready_schema_type(type, "open_perception_kit.metadata.BoxPromptInputs");
     }
-
-    return PyType_Ready(&type) >= 0;
+    return schema_registered;
 }
 
 PyObject *
@@ -5375,11 +5502,12 @@ bool ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e43616d657
         type.tp_new = nullptr;
     }
 
-    if ((type.tp_flags & Py_TPFLAGS_READY) != 0) {
-        return true;
+    static bool schema_registered = false;
+    if (!schema_registered) {
+        schema_registered =
+            ready_schema_type(type, "open_perception_kit.metadata.CameraContactResult");
     }
-
-    return PyType_Ready(&type) >= 0;
+    return schema_registered;
 }
 
 PyObject *
@@ -5488,11 +5616,11 @@ bool ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e43616d657
         type.tp_new = nullptr;
     }
 
-    if ((type.tp_flags & Py_TPFLAGS_READY) != 0) {
-        return true;
+    static bool schema_registered = false;
+    if (!schema_registered) {
+        schema_registered = ready_schema_type(type, "open_perception_kit.metadata.CameraContact");
     }
-
-    return PyType_Ready(&type) >= 0;
+    return schema_registered;
 }
 
 PyObject *
@@ -5616,11 +5744,11 @@ bool ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e43616d657
         type.tp_new = nullptr;
     }
 
-    if ((type.tp_flags & Py_TPFLAGS_READY) != 0) {
-        return true;
+    static bool schema_registered = false;
+    if (!schema_registered) {
+        schema_registered = ready_schema_type(type, "open_perception_kit.metadata.CameraContacts");
     }
-
-    return PyType_Ready(&type) >= 0;
+    return schema_registered;
 }
 
 PyObject *
@@ -5723,11 +5851,12 @@ bool ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e436c61737
         type.tp_new = nullptr;
     }
 
-    if ((type.tp_flags & Py_TPFLAGS_READY) != 0) {
-        return true;
+    static bool schema_registered = false;
+    if (!schema_registered) {
+        schema_registered =
+            ready_schema_type(type, "open_perception_kit.metadata.ClassificationCandidate");
     }
-
-    return PyType_Ready(&type) >= 0;
+    return schema_registered;
 }
 
 PyObject *
@@ -5873,11 +6002,11 @@ bool ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e436c61737
         type.tp_new = nullptr;
     }
 
-    if ((type.tp_flags & Py_TPFLAGS_READY) != 0) {
-        return true;
+    static bool schema_registered = false;
+    if (!schema_registered) {
+        schema_registered = ready_schema_type(type, "open_perception_kit.metadata.Classification");
     }
-
-    return PyType_Ready(&type) >= 0;
+    return schema_registered;
 }
 
 PyObject *
@@ -6001,11 +6130,11 @@ bool ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e436c61737
         type.tp_new = nullptr;
     }
 
-    if ((type.tp_flags & Py_TPFLAGS_READY) != 0) {
-        return true;
+    static bool schema_registered = false;
+    if (!schema_registered) {
+        schema_registered = ready_schema_type(type, "open_perception_kit.metadata.Classifications");
     }
-
-    return PyType_Ready(&type) >= 0;
+    return schema_registered;
 }
 
 PyObject *
@@ -6102,11 +6231,11 @@ bool ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e4f626a656
         type.tp_new = nullptr;
     }
 
-    if ((type.tp_flags & Py_TPFLAGS_READY) != 0) {
-        return true;
+    static bool schema_registered = false;
+    if (!schema_registered) {
+        schema_registered = ready_schema_type(type, "open_perception_kit.metadata.ObjectMeta");
     }
-
-    return PyType_Ready(&type) >= 0;
+    return schema_registered;
 }
 
 PyObject *
@@ -6205,11 +6334,11 @@ bool ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e50726f647
         type.tp_new = nullptr;
     }
 
-    if ((type.tp_flags & Py_TPFLAGS_READY) != 0) {
-        return true;
+    static bool schema_registered = false;
+    if (!schema_registered) {
+        schema_registered = ready_schema_type(type, "open_perception_kit.metadata.ProducerInfo");
     }
-
-    return PyType_Ready(&type) >= 0;
+    return schema_registered;
 }
 
 PyObject *
@@ -6392,11 +6521,11 @@ bool ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e4c6179657
         type.tp_new = nullptr;
     }
 
-    if ((type.tp_flags & Py_TPFLAGS_READY) != 0) {
-        return true;
+    static bool schema_registered = false;
+    if (!schema_registered) {
+        schema_registered = ready_schema_type(type, "open_perception_kit.metadata.LayerInfo");
     }
-
-    return PyType_Ready(&type) >= 0;
+    return schema_registered;
 }
 
 PyObject *make_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e4c61796572496e666f_proxy(
@@ -6573,11 +6702,11 @@ bool ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e496d61676
         type.tp_new = nullptr;
     }
 
-    if ((type.tp_flags & Py_TPFLAGS_READY) != 0) {
-        return true;
+    static bool schema_registered = false;
+    if (!schema_registered) {
+        schema_registered = ready_schema_type(type, "open_perception_kit.metadata.ImageSpace");
     }
-
-    return PyType_Ready(&type) >= 0;
+    return schema_registered;
 }
 
 PyObject *
@@ -6739,11 +6868,11 @@ bool ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e426f756e6
         type.tp_new = nullptr;
     }
 
-    if ((type.tp_flags & Py_TPFLAGS_READY) != 0) {
-        return true;
+    static bool schema_registered = false;
+    if (!schema_registered) {
+        schema_registered = ready_schema_type(type, "open_perception_kit.metadata.BoundingBox");
     }
-
-    return PyType_Ready(&type) >= 0;
+    return schema_registered;
 }
 
 PyObject *
@@ -6889,11 +7018,11 @@ bool ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e4269746d6
         type.tp_new = nullptr;
     }
 
-    if ((type.tp_flags & Py_TPFLAGS_READY) != 0) {
-        return true;
+    static bool schema_registered = false;
+    if (!schema_registered) {
+        schema_registered = ready_schema_type(type, "open_perception_kit.metadata.BitmapData");
     }
-
-    return PyType_Ready(&type) >= 0;
+    return schema_registered;
 }
 
 PyObject *
@@ -6902,6 +7031,191 @@ make_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e4269746d61704461
     std::shared_ptr<const native_proxy_anchor> anchor) {
     return make_native_proxy<open_perception_kit::metadata::BitmapDataT>(
         pytype_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e4269746d617044617461(),
+        value,
+        std::move(anchor));
+}
+
+PyObject *
+get_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e46696c7465726564446574656374696f6e73_n736368656d615f6d616a6f72(
+    PyObject *self, void *) {
+    const auto *proxy = reinterpret_cast<
+        const native_proxy_object<open_perception_kit::metadata::FilteredDetectionsT> *>(self);
+    const auto *value = proxy->value;
+    if (value == nullptr) {
+        PyErr_SetString(PyExc_RuntimeError, "open_perception_kit payload proxy is invalid");
+        return nullptr;
+    }
+    return py_long_from_unsigned(value->schema_major);
+}
+
+PyObject *
+get_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e46696c7465726564446574656374696f6e73_n736368656d615f6d696e6f72(
+    PyObject *self, void *) {
+    const auto *proxy = reinterpret_cast<
+        const native_proxy_object<open_perception_kit::metadata::FilteredDetectionsT> *>(self);
+    const auto *value = proxy->value;
+    if (value == nullptr) {
+        PyErr_SetString(PyExc_RuntimeError, "open_perception_kit payload proxy is invalid");
+        return nullptr;
+    }
+    return py_long_from_unsigned(value->schema_minor);
+}
+
+PyObject *
+get_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e46696c7465726564446574656374696f6e73_n6c61796572(
+    PyObject *self, void *) {
+    const auto *proxy = reinterpret_cast<
+        const native_proxy_object<open_perception_kit::metadata::FilteredDetectionsT> *>(self);
+    const auto *value = proxy->value;
+    if (value == nullptr) {
+        PyErr_SetString(PyExc_RuntimeError, "open_perception_kit payload proxy is invalid");
+        return nullptr;
+    }
+    const auto *nested = value->layer.get();
+    if (nested == nullptr) {
+        Py_RETURN_NONE;
+    }
+    return make_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e4c61796572496e666f_proxy(
+        nested, proxy_anchor<open_perception_kit::metadata::FilteredDetectionsT>(self));
+}
+
+PyObject *
+get_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e46696c7465726564446574656374696f6e73_n736f757263655f70726f6475636572(
+    PyObject *self, void *) {
+    const auto *proxy = reinterpret_cast<
+        const native_proxy_object<open_perception_kit::metadata::FilteredDetectionsT> *>(self);
+    const auto *value = proxy->value;
+    if (value == nullptr) {
+        PyErr_SetString(PyExc_RuntimeError, "open_perception_kit payload proxy is invalid");
+        return nullptr;
+    }
+    return py_string_from_std(value->source_producer);
+}
+
+PyObject *
+get_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e46696c7465726564446574656374696f6e73_n736f757263655f7061796c6f61645f74797065(
+    PyObject *self, void *) {
+    const auto *proxy = reinterpret_cast<
+        const native_proxy_object<open_perception_kit::metadata::FilteredDetectionsT> *>(self);
+    const auto *value = proxy->value;
+    if (value == nullptr) {
+        PyErr_SetString(PyExc_RuntimeError, "open_perception_kit payload proxy is invalid");
+        return nullptr;
+    }
+    return py_string_from_std(value->source_payload_type);
+}
+
+PyObject *
+get_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e46696c7465726564446574656374696f6e73_n66696c74657265645f6f626a6563745f696473(
+    PyObject *self, void *) {
+    const auto *proxy = reinterpret_cast<
+        const native_proxy_object<open_perception_kit::metadata::FilteredDetectionsT> *>(self);
+    const auto *value = proxy->value;
+    if (value == nullptr) {
+        PyErr_SetString(PyExc_RuntimeError, "open_perception_kit payload proxy is invalid");
+        return nullptr;
+    }
+    return make_native_vector_proxy<std::vector<std::uint64_t>>(
+        pytype_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e46696c7465726564446574656374696f6e732e66696c74657265645f6f626a6563745f6964732e766563746f72(),
+        std::addressof(value->filtered_object_ids),
+        proxy_anchor<open_perception_kit::metadata::FilteredDetectionsT>(self));
+}
+
+PyObject *
+get_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e46696c7465726564446574656374696f6e73_n706f6c6963795f7265766973696f6e(
+    PyObject *self, void *) {
+    const auto *proxy = reinterpret_cast<
+        const native_proxy_object<open_perception_kit::metadata::FilteredDetectionsT> *>(self);
+    const auto *value = proxy->value;
+    if (value == nullptr) {
+        PyErr_SetString(PyExc_RuntimeError, "open_perception_kit payload proxy is invalid");
+        return nullptr;
+    }
+    return py_long_from_unsigned(value->policy_revision);
+}
+
+PyGetSetDef *
+getsets_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e46696c7465726564446574656374696f6e73() {
+    static PyGetSetDef definitions[] = {
+        {"schemaMajor",
+         reinterpret_cast<getter>(
+             get_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e46696c7465726564446574656374696f6e73_n736368656d615f6d616a6f72),
+         nullptr,
+         "read-only schema_major",
+         nullptr},
+        {"schemaMinor",
+         reinterpret_cast<getter>(
+             get_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e46696c7465726564446574656374696f6e73_n736368656d615f6d696e6f72),
+         nullptr,
+         "read-only schema_minor",
+         nullptr},
+        {"layer",
+         reinterpret_cast<getter>(
+             get_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e46696c7465726564446574656374696f6e73_n6c61796572),
+         nullptr,
+         "read-only layer",
+         nullptr},
+        {"sourceProducer",
+         reinterpret_cast<getter>(
+             get_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e46696c7465726564446574656374696f6e73_n736f757263655f70726f6475636572),
+         nullptr,
+         "read-only source_producer",
+         nullptr},
+        {"sourcePayloadType",
+         reinterpret_cast<getter>(
+             get_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e46696c7465726564446574656374696f6e73_n736f757263655f7061796c6f61645f74797065),
+         nullptr,
+         "read-only source_payload_type",
+         nullptr},
+        {"filteredObjectIds",
+         reinterpret_cast<getter>(
+             get_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e46696c7465726564446574656374696f6e73_n66696c74657265645f6f626a6563745f696473),
+         nullptr,
+         "read-only filtered_object_ids",
+         nullptr},
+        {"policyRevision",
+         reinterpret_cast<getter>(
+             get_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e46696c7465726564446574656374696f6e73_n706f6c6963795f7265766973696f6e),
+         nullptr,
+         "read-only policy_revision",
+         nullptr},
+        {nullptr, nullptr, nullptr, nullptr, nullptr},
+    };
+    return definitions;
+}
+
+bool ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e46696c7465726564446574656374696f6e73_type() {
+    auto &type =
+        pytype_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e46696c7465726564446574656374696f6e73();
+    if (type.tp_name == nullptr) {
+        type.tp_name = "open_perception_kit_bridge."
+                       "n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e46696c7465726564"
+                       "446574656374696f6e73";
+        type.tp_basicsize =
+            sizeof(native_proxy_object<open_perception_kit::metadata::FilteredDetectionsT>);
+        type.tp_itemsize = 0;
+        type.tp_dealloc = native_proxy_dealloc<open_perception_kit::metadata::FilteredDetectionsT>;
+        type.tp_flags = Py_TPFLAGS_DEFAULT;
+        type.tp_doc = "open_perception_kit read-only live payload proxy";
+        type.tp_getset =
+            getsets_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e46696c7465726564446574656374696f6e73();
+        type.tp_new = nullptr;
+    }
+
+    static bool schema_registered = false;
+    if (!schema_registered) {
+        schema_registered =
+            ready_schema_type(type, "open_perception_kit.metadata.FilteredDetections");
+    }
+    return schema_registered;
+}
+
+PyObject *
+make_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e46696c7465726564446574656374696f6e73_proxy(
+    const open_perception_kit::metadata::FilteredDetectionsT *value,
+    std::shared_ptr<const native_proxy_anchor> anchor) {
+    return make_native_proxy<open_perception_kit::metadata::FilteredDetectionsT>(
+        pytype_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e46696c7465726564446574656374696f6e73(),
         value,
         std::move(anchor));
 }
@@ -7016,11 +7330,12 @@ bool ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e566964656
         type.tp_new = nullptr;
     }
 
-    if ((type.tp_flags & Py_TPFLAGS_READY) != 0) {
-        return true;
+    static bool schema_registered = false;
+    if (!schema_registered) {
+        schema_registered =
+            ready_schema_type(type, "open_perception_kit.metadata.VideoFrameContext");
     }
-
-    return PyType_Ready(&type) >= 0;
+    return schema_registered;
 }
 
 PyObject *
@@ -7200,11 +7515,12 @@ bool ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e417564696
         type.tp_new = nullptr;
     }
 
-    if ((type.tp_flags & Py_TPFLAGS_READY) != 0) {
-        return true;
+    static bool schema_registered = false;
+    if (!schema_registered) {
+        schema_registered =
+            ready_schema_type(type, "open_perception_kit.metadata.AudioFrameContext");
     }
-
-    return PyType_Ready(&type) >= 0;
+    return schema_registered;
 }
 
 PyObject *
@@ -7358,11 +7674,11 @@ bool ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e4672616d6
         type.tp_new = nullptr;
     }
 
-    if ((type.tp_flags & Py_TPFLAGS_READY) != 0) {
-        return true;
+    static bool schema_registered = false;
+    if (!schema_registered) {
+        schema_registered = ready_schema_type(type, "open_perception_kit.metadata.FrameContext");
     }
-
-    return PyType_Ready(&type) >= 0;
+    return schema_registered;
 }
 
 PyObject *
@@ -7461,11 +7777,11 @@ bool ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e4672616d6
         type.tp_new = nullptr;
     }
 
-    if ((type.tp_flags & Py_TPFLAGS_READY) != 0) {
-        return true;
+    static bool schema_registered = false;
+    if (!schema_registered) {
+        schema_registered = ready_schema_type(type, "open_perception_kit.metadata.FrameIdentity");
     }
-
-    return PyType_Ready(&type) >= 0;
+    return schema_registered;
 }
 
 PyObject *
@@ -7543,11 +7859,11 @@ bool ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e47617a654
         type.tp_new = nullptr;
     }
 
-    if ((type.tp_flags & Py_TPFLAGS_READY) != 0) {
-        return true;
+    static bool schema_registered = false;
+    if (!schema_registered) {
+        schema_registered = ready_schema_type(type, "open_perception_kit.metadata.GazeAngles");
     }
-
-    return PyType_Ready(&type) >= 0;
+    return schema_registered;
 }
 
 PyObject *
@@ -7678,11 +7994,11 @@ bool ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e47617a654
         type.tp_new = nullptr;
     }
 
-    if ((type.tp_flags & Py_TPFLAGS_READY) != 0) {
-        return true;
+    static bool schema_registered = false;
+    if (!schema_registered) {
+        schema_registered = ready_schema_type(type, "open_perception_kit.metadata.GazeMeasurement");
     }
-
-    return PyType_Ready(&type) >= 0;
+    return schema_registered;
 }
 
 PyObject *
@@ -7806,11 +8122,12 @@ bool ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e47617a654
         type.tp_new = nullptr;
     }
 
-    if ((type.tp_flags & Py_TPFLAGS_READY) != 0) {
-        return true;
+    static bool schema_registered = false;
+    if (!schema_registered) {
+        schema_registered =
+            ready_schema_type(type, "open_perception_kit.metadata.GazeMeasurements");
     }
-
-    return PyType_Ready(&type) >= 0;
+    return schema_registered;
 }
 
 PyObject *
@@ -7991,11 +8308,12 @@ bool ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e496e73746
         type.tp_new = nullptr;
     }
 
-    if ((type.tp_flags & Py_TPFLAGS_READY) != 0) {
-        return true;
+    static bool schema_registered = false;
+    if (!schema_registered) {
+        schema_registered =
+            ready_schema_type(type, "open_perception_kit.metadata.InstanceSegmentationMask");
     }
-
-    return PyType_Ready(&type) >= 0;
+    return schema_registered;
 }
 
 PyObject *
@@ -8124,11 +8442,12 @@ bool ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e496e73746
         type.tp_new = nullptr;
     }
 
-    if ((type.tp_flags & Py_TPFLAGS_READY) != 0) {
-        return true;
+    static bool schema_registered = false;
+    if (!schema_registered) {
+        schema_registered =
+            ready_schema_type(type, "open_perception_kit.metadata.InstanceSegmentationMasks");
     }
-
-    return PyType_Ready(&type) >= 0;
+    return schema_registered;
 }
 
 PyObject *
@@ -8224,11 +8543,11 @@ bool ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e456d62656
         type.tp_new = nullptr;
     }
 
-    if ((type.tp_flags & Py_TPFLAGS_READY) != 0) {
-        return true;
+    static bool schema_registered = false;
+    if (!schema_registered) {
+        schema_registered = ready_schema_type(type, "open_perception_kit.metadata.EmbeddingSpace");
     }
-
-    return PyType_Ready(&type) >= 0;
+    return schema_registered;
 }
 
 PyObject *
@@ -8359,11 +8678,11 @@ bool ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e4f626a656
         type.tp_new = nullptr;
     }
 
-    if ((type.tp_flags & Py_TPFLAGS_READY) != 0) {
-        return true;
+    static bool schema_registered = false;
+    if (!schema_registered) {
+        schema_registered = ready_schema_type(type, "open_perception_kit.metadata.ObjectEmbedding");
     }
-
-    return PyType_Ready(&type) >= 0;
+    return schema_registered;
 }
 
 PyObject *
@@ -8487,11 +8806,12 @@ bool ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e4f626a656
         type.tp_new = nullptr;
     }
 
-    if ((type.tp_flags & Py_TPFLAGS_READY) != 0) {
-        return true;
+    static bool schema_registered = false;
+    if (!schema_registered) {
+        schema_registered =
+            ready_schema_type(type, "open_perception_kit.metadata.ObjectEmbeddings");
     }
-
-    return PyType_Ready(&type) >= 0;
+    return schema_registered;
 }
 
 PyObject *
@@ -8767,11 +9087,11 @@ bool ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e4f626a656
         type.tp_new = nullptr;
     }
 
-    if ((type.tp_flags & Py_TPFLAGS_READY) != 0) {
-        return true;
+    static bool schema_registered = false;
+    if (!schema_registered) {
+        schema_registered = ready_schema_type(type, "open_perception_kit.metadata.ObjectTrack");
     }
-
-    return PyType_Ready(&type) >= 0;
+    return schema_registered;
 }
 
 PyObject *
@@ -8922,11 +9242,11 @@ bool ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e4f626a656
         type.tp_new = nullptr;
     }
 
-    if ((type.tp_flags & Py_TPFLAGS_READY) != 0) {
-        return true;
+    static bool schema_registered = false;
+    if (!schema_registered) {
+        schema_registered = ready_schema_type(type, "open_perception_kit.metadata.ObjectTracks");
     }
-
-    return PyType_Ready(&type) >= 0;
+    return schema_registered;
 }
 
 PyObject *
@@ -9051,11 +9371,11 @@ bool ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e53636f706
         type.tp_new = nullptr;
     }
 
-    if ((type.tp_flags & Py_TPFLAGS_READY) != 0) {
-        return true;
+    static bool schema_registered = false;
+    if (!schema_registered) {
+        schema_registered = ready_schema_type(type, "open_perception_kit.metadata.ScopeTiming");
     }
-
-    return PyType_Ready(&type) >= 0;
+    return schema_registered;
 }
 
 PyObject *
@@ -9115,11 +9435,11 @@ bool ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e4672616d6
         type.tp_new = nullptr;
     }
 
-    if ((type.tp_flags & Py_TPFLAGS_READY) != 0) {
-        return true;
+    static bool schema_registered = false;
+    if (!schema_registered) {
+        schema_registered = ready_schema_type(type, "open_perception_kit.metadata.FrameRate");
     }
-
-    return PyType_Ready(&type) >= 0;
+    return schema_registered;
 }
 
 PyObject *make_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e4672616d6552617465_proxy(
@@ -9286,11 +9606,12 @@ bool ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e506572666
         type.tp_new = nullptr;
     }
 
-    if ((type.tp_flags & Py_TPFLAGS_READY) != 0) {
-        return true;
+    static bool schema_registered = false;
+    if (!schema_registered) {
+        schema_registered =
+            ready_schema_type(type, "open_perception_kit.metadata.PerformanceMeasurements");
     }
-
-    return PyType_Ready(&type) >= 0;
+    return schema_registered;
 }
 
 PyObject *
@@ -9396,11 +9717,12 @@ bool ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e506572736
         type.tp_new = nullptr;
     }
 
-    if ((type.tp_flags & Py_TPFLAGS_READY) != 0) {
-        return true;
+    static bool schema_registered = false;
+    if (!schema_registered) {
+        schema_registered =
+            ready_schema_type(type, "open_perception_kit.metadata.PersonPresenceResult");
     }
-
-    return PyType_Ready(&type) >= 0;
+    return schema_registered;
 }
 
 PyObject *
@@ -9509,11 +9831,11 @@ bool ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e506572736
         type.tp_new = nullptr;
     }
 
-    if ((type.tp_flags & Py_TPFLAGS_READY) != 0) {
-        return true;
+    static bool schema_registered = false;
+    if (!schema_registered) {
+        schema_registered = ready_schema_type(type, "open_perception_kit.metadata.PersonPresence");
     }
-
-    return PyType_Ready(&type) >= 0;
+    return schema_registered;
 }
 
 PyObject *
@@ -9637,11 +9959,11 @@ bool ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e506572736
         type.tp_new = nullptr;
     }
 
-    if ((type.tp_flags & Py_TPFLAGS_READY) != 0) {
-        return true;
+    static bool schema_registered = false;
+    if (!schema_registered) {
+        schema_registered = ready_schema_type(type, "open_perception_kit.metadata.PersonPresences");
     }
-
-    return PyType_Ready(&type) >= 0;
+    return schema_registered;
 }
 
 PyObject *
@@ -9877,11 +10199,11 @@ bool ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e506974636
         type.tp_new = nullptr;
     }
 
-    if ((type.tp_flags & Py_TPFLAGS_READY) != 0) {
-        return true;
+    static bool schema_registered = false;
+    if (!schema_registered) {
+        schema_registered = ready_schema_type(type, "open_perception_kit.metadata.PitchEstimate");
     }
-
-    return PyType_Ready(&type) >= 0;
+    return schema_registered;
 }
 
 PyObject *
@@ -10005,11 +10327,11 @@ bool ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e506974636
         type.tp_new = nullptr;
     }
 
-    if ((type.tp_flags & Py_TPFLAGS_READY) != 0) {
-        return true;
+    static bool schema_registered = false;
+    if (!schema_registered) {
+        schema_registered = ready_schema_type(type, "open_perception_kit.metadata.PitchEstimates");
     }
-
-    return PyType_Ready(&type) >= 0;
+    return schema_registered;
 }
 
 PyObject *
@@ -10086,11 +10408,12 @@ bool ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e50726f6d7
         type.tp_new = nullptr;
     }
 
-    if ((type.tp_flags & Py_TPFLAGS_READY) != 0) {
-        return true;
+    static bool schema_registered = false;
+    if (!schema_registered) {
+        schema_registered =
+            ready_schema_type(type, "open_perception_kit.metadata.PromptObjectMatch");
     }
-
-    return PyType_Ready(&type) >= 0;
+    return schema_registered;
 }
 
 PyObject *
@@ -10276,11 +10599,12 @@ bool ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e50726f6d7
         type.tp_new = nullptr;
     }
 
-    if ((type.tp_flags & Py_TPFLAGS_READY) != 0) {
-        return true;
+    static bool schema_registered = false;
+    if (!schema_registered) {
+        schema_registered =
+            ready_schema_type(type, "open_perception_kit.metadata.PromptAssociation");
     }
-
-    return PyType_Ready(&type) >= 0;
+    return schema_registered;
 }
 
 PyObject *
@@ -10357,11 +10681,12 @@ bool ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e526571756
         type.tp_new = nullptr;
     }
 
-    if ((type.tp_flags & Py_TPFLAGS_READY) != 0) {
-        return true;
+    static bool schema_registered = false;
+    if (!schema_registered) {
+        schema_registered =
+            ready_schema_type(type, "open_perception_kit.metadata.RequestDestination");
     }
-
-    return PyType_Ready(&type) >= 0;
+    return schema_registered;
 }
 
 PyObject *
@@ -10481,11 +10806,11 @@ bool ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e526571756
         type.tp_new = nullptr;
     }
 
-    if ((type.tp_flags & Py_TPFLAGS_READY) != 0) {
-        return true;
+    static bool schema_registered = false;
+    if (!schema_registered) {
+        schema_registered = ready_schema_type(type, "open_perception_kit.metadata.RequestEnvelope");
     }
-
-    return PyType_Ready(&type) >= 0;
+    return schema_registered;
 }
 
 PyObject *
@@ -10591,11 +10916,12 @@ bool ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e5365676d6
         type.tp_new = nullptr;
     }
 
-    if ((type.tp_flags & Py_TPFLAGS_READY) != 0) {
-        return true;
+    static bool schema_registered = false;
+    if (!schema_registered) {
+        schema_registered =
+            ready_schema_type(type, "open_perception_kit.metadata.SegmentationMask");
     }
-
-    return PyType_Ready(&type) >= 0;
+    return schema_registered;
 }
 
 PyObject *
@@ -10719,11 +11045,12 @@ bool ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e5365676d6
         type.tp_new = nullptr;
     }
 
-    if ((type.tp_flags & Py_TPFLAGS_READY) != 0) {
-        return true;
+    static bool schema_registered = false;
+    if (!schema_registered) {
+        schema_registered =
+            ready_schema_type(type, "open_perception_kit.metadata.SegmentationMasks");
     }
-
-    return PyType_Ready(&type) >= 0;
+    return schema_registered;
 }
 
 PyObject *
@@ -10856,11 +11183,12 @@ bool ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e53656d616
         type.tp_new = nullptr;
     }
 
-    if ((type.tp_flags & Py_TPFLAGS_READY) != 0) {
-        return true;
+    static bool schema_registered = false;
+    if (!schema_registered) {
+        schema_registered =
+            ready_schema_type(type, "open_perception_kit.metadata.SemanticSegmentationMask");
     }
-
-    return PyType_Ready(&type) >= 0;
+    return schema_registered;
 }
 
 PyObject *
@@ -10989,11 +11317,12 @@ bool ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e53656d616
         type.tp_new = nullptr;
     }
 
-    if ((type.tp_flags & Py_TPFLAGS_READY) != 0) {
-        return true;
+    static bool schema_registered = false;
+    if (!schema_registered) {
+        schema_registered =
+            ready_schema_type(type, "open_perception_kit.metadata.SemanticSegmentationMasks");
     }
-
-    return PyType_Ready(&type) >= 0;
+    return schema_registered;
 }
 
 PyObject *
@@ -11089,11 +11418,11 @@ bool ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e546578745
         type.tp_new = nullptr;
     }
 
-    if ((type.tp_flags & Py_TPFLAGS_READY) != 0) {
-        return true;
+    static bool schema_registered = false;
+    if (!schema_registered) {
+        schema_registered = ready_schema_type(type, "open_perception_kit.metadata.TextPromptGroup");
     }
-
-    return PyType_Ready(&type) >= 0;
+    return schema_registered;
 }
 
 PyObject *
@@ -11155,11 +11484,12 @@ bool ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e546578745
         type.tp_new = nullptr;
     }
 
-    if ((type.tp_flags & Py_TPFLAGS_READY) != 0) {
-        return true;
+    static bool schema_registered = false;
+    if (!schema_registered) {
+        schema_registered =
+            ready_schema_type(type, "open_perception_kit.metadata.TextPromptPayload");
     }
-
-    return PyType_Ready(&type) >= 0;
+    return schema_registered;
 }
 
 PyObject *
@@ -11284,11 +11614,12 @@ bool ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e546578745
         type.tp_new = nullptr;
     }
 
-    if ((type.tp_flags & Py_TPFLAGS_READY) != 0) {
-        return true;
+    static bool schema_registered = false;
+    if (!schema_registered) {
+        schema_registered =
+            ready_schema_type(type, "open_perception_kit.metadata.TextPromptInputs");
     }
-
-    return PyType_Ready(&type) >= 0;
+    return schema_registered;
 }
 
 PyObject *
@@ -11425,11 +11756,11 @@ bool ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e547261636
         type.tp_new = nullptr;
     }
 
-    if ((type.tp_flags & Py_TPFLAGS_READY) != 0) {
-        return true;
+    static bool schema_registered = false;
+    if (!schema_registered) {
+        schema_registered = ready_schema_type(type, "open_perception_kit.metadata.TrackTrace");
     }
-
-    return PyType_Ready(&type) >= 0;
+    return schema_registered;
 }
 
 PyObject *
@@ -11557,11 +11888,11 @@ bool ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e547261636
         type.tp_new = nullptr;
     }
 
-    if ((type.tp_flags & Py_TPFLAGS_READY) != 0) {
-        return true;
+    static bool schema_registered = false;
+    if (!schema_registered) {
+        schema_registered = ready_schema_type(type, "open_perception_kit.metadata.TrackTraces");
     }
-
-    return PyType_Ready(&type) >= 0;
+    return schema_registered;
 }
 
 PyObject *
@@ -11657,11 +11988,11 @@ bool ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e547261636
         type.tp_new = nullptr;
     }
 
-    if ((type.tp_flags & Py_TPFLAGS_READY) != 0) {
-        return true;
+    static bool schema_registered = false;
+    if (!schema_registered) {
+        schema_registered = ready_schema_type(type, "open_perception_kit.metadata.TrackIdentity");
     }
-
-    return PyType_Ready(&type) >= 0;
+    return schema_registered;
 }
 
 PyObject *
@@ -11741,11 +12072,12 @@ bool ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e547261636
         type.tp_new = nullptr;
     }
 
-    if ((type.tp_flags & Py_TPFLAGS_READY) != 0) {
-        return true;
+    static bool schema_registered = false;
+    if (!schema_registered) {
+        schema_registered =
+            ready_schema_type(type, "open_perception_kit.metadata.TrackAssociation");
     }
-
-    return PyType_Ready(&type) >= 0;
+    return schema_registered;
 }
 
 PyObject *
@@ -11860,11 +12192,11 @@ bool ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e547261636
         type.tp_new = nullptr;
     }
 
-    if ((type.tp_flags & Py_TPFLAGS_READY) != 0) {
-        return true;
+    static bool schema_registered = false;
+    if (!schema_registered) {
+        schema_registered = ready_schema_type(type, "open_perception_kit.metadata.TrackingSample");
     }
-
-    return PyType_Ready(&type) >= 0;
+    return schema_registered;
 }
 
 PyObject *
@@ -11965,11 +12297,11 @@ bool ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e547261636
         type.tp_new = nullptr;
     }
 
-    if ((type.tp_flags & Py_TPFLAGS_READY) != 0) {
-        return true;
+    static bool schema_registered = false;
+    if (!schema_registered) {
+        schema_registered = ready_schema_type(type, "open_perception_kit.metadata.TrackTracePoint");
     }
-
-    return PyType_Ready(&type) >= 0;
+    return schema_registered;
 }
 
 PyObject *
@@ -12183,11 +12515,11 @@ bool ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e5475726e4
         type.tp_new = nullptr;
     }
 
-    if ((type.tp_flags & Py_TPFLAGS_READY) != 0) {
-        return true;
+    static bool schema_registered = false;
+    if (!schema_registered) {
+        schema_registered = ready_schema_type(type, "open_perception_kit.metadata.TurnDetection");
     }
-
-    return PyType_Ready(&type) >= 0;
+    return schema_registered;
 }
 
 PyObject *
@@ -12311,11 +12643,11 @@ bool ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e5475726e4
         type.tp_new = nullptr;
     }
 
-    if ((type.tp_flags & Py_TPFLAGS_READY) != 0) {
-        return true;
+    static bool schema_registered = false;
+    if (!schema_registered) {
+        schema_registered = ready_schema_type(type, "open_perception_kit.metadata.TurnDetections");
     }
-
-    return PyType_Ready(&type) >= 0;
+    return schema_registered;
 }
 
 PyObject *
@@ -12430,11 +12762,11 @@ bool ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e566973756
         type.tp_new = nullptr;
     }
 
-    if ((type.tp_flags & Py_TPFLAGS_READY) != 0) {
-        return true;
+    static bool schema_registered = false;
+    if (!schema_registered) {
+        schema_registered = ready_schema_type(type, "open_perception_kit.metadata.VisualPromptBox");
     }
-
-    return PyType_Ready(&type) >= 0;
+    return schema_registered;
 }
 
 PyObject *
@@ -12553,11 +12885,12 @@ bool ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e50726f6d7
         type.tp_new = nullptr;
     }
 
-    if ((type.tp_flags & Py_TPFLAGS_READY) != 0) {
-        return true;
+    static bool schema_registered = false;
+    if (!schema_registered) {
+        schema_registered =
+            ready_schema_type(type, "open_perception_kit.metadata.PromptReferenceImage");
     }
-
-    return PyType_Ready(&type) >= 0;
+    return schema_registered;
 }
 
 PyObject *
@@ -12677,11 +13010,12 @@ bool ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e566973756
         type.tp_new = nullptr;
     }
 
-    if ((type.tp_flags & Py_TPFLAGS_READY) != 0) {
-        return true;
+    static bool schema_registered = false;
+    if (!schema_registered) {
+        schema_registered =
+            ready_schema_type(type, "open_perception_kit.metadata.VisualPromptGroup");
     }
-
-    return PyType_Ready(&type) >= 0;
+    return schema_registered;
 }
 
 PyObject *
@@ -12766,11 +13100,12 @@ bool ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e566973756
         type.tp_new = nullptr;
     }
 
-    if ((type.tp_flags & Py_TPFLAGS_READY) != 0) {
-        return true;
+    static bool schema_registered = false;
+    if (!schema_registered) {
+        schema_registered =
+            ready_schema_type(type, "open_perception_kit.metadata.VisualPromptPayload");
     }
-
-    return PyType_Ready(&type) >= 0;
+    return schema_registered;
 }
 
 PyObject *
@@ -12895,11 +13230,12 @@ bool ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e566973756
         type.tp_new = nullptr;
     }
 
-    if ((type.tp_flags & Py_TPFLAGS_READY) != 0) {
-        return true;
+    static bool schema_registered = false;
+    if (!schema_registered) {
+        schema_registered =
+            ready_schema_type(type, "open_perception_kit.metadata.VisualPromptInputs");
     }
-
-    return PyType_Ready(&type) >= 0;
+    return schema_registered;
 }
 
 PyObject *
@@ -13114,11 +13450,12 @@ bool ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e566f69636
         type.tp_new = nullptr;
     }
 
-    if ((type.tp_flags & Py_TPFLAGS_READY) != 0) {
-        return true;
+    static bool schema_registered = false;
+    if (!schema_registered) {
+        schema_registered =
+            ready_schema_type(type, "open_perception_kit.metadata.VoiceActivityDetection");
     }
-
-    return PyType_Ready(&type) >= 0;
+    return schema_registered;
 }
 
 PyObject *
@@ -13243,11 +13580,12 @@ bool ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e566f69636
         type.tp_new = nullptr;
     }
 
-    if ((type.tp_flags & Py_TPFLAGS_READY) != 0) {
-        return true;
+    static bool schema_registered = false;
+    if (!schema_registered) {
+        schema_registered =
+            ready_schema_type(type, "open_perception_kit.metadata.VoiceActivityDetections");
     }
-
-    return PyType_Ready(&type) >= 0;
+    return schema_registered;
 }
 
 PyObject *
@@ -13267,6 +13605,7 @@ bool ensure_known_proxy_types() {
         !ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e436c617373696669636174696f6e2e63616e646964617465732e766563746f72_type() ||
         !ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e436c617373696669636174696f6e732e636c617373696669636174696f6e732e766563746f72_type() ||
         !ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e4269746d6170446174612e706978656c732e766563746f72_type() ||
+        !ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e46696c7465726564446574656374696f6e732e66696c74657265645f6f626a6563745f6964732e766563746f72_type() ||
         !ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e47617a654d6561737572656d656e74732e6d6561737572656d656e74732e766563746f72_type() ||
         !ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e496e7374616e63655365676d656e746174696f6e4d61736b732e6d61736b732e766563746f72_type() ||
         !ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e4f626a656374456d62656464696e672e76616c7565732e766563746f72_type() ||
@@ -13275,20 +13614,7 @@ bool ensure_known_proxy_types() {
         !ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e506572666f726d616e63654d6561737572656d656e74732e74696d696e67732e766563746f72_type() ||
         !ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e506572736f6e50726573656e6365732e70726573656e6365732e766563746f72_type() ||
         !ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e5069746368457374696d617465732e657374696d617465732e766563746f72_type() ||
-        !ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e50726f6d70744173736f63696174696f6e2e6d6174636865732e766563746f72_type() ||
-        !ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e5365676d656e746174696f6e4d61736b732e6d61736b732e766563746f72_type() ||
-        !ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e53656d616e7469635365676d656e746174696f6e4d61736b732e6d61736b732e766563746f72_type() ||
-        !ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e5465787450726f6d70745061796c6f61642e67726f7570732e766563746f72_type() ||
-        !ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e547261636b54726163652e706f696e74732e766563746f72_type() ||
-        !ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e547261636b5472616365732e7472616365732e766563746f72_type() || !ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e5475726e446574656374696f6e732e646574656374696f6e732e766563746f72_type() || !ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e50726f6d70745265666572656e6365496d6167652e706978656c732e766563746f72_type() || !ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e56697375616c50726f6d70745061796c6f61642e7265666572656e6365732e766563746f72_type() ||
-        !ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e56697375616c50726f6d70745061796c6f61642e67726f7570732e766563746f72_type() || !ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e566f6963654163746976697479446574656374696f6e732e646574656374696f6e732e766563746f72_type() || !ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e417564696f57696e646f77_type() ||
-        !ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e417564696f57696e646f7773_type() ||
-        !ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e426f78446574656374696f6e_type() ||
-        !ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e426f78446574656374696f6e73_type() ||
-        !ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e50726f6d7074426f78_type() ||
-        !ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e426f7850726f6d70745061796c6f6164_type() ||
-        !ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e426f7850726f6d7074496e70757473_type() ||
-        !ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e43616d657261436f6e74616374526573756c74_type() ||
+        !ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e50726f6d70744173736f63696174696f6e2e6d6174636865732e766563746f72_type() || !ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e5365676d656e746174696f6e4d61736b732e6d61736b732e766563746f72_type() || !ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e53656d616e7469635365676d656e746174696f6e4d61736b732e6d61736b732e766563746f72_type() || !ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e5465787450726f6d70745061796c6f61642e67726f7570732e766563746f72_type() || !ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e547261636b54726163652e706f696e74732e766563746f72_type() || !ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e547261636b5472616365732e7472616365732e766563746f72_type() || !ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e5475726e446574656374696f6e732e646574656374696f6e732e766563746f72_type() || !ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e50726f6d70745265666572656e6365496d6167652e706978656c732e766563746f72_type() || !ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e56697375616c50726f6d70745061796c6f61642e7265666572656e6365732e766563746f72_type() || !ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e56697375616c50726f6d70745061796c6f61642e67726f7570732e766563746f72_type() || !ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e566f6963654163746976697479446574656374696f6e732e646574656374696f6e732e766563746f72_type() || !ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e417564696f57696e646f77_type() || !ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e417564696f57696e646f7773_type() || !ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e426f78446574656374696f6e_type() || !ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e426f78446574656374696f6e73_type() || !ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e50726f6d7074426f78_type() || !ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e426f7850726f6d70745061796c6f6164_type() || !ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e426f7850726f6d7074496e70757473_type() || !ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e43616d657261436f6e74616374526573756c74_type() ||
         !ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e43616d657261436f6e74616374_type() ||
         !ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e43616d657261436f6e7461637473_type() ||
         !ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e436c617373696669636174696f6e43616e646964617465_type() ||
@@ -13296,18 +13622,7 @@ bool ensure_known_proxy_types() {
         !ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e436c617373696669636174696f6e73_type() ||
         !ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e4f626a6563744d657461_type() ||
         !ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e50726f6475636572496e666f_type() ||
-        !ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e4c61796572496e666f_type() ||
-        !ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e496d6167655370616365_type() ||
-        !ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e426f756e64696e67426f78_type() ||
-        !ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e4269746d617044617461_type() ||
-        !ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e566964656f4672616d65436f6e74657874_type() ||
-        !ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e417564696f4672616d65436f6e74657874_type() ||
-        !ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e4672616d65436f6e74657874_type() ||
-        !ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e4672616d654964656e74697479_type() ||
-        !ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e47617a65416e676c6573_type() ||
-        !ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e47617a654d6561737572656d656e74_type() ||
-        !ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e47617a654d6561737572656d656e7473_type() ||
-        !ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e496e7374616e63655365676d656e746174696f6e4d61736b_type() ||
+        !ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e4c61796572496e666f_type() || !ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e496d6167655370616365_type() || !ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e426f756e64696e67426f78_type() || !ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e4269746d617044617461_type() || !ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e46696c7465726564446574656374696f6e73_type() || !ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e566964656f4672616d65436f6e74657874_type() || !ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e417564696f4672616d65436f6e74657874_type() || !ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e4672616d65436f6e74657874_type() || !ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e4672616d654964656e74697479_type() || !ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e47617a65416e676c6573_type() || !ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e47617a654d6561737572656d656e74_type() || !ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e47617a654d6561737572656d656e7473_type() || !ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e496e7374616e63655365676d656e746174696f6e4d61736b_type() ||
         !ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e496e7374616e63655365676d656e746174696f6e4d61736b73_type() ||
         !ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e456d62656464696e675370616365_type() ||
         !ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e4f626a656374456d62656464696e67_type() ||
@@ -13318,7 +13633,18 @@ bool ensure_known_proxy_types() {
         !ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e4672616d6552617465_type() ||
         !ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e506572666f726d616e63654d6561737572656d656e7473_type() ||
         !ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e506572736f6e50726573656e6365526573756c74_type() ||
-        !ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e506572736f6e50726573656e6365_type() || !ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e506572736f6e50726573656e636573_type() || !ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e5069746368457374696d617465_type() || !ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e5069746368457374696d61746573_type() || !ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e50726f6d70744f626a6563744d61746368_type() || !ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e50726f6d70744173736f63696174696f6e_type() || !ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e5265717565737444657374696e6174696f6e_type() || !ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e52657175657374456e76656c6f7065_type() || !ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e5365676d656e746174696f6e4d61736b_type() || !ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e5365676d656e746174696f6e4d61736b73_type() || !ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e53656d616e7469635365676d656e746174696f6e4d61736b_type() || !ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e53656d616e7469635365676d656e746174696f6e4d61736b73_type() ||
+        !ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e506572736f6e50726573656e6365_type() ||
+        !ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e506572736f6e50726573656e636573_type() ||
+        !ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e5069746368457374696d617465_type() ||
+        !ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e5069746368457374696d61746573_type() ||
+        !ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e50726f6d70744f626a6563744d61746368_type() ||
+        !ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e50726f6d70744173736f63696174696f6e_type() ||
+        !ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e5265717565737444657374696e6174696f6e_type() ||
+        !ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e52657175657374456e76656c6f7065_type() ||
+        !ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e5365676d656e746174696f6e4d61736b_type() ||
+        !ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e5365676d656e746174696f6e4d61736b73_type() ||
+        !ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e53656d616e7469635365676d656e746174696f6e4d61736b_type() ||
+        !ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e53656d616e7469635365676d656e746174696f6e4d61736b73_type() ||
         !ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e5465787450726f6d707447726f7570_type() ||
         !ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e5465787450726f6d70745061796c6f6164_type() ||
         !ensure_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e5465787450726f6d7074496e70757473_type() ||
@@ -13476,6 +13802,13 @@ bool add_known_proxy_types(PyObject *python_module) {
             python_module,
             pytype_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e4269746d617044617461(),
             "n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e4269746d617044617461")) {
+        return false;
+    }
+    if (!add_python_type(
+            python_module,
+            pytype_n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e46696c7465726564446574656374696f6e73(),
+            "n6f70656e5f70657263657074696f6e5f6b69742e6d657461646174612e46696c746572656444657465637"
+            "4696f6e73")) {
         return false;
     }
     if (!add_python_type(

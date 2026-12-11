@@ -730,6 +730,7 @@ ARG OPK_RELEASE_BUILD=false
 ARG OPK_MLWL=disabled
 
 COPY --from=opk-release-sources /work/tools/perception/sdk.json /work/tools/perception/sdk.json
+COPY --from=opk-release-sources /work/development/ops-python/runtime.json /tmp/python-ops-runtime.json
 COPY --from=opk-release-sources --chmod=0755 /work/scripts/private/install-target-sysroot.sh /usr/local/bin/install-target-sysroot
 # ignore version pinning
 # hadolint ignore=DL3008
@@ -739,7 +740,10 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
   case "${TARGETARCH}" in amd64 | arm64) ;; *) exit 1 ;; esac; \
   if [ "${TARGETARCH}" != "$(dpkg --print-architecture)" ]; then \
     test "${TARGETARCH}" = arm64; \
-    install-target-sysroot "${TARGETARCH}" /work/tools/perception/sdk.json; \
+    python_minor="$(python3 -c 'import sysconfig; print(sysconfig.get_python_version())')"; \
+    install-target-sysroot "${TARGETARCH}" /work/tools/perception/sdk.json "${python_minor}"; \
+    setup-python-ops-runtime --architecture "${TARGETARCH}" --numpy-headers /opt/opk-sysroots/arm64/usr/include \
+      --runtime-json /tmp/python-ops-runtime.json --sdk-json /work/tools/perception/sdk.json; \
   elif [ "${OPK_RELEASE_BUILD}" = true ]; then \
     apt-get update; \
     apt-get install -y --no-install-recommends \
@@ -834,15 +838,11 @@ RUN --mount=type=cache,id=opk-deployment-ccache,target=/work/.cache/ccache,shari
   fi; \
   mkdir -p /work/tools; \
   executorch=auto; \
-  python_ops=auto; \
   if [ "${OPK_RELEASE_BUILD}" = true ]; then \
     executorch=enabled; \
-    python_ops=enabled; \
-  elif [ "${TARGETARCH}" != "${native_arch}" ]; then \
-    python_ops=disabled; \
   fi; \
   OPK_EXECUTORCH="${executorch}" \
-  OPK_PYTHON_OPS="${python_ops}" \
+  OPK_PYTHON_OPS=enabled \
   OPK_PYTHON_RUNTIME_VENV=/opt/opk-venvs/python-ops-runtime \
   OPK_ONNXRUNTIME_ROOT=/opt/opk-deps/onnxruntime \
   NINJAFLAGS="${NINJAFLAGS}" \
@@ -925,6 +925,7 @@ RUN set -eux; \
     cp -a /opt/opk-release-root "${package_root}"; \
     archive="/opt/opk-release-artifacts/${package_name}.tar.gz"; \
     tar -C /tmp/opk-release -czf "${archive}" "${package_name}"; \
+    tar --occurrence=1 -tzf "${archive}" "${package_name}/share/opk/python/opk_detection_filter.py"; \
     sha256sum "${archive}"; \
     rm -rf /tmp/opk-release; \
   fi
@@ -938,8 +939,6 @@ ARG USER_UID=1000
 ARG USER_GID=1000
 ARG OPK_PIPELINE=yolo26n-320
 ARG OPK_PICAMERA=disabled
-ARG BUILDARCH
-ARG TARGETARCH
 
 ENV DEBIAN_FRONTEND=noninteractive \
   LANG=C.UTF-8 \
@@ -1002,6 +1001,7 @@ COPY --from=opk-deployment-build /work/config /work/config
 COPY --from=opk-release-sources /work/data /work/data
 COPY --from=opk-demo-media /work/data/videos /work/data/videos
 COPY --from=opk-release-sources /work/development/web /work/development/web
+COPY --from=opk-release-sources /work/development/ops-python/opk_detection_filter.py /work/share/opk/python/
 COPY --from=opk-deployment-build /opt/opk-app/development/build /work/development/build
 COPY --from=opk-deployment-build /opt/opk-app/tools /work/tools
 COPY --from=opk-deployment-build /opt/opk-app/scripts /work/scripts
@@ -1010,20 +1010,16 @@ COPY --from=opk-release-sources /work/scripts/release/ReleaseTool.py /work/scrip
 COPY --from=opk-release-sources --chmod=0755 /work/scripts/release/smoke-opk-package.sh /work/scripts/release/smoke-opk-package.sh
 COPY --from=opk-deployment-build /opt/opk-release-artifacts /opt/opk-release-artifacts
 
-RUN set -eux; \
+RUN --mount=type=bind,from=opk-release-sources,source=/work/scripts/release/smoke-detection-filter.py,target=/tmp/smoke-detection-filter.py \
+  set -eux; \
   python3 /work/scripts/release/ReleaseTool.py validate-legal --package-root / --require-python; \
   dpkg-query -W -f='${Package}\t${Version}\n' > /share/opk/licenses/debian-packages.tsv; \
   /opt/opk-venvs/python-ops-runtime/bin/python -c \
     'import flatbuffers, numpy, open_perception_kit'; \
   python_ops=/work/development/build/meson-out/opk-python-ops.so; \
-  if [ "${BUILDARCH}" = "${TARGETARCH}" ]; then \
-    test -f "${python_ops}"; \
-    if ldd "${python_ops}" | grep -q 'not found'; then \
-      exit 1; \
-    fi; \
-  else \
-    test ! -e "${python_ops}"; \
-  fi
+  test -f "${python_ops}"; \
+  if ldd "${python_ops}" | grep -q 'not found'; then exit 1; fi; \
+  /opt/opk-venvs/python-ops-runtime/bin/python /tmp/smoke-detection-filter.py
 
 EXPOSE 8000
 EXPOSE 8001

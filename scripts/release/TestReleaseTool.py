@@ -230,6 +230,7 @@ class ReleaseToolTests(unittest.TestCase):
                 "lib/opk/opk-python-ops.so",
                 "share/opk/models/example/postprocess.py",
                 "share/opk/python/opk_python_ops.pyi",
+                "share/opk/python/opk_detection_filter.py",
                 "share/opk/python/pyproject.toml",
                 "share/opk/python/requirements.txt",
                 "share/opk/open-perception-kit/open-perception-kit-0.1.0.zip",
@@ -634,6 +635,7 @@ class ReleaseToolTests(unittest.TestCase):
             stub = root / "share/opk/python/opk_python_ops.pyi"
             stub.parent.mkdir()
             stub.touch()
+            stub.with_name("opk_detection_filter.py").touch()
 
             with patch.object(release_tool, "is_elf", return_value=True):
                 self.assertEqual(release_tool.validate_runtime_files(root), private_root)
@@ -725,6 +727,7 @@ class ReleaseToolTests(unittest.TestCase):
             stub = root / "share/opk/python/opk_python_ops.pyi"
             stub.parent.mkdir()
             stub.write_text("# PythonScript types\n")
+            stub.with_name("opk_detection_filter.py").touch()
             release_tool.validate_runtime_files(root)
 
             backend_library = root / "lib/opk/libopk-onnx.so"
@@ -740,14 +743,14 @@ class ReleaseToolTests(unittest.TestCase):
             microphone_plugin.write_bytes(b"\x7fELF")
 
             stub.unlink()
-            with self.assertRaisesRegex(RuntimeError, "PythonScript type stub"):
+            with self.assertRaisesRegex(RuntimeError, "opk_python_ops.pyi"):
                 release_tool.validate_runtime_files(root)
             stub.mkdir()
-            with self.assertRaisesRegex(RuntimeError, "PythonScript type stub"):
+            with self.assertRaisesRegex(RuntimeError, "opk_python_ops.pyi"):
                 release_tool.validate_runtime_files(root)
             stub.rmdir()
             stub.symlink_to(root / "lib/opk/libopk-common.so")
-            with self.assertRaisesRegex(RuntimeError, "PythonScript type stub"):
+            with self.assertRaisesRegex(RuntimeError, "opk_python_ops.pyi"):
                 release_tool.validate_runtime_files(root)
 
     def test_requires_complete_original_legal_evidence(self) -> None:

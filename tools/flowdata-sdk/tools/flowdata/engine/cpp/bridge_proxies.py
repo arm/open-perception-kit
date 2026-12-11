@@ -188,11 +188,11 @@ bool {ensure_fn}() {{
         type.tp_new = nullptr;
     }}
 
-    if ((type.tp_flags & Py_TPFLAGS_READY) != 0) {{
-        return true;
+    static bool schema_registered = false;
+    if (!schema_registered) {{
+        schema_registered = ready_schema_type(type, "{bridge_type.qualified_name}");
     }}
-
-    return PyType_Ready(&type) >= 0;
+    return schema_registered;
 }}
 
 PyObject* {make_fn}(
@@ -243,6 +243,18 @@ def _generate_proxy_definitions(types: dict[str, BridgeType], entries: list[Sche
         add_calls = "    (void)python_module;"
 
     return f"""{vector_defs}
+
+bool ready_schema_type(PyTypeObject& type, const char* name) {{
+    if (PyType_Ready(&type) < 0) {{
+        return false;
+    }}
+    py_object_handle schema_name(PyUnicode_FromString(name));
+    if (!schema_name.get() || PyDict_SetItemString(type.tp_dict, "schema_type", schema_name.get()) < 0) {{
+        return false;
+    }}
+    PyType_Modified(&type);
+    return true;
+}}
 
 {type_defs}
 

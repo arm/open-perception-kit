@@ -166,6 +166,46 @@ test('quick-start plays video and displays an object detection', async ({ page }
 
 });
 
+test('a tracker input filter can be installed, replaced and disabled during playback', async ({page}) => {
+  const boxProducer = 'opkinfer0/opk-std-ops-GenericPostprocess-0';
+  await page.addInitScript(producer => {
+    window.addEventListener('metadata-message', ({detail}) => {
+      const frame = detail.frame_results;
+      const boxes = frame?.layers.find(layer => layer.payloadType === 'BoxDetections'
+        && layer.producer?.instanceId === producer)?.detections;
+      const excluded = new Set(frame?.exclusions.filter(record => record.source === producer)
+        .flatMap(record => record.ids));
+      window.trackerSelection = boxes?.length ? {
+        allExcluded: boxes.every(box => excluded.has(box.data.uuid)), noneExcluded: excluded.size === 0,
+      } : null;
+    });
+  }, boxProducer);
+  await page.goto('/', {waitUntil: 'domcontentloaded'});
+  const addFilter = page.getByRole('button', {name: 'Add input filter to opktracker0', exact: true});
+  const dialog = page.locator('#filterPicker');
+  async function setFilter(script, parameter, value) {
+    await addFilter.click();
+    await dialog.locator('#filterScript').selectOption(script);
+    if (parameter) await dialog.getByLabel(parameter, {exact: true}).fill(value);
+    await dialog.getByRole('button', {name: 'Set filter'}).click();
+    await expect(dialog).toBeHidden();
+    await expect(page.locator('#filterStatus')).toContainText(
+      script ? `Loaded ${script} on opktracker0 (input)` : 'Disabled filter on opktracker0 (input)');
+  }
+  try {
+    await setFilter('select_faces.py', 'limit', '0');
+    await expect.poll(() => page.evaluate(() => window.trackerSelection?.allExcluded)).toBe(true);
+    await setFilter('filter_by_confidence.py', 'min_confidence', '0');
+    await expect.poll(() => page.evaluate(() => window.trackerSelection?.noneExcluded)).toBe(true);
+    await setFilter('select_faces.py', 'limit', '0');
+    await expect.poll(() => page.evaluate(() => window.trackerSelection?.allExcluded)).toBe(true);
+  } finally {
+    if (await dialog.isVisible()) await dialog.getByRole('button', {name: 'Cancel'}).click();
+    await setFilter('');
+    await expect.poll(() => page.evaluate(() => window.trackerSelection?.noneExcluded)).toBe(true);
+  }
+});
+
 test('smoke server survives the former 30-second frame limit', async ({request}) => {
   // This wait exercises server lifetime, rather than waiting for a UI condition.
   await new Promise(resolve => setTimeout(resolve, 31000));
