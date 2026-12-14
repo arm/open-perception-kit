@@ -20,6 +20,8 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <cstring>
+#include <limits>
 #include <memory>
 #include <ostream>
 #include <span>
@@ -236,11 +238,42 @@ TEST(Yolo26InstanceSegmentationParser, FractionalBoxClippingIsIndependentOfCandi
     }
 }
 
+TEST(Yolo26InstanceSegmentationParser, RejectsNonfinitePrototypeWithoutDetections) {
+    ParserFixture fixture(4U, 3U);
+    std::fill(fixture.detections.begin(), fixture.detections.end(), 0.0F);
+    ASSERT_TRUE(fixture.parser.parse(fixture.input, fixture.output));
+    ASSERT_TRUE(fixture.masks().masks.empty());
+    const auto before = open_perception_kit::serialize(fixture.output);
+
+    fixture.prototypes.back() = std::numeric_limits<float>::quiet_NaN();
+    const auto result = fixture.parser.parse(fixture.input, fixture.output);
+    ASSERT_FALSE(result.has_value());
+    EXPECT_EQ(result.error().flag, opk::ErrorFlag::InvalidData);
+    EXPECT_EQ(open_perception_kit::serialize(fixture.output), before);
+}
+
 TEST(Yolo26InstanceSegmentationParser, SerializesMaskPixelsAndMetadata) {
     ParserFixture fixture(4U, 3U);
-    std::fill_n(fixture.prototypes.begin(), PrototypePixels, 1.0F);
+    constexpr auto channel = PrototypeChannels - 1U;
+    fixture.detections[6U] = 0.0F;
+    fixture.detections[6U + channel] = 1.0F;
+    std::fill_n(fixture.prototypes.begin() + channel * PrototypePixels, PrototypePixels, 1.0F);
+
+    const auto byteCount = fixture.prototypeTensor.getByteCount();
+    constexpr std::uint8_t sentinel = 0xA5;
+    std::vector<std::uint8_t> storage(byteCount + 1U);
+    storage.front() = sentinel;
+    std::memcpy(storage.data() + 1U, fixture.prototypes.data(), byteCount);
+    fixture.prototypeTensor = {storage.data() + 1U,
+                               byteCount,
+                               fixture.prototypeTensor.getShape(),
+                               opk::Dtype::Float32,
+                               1.0F,
+                               0.0F};
     const auto parsed = fixture.parser.parse(fixture.input, fixture.output);
     ASSERT_TRUE(parsed.has_value()) << parsed.error().toString();
+    EXPECT_EQ(storage.front(), sentinel);
+    EXPECT_EQ(std::memcmp(storage.data() + 1U, fixture.prototypes.data(), byteCount), 0);
     const auto packet = open_perception_kit::serialize(fixture.output);
     const open_perception_kit::FrameResults decoded{std::span<const std::uint8_t>(packet)};
     ASSERT_TRUE(decoded.valid()) << decoded.error();
