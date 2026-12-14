@@ -23,6 +23,11 @@ follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- Replace `scripts/docker-nuke.sh` with `scripts/container-manager.py` to clean
+  up individual OPK checkouts, their TURN relays, or the active Docker host.
+
 ## [0.1.5]
 
 OPK retains the planned 0.1.5 product version as an explicit exception to the

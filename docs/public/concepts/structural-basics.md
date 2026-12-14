@@ -73,7 +73,7 @@ This contains the main helper scripts you are expected to run.
 - `scripts/build.sh` builds the runtime.
 - `scripts/serve-docs.sh` and `scripts/serve-docs-plain.sh` serve the docs.
 - `scripts/gen-doc.sh` generates the local documentation site; rerun it explicitly after edits.
-- `scripts/docker-nuke.sh` stops and removes Docker containers created by the project.
+- `scripts/container-manager.py` opens the host-side [container cleanup menu](../how-to/webrtc-turn.md#manage-containers).
 - `scripts/private/` contains internal helper scripts. Most users do not need to call them directly.
 
 ### `tools/`
