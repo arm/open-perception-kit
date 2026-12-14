@@ -25,6 +25,7 @@
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
+#include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <string>
@@ -47,7 +48,11 @@ TEST(PaddleOcrDbDetectionParser, RestoresSourcePixelBoxAndParentFromPaddedProbab
     for (size_t y = 6; y <= 8; ++y)
         for (size_t x = 5; x <= 9; ++x)
             probabilities[y * 16 + x] = 0.9f;
-    opk::TensorView tensor(probabilities.data(),
+    // TensorView supports byte storage, including unaligned Float32 elements.
+    std::vector<uint8_t> storage(probabilities.size() * sizeof(float) + 1);
+    std::memcpy(storage.data() + 1, probabilities.data(), probabilities.size() * sizeof(float));
+    const auto originalStorage = storage;
+    opk::TensorView tensor(storage.data() + 1,
                            probabilities.size() * sizeof(float),
                            opk::Shape(1, 1, 16, 16),
                            opk::Dtype::Float32,
@@ -90,13 +95,14 @@ TEST(PaddleOcrDbDetectionParser, RestoresSourcePixelBoxAndParentFromPaddedProbab
     EXPECT_FLOAT_EQ(detection.box->width, 96.0f);
     EXPECT_FLOAT_EQ(detection.box->height, 64.0f);
     EXPECT_FLOAT_EQ(detection.confidence, 0.9f);
+    EXPECT_EQ(storage, originalStorage);
     ASSERT_NE(detection.box->space, nullptr);
     EXPECT_EQ(detection.box->space->frame_id, 77U);
     EXPECT_EQ(detection.box->units, open_perception_kit::metadata::CoordinateUnits::Pixels);
     EXPECT_FALSE(detection.class_id.has_value());
 
     // Blank input is a successful empty detection result, not an unavailable parser.
-    std::fill(probabilities.begin(), probabilities.end(), 0.0f);
+    std::fill(storage.begin() + 1, storage.end(), uint8_t{0});
     open_perception_kit::FrameResults empty;
     ASSERT_TRUE(parser.parse(input, empty));
     const open_perception_kit::FrameResults decodedEmpty(open_perception_kit::serialize(empty));
@@ -105,7 +111,8 @@ TEST(PaddleOcrDbDetectionParser, RestoresSourcePixelBoxAndParentFromPaddedProbab
         EXPECT_TRUE(value.detections.empty());
         ASSERT_TRUE(value.layer);
     });
-    probabilities[0] = -1;
+    const float invalidProbability = -1.0f;
+    std::memcpy(storage.data() + 1, &invalidProbability, sizeof(invalidProbability));
     open_perception_kit::FrameResults invalid;
     EXPECT_FALSE(parser.parse(input, invalid));
     EXPECT_TRUE(invalid.empty());
