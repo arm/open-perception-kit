@@ -18,12 +18,13 @@
 
 from contextlib import ExitStack
 import errno
+import os
 from pathlib import Path
 import random
 import socket
 import sys
 from urllib.error import HTTPError
-from urllib.request import urlopen
+from urllib.request import Request, urlopen
 
 from pipeline_test_utils import load_gstreamer_plugins, release_pipeline
 
@@ -75,9 +76,9 @@ def check_endpoints(ports):
     http, ws, ctrl, runtime_log = ports
     with urlopen(f"http://127.0.0.1:{http}/opk-config.js", timeout=2) as response:
         config = response.read().decode()
-    assert f'"wsPort":{ws}' in config
-    assert f'"ctrlPort":{ctrl}' in config
-    assert f'"runtimeLogPort":{runtime_log}' in config
+    for field, port in (("wsPort", ws), ("ctrlPort", ctrl), ("runtimeLogPort", runtime_log)):
+        expected = os.environ.get(f"OPK_PUBLISHED_PORT_{port}", port)
+        assert f'"{field}":{expected}' in config
     try:
         urlopen(f"http://127.0.0.1:{http}/api/model-info?name=anything", timeout=2)
     except HTTPError as error:
@@ -114,12 +115,26 @@ def main() -> None:
             for pipeline_ports in port_sets:
                 pipelines.append(make_pipeline(gst, pipeline_ports))
 
+        for internal, published in zip(port_sets[0][1:], port_sets[1][1:]):
+            os.environ[f"OPK_PUBLISHED_PORT_{internal}"] = str(published)
+        host_ip = "192.0.2.20"
+        turn_port = "3578"
+        os.environ.update(WEBRTC_HOST_IP=host_ip, OPK_WEBRTC_TURN_PORT=turn_port)
+        sink = pipelines[0].get_by_name("sink")
+        sink.set_property("webrtc-stun-server", f"stun://{host_ip}:{turn_port}")
         for _ in range(2):
             for pipeline in pipelines:
                 start_pipeline(gst, pipeline)
                 assert pipeline.get_state(5 * gst.SECOND)[1] == gst.State.PLAYING
             for pipeline_ports in port_sets:
                 check_endpoints(pipeline_ports)
+            config_url = f"http://127.0.0.1:{port_sets[0][0]}/opk-config.js"
+            for host, local in (("localhost", True), ("[::1]:9099", True), ("[2001:db8::1]:9099", False), (host_ip, False)):
+                request = Request(config_url, headers={"Host": host})
+                with urlopen(request, timeout=2) as response:
+                    config = response.read().decode()
+                assert f"stun:{host_ip}:{turn_port}" in config
+                assert (f"stun:127.0.0.1:{turn_port}" in config) == local
             for pipeline in pipelines:
                 release_pipeline(pipeline, gst)
             for pipeline_ports in port_sets:

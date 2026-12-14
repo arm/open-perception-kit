@@ -116,18 +116,8 @@ For a USB camera exposed as `/dev/video0`, run:
 ./tools/opk-menu full-onnx-usb-cam
 ```
 
-Open the web UI:
-
-```text
-http://localhost:9999
-```
-
-For Raspberry Pi:
-
-```text
-http://raspberrypi.local:9999
-```
-
+Open the **OPK browser** URL printed by quick-start. For a remote Pi, replace
+`localhost` with the Pi's hostname or address and keep the printed port.
 Enable one model in the **Model Selector** panel.
 
 Expected result: the browser shows camera input instead of the checked-in sample media.
@@ -136,7 +126,7 @@ Expected result: the browser shows camera input instead of the checked-in sample
 
 Run `./tools/opk-menu yolo26n-320-usb-cam-dmabuf` for a USB camera, or
 `./tools/opk-menu yolo26n-320-raspicam-dmabuf` for a Raspberry Pi CSI camera.
-Both presets publish video through `opksink`; open the device's web UI on port 9999.
+Both presets publish video through `opksink`; open the device's published OPK browser URL.
 
 The USB preset uses `v4l2src io-mode=dmabuf` with YUY2 at 640×480 and 30 fps.
 Use `v4l2-ctl --list-devices` to find the capture node, then

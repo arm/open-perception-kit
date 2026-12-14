@@ -154,11 +154,8 @@ Expected result: the pipeline starts and keeps running in the terminal. Leave th
 
 ## 5. Open The Web UI
 
-Open Microsoft Edge or Firefox:
-
-```text
-http://localhost:9999
-```
+Open the **OPK browser** URL printed at startup in Microsoft Edge or Firefox.
+Run `./scripts/quick_start.sh` again in the same host folder to display its current URL.
 
 In the **Model Selector** panel, enable a model to start inference.
 

@@ -62,8 +62,8 @@ if [[ -z "${OPK_TERMINAL_WELCOME_SHOWN:-}" ]]; then
     }
 
     primary_host="localhost"
-    if [[ "$(uname -m)" == "aarch64" ]]; then
-        primary_host="raspberrypi.local"
+    if [[ "${OPK_PICAMERA:-disabled}" == enabled ]]; then
+        primary_host="${WEBRTC_HOST_IP:-raspberrypi.local}"
     fi
 
     echo
@@ -77,8 +77,11 @@ if [[ -z "${OPK_TERMINAL_WELCOME_SHOWN:-}" ]]; then
     frame_line "Docs gen        ./scripts/gen-doc.sh"
     frame_line "Docs serve      ./scripts/serve-docs.sh"
     frame_sep
-    frame_line "Web UI          http://${primary_host}:9999"
-    frame_line "Docs            http://${primary_host}:8080/index.html"
+    frame_line "Web UI          http://${primary_host}:${OPK_PUBLISHED_PORT_9999:-9999}"
+    frame_line "Docs            http://localhost:${OPK_PUBLISHED_PORT_3003:-3003}/index.html"
+    if [[ -n "${OPK_PUBLISHED_PORT_2222:-}" ]] && pgrep -x sshd > /dev/null; then
+        frame_line "SSH             ssh -p ${OPK_PUBLISHED_PORT_2222} dev@${primary_host}"
+    fi
     frame_sep
     frame_line "Ref             ./docs/public/index.md"
     frame_bottom
