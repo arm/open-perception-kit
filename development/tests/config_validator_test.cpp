@@ -478,6 +478,25 @@ TEST(ConfigValidator, SemanticsRejectEmbeddedNullAtRuntimeStringBoundaries) {
     EXPECT_TRUE(hasRule(modelDescriptorResult.error(), "opchain.v2.model-descriptor-control"));
 }
 
+TEST(ConfigValidator, NemotronAudioPreprocessAttributes) {
+    nlohmann::json document{
+        {"version", "2.4.0"}, {"name", "nemotron"}, {"description", "Streaming frontend"},
+        {"ops", {{{"id", "opk-std-ops/NemotronAudioPreprocess"}}}}};
+    EXPECT_TRUE(opk::config::validateOpChainJson(document.dump()));
+    auto &attrs = document["ops"][0]["attributes"];
+    for (const int index : {-1, 0, 15}) {
+        attrs = {{"inputAudioTensorIndex", index}};
+        EXPECT_TRUE(opk::config::validateOpChainJson(document.dump()));
+    }
+    for (const auto &invalid : {nlohmann::json(-2), nlohmann::json(16), nlohmann::json("0"),
+                               nlohmann::json(true), nlohmann::json(0.5)}) {
+        attrs = {{"inputAudioTensorIndex", invalid}};
+        EXPECT_FALSE(opk::config::validateOpChainJson(document.dump()));
+    }
+    attrs = {{"preEmphasis", 0.97}};
+    EXPECT_FALSE(opk::config::validateOpChainJson(document.dump()));
+}
+
 TEST(ConfigValidator, PcmPreEmphasisContract) {
     nlohmann::json document{
         {"version", "2.4.0"},

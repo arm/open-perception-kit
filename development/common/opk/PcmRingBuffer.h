@@ -38,7 +38,7 @@ namespace opk {
 /// All appended samples must belong to one stream.
 /// Sample positions count all appended samples, including discarded samples.
 /// Not thread-safe. All borrowed views are invalidated by a successful nonempty
-/// append(), feed() that emits samples, clear(), or destruction. No allocation occurs during
+/// append(), prepareAppend(), feed() that emits samples, clear(), or destruction. No allocation occurs during
 /// append().
 class PcmRingBuffer {
   public:
@@ -134,6 +134,22 @@ class PcmRingBuffer {
     /// input aliases this ring's storage. Empty input is a successful no-op.
     bool append(std::span<const float> samples);
 
+    struct AppendView {
+        std::span<float> first;
+        std::span<float> second;
+    };
+
+    /// Reserve up to capacity() samples for direct writing, possibly split at wrap.
+    /// Invalidates all borrowed views immediately. Fill both spans, then call
+    /// commitAppend(count) with the same count; stop using the writable spans on commit.
+    /// Until then, do not read this ring;
+    /// further append/feed/reservation calls fail. clear() abandons the reservation
+    /// and all retained audio. There is no rollback of overwritten sample values.
+    /// Returns nullopt for a pending reservation, excessive count, or position overflow.
+    std::optional<AppendView> prepareAppend(const size_t count);
+    /// Publish a filled reservation. A missing/mismatched reservation returns false.
+    bool commitAppend(const size_t count);
+
     /// Discard history and establish a new position origin (zero by default).
     /// Resets source format and resampler state. Does not resize or zero storage; old samples are
     /// no longer exposed.
@@ -169,6 +185,7 @@ class PcmRingBuffer {
     size_t write_ = 0;
     size_t size_ = 0;
     uint64_t end_ = 0;
+    std::optional<size_t> pendingAppend_;
 };
 
 } // namespace opk

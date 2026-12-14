@@ -140,6 +140,8 @@ bool PcmRingBuffer::feed(std::span<const uint8_t> input,
                          AudioSampleType inputType,
                          size_t inputChannels,
                          size_t inputFrequency) {
+    if (pendingAppend_)
+        return false;
     size_t bytes = 0;
     switch (inputType) {
     case AudioSampleType::U8:
@@ -248,6 +250,8 @@ bool PcmRingBuffer::View::copyTo(std::span<float> destination) const {
 PcmRingBuffer::PcmRingBuffer(size_t capacity) : storage_(capacity) {}
 
 bool PcmRingBuffer::append(std::span<const float> samples) {
+    if (pendingAppend_)
+        return false;
     if (samples.empty())
         return true;
     if (samples.size() > std::numeric_limits<uint64_t>::max() - end_)
@@ -279,7 +283,33 @@ bool PcmRingBuffer::append(std::span<const float> samples) {
     return true;
 }
 
+std::optional<PcmRingBuffer::AppendView> PcmRingBuffer::prepareAppend(const size_t count) {
+    if (pendingAppend_ || count > capacity() || count > UINT64_MAX - end_)
+        return std::nullopt;
+
+    const size_t firstCount = std::min(count, capacity() - write_);
+    const std::span<float> storage(storage_);
+    pendingAppend_ = count;
+
+    return AppendView{storage.subspan(write_, firstCount), storage.first(count - firstCount)};
+}
+
+bool PcmRingBuffer::commitAppend(const size_t count) {
+    if (!pendingAppend_ || *pendingAppend_ != count)
+        return false;
+
+    const size_t untilWrap = capacity() - write_;
+    write_ = count >= untilWrap ? count - untilWrap : write_ + count;
+    size_ += std::min(count, capacity() - size_);
+    end_ += count;
+
+    pendingAppend_.reset();
+
+    return true;
+}
+
 void PcmRingBuffer::clear(uint64_t nextPosition) {
+    pendingAppend_.reset();
     converter_.reset();
     write_ = 0;
     size_ = 0;

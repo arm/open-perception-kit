@@ -70,6 +70,15 @@ struct OpInterfaceAudioPreprocessor {
     virtual size_t getRequiredAudioSamples() const = 0;
 };
 
+/// Optional lifecycle for the first audio preprocessor in a streaming chain.
+/// New non-overlapping PCM is delivered normally; empty views drain buffered windows.
+struct OpInterfaceStreamingAudioPreprocessor {
+    virtual ~OpInterfaceStreamingAudioPreprocessor() = default;
+    virtual bool hasReadyAudioWindow() const = 0;
+    virtual void finishAudioStream() = 0;
+    virtual void resetAudioStream() = 0;
+};
+
 /** @brief Identifies a preprocessing Op that has only a CPU implementation. */
 struct OpInterfaceCpuPreprocessor {
     virtual ~OpInterfaceCpuPreprocessor() = default;

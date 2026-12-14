@@ -88,3 +88,21 @@ TEST(CpuPcmPreEmphasis, HandlesWrappedPcm) {
 }
 
 } // namespace
+
+TEST(CpuPcmPreEmphasis, WritesSplitDestinationAcrossWrappedInput) {
+    const opk::stdop::preproc::CpuPcmPreEmphasis filter(0.5f);
+    opk::PcmRingBuffer source(5);
+    ASSERT_TRUE(source.append(std::array<float, 3>{}));
+    ASSERT_TRUE(source.append(std::array<float, 4>{1, 2, 3, 4}));
+    const auto pcm = source.latest(4);
+    ASSERT_TRUE(pcm);
+    ASSERT_FALSE(pcm->second().empty());
+    std::array<float, 1> first{};
+    std::array<float, 3> second{};
+    ASSERT_TRUE(filter.process(*pcm, first, second, 2.0f));
+    EXPECT_FLOAT_EQ(first[0], 0.0f);
+    EXPECT_EQ(second, (std::array<float, 3>{1.5f, 2.0f, 2.5f}));
+    EXPECT_FALSE(filter.process(*pcm, first, std::span(second).first(2), std::nullopt));
+    EXPECT_FLOAT_EQ(first[0], 0.0f);
+    EXPECT_EQ(second, (std::array<float, 3>{1.5f, 2.0f, 2.5f}));
+}

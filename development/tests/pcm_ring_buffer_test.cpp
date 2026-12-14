@@ -130,6 +130,40 @@ TEST(PcmRingBuffer, PaddedByteCopyRejectsInvalidSizesAndOverlapWithoutWriting) {
     EXPECT_EQ(output, unchanged);
 }
 
+TEST(PcmRingBuffer, WritesAndCommitsWrappedAppendWithoutCopying) {
+    opk::PcmRingBuffer ring(5);
+    ASSERT_TRUE(ring.append(std::array<float, 3>{1, 2, 3}));
+    const auto destination = ring.prepareAppend(4);
+    ASSERT_TRUE(destination);
+    ASSERT_EQ(destination->first.size(), 2u);
+    ASSERT_EQ(destination->second.size(), 2u);
+    EXPECT_FALSE(ring.prepareAppend(1));
+    EXPECT_FALSE(ring.append(std::array<float, 1>{8}));
+    EXPECT_FALSE(ring.feed(std::span<const uint8_t>{}, opk::AudioSampleType::F32, 1, 16000));
+    destination->first[0] = 4;
+    destination->first[1] = 5;
+    destination->second[0] = 6;
+    destination->second[1] = 7;
+    EXPECT_FALSE(ring.commitAppend(3));
+    ASSERT_TRUE(ring.commitAppend(4));
+    EXPECT_EQ(values(ring.view()), (std::vector<float>{3, 4, 5, 6, 7}));
+    EXPECT_EQ(ring.endPosition(), 7u);
+    EXPECT_FALSE(ring.commitAppend(4));
+    EXPECT_FALSE(ring.prepareAppend(6));
+    EXPECT_EQ(values(ring.view()), (std::vector<float>{3, 4, 5, 6, 7}));
+    ASSERT_TRUE(ring.prepareAppend(1));
+    ring.clear();
+    EXPECT_FALSE(ring.commitAppend(1));
+    ASSERT_TRUE(ring.append(std::array<float, 1>{9}));
+    EXPECT_EQ(values(ring.view()), (std::vector<float>{9}));
+    ring.clear(UINT64_MAX);
+    EXPECT_FALSE(ring.prepareAppend(1));
+    opk::PcmRingBuffer zero(0);
+    ASSERT_TRUE(zero.prepareAppend(0));
+    ASSERT_TRUE(zero.commitAppend(0));
+    EXPECT_TRUE(zero.empty());
+}
+
 TEST(PcmRingBuffer, ExposesOnlyReceivedSamplesAndCheckedWindows) {
     opk::PcmRingBuffer ring(5);
     EXPECT_TRUE(ring.view().empty());

@@ -37,6 +37,14 @@ class CpuPcmPreEmphasis {
                               const std::span<float> destination,
                               const std::optional<float> precedingSample) const;
 
+    /// Split-destination variant for writing directly into a ring reservation.
+    /// The two output spans form one chronological destination and must not overlap
+    /// each other or the PCM source. Their combined size must equal pcm.size().
+    opk::Result<void> process(const opk::PcmRingBuffer::View &pcm,
+                              const std::span<float> firstDestination,
+                              const std::span<float> secondDestination,
+                              const std::optional<float> precedingSample) const;
+
   private:
     const float coefficient_;
 };

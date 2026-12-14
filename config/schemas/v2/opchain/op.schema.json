@@ -27,6 +27,9 @@
   },
   "allOf": [
     {
+      "$ref": "urn:arm:opk:schema:nemotron-audio-preprocess-op:v2"
+    },
+    {
       "$ref": "urn:arm:opk:schema:inference-controller-op:v2"
     },
     {

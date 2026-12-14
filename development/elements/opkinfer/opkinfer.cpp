@@ -53,6 +53,7 @@ struct GstOpkInferMembers {
     std::shared_ptr<const opk::log::StageContext> logStage;
     static constexpr size_t audioBufferCapacity = size_t{16000} * 60;
     std::unique_ptr<opk::PcmRingBuffer> pcmAudioBuffer;
+    opk::op::OpInterfaceStreamingAudioPreprocessor *audioStream = nullptr;
     size_t audioWindowSamples = 0;
     size_t audioHopSamples = 0;
     uint64_t nextAudioPosition = 0;
@@ -63,6 +64,8 @@ struct GstOpkInferMembers {
     uint64_t audioSegmentIndex = 0;
 
     void resetAudio() {
+        if (audioStream)
+            audioStream->resetAudioStream();
         if (pcmAudioBuffer)
             pcmAudioBuffer->clear();
         nextAudioPosition = 0;
@@ -90,6 +93,7 @@ struct GstOpkInferMembers {
     }
 
     opk::Result<void> setupOpChainFromJson(const std::string &filePath) {
+        audioStream = nullptr; // The following setup may destroy the old Ops.
         auto setupResult = opChain.setupFromFile(filePath);
         if (!setupResult) {
             return setupResult;
@@ -430,6 +434,12 @@ gst_opkinfer_set_caps(GstBaseTransform *selfInParentType, GstCaps *inCaps, GstCa
                              "Audio requires a PCM window within ring capacity and hop <= window");
             return FALSE;
         }
+        auto *const stream = self->runtimeMembers->opChain.getStreamingAudioPreprocessor();
+        if (stream && hopSamples != window) {
+            GST_ERROR_OBJECT(self, "Streaming audio preprocessors require non-overlapping input chunks");
+            return FALSE;
+        }
+        self->runtimeMembers->audioStream = stream;
         self->runtimeMembers->audioWindowSamples = window;
         self->runtimeMembers->audioHopSamples = hopSamples;
         self->isAudio = TRUE;
@@ -539,6 +549,8 @@ static gboolean gst_opkinfer_src_event(GstBaseTransform *selfInParentType, GstEv
     return GST_BASE_TRANSFORM_CLASS(gst_opkinfer_parent_class)->src_event(selfInParentType, event);
 }
 
+static GstFlowReturn gst_opkinfer_finish_audio_stream(GstOpkInfer *self);
+
 static gboolean gst_opkinfer_sink_event(GstBaseTransform *selfInParentType, GstEvent *event) {
     const auto eventType = GST_EVENT_TYPE(event);
     if (eventType == GST_EVENT_CUSTOM_DOWNSTREAM_OOB) {
@@ -575,6 +587,12 @@ static gboolean gst_opkinfer_sink_event(GstBaseTransform *selfInParentType, GstE
         }
     }
     switch (eventType) {
+    case GST_EVENT_EOS:
+        if (gst_opkinfer_finish_audio_stream(GST_OPKINFER(selfInParentType)) != GST_FLOW_OK) {
+            gst_event_unref(event);
+            return FALSE;
+        }
+        break;
     case GST_EVENT_STREAM_START:
         if (const auto members = gst_opkinfer_get_members(GST_OPKINFER(selfInParentType))) {
             members->resetAudio();
@@ -676,7 +694,8 @@ static GstFlowReturn
 gst_opkinfer_process_audio_window(GstOpkInfer *self,
                                   const opk::PcmRingBuffer::View &window,
                                   open_perception_kit::FrameResults &frameResults,
-                                  std::string &opChainError) {
+                                  std::string &opChainError,
+                                  bool *const emitted = nullptr) {
     auto &members = *self->runtimeMembers;
     opk::op::OpChainContext context;
     context.frameResults = &frameResults;
@@ -730,6 +749,8 @@ gst_opkinfer_process_audio_window(GstOpkInfer *self,
         GST_ERROR_OBJECT(self, "%s", execution.error().toString().c_str());
         return GST_FLOW_ERROR;
     }
+    if (emitted && context.audioFrontendFrameCount)
+        *emitted = true;
     return GST_FLOW_OK;
 }
 
@@ -758,6 +779,89 @@ gst_opkinfer_process_video_frame(GstOpkInfer *self,
     }
 
     return GST_FLOW_OK;
+}
+
+/// Execute a delivered or empty drain window and attach any results to the output buffer.
+static GstFlowReturn gst_opkinfer_deliver_audio(GstOpkInfer *self, GstBuffer *buffer,
+                                               const opk::PcmRingBuffer::View &window,
+                                               bool *const emitted = nullptr) {
+    if (!opk::FrameResultsMeta::has(buffer) && !opk::FrameResultsMeta::add(buffer))
+        return GST_FLOW_ERROR;
+    std::string opChainError;
+    const auto result = opk::FrameResultsMeta::mutate<GstFlowReturn>(
+        buffer, [self, window, &opChainError, emitted](auto &frameResults) {
+            return gst_opkinfer_process_audio_window(self, window, frameResults, opChainError, emitted);
+        });
+    if (!std::holds_alternative<GstFlowReturn>(result) ||
+        std::get<GstFlowReturn>(result) != GST_FLOW_OK) {
+        GST_ELEMENT_ERROR(self,
+                          STREAM,
+                          FAILED,
+                          ("Audio OpChain execution failed: %s",
+                           std::holds_alternative<opk::MetaError>(result)
+                               ? "Failed to update FrameResults metadata."
+                               : opChainError.c_str()),
+                          ("%s", self->opChainPath));
+        return GST_FLOW_ERROR;
+    }
+    self->runtimeMembers->audioDiscontinuity = false;
+    return GST_FLOW_OK;
+}
+
+static GstFlowReturn gst_opkinfer_drain_ready_audio(GstOpkInfer *self, GstBuffer *buffer,
+                                                   bool *const emitted = nullptr) {
+    auto &members = *self->runtimeMembers;
+    while (members.audioStream && members.audioStream->hasReadyAudioWindow()) {
+        const auto empty = members.pcmAudioBuffer->window(members.nextAudioPosition, 0);
+        if (!empty)
+            return GST_FLOW_ERROR;
+        const auto result = gst_opkinfer_deliver_audio(self, buffer, *empty, emitted);
+        if (result != GST_FLOW_OK)
+            return result;
+    }
+    return GST_FLOW_OK;
+}
+
+static GstFlowReturn gst_opkinfer_finish_audio_stream(GstOpkInfer *self) {
+    if (!self->isAudio || !self->runtimeMembers || !gst_opkinfer_is_active(self))
+        return GST_FLOW_OK;
+    auto &members = *self->runtimeMembers;
+    if (!members.audioStream || !members.pcmAudioBuffer)
+        return GST_FLOW_OK;
+    auto &ring = *members.pcmAudioBuffer;
+    GstBuffer *const output = gst_buffer_new();
+    GST_BUFFER_DURATION(output) = 0;
+    GST_BUFFER_OFFSET(output) = ring.endPosition();
+    GST_BUFFER_OFFSET_END(output) = ring.endPosition();
+    if (members.audioOriginTimestampNs && ring.endPosition() <= G_MAXUINT64 / 62500) {
+        const auto offset = ring.endPosition() * 62500;
+        const auto origin = *members.audioOriginTimestampNs;
+        const auto delay = ring.resamplingDelayNs();
+        if (offset <= G_MAXUINT64 - origin && origin + offset >= delay)
+            GST_BUFFER_PTS(output) = origin + offset - delay;
+    }
+    bool emitted = false;
+    GstFlowReturn result = GST_FLOW_OK;
+    const auto remaining = ring.endPosition() - members.nextAudioPosition;
+    if (remaining) {
+        const auto tail = ring.window(members.nextAudioPosition, static_cast<size_t>(remaining));
+        result = tail ? gst_opkinfer_deliver_audio(self, output, *tail, &emitted) : GST_FLOW_ERROR;
+        if (result == GST_FLOW_OK)
+            members.nextAudioPosition = ring.endPosition();
+    }
+    if (result == GST_FLOW_OK) {
+        members.audioStream->finishAudioStream();
+        result = gst_opkinfer_drain_ready_audio(self, output, &emitted);
+    }
+    if (result != GST_FLOW_OK || !emitted) {
+        gst_buffer_unref(output);
+        return result;
+    }
+    // Deliver delayed results before EOS without inventing audio samples or duration.
+    result = gst_pad_push(GST_BASE_TRANSFORM_SRC_PAD(self), output);
+    if (result != GST_FLOW_OK)
+        GST_ELEMENT_ERROR(self, STREAM, FAILED, ("Failed to deliver final audio results"), (nullptr));
+    return result;
 }
 
 /// Convert incoming audio and execute all complete windows in chronological order.
@@ -865,25 +969,13 @@ static GstFlowReturn gst_opkinfer_process_audio_buffer(GstOpkInfer *self, GstBuf
         const auto window = pcmBuffer.window(members.nextAudioPosition, members.audioWindowSamples);
         if (!window)
             return GST_FLOW_ERROR;
-        std::string opChainError;
-        const auto result = opk::FrameResultsMeta::mutate<GstFlowReturn>(
-            buffer, [self, window = *window, &opChainError](auto &frameResults) {
-                return gst_opkinfer_process_audio_window(self, window, frameResults, opChainError);
-            });
-        if (!std::holds_alternative<GstFlowReturn>(result) ||
-            std::get<GstFlowReturn>(result) != GST_FLOW_OK) {
-            GST_ELEMENT_ERROR(self,
-                              STREAM,
-                              FAILED,
-                              ("Audio OpChain execution failed: %s",
-                               std::holds_alternative<opk::MetaError>(result)
-                                   ? "Failed to update FrameResults metadata."
-                                   : opChainError.c_str()),
-                              ("%s", self->opChainPath));
-            return GST_FLOW_ERROR;
-        }
+        const auto result = gst_opkinfer_deliver_audio(self, buffer, *window);
+        if (result != GST_FLOW_OK)
+            return result;
         members.nextAudioPosition += members.audioHopSamples;
-        members.audioDiscontinuity = false;
+        const auto drained = gst_opkinfer_drain_ready_audio(self, buffer);
+        if (drained != GST_FLOW_OK)
+            return drained;
     }
     return GST_FLOW_OK;
 }

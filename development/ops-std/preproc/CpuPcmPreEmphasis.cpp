@@ -24,8 +24,17 @@ namespace opk::stdop::preproc {
 opk::Result<void> CpuPcmPreEmphasis::process(const opk::PcmRingBuffer::View &pcm,
                                            const std::span<float> destination,
                                            const std::optional<float> precedingSample) const {
-    if (destination.size() != pcm.size() ||
-        (!destination.empty() && !destination.data())) {
+    return process(pcm, destination, {}, precedingSample);
+}
+
+opk::Result<void> CpuPcmPreEmphasis::process(const opk::PcmRingBuffer::View &pcm,
+                                           const std::span<float> firstDestination,
+                                           const std::span<float> secondDestination,
+                                           const std::optional<float> precedingSample) const {
+    if (firstDestination.size() > pcm.size() ||
+        secondDestination.size() != pcm.size() - firstDestination.size() ||
+        (!firstDestination.empty() && !firstDestination.data()) ||
+        (!secondDestination.empty() && !secondDestination.data())) {
         return tl::unexpected(OPK_ERROR(opk::ErrorFlag::InvalidData,
                                         "Pre-emphasis requires one output Float32 per PCM sample"));
     }
@@ -40,7 +49,11 @@ opk::Result<void> CpuPcmPreEmphasis::process(const opk::PcmRingBuffer::View &pcm
     for (const auto segment : {pcm.first(), pcm.second()}) {
         for (const float sample : segment) {
             const float filtered = previous ? sample - coefficient_ * *previous : sample;
-            destination[index++] = filtered;
+            if (index < firstDestination.size())
+                firstDestination[index] = filtered;
+            else
+                secondDestination[index - firstDestination.size()] = filtered;
+            ++index;
             previous = sample;
         }
     }

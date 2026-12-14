@@ -49,12 +49,13 @@ class AudioWindowTest(unittest.TestCase):
         self.pts_base = 0
 
     def create(self, hop=0, window=512, rate=16000, extra=None, second_window=None, copy_input=False,
-               loop_id=None, preprocess=None):
+               loop_id=None, preprocess=None, nemotron=False):
         attributes = {"trace": str(self.trace), "window": window, **(extra or {})}
         ops = [{"id": "opk-test-audio-window/Window", "attributes": attributes}]
-        if preprocess is not None:
+        if preprocess is not None or nemotron:
             attributes["preprocessed"] = True
-            ops.insert(0, {"id": "opk-std-ops/GenericAudioPreprocess", "attributes": preprocess})
+            name = "NemotronAudioPreprocess" if nemotron else "GenericAudioPreprocess"
+            ops.insert(0, {"id": "opk-std-ops/" + name, "attributes": preprocess or {}})
         if second_window is not None:
             ops.append({"id": "opk-test-audio-window/Window", "attributes": {
                 **attributes, "window": second_window}})
@@ -122,6 +123,55 @@ class AudioWindowTest(unittest.TestCase):
                                        [256, 384, 256, 639, 0]])
         self.push(384, discontinuity=True)
         self.assertEqual(self.rows()[-1], [0, 384, 640, 1023, 1])
+
+    def finish_audio(self):
+        self.assertEqual(self.source.emit("end-of-stream"), self.Gst.FlowReturn.OK)
+        message = self.pipeline.get_bus().timed_pop_filtered(
+            5 * self.Gst.SECOND, self.Gst.MessageType.EOS | self.Gst.MessageType.ERROR)
+        self.assertIsNotNone(message)
+        if message.type == self.Gst.MessageType.ERROR:
+            self.fail(str(message.parse_error()))
+
+    def test_nemotron_waits_for_context_and_drains_eos(self):
+        self.create(window=832, nemotron=True)
+        self.push(320)
+        self.assertEqual(self.rows(), [])
+        self.push(320)
+        self.assertEqual(self.rows(), [[0, 320, 0, 319, 1]])
+        self.push(173)
+        self.assertEqual(len(self.rows()), 1)
+        self.finish_audio()
+        self.assertEqual(self.rows(), [[0, 320, 0, 319, 1],
+                                      [320, 320, 320, 639, 0], [640, 160, 640, 799, 0]])
+        fields = self.trace.read_text().splitlines()[-1].split()
+        self.assertEqual(fields[6:9], [str(640 * 62500), str(800 * 62500), "1"])
+
+    def test_nemotron_small_chunks_can_drain_multiple_windows_at_eos(self):
+        self.create(window=672, nemotron=True)
+        self.push(673)
+        self.assertEqual(self.rows(), [[0, 160, 0, 159, 1], [160, 160, 160, 319, 0]])
+        self.finish_audio()
+        self.assertEqual([row[0] for row in self.rows()], [0, 160, 320, 480])
+
+    def test_nemotron_reset_discards_pending_audio(self):
+        self.create(window=832, nemotron=True)
+        self.push(320)
+        self.push(161, discontinuity=True)
+        self.finish_audio()
+        self.assertEqual(self.rows(), [[0, 160, 320, 479, 1]])
+
+    def test_nemotron_short_stream_emits_no_frontend_window(self):
+        self.create(window=832, nemotron=True)
+        self.push(159)
+        self.finish_audio()
+        self.assertEqual(self.rows(), [])
+
+    def test_nemotron_rejects_overlapping_input_schedule(self):
+        self.create(window=832, hop=160, nemotron=True)
+        self.push(640, wait=False)
+        message = self.pipeline.get_bus().timed_pop_filtered(5 * self.Gst.SECOND, self.Gst.MessageType.ERROR)
+        self.assertIsNotNone(message)
+        self.assertEqual(self.rows(), [])
 
     def test_preprocessed_pcm_schedules_fresh_samples_without_model_context(self):
         self.create(window=576, extra={"additionalAudioShape": [1, 576]},

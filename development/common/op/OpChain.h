@@ -88,6 +88,7 @@ class OpChain {
     /// PCM and preprocessed log-mel inputs require static, agreeing PCM windows.
     /// Audio chains must be unlooped.
     opk::Result<size_t> getRequiredAudioSamples() const;
+    OpInterfaceStreamingAudioPreprocessor *getStreamingAudioPreprocessor() const;
     /**
      * @brief Adds an operation reference to the chain.
      *

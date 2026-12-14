@@ -1024,6 +1024,35 @@ cpu_pcm_padding_tests = executable(
 )
 test('cpu_pcm_padding_tests', cpu_pcm_padding_tests)
 
+nemotron_audio_preprocess_tests = executable(
+  'nemotron_audio_preprocess_tests',
+  [
+    'nemotron_audio_preprocess_test.cpp',
+    '../ops-std/NemotronAudioPreprocessOp.cpp',
+    '../ops-std/preproc/NemotronAudioStep.cpp',
+    '../ops-std/preproc/CpuPcmPreEmphasis.cpp',
+    '../ops-std/preproc/CpuPcmPadding.cpp',
+  ],
+  include_directories: [common_include, include_directories('../ops-std')],
+  dependencies: [gtest_main_dep, gtest_dep, opk_deps],
+  link_with: [common],
+)
+test('nemotron_audio_preprocess_tests', nemotron_audio_preprocess_tests)
+
+nemotron_audio_step_tests = executable(
+  'nemotron_audio_step_tests',
+  [
+    'nemotron_audio_step_test.cpp',
+    '../ops-std/preproc/NemotronAudioStep.cpp',
+    '../ops-std/preproc/CpuPcmPreEmphasis.cpp',
+    '../ops-std/preproc/CpuPcmPadding.cpp',
+  ],
+  include_directories: [common_include, include_directories('../ops-std')],
+  dependencies: [gtest_main_dep, gtest_dep, opk_deps],
+  link_with: [common],
+)
+test('nemotron_audio_step_tests', nemotron_audio_step_tests)
+
 # Audio media boundary and GStreamer mapping lifetime.
 audio_frame_tests = executable(
   'audio_frame_tests',

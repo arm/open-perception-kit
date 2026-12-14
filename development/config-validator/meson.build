@@ -21,6 +21,7 @@ jsoncons_dep = dependency(
 )
 
 config_validator_schema_manifest = [
+  ['urn:arm:opk:schema:nemotron-audio-preprocess-op:v2', 'config/schemas/v2/opchain/ops/nemotron-audio-preprocess.schema.json'],
   ['urn:arm:opk:schema:pipeline-descriptor:v1', 'config/schemas/v1/pipeline.schema.json'],
   ['urn:arm:opk:schema:model-descriptor:v2', 'config/schemas/v2/model.schema.json'],
   ['urn:arm:opk:schema:opchain-descriptor:v2', 'config/schemas/v2/opchain.schema.json'],

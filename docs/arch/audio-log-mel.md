@@ -428,6 +428,130 @@ meson test -C development/build-active \
   config_validator_tests --print-errorlogs
 ```
 
+## Nemotron streaming audio helper
+
+`NemotronAudioStep`, in `ops-std/preproc`, prepares streaming input for
+`diar_frontend.onnx` independently of `GenericAudioTensorBuilder`. It owns a
+private ring of real, pre-emphasized mono Float32 16 kHz samples. It does not
+execute inference. `NemotronAudioPreprocess` below connects it to OpChain scheduling.
+
+Configure an emitted chunk size that is a positive multiple of 160 samples and
+ring capacity of at least `chunkSamples + 512`. The default configuration uses
+16000-sample chunks and a 32000-sample ring. The frontend tensor contains
+`chunkSamples + 512` floats: 256 samples of left context, the emitted chunk, and
+256 samples of right context.
+
+The caller drives this lifecycle:
+
+1. `configure(config)` allocates storage and clears stream state.
+2. `append(newPcm)` accepts new, contiguous input. It applies pre-emphasis once,
+   with coefficient 0.97, directly into the ring's writable append spans.
+3. While `hasReadyWindow()` is true, `prepare(destination)` copies one filtered
+   region into the caller's tensor and fills any missing boundary context with
+   zeros. Run frontend inference before preparing the next window into that tensor.
+4. At EOS, call `finish()` and drain ready windows again. The final window may
+   contain fewer valid frames; a remainder shorter than 160 samples adds no frame.
+5. Call `reset()` on a discontinuity before appending the new stream's samples.
+   This discards pending audio and predecessor state but keeps the allocation.
+
+`PreparedWindow` reports the original source start position, valid sample count,
+and valid frame count. Retain only that many frontend output frames. The first
+input after configuration/reset establishes the source position origin; input
+views after it must be contiguous and non-overlapping. The caller must supply
+finite PCM; this helper does not scan incoming samples for finiteness. Callers
+using raw `PcmRingBuffer::append()` are responsible for validating their input.
+
+Normal processing waits for real right context. The ring contains no padding;
+zeros are written only into the output tensor at startup and EOS. Overlapping
+samples remain in the ring and are not filtered again. The data movement is one
+filter/write into the private ring and one copy into each frontend input tensor.
+Neither append nor prepare allocates after configuration.
+
+The ring never silently overwrites samples required by a pending window.
+`availableInputSamples()` tells the caller how much input can be accepted. If a
+buffer is larger, split it and drain ready windows between appends. Appending
+after `finish()` fails until reset; repeated `finish()` calls are harmless.
+
+`PcmRingBuffer::prepareAppend()` provides the two possible writable spans;
+`commitAppend()` publishes the filled samples. A reservation invalidates borrowed
+views immediately. No reads or other writes are permitted before commit, and
+`clear()` abandons a reservation by discarding all retained audio. The shared
+`CpuPcmPreEmphasis` helper supports split destinations so the step needs no
+intermediate filtered buffer. The generic builder's pre-emphasis and fixed
+padding options remain independent of this streaming helper.
+
+Run the helper and its shared-component regression tests with:
+
+```bash
+meson test -C development/build-active \
+  nemotron_audio_step_tests pcm_ring_buffer_tests \
+  cpu_pcm_pre_emphasis_tests generic_audio_preprocess_tests --print-errorlogs
+```
+
+## Nemotron preprocessing Op
+
+Place `opk-std-ops/NemotronAudioPreprocess` first in the OpChain, immediately
+before the frontend inference Op. It prepares the input itself; do not also use
+`GenericAudioPreprocess` for that input.
+
+```json
+{
+  "id": "opk-std-ops/NemotronAudioPreprocess",
+  "attributes": { "inputAudioTensorIndex": 0 }
+}
+```
+
+The index is optional: omission or `-1` selects a unique `AudioPcm` input.
+The selected input must be fixed Float32 with singleton leading dimensions.
+Its final dimension includes 256 context samples on each side. For a
+`[1, 16512]` tensor, the Op requests non-overlapping deliveries of 16000 new PCM
+samples, retaining filtered history privately. Chunk size must be a positive
+multiple of 160 and at most 960000. Leave `audio-hop-samples` at zero or set it
+to the derived chunk size; overlapping input delivery is rejected.
+
+The private ring capacity is `2 * chunkSamples + 512`, allowing a new input
+chunk while the preceding output is waiting for right context. The Op uses
+`NemotronAudioStep`, writes directly into the inference backend's owned,
+Float32-aligned input tensor, and returns `AbortChain` while more audio is needed.
+It does not scan input samples for finiteness; finite normalized PCM remains a
+caller precondition. The normal pipeline supplies it through `PcmRingBuffer::feed()`.
+
+`OpInterfaceStreamingAudioPreprocessor` provides reset, finish and readiness
+notifications. `opkinfer` feeds new chunks, drains ready windows with empty PCM
+views, and delivers any final partial input before signaling finish at EOS.
+Each drain executes the inference and following Ops once. Final results are
+forwarded before EOS on a zero-byte, zero-duration metadata buffer, only when
+at least one frontend window was emitted. Gaps, flushes and discontinuities
+reset buffered state instead of emitting the interrupted segment. Ordinary
+non-streaming preprocessing keeps its existing complete-window behavior.
+
+The streaming preprocessor must own the chain's audio inputs; a second independent
+audio preprocessor in that chain is unsupported. Later inference stages may
+consume tensors rather than another scheduled PCM source.
+
+After preparation, `context.audioFrontendFrameCount` gives the valid frontend
+output length. Downstream processing must keep only that many log-mel frames;
+this Op does not trim or copy inference outputs. Audio sample positions and
+timestamps describe the emitted interval, which can precede the latest input
+chunk. The first emitted window after reset carries the discontinuity flag even
+if earlier input deliveries produced no output. Timestamps can be recovered
+from a later timestamped input; unrepresentable timestamps remain absent.
+`pcmRms` is left unset because the current input delivery is not necessarily the
+emitted interval. The `pipelineAudioData` view continues to describe incoming
+samples, or is empty during draining; downstream code must not treat it as the
+emitted window's raw PCM.
+
+Tests exercise binding, tensor selection and storage ownership, buffering,
+multiple-window draining, short tails, delayed timestamps, reset behavior and
+real GStreamer scheduling:
+
+```bash
+meson test -C development/build-active \
+  nemotron_audio_preprocess_tests nemotron_audio_step_tests \
+  audio_window_pipeline_tests audio_metadata_pipeline_tests \
+  config_validator_tests --print-errorlogs
+```
+
 ## PCM window normalization
 
 OpChain 2.2 adds optional `pcmNormalization` to `GenericAudioPreprocess`.

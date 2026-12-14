@@ -156,6 +156,10 @@ OpChain::validateInputBindings(const std::vector<opk::InputBinding> &bindings) c
     return {};
 }
 
+OpInterfaceStreamingAudioPreprocessor *OpChain::getStreamingAudioPreprocessor() const {
+    return opPtrs.empty() ? nullptr : opPtrs.front()->as<OpInterfaceStreamingAudioPreprocessor>();
+}
+
 opk::Result<size_t> OpChain::getRequiredAudioSamples() const {
     size_t required = 0;
     for (size_t index = 0; index < opPtrs.size(); ++index) {
@@ -168,6 +172,10 @@ opk::Result<size_t> OpChain::getRequiredAudioSamples() const {
             if (input.dataKind != opk::DataKind::AudioPcm &&
                 input.dataKind != opk::DataKind::AudioLogMel)
                 continue;
+            if (getStreamingAudioPreprocessor() &&
+                preprocessor != opPtrs.front()->as<OpInterfaceAudioPreprocessor>())
+                return tl::unexpected(OPK_ERROR(opk::ErrorFlag::InvalidOpChain,
+                                                "A streaming audio chain requires one input-owning preprocessor"));
             const auto samples = audioInputWindow(input, preprocessor);
             if (!samples)
                 return tl::unexpected(samples.error());

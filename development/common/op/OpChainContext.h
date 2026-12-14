@@ -29,6 +29,7 @@
 #include <cstdint>
 #include <map>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -56,6 +57,9 @@ struct OpChainContext {
     /// Borrowed PCM windows valid only during this execution. opkinfer supplies
     /// pipelineAudioData as one complete mono Float32 16 kHz inference window.
     std::map<std::string, opk::PcmRingBuffer::View> pcmViews;
+    /// Valid time-major frontend frames for the prepared streaming window, excluding padding.
+    /// The incoming PCM view describes new audio and may differ from the emitted interval.
+    std::optional<size_t> audioFrontendFrameCount;
 
     const opk::PcmRingBuffer::View *getPcmView(const std::string &name) const {
         const auto it = pcmViews.find(name);

@@ -31,6 +31,7 @@ class AudioWindowOp final : public opk::op::Op, public opk::op::OpInterfaceInfer
     std::string trace_;
     mutable std::vector<float> input_;
     bool keyword_ = false;
+    std::optional<float> streamBase_;
     std::array<float, 4> scores_{};
 
   public:
@@ -90,14 +91,37 @@ class AudioWindowOp final : public opk::op::Op, public opk::op::OpInterfaceInfer
                     return tl::unexpected(
                         OPK_ERROR(opk::ErrorFlag::InvalidData, "Nonfinite preprocessed feature"));
             }
+            if (context.audioFrontendFrameCount) {
+                const auto &audio = context.inferenceInfo.audio;
+                if (audio.discontinuity)
+                    streamBase_ = input_[256];
+                if (!streamBase_ || *context.audioFrontendFrameCount !=
+                    (audio.windowEndSample - audio.windowStartSample) / 160)
+                    return tl::unexpected(OPK_ERROR(opk::ErrorFlag::InvalidData, "Invalid frontend window metadata"));
+                for (size_t i = 0; i < input_.size(); ++i) {
+                    const int64_t position = static_cast<int64_t>(audio.windowStartSample) - 256 + static_cast<int64_t>(i);
+                    float expected = 0;
+                    if (position >= 0 && static_cast<uint64_t>(position) < window->endPosition()) {
+                        expected = *streamBase_ + static_cast<float>(position);
+                        if (position)
+                            expected -= 0.97f * (*streamBase_ + static_cast<float>(position - 1));
+                    }
+                    if (input_[i] != expected)
+                        return tl::unexpected(OPK_ERROR(opk::ErrorFlag::InvalidData, "Incorrect streaming frontend PCM"));
+                }
+            }
             std::fill(input_.begin(), input_.end(), std::numeric_limits<float>::quiet_NaN());
         }
         std::vector<float> samples(window->size());
         if (!window->copyTo(samples))
             return tl::unexpected(OPK_ERROR(opk::ErrorFlag::InvalidData, "Invalid window"));
         std::ofstream trace(trace_, std::ios::app);
-        trace << window->beginPosition() << ' ' << window->size() << ' ' << samples.front() << ' '
-              << samples.back() << ' ' << context.inferenceInfo.audio.discontinuity << ' '
+        const bool streaming = context.audioFrontendFrameCount.has_value();
+        const auto &audio = context.inferenceInfo.audio;
+        const auto begin = streaming ? audio.windowStartSample : window->beginPosition();
+        const auto count = streaming ? audio.windowEndSample - begin : window->size();
+        trace << begin << ' ' << count << ' ' << (streaming ? *streamBase_ + begin : samples.front()) << ' '
+              << (streaming ? *streamBase_ + begin + count - 1 : samples.back()) << ' ' << audio.discontinuity << ' '
               << context.inferenceInfo.audio.hopSampleCount << ' '
               << (context.inferenceInfo.audio.windowStartTimestampNs
                       ? std::to_string(*context.inferenceInfo.audio.windowStartTimestampNs)
@@ -120,6 +144,8 @@ class AudioWindowOp final : public opk::op::Op, public opk::op::OpInterfaceInfer
             context.inferenceOutputTensors[0] = opk::TensorView(
                 scores_.data(), sizeof(scores_), opk::Shape(1, 4), opk::Dtype::Float32, 1, 0);
         }
+        if (context.audioFrontendFrameCount)
+            trace << ' ' << *context.audioFrontendFrameCount;
         trace << '\n';
         if (!trace)
             return tl::unexpected(OPK_ERROR(opk::ErrorFlag::InvalidData, "Cannot write trace"));
