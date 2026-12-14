@@ -678,7 +678,7 @@ test('effective ROI follows only displayed matches through holds, redraws, reset
         detections: [{type: 'InferenceRegion', data: {spatialValid: true, explicitlyConfigured: true,
             frameId: '7', frameWidth: 640, frameHeight: 480, x: 160, y: 120, width: 320, height: 120}}]};
     const boxes = {payloadType: 'BoxDetections', producer: {instanceId: 'boxes'},
-        detections: [{type: 'Rect', data: {x: 1, y: 2, width: 10, height: 20, frameWidth: 640, frameHeight: 480}}]};
+        detections: [{type: 'Rect', data: {uuid: '1', x: 1, y: 2, width: 10, height: 20, frameWidth: 640, frameHeight: 480}}]};
     const first = {layers: [roi, boxes]};
     storage.set(OVERLAY_STORAGE_KEY, JSON.stringify({version: 3, overlays: [{featureId: 'inference-region',
         selection: {primary: outputSource(roi)}, enabled: false, settings: {color: '#123456', opacity: .4}}]}));
@@ -759,6 +759,16 @@ test('effective ROI follows only displayed matches through holds, redraws, reset
             animationFrame();
             assert.deepEqual(drawn, [], 'live discovery cannot undo a reset');
         }
+        const excluded = {...first, exclusions: [{source: 'boxes', payloadType: 'open_perception_kit.metadata.BoxDetections', ids: ['1']}]};
+        match(excluded);
+        assert.equal(drawn.length, 1, 'excluded detections stay hidden alongside the ROI');
+        get('showExcludedDetections').checked = true;
+        get('showExcludedDetections').fire('change');
+        match(excluded);
+        assert.equal(drawn.length, 2, 'new matched frames retain the Show excluded setting');
+        assert.equal(getDisplayedFrameIndex().byPayload.get('BoxDetections')[0].items[0].data.excluded, true);
+        get('showExcludedDetections').checked = false;
+        get('showExcludedDetections').fire('change');
         delete get('video').requestVideoFrameCallback;
         match(first);
         animationFrame();

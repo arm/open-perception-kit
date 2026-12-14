@@ -242,7 +242,8 @@ test('control client routes input results before legacy reports and ignores call
   const port = {port: 'roi', supported: true, version: '1.0.0', target, configurationId: 1,
     value: null, source: {available: false}, outputIdentity: {producerId: 'infer', inferId: 'stage'}};
   const report = {pipeline_state: {state: 'READY', playing: false, pending: '', busy: false},
-    models: [{name: 'Stage', element_name: 'infer', inputPorts: [port]}], model_editor: {modelGroups: [], configurationId: 1},
+    models: [{name: 'Stage', element_name: 'infer', elementPath: 'nested/infer', inputPorts: [port]}], model_editor: {modelGroups: [], configurationId: 1},
+    inputFilterTargets: [{path: 'nested/infer', element: 'infer'}, {path: 'tracker', element: 'tracker'}],
     control: {pipelineInputVersion: '1.0.0'}};
   const message = data => ({data: JSON.stringify(data)});
   const promptMessages = [], inventories = [];
@@ -252,6 +253,9 @@ test('control client routes input results before legacy reports and ignores call
     socket.onmessage(message({...report, prompt_targets: [{target: 'prompts'}]}));
     assert.deepEqual(inventories.at(-1), [{target: 'prompts'}]);
     assert.equal(roiInputsAvailable(), true);
+    assert.deepEqual(modelsManager.inputFilterTargets, report.inputFilterTargets);
+    assert.ok(modelsContainer.children[0].querySelector('.model-input-filter'));
+    assert.ok(modelsContainer.children[1].querySelector('.model-input-filter'), 'standalone tracker filters survive ROI card rendering');
     const disclosure = modelsContainer.querySelector('.model-roi');
     assert.ok(disclosure, 'READY still permits opening a read-only snapshot');
     disclosure.open = true;
@@ -262,6 +266,9 @@ test('control client routes input results before legacy reports and ignores call
     socket.onmessage(message({type: 'prompt_ack', version: 1, command_id: 'prompt-1'}));
     assert.equal(promptMessages.at(-1).command_id, 'prompt-1');
     assert.equal(roiInputsAvailable(), true, 'prompt replies do not reset ROI capabilities');
+    socket.onmessage(message({type: 'list_detection_filters', scripts: []}));
+    assert.equal(dispatched.at(-1).type, 'detection-filter-reply');
+    assert.equal(roiInputsAvailable(), true, 'filter replies do not reset ROI capabilities');
     socket.onmessage(message({type: 'control_error', error: 'Legacy control error'}));
     const count = dispatched.length;
     const currentModels = modelsManager.serverModels;
