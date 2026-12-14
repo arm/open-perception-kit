@@ -137,11 +137,12 @@ struct Shape {
 
     /**
      * @brief Checks whether the shape is invalid.
-     * @return true when rank is 0 or a dimension is 0 or below -1.
+     * @param allowZeroDimensions Accept empty tensor dimensions when explicitly requested.
+     * @return true when rank is 0, a dimension is below -1, or zero is not allowed.
      */
-    bool isInvalid() const {
+    bool isInvalid(const bool allowZeroDimensions = false) const {
         for (size_t i = 0; i < rank; i++)
-            if (dims[i] == 0 || dims[i] < -1)
+            if ((!allowZeroDimensions && dims[i] == 0) || dims[i] < -1)
                 return true;
         return (rank == 0);
     }
@@ -150,8 +151,8 @@ struct Shape {
      * @brief Checks whether the shape is valid.
      * @return true when isInvalid() is false.
      */
-    bool isValid() const {
-        return !isInvalid();
+    bool isValid(const bool allowZeroDimensions = false) const {
+        return !isInvalid(allowZeroDimensions);
     }
 
     /**
@@ -172,16 +173,17 @@ struct Shape {
      * with the corresponding values from @p other.
      *
      * @param other Source shape.
+     * @param allowZeroDimensions Allow a dynamic dimension to become empty.
      * @return true if application succeeds, false on incompatibility.
      */
-    bool applyDimensionsForDynamic(const Shape &other) {
+    bool applyDimensionsForDynamic(const Shape &other, const bool allowZeroDimensions = false) {
         if (false == hasDynamicDimension())
             return false;
         if (rank != other.rank)
             return false;
         for (size_t i = 0; i < rank; i++) {
             if (dims[i] == -1) {
-                if (other.dims[i] <= 0)
+                if (other.dims[i] < 0 || (!allowZeroDimensions && other.dims[i] == 0))
                     return false;
                 dims[i] = other.dims[i];
             } else {

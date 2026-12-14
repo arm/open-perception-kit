@@ -89,8 +89,9 @@ inline void from_json(const json &j, opk::Shape &s) {
             throw std::runtime_error("Too many dimensions for Shape (max 8)");
         }
         const int64_t dim = v.get<int64_t>();
-        if (dim == 0 || dim < -1 || dim > std::numeric_limits<int>::max()) {
-            throw std::runtime_error("Shape dimension must be -1 or a positive int");
+        // Zero represents an empty tensor. Descriptor schemas restrict where it is allowed.
+        if (dim < -1 || dim > std::numeric_limits<int>::max()) {
+            throw std::runtime_error("Shape dimension must be -1 or a nonnegative int");
         }
         s.dims[i] = static_cast<int>(dim);
         ++i;

@@ -77,6 +77,7 @@ opk::Result<void> Model::applyModelFromDescriptor(const ModelDescriptor &modelDe
 
     for (size_t i = 0; i < modelDescriptor.inputTensors.size(); i++) {
         const TensorDescriptor &descTensor = modelDescriptor.inputTensors[i];
+        const bool allowEmpty = descTensor.dataKind == opk::DataKind::RawTensorData;
 
         // setup data kind
         if (descTensor.dataKind == opk::DataKind::Unknown) {
@@ -106,7 +107,7 @@ opk::Result<void> Model::applyModelFromDescriptor(const ModelDescriptor &modelDe
                                                 "amount of input values in valueInputs"));
             }
         } else {
-            if (modelDescriptor.inputTensors[i].shape.isInvalid()) {
+            if (modelDescriptor.inputTensors[i].shape.isInvalid(allowEmpty)) {
                 return tl::unexpected(
                     OPK_ERROR(opk::ErrorFlag::InvalidData,
                               "please include shape for non-Value/Vector input tensors in json"));
@@ -121,7 +122,7 @@ opk::Result<void> Model::applyModelFromDescriptor(const ModelDescriptor &modelDe
 
         if (this->inputs[i].shape.hasDynamicDimension()) {
             // if there is dynamic shape in onnx, the desc shape must be forced to it
-            if (false == this->inputs[i].shape.applyDimensionsForDynamic(descTensor.shape)) {
+            if (false == this->inputs[i].shape.applyDimensionsForDynamic(descTensor.shape, allowEmpty)) {
                 opk::log::error("Cannot apply JSON input tensor shape to runtime tensor shape\n");
                 return tl::unexpected(
                     OPK_ERROR(opk::ErrorFlag::InvalidData,
@@ -129,7 +130,7 @@ opk::Result<void> Model::applyModelFromDescriptor(const ModelDescriptor &modelDe
             }
         } else {
             // if no dynamic shape in onnx, but shape is provided in json -> they must match
-            if (modelDescriptor.inputTensors[i].shape.isValid()) {
+            if (modelDescriptor.inputTensors[i].shape.isValid(allowEmpty)) {
                 if (modelDescriptor.inputTensors[i].shape == this->inputs[i].shape) {
                 } else {
                     return tl::unexpected(

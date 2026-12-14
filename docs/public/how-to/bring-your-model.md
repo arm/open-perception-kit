@@ -149,6 +149,12 @@ Important input metadata includes:
 - value type
 - normalization, if required by the model
 
+Model format `2.1.0` additionally permits zero dimensions in `RawTensorData`
+inputs, for example `[1, 0, 512]` for an initially empty embedding cache. This is
+a concrete empty tensor, not a dynamic-dimension placeholder. Other input kinds
+and static output descriptors still require positive dimensions. Backend support
+must be verified; the ONNX backend supports empty raw inputs.
+
 The easiest workflow is to copy one of the existing model folders and then adjust only the fields that differ.
 
 ## Validate descriptors

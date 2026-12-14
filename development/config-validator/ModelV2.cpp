@@ -25,6 +25,12 @@ namespace opk::config::detail {
 namespace {
 
 bool shapeByteSizeOverflows(const opk::TensorDescriptor &tensor) {
+    // An empty raw input has no storage, regardless of its other dimensions.
+    if (tensor.dataKind == opk::DataKind::RawTensorData) {
+        for (std::size_t index = 0; index < tensor.shape.rank; ++index)
+            if (tensor.shape.dims[index] == 0)
+                return false;
+    }
     std::size_t count = 1;
     for (std::size_t index = 0; index < tensor.shape.rank; ++index) {
         const auto dimension = static_cast<std::size_t>(tensor.shape.dims[index]);

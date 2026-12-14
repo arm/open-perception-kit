@@ -562,6 +562,28 @@ use the view before the next inference overwrites that storage. The model's
 output descriptor remains `[1, 101, 128]` so the next inference still has room
 for the complete output. No diarization inference is included in this chain yet.
 
+### Diarization step bootstrap
+
+`config/models/nemotron-3-diarization/model-step.json` describes the INT8
+`diar_step.int8.onnx` graph for a first call with an empty cache:
+
+| Input | Float32 shape | Meaning |
+| --- | --- | --- |
+| `features` | `[1, 104, 128]` | A 100-frame frontend window followed by four zero feature frames, forming groups of eight. |
+| `cache_embeds` | `[1, 0, 512]` | No previous embeddings. A zero-filled cache row is not equivalent to an empty cache. |
+
+The graph returns `chunk_embeds` `[1, 13, 512]`, `probs` `[1, 104, 8]`, and
+`frame_probs` `[1, 13, 8]` for these initial inputs. Dynamic outputs let ONNX
+report their actual shapes. The first 100 probability frames correspond to the
+valid frontend features; the remaining four arise from feature padding.
+
+This descriptor requires Model format 2.1, which permits zero dimensions for
+`RawTensorData` inputs. It establishes the initial inference contract only.
+The frontend chain does not yet invoke it: feature buffering, lookahead, and
+speaker/FIFO cache updates must be integrated before consecutive calls can
+produce continuous diarization. In particular, running every frontend window
+with an empty cache would discard speaker identity between windows.
+
 Tests exercise binding, tensor selection and storage ownership, buffering,
 multiple-window draining, short tails, delayed timestamps, reset behavior and
 real GStreamer scheduling:

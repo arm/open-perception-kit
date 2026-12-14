@@ -19,6 +19,17 @@
 
 #include "Inference.h"
 
+TEST(OnnxTensor, SupportsEmptyInitialCache) {
+    const auto memoryInfo = Ort::MemoryInfo::CreateCpu(OrtDeviceAllocator, OrtMemTypeCPU);
+    opk::onnx::Tensor tensor(opk::Shape(1, 0, 512), opk::Dtype::Float32);
+    EXPECT_EQ(tensor.getByteCount(), 0);
+    const auto result = tensor.createOnnxTensor(memoryInfo);
+    ASSERT_TRUE(result) << result.error().info;
+    const auto info = result->GetTensorTypeAndShapeInfo();
+    EXPECT_EQ(info.GetShape(), (std::vector<int64_t>{1, 0, 512}));
+    EXPECT_EQ(info.GetElementCount(), 0);
+}
+
 TEST(OnnxTensor, ReturnsErrorForUnsupportedType) {
     const auto memoryInfo = Ort::MemoryInfo::CreateCpu(OrtDeviceAllocator, OrtMemTypeCPU);
     opk::onnx::Tensor tensor(opk::Shape(1), opk::Dtype::Float16);

@@ -221,6 +221,37 @@ TEST(ModelDescriptor, ParsesTensorFeedbackMode) {
                  nlohmann::json::type_error);
 }
 
+TEST(Model, AllowsEmptyRawInputsOnlyWhenRuntimeDimensionsMatch) {
+    auto descriptor = makeModelDescriptor();
+    descriptor.inputTensors[0].dataKind = opk::DataKind::RawTensorData;
+    descriptor.inputTensors[0].shape = opk::Shape(1, 0, 512);
+    auto model = makeRuntimeModel();
+    model.inputs[0].shape = dynamicShape({1, -1, 512});
+    ASSERT_TRUE(model.applyModelFromDescriptor(descriptor));
+    EXPECT_EQ(model.inputs[0].shape, opk::Shape(1, 0, 512));
+    EXPECT_EQ(model.inputs[0].shape.getFullValueCount(), 0);
+
+    // A concrete empty runtime input also matches, but one cache row does not.
+    EXPECT_TRUE(model.applyModelFromDescriptor(descriptor));
+    model.inputs[0].shape = opk::Shape(1, 1, 512);
+    EXPECT_FALSE(model.applyModelFromDescriptor(descriptor));
+
+    descriptor.inputTensors[0].dataKind = opk::DataKind::AudioPcm;
+    model.inputs[0].shape = dynamicShape({1, -1, 512});
+    EXPECT_FALSE(model.applyModelFromDescriptor(descriptor));
+}
+
+TEST(Shape, EmptyDimensionSupportIsExplicit) {
+    const auto empty = opk::Shape(1, 0, 512);
+    EXPECT_FALSE(empty.isValid());
+    EXPECT_TRUE(empty.isValid(true));
+    EXPECT_FALSE(opk::Shape().isValid(true));
+    auto dynamic = dynamicShape({1, -1, 512});
+    EXPECT_FALSE(dynamic.applyDimensionsForDynamic(empty));
+    EXPECT_TRUE(dynamic.applyDimensionsForDynamic(empty, true));
+    EXPECT_EQ(dynamic, empty);
+}
+
 TEST(Model, RejectsIncompatibleDescriptor) {
     {
         auto model = makeRuntimeModel();

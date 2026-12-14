@@ -1,0 +1,19 @@
+{
+  "version": "2.1.0",
+  "name": "nemotron-3-diarization-step",
+  "legal": "https://huggingface.co/DimQ1/nemotron-3-diarization-onnx",
+  "modelFile": "diar_step.int8.onnx",
+  "dynamicOutput": true,
+  "inputTensors": [
+    {
+      "shape": [1, 104, 128],
+      "dataKind": "RawTensorData",
+      "valueType": "Float32"
+    },
+    {
+      "shape": [1, 0, 512],
+      "dataKind": "RawTensorData",
+      "valueType": "Float32"
+    }
+  ]
+}
