@@ -25,8 +25,8 @@ and check the built artifacts before publication.
 | Component | Version or source pin | License | Origin |
 | --- | --- | --- | --- |
 | [annotated-doc](https://github.com/fastapi/annotated-doc) | [0.0.5](https://pypi.org/project/annotated-doc/0.0.5/) | MIT | PyPI |
-| [anyio](https://github.com/agronholm/anyio) | [4.15.1](https://pypi.org/project/anyio/4.15.1/) | MIT | PyPI |
-| [argcomplete](https://github.com/kislyuk/argcomplete) | [3.8.0](https://pypi.org/project/argcomplete/3.8.0/) | Apache-2.0 | PyPI |
+| [anyio](https://github.com/agronholm/anyio) | [4.16.0](https://pypi.org/project/anyio/4.16.0/) | MIT | PyPI |
+| [argcomplete](https://github.com/kislyuk/argcomplete) | [3.9.1](https://pypi.org/project/argcomplete/3.9.1/) | Apache-2.0 | PyPI |
 | [Asio](https://github.com/chriskohlhoff/asio) | [1.30.2](https://github.com/chriskohlhoff/asio/tree/asio-1-30-2) | BSL-1.0 | Conan |
 | [autocommand](https://github.com/Lucretiel/autocommand) | [2.2.2](https://pypi.org/project/autocommand/2.2.2/) | LGPL-3.0-only | PyPI |
 | [autopep8](https://github.com/hhatto/autopep8) | [2.3.2](https://pypi.org/project/autopep8/2.3.2/) | MIT (Expat) | PyPI |
@@ -35,15 +35,16 @@ and check the built artifacts before publication.
 | [cmake-format](https://github.com/cheshirekow/cmake_format) | [0.6.13](https://pypi.org/project/cmake-format/0.6.13/) | GPL-3.0-or-later | PyPI |
 | [clang-tidy](https://github.com/ssciwr/clang-tidy-wheel) | [23.1.6](https://pypi.org/project/clang-tidy/23.1.6/) | Apache-2.0 | PyPI |
 | [clang-format](https://github.com/ssciwr/clang-format-wheel) | [23.1.5](https://pypi.org/project/clang-format/23.1.5/) | Apache-2.0 | PyPI |
-| [Click](https://github.com/pallets/click) | [8.5.0](https://pypi.org/project/click/8.5.0/) | BSD-3-Clause | PyPI |
+| [Click](https://github.com/pallets/click) | [8.5.1](https://pypi.org/project/click/8.5.1/) | BSD-3-Clause | PyPI |
 | [cmakelang](https://github.com/cheshirekow/cmake_format) | [0.6.13](https://pypi.org/project/cmakelang/0.6.13/) | GPL-3.0-or-later | PyPI |
 | [convert-source-map](https://github.com/thlorenz/convert-source-map) | [2.0.0](https://www.npmjs.com/package/convert-source-map/v/2.0.0) | MIT | npm |
 | [coverage.py](https://github.com/nedbat/coveragepy) | [7.18.0](https://pypi.org/project/coverage/7.18.0/) | Apache-2.0 | PyPI |
 | [esbuild-wasm](https://github.com/evanw/esbuild) | [0.28.2](https://www.npmjs.com/package/esbuild-wasm/v/0.28.2) | MIT | npm |
+| [CPython](https://www.python.org/) | [3.13.15](https://github.com/python/cpython/tree/v3.13.15) (CI and managed Python), Debian 3.13 system package (Trixie) | [PSF and bundled notices](https://github.com/python/cpython/blob/v3.13.15/LICENSE) | Python Ops interpreter |
 | [ExecuTorch](https://github.com/pytorch/executorch) | 1.3.1-3 | BSD-3-Clause and bundled terms | Debian package |
 | [expected](https://github.com/TartanLlama/expected) | [1.3.1](https://github.com/TartanLlama/expected/tree/v1.3.1) | CC0-1.0 | Fedora |
 | [ftfy](https://github.com/rspeer/python-ftfy) | [6.3.1](https://pypi.org/project/ftfy/6.3.1/) | Apache-2.0 (Robyn Speer) | PyPI, installed by the OPK Python runtime setup and Debian postinst |
-| [fsspec](https://github.com/fsspec/filesystem_spec) | [2026.7.0](https://pypi.org/project/fsspec/2026.7.0/) | BSD-3-Clause | PyPI |
+| [fsspec](https://github.com/fsspec/filesystem_spec) | [2026.9.0](https://pypi.org/project/fsspec/2026.9.0/) | BSD-3-Clause | PyPI |
 | [FlatBuffers](https://github.com/google/flatbuffers) | [25.12.19](https://github.com/google/flatbuffers/tree/v25.12.19) (compiler, C++, Python, Rust), [25.9.23](https://www.npmjs.com/package/flatbuffers/v/25.9.23) (TypeScript runtime), [25.2.10](https://github.com/google/flatbuffers/tree/v25.2.10) (MLWL build) | Apache-2.0 | npm, crates.io, PyPI, GitHub |
 | [fmt](https://github.com/fmtlib/fmt) | [12.0.0](https://github.com/fmtlib/fmt/tree/12.0.0) | MIT | openSUSE |
 | [Lucide](https://lucide.dev/) | [1.61.0](https://www.npmjs.com/package/lucide-static/v/1.61.0) | ISC and MIT (Feather-derived icons) | vendored SVG assets |
@@ -64,10 +65,12 @@ and check the built artifacts before publication.
 | [h11](https://github.com/python-hyper/h11) | [0.16.0](https://pypi.org/project/h11/0.16.0/) | MIT | PyPI |
 | [hf-xet](https://github.com/huggingface/xet-core) | [1.8.2](https://pypi.org/project/hf-xet/1.8.2/) | Apache-2.0 | PyPI |
 | [httpcore](https://github.com/encode/httpcore) | [1.0.9](https://pypi.org/project/httpcore/1.0.9/) | BSD-3-Clause | PyPI |
+| [httpcore2](https://github.com/pydantic/httpx2) | [2.18.1](https://pypi.org/project/httpcore2/2.18.1/) | BSD-3-Clause | PyPI, model downloader |
 | [httpx](https://github.com/encode/httpx) | [0.28.1](https://pypi.org/project/httpx/0.28.1/) | BSD-3-Clause | PyPI |
-| [huggingface-hub](https://github.com/huggingface/huggingface_hub) | [2.6.0](https://pypi.org/project/huggingface-hub/2.6.0/) | Apache-2.0 | PyPI |
+| [httpx2](https://github.com/pydantic/httpx2) | [2.18.1](https://pypi.org/project/httpx2/2.18.1/) | BSD-3-Clause | PyPI, model downloader |
+| [huggingface-hub](https://github.com/huggingface/huggingface_hub) | [2.7.0](https://pypi.org/project/huggingface-hub/2.7.0/) | Apache-2.0 | PyPI |
 | [identify](https://github.com/pre-commit/identify) | [2.6.19](https://pypi.org/project/identify/2.6.19/) | MIT | PyPI |
-| [idna](https://github.com/kjd/idna) | [3.19](https://pypi.org/project/idna/3.19/) | BSD-3-Clause | PyPI |
+| [idna](https://github.com/kjd/idna) | [3.22](https://pypi.org/project/idna/3.22/) | BSD-3-Clause | PyPI |
 | [inflect](https://github.com/jaraco/inflect) | [7.3.1](https://pypi.org/project/inflect/7.3.1/) | MIT | PyPI |
 | [jaraco.context](https://github.com/jaraco/jaraco.context) | [6.0.1](https://pypi.org/project/jaraco.context/6.0.1/) | MIT | PyPI |
 | [jaraco.functools](https://github.com/jaraco/jaraco.functools) | [4.1.0](https://pypi.org/project/jaraco.functools/4.1.0/) | MIT | PyPI |
@@ -100,11 +103,12 @@ and check the built artifacts before publication.
 | [onnx](https://github.com/onnx/onnx) | [1.22.0](https://pypi.org/project/onnx/1.22.0/) | Apache-2.0 | PyPI |
 | [onnxruntime](https://github.com/microsoft/onnxruntime) | [1.31.1](https://www.nuget.org/packages/Microsoft.ML.OnnxRuntime/1.31.1) | MIT and bundled terms | GitHub release or Microsoft NuGet package |
 | [openai](https://github.com/openai/openai-python) | [2.44.0](https://pypi.org/project/openai/2.44.0/) | Apache-2.0 | PyPI |
+| [OpenCLIP tokenizer](https://github.com/mlfoundations/open_clip) | [2.30.0](https://pypi.org/project/open-clip-torch/2.30.0/) | [MIT, including OpenAI's original tokenizer notice](https://github.com/arm/open-perception-kit/blob/30e5485c777ae5b47736d3fe3cabcd26f9871ff1/config/models/yoloe-v8s-onnx/scripts/LICENSE.open_clip) | Adapted tokenizer in the opt-in YOLO-E model package |
 | [openai-agents](https://github.com/openai/openai-agents-python) | [0.17.7](https://pypi.org/project/openai-agents/0.17.7/) | MIT | PyPI |
 | [Optimized-Runtimes OR interface](https://github.com/arm/Optimized-Runtimes/tree/2f9423fe207b2a4bcbd1d610370ea42482d69744/interfaces/or) | [2f9423fe207b2a4bcbd1d610370ea42482d69744](https://github.com/arm/Optimized-Runtimes/tree/2f9423fe207b2a4bcbd1d610370ea42482d69744) (ABI 10) | [Apache-2.0](https://github.com/arm/Optimized-Runtimes/blob/2f9423fe207b2a4bcbd1d610370ea42482d69744/LICENSE) | Git submodule; provider headers and conformance tests |
-| [packaging](https://github.com/pypa/packaging) | [26.3](https://pypi.org/project/packaging/26.3/) | BSD-2-Clause AND Apache-2.0 | PyPI |
+| [packaging](https://github.com/pypa/packaging) | [26.4](https://pypi.org/project/packaging/26.4/) | Apache-2.0 OR BSD-2-Clause | PyPI |
 | [Pillow](https://github.com/python-pillow/Pillow) | [13.0.0](https://pypi.org/project/pillow/13.0.0/) | CMU License | PyPI |
-| [pip](https://github.com/pypa/pip) | [26.2.2](https://pypi.org/project/pip/26.2.2/) | MIT | PyPI |
+| [pip](https://github.com/pypa/pip) | [26.2.2](https://pypi.org/project/pip/26.2.2/) (SDK build), [26.3.1](https://pypi.org/project/pip/26.3.1/) (CI bootstrap) | MIT | PyPI |
 | [platformdirs](https://github.com/tox-dev/platformdirs) | [4.11.9](https://pypi.org/project/platformdirs/4.11.9/) | MIT | PyPI |
 | [Playwright / playwright-core](https://github.com/microsoft/playwright) | [1.61.0](https://github.com/microsoft/playwright/tree/v1.61.0) | Apache-2.0 | npm |
 | [@playwright/test](https://github.com/microsoft/playwright) | [1.61.0](https://www.npmjs.com/package/@playwright/test/v/1.61.0) | Apache-2.0 | npm |
@@ -114,7 +118,7 @@ and check the built artifacts before publication.
 | [pycairo](https://github.com/pygobject/pycairo) | [1.29.2](https://pypi.org/project/pycairo/1.29.2/) | [LGPL-2.1-only OR MPL-1.1](https://github.com/pygobject/pycairo/blob/v1.29.2/COPYING) | PyPI (build requirements) |
 | [pycodestyle](https://github.com/PyCQA/pycodestyle) | [2.15.0](https://pypi.org/project/pycodestyle/2.15.0/) | MIT | PyPI |
 | [pydantic](https://github.com/pydantic/pydantic) | [2.13.4](https://pypi.org/project/pydantic/2.13.4/) | MIT | PyPI |
-| [filelock](https://github.com/tox-dev/filelock) | [3.32.7](https://pypi.org/project/filelock/3.32.7/) | MIT | PyPI |
+| [filelock](https://github.com/tox-dev/filelock) | [4.5.3](https://pypi.org/project/filelock/4.5.3/) | MIT | PyPI |
 | [Pyflakes](https://github.com/PyCQA/pyflakes) | [4.0.3](https://pypi.org/project/pyflakes/4.0.3/) | MIT | PyPI |
 | [Pygments](https://github.com/pygments/pygments) | [2.21.0](https://pypi.org/project/Pygments/2.21.0/) | BSD-2-Clause | PyPI |
 | [setuptools](https://github.com/pypa/setuptools) | [80.9.0](https://pypi.org/project/setuptools/80.9.0/) | MIT | PyPI |
@@ -132,9 +136,9 @@ and check the built artifacts before publication.
 | [wcwidth](https://github.com/jquast/wcwidth) | [0.9.6](https://pypi.org/project/wcwidth/0.9.6/) | MIT and Markus Kuhn’s bundled wcwidth permission notice | PyPI, installed by the OPK Python runtime setup and Debian postinst |
 | [wheel](https://github.com/pypa/wheel) | [0.45.1](https://pypi.org/project/wheel/0.45.1/) | MIT (Expat) | PyPI |
 | [PyYAML](https://github.com/yaml/pyyaml) | [6.0.4](https://pypi.org/project/PyYAML/6.0.4/) | MIT | PyPI |
-| [regex](https://github.com/mrabarnett/mrab-regex) | [2026.12.8](https://pypi.org/project/regex/2026.12.8/) | Apache-2.0 AND CNRI-Python | PyPI, installed by the OPK Python runtime setup and Debian postinst |
+| [regex](https://github.com/mrabarnett/mrab-regex) | [2026.12.10](https://pypi.org/project/regex/2026.12.10/) | Apache-2.0 AND CNRI-Python | PyPI, installed by the OPK Python runtime setup and Debian postinst |
 | [referencing](https://github.com/python-jsonschema/referencing) | [0.37.0](https://pypi.org/project/referencing/0.37.0/) | MIT | PyPI |
-| [rpds-py](https://github.com/crate-py/rpds) | [2026.6.3](https://pypi.org/project/rpds-py/2026.6.3/) | MIT | PyPI |
+| [rpds-py](https://github.com/crate-py/rpds) | [2026.9.1](https://pypi.org/project/rpds-py/2026.9.1/) | MIT | PyPI |
 | [rusty\_link](https://github.com/anzbert/rusty_link) | [0.4.5](https://docs.rs/crate/rusty_link/0.4.5) | GPL-2.0-or-later | crates.io |
 | [semver](https://github.com/dtolnay/semver) | [1.0.28](https://docs.rs/crate/semver/1.0.28) | MIT OR Apache-2.0 | crates.io |
 | [shellingham](https://github.com/sarugaku/shellingham) | [1.5.4](https://pypi.org/project/shellingham/1.5.4/) | ISC | PyPI |
@@ -144,7 +148,7 @@ and check the built artifacts before publication.
 | [TartanLlama/expected](https://github.com/TartanLlama/expected) | [v1.3.1](https://github.com/TartanLlama/expected/tree/v1.3.1) | CC0-1.0 | GitHub |
 | [rich](https://github.com/Textualize/rich) | [15.0.0](https://pypi.org/project/rich/15.0.0/) | MIT | PyPI |
 | [tqdm](https://github.com/tqdm/tqdm) | [4.70.1](https://pypi.org/project/tqdm/4.70.1/) | MIT AND MPL-2.0 | PyPI |
-| [truststore](https://github.com/sethmlarson/truststore) | [0.10.4](https://pypi.org/project/truststore/0.10.4/) | MIT | PyPI |
+| [truststore](https://github.com/sethmlarson/truststore) | [0.10.5](https://pypi.org/project/truststore/0.10.5/) | MIT | PyPI |
 | [typeguard](https://github.com/agronholm/typeguard) | [4.4.2](https://pypi.org/project/typeguard/4.4.2/) | MIT | PyPI |
 | [typer](https://github.com/fastapi/typer) | [0.25.1](https://pypi.org/project/typer/0.25.1/) | MIT | PyPI |
 | [TypeScript](https://github.com/microsoft/TypeScript) | [5.9.2](https://www.npmjs.com/package/typescript/v/5.9.2) | Apache-2.0 | npm |
@@ -152,7 +156,7 @@ and check the built artifacts before publication.
 | [ultralytics](https://github.com/ultralytics/ultralytics) | [8.4.90](https://pypi.org/project/ultralytics/8.4.90/) | AGPLv3 | PyPI |
 | [urllib3](https://github.com/urllib3/urllib3) | [2.8.0](https://pypi.org/project/urllib3/2.8.0/) | MIT | PyPI |
 | [v8-to-istanbul](https://github.com/istanbuljs/v8-to-istanbul) | [9.3.0](https://www.npmjs.com/package/v8-to-istanbul/v/9.3.0) | ISC | npm |
-| [virtualenv](https://github.com/pypa/virtualenv) | [21.7.10](https://pypi.org/project/virtualenv/21.7.10/) | MIT | PyPI |
+| [virtualenv](https://github.com/pypa/virtualenv) | [21.7.10](https://pypi.org/project/virtualenv/21.7.10/) (PyPI), [activation templates from uv 0.13.5](https://github.com/astral-sh/uv/tree/0.13.5/crates/uv-virtualenv/src/activator) | [MIT](https://github.com/astral-sh/uv/blob/0.13.5/crates/uv-virtualenv/src/activator/activate) | Development tooling and activation scripts in the runtime images’ `/opt/python/env/bin/` |
 | [VGF Library](https://github.com/arm/ai-ml-sdk-vgf-library) | [c7e3198c](https://github.com/arm/ai-ml-sdk-vgf-library/tree/c7e3198c36b30844381e3ab5b877e3a758d5b444) | [Apache-2.0](https://github.com/arm/ai-ml-sdk-vgf-library/blob/c7e3198c36b30844381e3ab5b877e3a758d5b444/LICENSES/Apache-2.0.txt) | bundled in the MLWL shared library |
 | [Vulkan-Headers](https://github.com/KhronosGroup/Vulkan-Headers) | [vulkan-sdk-1.4.357.0](https://github.com/KhronosGroup/Vulkan-Headers/tree/vulkan-sdk-1.4.357.0) | [Apache-2.0 OR MIT](https://github.com/KhronosGroup/Vulkan-Headers/tree/vulkan-sdk-1.4.357.0/LICENSES) | MLWL build headers |
 | [SPIRV-Cross](https://github.com/KhronosGroup/SPIRV-Cross) | [vulkan-sdk-1.4.357.0](https://github.com/KhronosGroup/SPIRV-Cross/tree/vulkan-sdk-1.4.357.0) | [Apache-2.0](https://github.com/KhronosGroup/SPIRV-Cross/blob/vulkan-sdk-1.4.357.0/LICENSE) | Vulkan emulation dependency |
@@ -183,3 +187,12 @@ record installed versions in `/share/opk/licenses/debian-packages.tsv`.
 Their original notices remain in `/usr/share/doc/<package>/copyright`, with
 referenced licence texts in `/usr/share/common-licenses/`. The shader compiler
 and SPIR-V tools are build dependencies, not bundled in OPK runtime archives.
+
+## Opt-in YOLO-E model
+
+The [YOLO-E source](https://github.com/THU-MIG/yoloe/blob/40cd606cabdbe2b566d6f14a6b162c89206e9a1b/LICENSE) and
+[detector weights](https://huggingface.co/jameslahm/yoloe/blob/b584da188a198a2e6aa0e013d3fef6d55b212603/README.md) use AGPL-3.0.
+The [MobileCLIP code](https://github.com/THU-MIG/yoloe/blob/40cd606cabdbe2b566d6f14a6b162c89206e9a1b/third_party/ml-mobileclip/LICENSE) uses MIT.
+The model package includes the separate Apple license for the MobileCLIP weights and the OpenCLIP and OpenAI MIT notices for the tokenizer.
+
+The [export requirements](https://github.com/arm/open-perception-kit/blob/30e5485c777ae5b47736d3fe3cabcd26f9871ff1/tools/yoloe/requirements.txt) pin the Python packages used to export and qualify the model.

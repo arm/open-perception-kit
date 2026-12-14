@@ -80,6 +80,7 @@ jobs:
               - 'requirements/sdk.txt'
               - 'requirements/tests.txt'
               - 'requirements/models.txt'
+              - 'requirements/python-ops.txt'
               - 'requirements/common.txt'
               - 'scripts/build.sh'
               - 'scripts/perception-sdk.sh'
