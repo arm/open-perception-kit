@@ -422,7 +422,8 @@ function updateLegends() {
             }
         }
         for (const [id, item] of row.legendNodes) {
-            const text = present.has(id) ? 'In frame' : resolved.state === 'ready' ? 'Not in frame' : 'Unavailable';
+            const [presentLabel, absentLabel] = legend.presenceLabels || ['In frame', 'Not in frame'];
+            const text = present.has(id) ? presentLabel : resolved.state === 'ready' ? absentLabel : 'Unavailable';
             if (item.presence && item.presence.textContent !== text) {
                 item.presence.textContent = text;
             }

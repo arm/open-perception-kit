@@ -20,6 +20,7 @@
 import open_perception_kit.fb.open_perception_kit.metadata.ClassificationCandidate
 from typing import List, Optional
 import open_perception_kit.fb.open_perception_kit.metadata.ObjectMeta
+import open_perception_kit.fb.open_perception_kit.metadata.ImageSpace
 import flatbuffers
 from flatbuffers.compat import import_numpy
 np = import_numpy()
@@ -103,9 +104,19 @@ class Classification(object):
             return self._tab.Get(flatbuffers.number_types.Uint64Flags, o + self._tab.Pos)
         return None
 
+    # Classification
+    def ObservedImage(self):
+        o = flatbuffers.number_types.UOffsetTFlags.py_type(self._tab.Offset(14))
+        if o != 0:
+            x = self._tab.Indirect(o + self._tab.Pos)
+            obj = open_perception_kit.fb.open_perception_kit.metadata.ImageSpace.ImageSpace()
+            obj.Init(self._tab.Bytes, x)
+            return obj
+        return None
+
 
 def ClassificationStart(builder):
-    builder.StartObject(5)
+    builder.StartObject(6)
 
 
 def Start(builder):
@@ -160,6 +171,14 @@ def AddSubjectId(builder, subjectId):
     ClassificationAddSubjectId(builder, subjectId)
 
 
+def ClassificationAddObservedImage(builder, observedImage):
+    builder.PrependUOffsetTRelativeSlot(5, flatbuffers.number_types.UOffsetTFlags.py_type(observedImage), 0)
+
+
+def AddObservedImage(builder, observedImage):
+    ClassificationAddObservedImage(builder, observedImage)
+
+
 def ClassificationEnd(builder):
     return builder.EndObject()
 
@@ -178,6 +197,7 @@ class ClassificationT(object):
         labelSet=None,
         kind=0,
         subjectId=None,
+        observedImage=None,
     ):
         # type: Optional[open_perception_kit.fb.open_perception_kit.metadata.ObjectMeta.ObjectMetaT]
         self.object = object
@@ -186,6 +206,8 @@ class ClassificationT(object):
         self.labelSet = labelSet  # type: Optional[str]
         self.kind = kind  # type: int
         self.subjectId = subjectId  # type: Optional[int]
+        # type: Optional[open_perception_kit.fb.open_perception_kit.metadata.ImageSpace.ImageSpaceT]
+        self.observedImage = observedImage
 
     @classmethod
     def InitFromBuf(cls, buf, pos):
@@ -223,6 +245,9 @@ class ClassificationT(object):
         self.labelSet = classification.LabelSet()
         self.kind = classification.Kind()
         self.subjectId = classification.SubjectId()
+        if classification.ObservedImage() is not None:
+            self.observedImage = open_perception_kit.fb.open_perception_kit.metadata.ImageSpace.ImageSpaceT.InitFromObj(
+                classification.ObservedImage())
 
     # ClassificationT
     def Pack(self, builder):
@@ -238,6 +263,8 @@ class ClassificationT(object):
             candidates = builder.EndVector()
         if self.labelSet is not None:
             labelSet = builder.CreateString(self.labelSet)
+        if self.observedImage is not None:
+            observedImage = self.observedImage.Pack(builder)
         ClassificationStart(builder)
         if self.object is not None:
             ClassificationAddObject(builder, object)
@@ -247,5 +274,7 @@ class ClassificationT(object):
             ClassificationAddLabelSet(builder, labelSet)
         ClassificationAddKind(builder, self.kind)
         ClassificationAddSubjectId(builder, self.subjectId)
+        if self.observedImage is not None:
+            ClassificationAddObservedImage(builder, observedImage)
         classification = ClassificationEnd(builder)
         return classification

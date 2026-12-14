@@ -39,6 +39,7 @@ impl<'a> PersonPresence<'a> {
     pub const VT_OBJECT: ::flatbuffers::VOffsetT = 4;
     pub const VT_RESULT: ::flatbuffers::VOffsetT = 6;
     pub const VT_SUBJECT_ID: ::flatbuffers::VOffsetT = 8;
+    pub const VT_OBSERVED_IMAGE: ::flatbuffers::VOffsetT = 10;
 
     #[inline]
     pub unsafe fn init_from_table(table: ::flatbuffers::Table<'a>) -> Self {
@@ -58,6 +59,9 @@ impl<'a> PersonPresence<'a> {
         if let Some(x) = args.subject_id {
             builder.add_subject_id(x);
         }
+        if let Some(x) = args.observed_image {
+            builder.add_observed_image(x);
+        }
         if let Some(x) = args.result {
             builder.add_result(x);
         }
@@ -71,10 +75,14 @@ impl<'a> PersonPresence<'a> {
         let object = self.object().map(|x| alloc::boxed::Box::new(x.unpack()));
         let result = self.result().map(|x| alloc::boxed::Box::new(x.unpack()));
         let subject_id = self.subject_id();
+        let observed_image = self
+            .observed_image()
+            .map(|x| alloc::boxed::Box::new(x.unpack()));
         PersonPresenceT {
             object,
             result,
             subject_id,
+            observed_image,
         }
     }
 
@@ -108,6 +116,18 @@ impl<'a> PersonPresence<'a> {
         // which contains a valid value in this slot
         unsafe { self._tab.get::<u64>(PersonPresence::VT_SUBJECT_ID, None) }
     }
+    #[inline]
+    pub fn observed_image(&self) -> Option<ImageSpace<'a>> {
+        // Safety:
+        // Created from valid Table for this object
+        // which contains a valid value in this slot
+        unsafe {
+            self._tab.get::<::flatbuffers::ForwardsUOffset<ImageSpace>>(
+                PersonPresence::VT_OBSERVED_IMAGE,
+                None,
+            )
+        }
+    }
 }
 
 impl ::flatbuffers::Verifiable for PersonPresence<'_> {
@@ -128,6 +148,11 @@ impl ::flatbuffers::Verifiable for PersonPresence<'_> {
                 false,
             )?
             .visit_field::<u64>("subject_id", Self::VT_SUBJECT_ID, false)?
+            .visit_field::<::flatbuffers::ForwardsUOffset<ImageSpace>>(
+                "observed_image",
+                Self::VT_OBSERVED_IMAGE,
+                false,
+            )?
             .finish();
         Ok(())
     }
@@ -136,6 +161,7 @@ pub struct PersonPresenceArgs<'a> {
     pub object: Option<::flatbuffers::WIPOffset<ObjectMeta<'a>>>,
     pub result: Option<::flatbuffers::WIPOffset<PersonPresenceResult<'a>>>,
     pub subject_id: Option<u64>,
+    pub observed_image: Option<::flatbuffers::WIPOffset<ImageSpace<'a>>>,
 }
 impl<'a> Default for PersonPresenceArgs<'a> {
     #[inline]
@@ -144,6 +170,7 @@ impl<'a> Default for PersonPresenceArgs<'a> {
             object: None,
             result: None,
             subject_id: None,
+            observed_image: None,
         }
     }
 }
@@ -175,6 +202,14 @@ impl<'a: 'b, 'b, A: ::flatbuffers::Allocator + 'a> PersonPresenceBuilder<'a, 'b,
             .push_slot_always::<u64>(PersonPresence::VT_SUBJECT_ID, subject_id);
     }
     #[inline]
+    pub fn add_observed_image(&mut self, observed_image: ::flatbuffers::WIPOffset<ImageSpace<'b>>) {
+        self.fbb_
+            .push_slot_always::<::flatbuffers::WIPOffset<ImageSpace>>(
+                PersonPresence::VT_OBSERVED_IMAGE,
+                observed_image,
+            );
+    }
+    #[inline]
     pub fn new(
         _fbb: &'b mut ::flatbuffers::FlatBufferBuilder<'a, A>,
     ) -> PersonPresenceBuilder<'a, 'b, A> {
@@ -197,6 +232,7 @@ impl ::core::fmt::Debug for PersonPresence<'_> {
         ds.field("object", &self.object());
         ds.field("result", &self.result());
         ds.field("subject_id", &self.subject_id());
+        ds.field("observed_image", &self.observed_image());
         ds.finish()
     }
 }
@@ -206,6 +242,7 @@ pub struct PersonPresenceT {
     pub object: Option<alloc::boxed::Box<ObjectMetaT>>,
     pub result: Option<alloc::boxed::Box<PersonPresenceResultT>>,
     pub subject_id: Option<u64>,
+    pub observed_image: Option<alloc::boxed::Box<ImageSpaceT>>,
 }
 impl Default for PersonPresenceT {
     fn default() -> Self {
@@ -213,6 +250,7 @@ impl Default for PersonPresenceT {
             object: None,
             result: None,
             subject_id: None,
+            observed_image: None,
         }
     }
 }
@@ -224,12 +262,14 @@ impl PersonPresenceT {
         let object = self.object.as_ref().map(|x| x.pack(_fbb));
         let result = self.result.as_ref().map(|x| x.pack(_fbb));
         let subject_id = self.subject_id;
+        let observed_image = self.observed_image.as_ref().map(|x| x.pack(_fbb));
         PersonPresence::create(
             _fbb,
             &PersonPresenceArgs {
                 object,
                 result,
                 subject_id,
+                observed_image,
             },
         )
     }

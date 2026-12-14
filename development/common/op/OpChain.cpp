@@ -58,6 +58,8 @@ void OpChain::clear() {
     promptCaches.clear();
     roles.clear();
     opPtrs.clear();
+    imageFeedbackResetPending.clear();
+    inputsInvalidatedPending.clear();
     opRefs.clear();
 }
 
@@ -236,6 +238,69 @@ std::vector<std::string> OpChain::membersSupportingDetectionFilter() const {
     return memberIds;
 }
 
+std::vector<opk::OutputReference>
+OpChain::invalidateImageState(std::vector<opk::OutputReference> affected,
+                              const std::string_view inferId,
+                              const std::vector<opk::InputBinding> &bindings,
+                              const ImageInvalidationScope scope,
+                              const std::vector<std::string> &changedConsumers) {
+    const auto isController = [&](const size_t index) {
+        return roles[index] == StageRole::Controller ||
+               (!roles[index] && opPtrs[index]->as<OpInterfaceController>());
+    };
+    bool tensorsInvalidated = false;
+    for (size_t first = 0; first < opPtrs.size();) {
+        size_t end = first + 1;
+        const bool imageStage = isController(first);
+        if (imageStage)
+            while (end < opPtrs.size() && !isController(end))
+                ++end;
+        bool stageInvalidated = scope == ImageInvalidationScope::SourceBasis ||
+                                (scope == ImageInvalidationScope::LocalRoi && imageStage);
+        for (size_t index = first; index < end; ++index) {
+            const auto *const op = opPtrs[index];
+            // A real inference replaces outputs independently. A controller alone
+            // does not: a custom consumer before that inference can still read them.
+            if (op->as<OpInterfaceInference>())
+                tensorsInvalidated = false;
+            bool invalidated =
+                stageInvalidated ||
+                std::ranges::find(changedConsumers, op->instanceId) != changedConsumers.end();
+            if (const auto *const consumer = op->as<OpInterfaceResultConsumer>()) {
+                for (const auto &input : consumer->getRequiredInputs()) {
+                    const opk::OutputReference source{
+                        input.payloadType,
+                        opk::resolveInputProducerId(input, op->instanceId, inferId, bindings)};
+                    invalidated |= !source.producerId.empty() &&
+                                   std::ranges::find(affected, source) != affected.end();
+                }
+            }
+            // Only the controller's crop dependency changes the whole model
+            // basis. A read-only postprocessor input affects its own outputs, not earlier
+            // inference or sibling postprocessors sharing read-only tensors.
+            if (imageStage && index == first)
+                stageInvalidated = invalidated;
+            invalidated |= tensorsInvalidated;
+            if (!invalidated)
+                continue;
+            if (!op->as<OpInterfaceReadOnlyInferenceOutput>())
+                tensorsInvalidated = true;
+            inputsInvalidatedPending[index] = true;
+            if (imageStage && op->as<OpInterfaceInference>())
+                imageFeedbackResetPending[index] = true;
+            if (const auto *const producer = op->as<OpInterfaceResultProducer>())
+                for (const auto &output : producer->getProvidedOutputs()) {
+                    const opk::OutputReference address{
+                        output.payloadType, opk::producerInstanceId(inferId, op->instanceId)};
+                    if (std::ranges::find(affected, address) == affected.end())
+                        affected.push_back(address);
+                }
+        }
+        first = end;
+    }
+    return affected;
+}
+
 opk::Result<size_t> OpChain::getRequiredAudioSamples() const {
     size_t required = 0;
     for (size_t index = 0; index < opPtrs.size(); ++index) {
@@ -383,6 +448,8 @@ OpChain::validateWritersBeforeInference(const size_t index,
 opk::Result<void> OpChain::bind() {
     promptCaches.clear();
     opPtrs.resize(opRefs.size());
+    imageFeedbackResetPending.assign(opRefs.size(), false);
+    inputsInvalidatedPending.assign(opRefs.size(), false);
     std::unordered_map<std::string, size_t> occurrences;
     std::vector<std::string> identities;
     for (size_t i = 0; i < opRefs.size(); i++) {
@@ -545,11 +612,18 @@ opk::Result<void> OpChain::execute(opk::op::OpChainContext &opChainContext,
         Op *const op = opPtrs[currentIndex];
         const size_t loopId = op->loopId;
 
+        opChainContext.imageFeedbackResetPending = imageFeedbackResetPending[currentIndex];
+        opChainContext.inputsInvalidated = inputsInvalidatedPending[currentIndex];
         const bool inference = op->as<OpInterfaceInference>() != nullptr;
         const auto result = executeStage(*op, opChainContext, inference);
+        // A backend acknowledges only a successful reset, not a skipped stage.
+        if (!opChainContext.imageFeedbackResetPending)
+            imageFeedbackResetPending[currentIndex] = false;
         if (!result) {
             return tl::unexpected(result.error());
         }
+        inputsInvalidatedPending[currentIndex] = false;
+
         switch (*result) {
         case OpSignal::SkipStage:
             opChainContext.inputsReadyForPrompt.reset();

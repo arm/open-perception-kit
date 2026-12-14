@@ -251,17 +251,19 @@ def process(env):
                 from open_perception_kit.fb.open_perception_kit.metadata.PersonPresences import PersonPresencesT
                 from open_perception_kit.fb.open_perception_kit.metadata.PersonPresence import PersonPresenceT
                 from open_perception_kit.fb.open_perception_kit.metadata.PersonPresenceResult import PersonPresenceResultT
+                from open_perception_kit.fb.open_perception_kit.metadata.ImageSpace import ImageSpaceT
             """
             seed = self.write_script(directory, "seed_classifications.py", textwrap.dedent(imports) + """
 def process(env):
-    env.add(ClassificationsT(classifications=[ClassificationT(labelSet='test:labels', kind=ClassificationKind.Categorical, subjectId=42,
+    observed = ImageSpaceT(frameId=7, width=640, height=480, originX=100, originY=50, extentWidth=200, extentHeight=100)
+    env.add(ClassificationsT(classifications=[ClassificationT(labelSet='test:labels', kind=ClassificationKind.Categorical, subjectId=42, observedImage=observed,
         candidates=[ClassificationCandidateT(confidence=.75, classId=7, text='文字'),
                     ClassificationCandidateT(confidence=.2, classId=0, text='zero')]),
         ClassificationT(kind=ClassificationKind.RecognizedText, candidates=[ClassificationCandidateT(confidence=.9, text='recognized text')])]))
     env.add(CameraContactsT(contacts=[
         CameraContactT(subjectId=42, result=CameraContactResultT(inContact=True, modelClassIndex=0, confidence=.5)),
         CameraContactT()]))
-    env.add(PersonPresencesT(presences=[PersonPresenceT(subjectId=42, result=PersonPresenceResultT(personPresent=True, yesScore=2, noScore=-1)),
+    env.add(PersonPresencesT(presences=[PersonPresenceT(subjectId=42, observedImage=observed, result=PersonPresenceResultT(personPresent=True, yesScore=2, noScore=-1)),
         PersonPresenceT(), PersonPresenceT(result=PersonPresenceResultT(personPresent=False, yesScore=0, noScore=1))]))
 """)
             inspect = self.write_script(directory, "inspect_classifications.py", textwrap.dedent(imports) + """
@@ -269,6 +271,7 @@ def process(env):
     classification = env.get(ClassificationsT).classifications[0]
     assert classification.labelSet == 'test:labels'
     assert classification.kind == ClassificationKind.Categorical and classification.subjectId == 42
+    assert classification.observedImage.frameId == 7 and classification.observedImage.extentWidth == 200
     assert classification.candidates[0].classId == 7
     assert classification.candidates[0].text == '文字'
     assert classification.candidates[1].classId == 0
@@ -279,6 +282,8 @@ def process(env):
     assert contact.contacts[1].result is None
     presence = env.get(PersonPresencesT).presences[0]
     assert presence.subjectId == 42 and presence.result.personPresent
+    assert presence.observedImage.originX == 100 and presence.observedImage.extentHeight == 100
+    assert env.get(PersonPresencesT).presences[1].observedImage is None
     assert presence.result.yesScore == 2 and presence.result.noScore == -1
     assert env.get(PersonPresencesT).presences[1].result is None
     assert env.get(PersonPresencesT).presences[2].result.yesScore == 0

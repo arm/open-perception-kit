@@ -3774,6 +3774,11 @@ var number = (value, digits = 2) => {
 function detectionSummary(detection) {
   const type = detection?.type || "Detection";
   const data = detection?.data || {};
+  if (type === "InferenceRegion") return {
+    title: "Inference configuration",
+    detail: data.spatialValid ? `${data.explicitlyConfigured ? "Explicit" : "Default"} region: x ${data.x} y ${data.y} w ${data.width} h ${data.height}` : "Invalid or unavailable inference region",
+    meta: "Not execution evidence"
+  };
   if (type === "Rect") {
     const label = data.displayText || data.text || `Class ${data.classId ?? "-"}`;
     const confidence = number(data.confidence);
@@ -6712,8 +6717,12 @@ var Classification = class _Classification {
     const offset = this.bb.__offset(this.bb_pos, 12);
     return offset ? this.bb.readUint64(this.bb_pos + offset) : null;
   }
+  observedImage(obj) {
+    const offset = this.bb.__offset(this.bb_pos, 14);
+    return offset ? (obj || new ImageSpace()).__init(this.bb.__indirect(this.bb_pos + offset), this.bb) : null;
+  }
   static startClassification(builder) {
-    builder.startObject(5);
+    builder.startObject(6);
   }
   static addObject(builder, objectOffset) {
     builder.addFieldOffset(0, objectOffset, 0);
@@ -6740,11 +6749,14 @@ var Classification = class _Classification {
   static addSubjectId(builder, subjectId) {
     builder.addFieldInt64(4, subjectId, null);
   }
+  static addObservedImage(builder, observedImageOffset) {
+    builder.addFieldOffset(5, observedImageOffset, 0);
+  }
   static endClassification(builder) {
     const offset = builder.endObject();
     return offset;
   }
-  static createClassification(builder, objectOffset, candidatesOffset, labelSetOffset, kind, subjectId) {
+  static createClassification(builder, objectOffset, candidatesOffset, labelSetOffset, kind, subjectId, observedImageOffset = 0) {
     _Classification.startClassification(builder);
     _Classification.addObject(builder, objectOffset);
     _Classification.addCandidates(builder, candidatesOffset);
@@ -6752,10 +6764,11 @@ var Classification = class _Classification {
     _Classification.addKind(builder, kind);
     if (subjectId !== null)
       _Classification.addSubjectId(builder, subjectId);
+    _Classification.addObservedImage(builder, observedImageOffset);
     return _Classification.endClassification(builder);
   }
   unpack() {
-    return new ClassificationT(this.object() !== null ? this.object().unpack() : null, this.bb.createObjList(this.candidates.bind(this), this.candidatesLength()), this.labelSet(), this.kind(), this.subjectId());
+    return new ClassificationT(this.object() !== null ? this.object().unpack() : null, this.bb.createObjList(this.candidates.bind(this), this.candidatesLength()), this.labelSet(), this.kind(), this.subjectId(), this.observedImage() !== null ? this.observedImage().unpack() : null);
   }
   unpackTo(_o) {
     _o.object = this.object() !== null ? this.object().unpack() : null;
@@ -6763,21 +6776,32 @@ var Classification = class _Classification {
     _o.labelSet = this.labelSet();
     _o.kind = this.kind();
     _o.subjectId = this.subjectId();
+    _o.observedImage = this.observedImage() !== null ? this.observedImage().unpack() : null;
   }
 };
 var ClassificationT = class {
-  constructor(object = null, candidates = [], labelSet = null, kind = ClassificationKind.Unspecified, subjectId = null) {
+  constructor(object = null, candidates = [], labelSet = null, kind = ClassificationKind.Unspecified, subjectId = null, observedImage = null) {
     this.object = object;
     this.candidates = candidates;
     this.labelSet = labelSet;
     this.kind = kind;
     this.subjectId = subjectId;
+    this.observedImage = observedImage;
   }
   pack(builder) {
     const object = this.object !== null ? this.object.pack(builder) : 0;
     const candidates = Classification.createCandidatesVector(builder, builder.createObjectOffsetList(this.candidates));
     const labelSet = this.labelSet !== null ? builder.createString(this.labelSet) : 0;
-    return Classification.createClassification(builder, object, candidates, labelSet, this.kind, this.subjectId);
+    const observedImage = this.observedImage !== null ? this.observedImage.pack(builder) : 0;
+    Classification.startClassification(builder);
+    Classification.addObject(builder, object);
+    Classification.addCandidates(builder, candidates);
+    Classification.addLabelSet(builder, labelSet);
+    Classification.addKind(builder, this.kind);
+    if (this.subjectId !== null)
+      Classification.addSubjectId(builder, this.subjectId);
+    Classification.addObservedImage(builder, observedImage);
+    return Classification.endClassification(builder);
   }
 };
 
@@ -7657,6 +7681,108 @@ var GazeMeasurementsT = class {
     GazeMeasurements.addLayer(builder, layer2);
     GazeMeasurements.addMeasurements(builder, measurements);
     return GazeMeasurements.endGazeMeasurements(builder);
+  }
+};
+
+// generated/open_perception_kit/ts/dist/open_perception_kit/fb/open-perception-kit/metadata/inference-region.js
+var InferenceRegion = class _InferenceRegion {
+  constructor() {
+    this.bb = null;
+    this.bb_pos = 0;
+  }
+  __init(i, bb) {
+    this.bb_pos = i;
+    this.bb = bb;
+    return this;
+  }
+  static getRootAsInferenceRegion(bb, obj) {
+    return (obj || new _InferenceRegion()).__init(bb.readInt32(bb.position()) + bb.position(), bb);
+  }
+  static getSizePrefixedRootAsInferenceRegion(bb, obj) {
+    bb.setPosition(bb.position() + SIZE_PREFIX_LENGTH);
+    return (obj || new _InferenceRegion()).__init(bb.readInt32(bb.position()) + bb.position(), bb);
+  }
+  static bufferHasIdentifier(bb) {
+    return bb.__has_identifier("IREG");
+  }
+  schemaMajor() {
+    const offset = this.bb.__offset(this.bb_pos, 4);
+    return offset ? this.bb.readUint16(this.bb_pos + offset) : 1;
+  }
+  schemaMinor() {
+    const offset = this.bb.__offset(this.bb_pos, 6);
+    return offset ? this.bb.readUint16(this.bb_pos + offset) : 0;
+  }
+  layer(obj) {
+    const offset = this.bb.__offset(this.bb_pos, 8);
+    return offset ? (obj || new LayerInfo()).__init(this.bb.__indirect(this.bb_pos + offset), this.bb) : null;
+  }
+  space(obj) {
+    const offset = this.bb.__offset(this.bb_pos, 10);
+    return offset ? (obj || new ImageSpace()).__init(this.bb.__indirect(this.bb_pos + offset), this.bb) : null;
+  }
+  explicitlyConfigured() {
+    const offset = this.bb.__offset(this.bb_pos, 12);
+    return offset ? !!this.bb.readInt8(this.bb_pos + offset) : null;
+  }
+  static startInferenceRegion(builder) {
+    builder.startObject(5);
+  }
+  static addSchemaMajor(builder, schemaMajor) {
+    builder.addFieldInt16(0, schemaMajor, 1);
+  }
+  static addSchemaMinor(builder, schemaMinor) {
+    builder.addFieldInt16(1, schemaMinor, 0);
+  }
+  static addLayer(builder, layerOffset) {
+    builder.addFieldOffset(2, layerOffset, 0);
+  }
+  static addSpace(builder, spaceOffset) {
+    builder.addFieldOffset(3, spaceOffset, 0);
+  }
+  static addExplicitlyConfigured(builder, explicitlyConfigured) {
+    builder.addFieldInt8(4, +explicitlyConfigured, null);
+  }
+  static endInferenceRegion(builder) {
+    const offset = builder.endObject();
+    return offset;
+  }
+  static finishInferenceRegionBuffer(builder, offset) {
+    builder.finish(offset, "IREG");
+  }
+  static finishSizePrefixedInferenceRegionBuffer(builder, offset) {
+    builder.finish(offset, "IREG", true);
+  }
+  unpack() {
+    return new InferenceRegionT(this.schemaMajor(), this.schemaMinor(), this.layer() !== null ? this.layer().unpack() : null, this.space() !== null ? this.space().unpack() : null, this.explicitlyConfigured());
+  }
+  unpackTo(_o) {
+    _o.schemaMajor = this.schemaMajor();
+    _o.schemaMinor = this.schemaMinor();
+    _o.layer = this.layer() !== null ? this.layer().unpack() : null;
+    _o.space = this.space() !== null ? this.space().unpack() : null;
+    _o.explicitlyConfigured = this.explicitlyConfigured();
+  }
+};
+var InferenceRegionT = class {
+  constructor(schemaMajor = 1, schemaMinor = 0, layer2 = null, space = null, explicitlyConfigured = null) {
+    this.schemaMajor = schemaMajor;
+    this.schemaMinor = schemaMinor;
+    this.layer = layer2;
+    this.space = space;
+    this.explicitlyConfigured = explicitlyConfigured;
+  }
+  pack(builder) {
+    const layer2 = this.layer !== null ? this.layer.pack(builder) : 0;
+    const space = this.space !== null ? this.space.pack(builder) : 0;
+    InferenceRegion.startInferenceRegion(builder);
+    InferenceRegion.addSchemaMajor(builder, this.schemaMajor);
+    InferenceRegion.addSchemaMinor(builder, this.schemaMinor);
+    InferenceRegion.addLayer(builder, layer2);
+    InferenceRegion.addSpace(builder, space);
+    if (this.explicitlyConfigured !== null)
+      InferenceRegion.addExplicitlyConfigured(builder, this.explicitlyConfigured);
+    return InferenceRegion.endInferenceRegion(builder);
   }
 };
 
@@ -9137,8 +9263,12 @@ var PersonPresence = class _PersonPresence {
     const offset = this.bb.__offset(this.bb_pos, 8);
     return offset ? this.bb.readUint64(this.bb_pos + offset) : null;
   }
+  observedImage(obj) {
+    const offset = this.bb.__offset(this.bb_pos, 10);
+    return offset ? (obj || new ImageSpace()).__init(this.bb.__indirect(this.bb_pos + offset), this.bb) : null;
+  }
   static startPersonPresence(builder) {
-    builder.startObject(3);
+    builder.startObject(4);
   }
   static addObject(builder, objectOffset) {
     builder.addFieldOffset(0, objectOffset, 0);
@@ -9149,33 +9279,40 @@ var PersonPresence = class _PersonPresence {
   static addSubjectId(builder, subjectId) {
     builder.addFieldInt64(2, subjectId, null);
   }
+  static addObservedImage(builder, observedImageOffset) {
+    builder.addFieldOffset(3, observedImageOffset, 0);
+  }
   static endPersonPresence(builder) {
     const offset = builder.endObject();
     return offset;
   }
   unpack() {
-    return new PersonPresenceT(this.object() !== null ? this.object().unpack() : null, this.result() !== null ? this.result().unpack() : null, this.subjectId());
+    return new PersonPresenceT(this.object() !== null ? this.object().unpack() : null, this.result() !== null ? this.result().unpack() : null, this.subjectId(), this.observedImage() !== null ? this.observedImage().unpack() : null);
   }
   unpackTo(_o) {
     _o.object = this.object() !== null ? this.object().unpack() : null;
     _o.result = this.result() !== null ? this.result().unpack() : null;
     _o.subjectId = this.subjectId();
+    _o.observedImage = this.observedImage() !== null ? this.observedImage().unpack() : null;
   }
 };
 var PersonPresenceT = class {
-  constructor(object = null, result = null, subjectId = null) {
+  constructor(object = null, result = null, subjectId = null, observedImage = null) {
     this.object = object;
     this.result = result;
     this.subjectId = subjectId;
+    this.observedImage = observedImage;
   }
   pack(builder) {
     const object = this.object !== null ? this.object.pack(builder) : 0;
     const result = this.result !== null ? this.result.pack(builder) : 0;
+    const observedImage = this.observedImage !== null ? this.observedImage.pack(builder) : 0;
     PersonPresence.startPersonPresence(builder);
     PersonPresence.addObject(builder, object);
     PersonPresence.addResult(builder, result);
     if (this.subjectId !== null)
       PersonPresence.addSubjectId(builder, this.subjectId);
+    PersonPresence.addObservedImage(builder, observedImage);
     return PersonPresence.endPersonPresence(builder);
   }
 };
@@ -11557,6 +11694,8 @@ var decode_2074688595509212520 = (blob) => FrameIdentity.getRootAsFrameIdentity(
 var verify_2074688595509212520 = (blob) => FrameIdentity.bufferHasIdentifier(new ByteBuffer(blob));
 var decode_2646100978796938776 = (blob) => GazeMeasurements.getRootAsGazeMeasurements(new ByteBuffer(blob)).unpack();
 var verify_2646100978796938776 = (blob) => GazeMeasurements.bufferHasIdentifier(new ByteBuffer(blob));
+var decode_6128765272610794795 = (blob) => InferenceRegion.getRootAsInferenceRegion(new ByteBuffer(blob)).unpack();
+var verify_6128765272610794795 = (blob) => InferenceRegion.bufferHasIdentifier(new ByteBuffer(blob));
 var decode_7634499802271603959 = (blob) => InstanceSegmentationMasks.getRootAsInstanceSegmentationMasks(new ByteBuffer(blob)).unpack();
 var verify_7634499802271603959 = (blob) => InstanceSegmentationMasks.bufferHasIdentifier(new ByteBuffer(blob));
 var decode_6121378805478677067 = (blob) => ObjectEmbeddings.getRootAsObjectEmbeddings(new ByteBuffer(blob)).unpack();
@@ -11657,6 +11796,14 @@ var _TYPE_REGISTRY = /* @__PURE__ */ new Map([
     file_identifier: "GZMS",
     decode: decode_2646100978796938776,
     verify: verify_2646100978796938776
+  }],
+  [6128765272610794795n, {
+    name: "open_perception_kit::metadata::InferenceRegion",
+    root_type: "InferenceRegion",
+    qualified_root_type: "open_perception_kit.metadata.InferenceRegion",
+    file_identifier: "IREG",
+    decode: decode_6128765272610794795,
+    verify: verify_6128765272610794795
   }],
   [7634499802271603959n, {
     name: "open_perception_kit::metadata::InstanceSegmentationMasks",
@@ -11781,6 +11928,7 @@ var _CLASS_TO_ID = /* @__PURE__ */ new Map([
   [FrameContextT, 5246681475592864076n],
   [FrameIdentityT, 2074688595509212520n],
   [GazeMeasurementsT, 2646100978796938776n],
+  [InferenceRegionT, 6128765272610794795n],
   [InstanceSegmentationMasksT, 7634499802271603959n],
   [ObjectEmbeddingsT, 6121378805478677067n],
   [ObjectTracksT, 5316059591418463553n],
@@ -11811,8 +11959,8 @@ var __classPrivateFieldGet = function(receiver, state, kind, f) {
 };
 var _ExternalKey_value;
 var SDK_NAME = "open_perception_kit";
-var SDK_VERSION = "1.5.0";
-var SCHEMA_SET_SHA256 = "57f3e4d9d7e2ea6a1eb641888029722df0eac6656a935f6cd55437192da3a992";
+var SDK_VERSION = "1.6.0";
+var SCHEMA_SET_SHA256 = "4f68d654678f160debd017f164ae5fc0ce4b3ef09a22fd92ad34ee586af6fe5f";
 var EXTERNAL_KEY_MIN = BigInt("9223372036854775808");
 var EXTERNAL_KEY_MASK = EXTERNAL_KEY_MIN - BigInt(1);
 var EXTERNAL_HASH_OFFSET = BigInt("14695981039346656037");
@@ -12254,7 +12402,8 @@ var classificationMappers = /* @__PURE__ */ new Map([
     candidates: item.candidates.map(candidateData),
     labelSet: text(item.labelSet),
     kind: item.kind,
-    subjectUuid: item.subjectId == null ? null : identifier(item.subjectId)
+    subjectUuid: item.subjectId == null ? null : identifier(item.subjectId),
+    observedImage: observedImageData(item.observedImage)
   } }))],
   ["CameraContacts", (payload) => payload.contacts.map((item) => ({ type: "CameraContact", data: {
     ...objectData(item.object),
@@ -12267,6 +12416,7 @@ var classificationMappers = /* @__PURE__ */ new Map([
   } }))],
   ["PersonPresences", (payload) => payload.presences.map((item) => ({ type: "PersonClassification", data: {
     ...objectData(item.object),
+    observedImage: observedImageData(item.observedImage),
     result: item.result ? {
       personPresent: item.result.personPresent,
       yesScore: item.result.yesScore,
@@ -12275,6 +12425,18 @@ var classificationMappers = /* @__PURE__ */ new Map([
     subjectUuid: item.subjectId == null ? null : identifier(item.subjectId)
   } }))]
 ]);
+function observedImageData(space) {
+  return space == null ? null : {
+    frameId: identifier(space.frameId),
+    frameWidth: space.width,
+    frameHeight: space.height,
+    x: space.originX,
+    y: space.originY,
+    width: space.extentWidth,
+    height: space.extentHeight,
+    spatialValid: validImageSpace(space)
+  };
+}
 function addClassificationLayers(packet, layers) {
   const wire = WireEnvelope.getRootAsWireEnvelope(new ByteBuffer(packet));
   for (let index = 0; index < wire.payloadsLength(); index++) {
@@ -12393,6 +12555,20 @@ function decodeFrameResultsMessage(message2) {
     return detections;
   }, layers);
   addPayloadLayers(envelope, BoxDetectionsT, "BoxDetections", (payload) => payload.detections.map((item) => ({ type: "Rect", data: boxData(item) })), layers);
+  addPayloadLayers(envelope, InferenceRegionT, "InferenceRegion", (payload) => [{
+    type: "InferenceRegion",
+    data: {
+      explicitlyConfigured: payload.explicitlyConfigured,
+      frameId: identifier(payload.space?.frameId),
+      frameWidth: payload.space?.width,
+      frameHeight: payload.space?.height,
+      x: payload.space?.originX,
+      y: payload.space?.originY,
+      width: payload.space?.extentWidth,
+      height: payload.space?.extentHeight,
+      spatialValid: validImageSpace(payload.space)
+    }
+  }], layers);
   addPayloadLayers(envelope, ObjectTracksT, "ObjectTracks", (payload) => payload.tracks.map((item) => {
     const trackingValid = validTrack(item);
     return {
@@ -12518,8 +12694,26 @@ function decodeFrameResultsMessage(message2) {
         if (item.type === "AudioWindow") item.data.ambiguousSubject = true;
     }
   }
+  const regionProducers = /* @__PURE__ */ new Map();
+  for (const output of layers.filter((output2) => output2.payloadType === "InferenceRegion")) {
+    const producer = output.producer?.instanceId;
+    regionProducers.set(producer, (regionProducers.get(producer) || 0) + 1);
+  }
   for (const output of layers) for (const item of output.detections) {
-    if (!["Classification", "PersonClassification"].includes(item.type) || item.data.subjectUuid == null) continue;
+    if (item.type === "InferenceRegion") {
+      const data = item.data;
+      const candidates2 = subjects.get(data.frameId) || [];
+      const frame = candidates2.length === 1 && candidates2[0].type === "VideoFrame" ? candidates2[0].data : null;
+      data.spatialValid = Boolean(data.spatialValid && typeof data.explicitlyConfigured === "boolean" && output.producer?.instanceId && output.producer?.component === "gstreamer/opkinfer" && regionProducers.get(output.producer.instanceId) === 1 && frame && frame.originalWidth === data.frameWidth && frame.originalHeight === data.frameHeight && [data.x, data.y, data.width, data.height].every(Number.isInteger) && (data.explicitlyConfigured || data.x === 0 && data.y === 0 && data.width === data.frameWidth && data.height === data.frameHeight));
+      if (!data.spatialValid) output.status = "invalid";
+    }
+    if (!["Classification", "PersonClassification"].includes(item.type)) continue;
+    const observed = item.data.observedImage;
+    if (observed) {
+      const frames = subjects.get(observed.frameId) || [];
+      observed.spatialValid = Boolean(observed.spatialValid && (!frames.length || frames.length === 1 && frames[0].type === "VideoFrame" && frames[0].data.originalWidth === observed.frameWidth && frames[0].data.originalHeight === observed.frameHeight));
+    }
+    if (item.data.subjectUuid == null) continue;
     let candidates = subjects.get(item.data.subjectUuid) || [];
     if (item.type === "PersonClassification")
       candidates = candidates.filter((candidate) => candidate.type === "Rect" || candidate.type === "VideoFrame");
@@ -12794,19 +12988,31 @@ function classificationPanelHeight(candidateCount, heading) {
   const padding = 10;
   return candidateCount * lineHeight + (heading ? lineHeight : 0) + 2 * padding;
 }
-function drawPersonClassification(ctx, personClassification, display, now, color) {
+function drawPersonClassification(ctx, personClassification, display, now, color, fullDisplay) {
   const isPerson = presenceOutcome(personClassification);
-  if (now % 1e3 >= 800 || isPerson === null) {
+  if (!display || display.width <= 0 || display.height <= 0 || now % 1e3 >= 800 || isPerson === null) {
     return;
   }
   const label = isPerson ? "PERSON" : "NON-PERSON";
   const fontSize = Math.max(28, Math.min(64, display.width / 12));
   ctx.save();
+  ctx.beginPath();
+  ctx.rect(display.x, display.y, display.width, display.height);
+  ctx.clip();
+  if (display.x !== fullDisplay.x || display.y !== fullDisplay.y || display.width !== fullDisplay.width || display.height !== fullDisplay.height) {
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 2;
+    ctx.strokeRect(display.x, display.y, display.width, display.height);
+  }
   ctx.font = `700 ${fontSize}px monospace`;
   const metrics = ctx.measureText(label);
-  const x = display.x + (display.width - metrics.width) / 2;
-  const y = display.y + display.height / 2;
-  drawTextChip(ctx, label, x, y, fontSize, color);
+  const fittedSize = Math.min(fontSize, fontSize * (display.width - 8) / metrics.width, display.height - 4);
+  if (fittedSize >= 1) {
+    ctx.font = `${fittedSize}px monospace`;
+    const x = display.x + (display.width - ctx.measureText(label).width - 8) / 2;
+    const y = display.y + (display.height - fittedSize - 4) / 2;
+    drawTextChip(ctx, label, x, y, fittedSize, color);
+  }
   ctx.restore();
 }
 function drawTrackTrace(ctx, trace, mapper, color) {
@@ -13118,11 +13324,31 @@ var classifications_default = defineFeature({
   id: "classifications",
   label: "Classifications",
   accepts: (source) => ["Classifications", "PersonPresences"].includes(source.payloadType),
+  resolve(result) {
+    const items = result.items.map((item) => {
+      if (item.type !== "PersonClassification") return item;
+      const { subject, observedImage } = item.data;
+      const coverage = validClassificationContext(item.data) && subject?.type !== "AudioWindow" && observedImage?.spatialValid === true ? observedImage : null;
+      return { ...item, coverage };
+    });
+    return { ...result, items, ...items.some((item) => item.type === "PersonClassification" && !item.coverage) ? { state: "partial", message: "Person-presence coverage is missing, invalid or ambiguous." } : {} };
+  },
   render({ ctx, mapper, layout, now }, resolved, settings) {
-    for (const { type, data, layer: layer2 } of resolved.items) {
-      if (type === "PersonClassification") drawPersonClassification(ctx, data, mapper.display, now, settings.color);
+    for (const { type, data, layer: layer2, coverage } of resolved.items) {
+      if (type === "PersonClassification" && coverage)
+        drawPersonClassification(ctx, data, mapper.rect(coverage), now, settings.color, mapper.display);
       if (type !== "Classification") continue;
       if (!validClassificationContext(data)) continue;
+      const observed = data.observedImage;
+      if (observed && !observed.spatialValid) continue;
+      let heading = classificationHeading(layer2);
+      if (observed) {
+        const box = mapper.rect(observed);
+        ctx.strokeStyle = settings.color;
+        ctx.lineWidth = 2;
+        ctx.strokeRect(box.x, box.y, box.width, box.height);
+        heading += ` [area ${observed.x},${observed.y} ${observed.width}x${observed.height} of ${observed.frameWidth}x${observed.frameHeight}]`;
+      } else if (data.subject && data.subject.type !== "AudioWindow") heading += " [coverage unknown]";
       const right = layer2.compositingMode === "bottomRight";
       const side = right ? "right" : "left";
       layout[side] += drawClassification(
@@ -13130,7 +13356,7 @@ var classifications_default = defineFeature({
         data,
         mapper.display,
         settings.color,
-        classificationHeading(layer2),
+        heading,
         right,
         layout[side]
       );
@@ -13364,33 +13590,42 @@ function colorize(mask, settings) {
 }
 function resolve2(result) {
   const items = result.items.filter((item) => item.type === "SemanticSegmentationMask");
-  const invalid = (state, message2) => ({ ...result, items: [], state, message: message2 });
-  if (items.length > 1) return invalid("ambiguous", "Expected one class map for this source.");
-  if (!items.length) return { ...result, items: [] };
-  const mask = items[0].data;
-  const error = maskGeometryError(mask, "SemanticSegmentationMask");
-  if (error) return invalid(error.state, error.message);
-  if (classesIn(mask).size > MAX_CLASSES) return invalid("unsupported", `Too many classes (maximum ${MAX_CLASSES}).`);
-  return { ...result, items, mask };
+  const invalid = (state, message2) => ({ ...result, items: [], masks: [], state, message: message2 });
+  const masks = items.map((item) => item.data);
+  if (masks.length > 512 || masks.reduce((sum, mask) => sum + mask.width * mask.height, 0) > MAX_MASK_PIXELS)
+    return invalid("unsupported", "Too many mask samples for this source.");
+  const present = /* @__PURE__ */ new Set();
+  for (const mask of masks) {
+    const error = maskGeometryError(mask, "SemanticSegmentationMask");
+    if (error) return invalid(error.state, error.message);
+    if (mask.labelSet !== masks[0].labelSet) return invalid("unsupported", "Class maps have different label sets.");
+    classesIn(mask).forEach((id) => present.add(id));
+    if (present.size > MAX_CLASSES) return invalid("unsupported", `Too many classes (maximum ${MAX_CLASSES}).`);
+  }
+  return { ...result, items, masks, present };
 }
 function render2({ ctx, mapper, overlay: overlay2 }, resolved, settings = resolved.settings) {
-  if (!resolved.mask) return;
-  const mask = resolved.mask;
+  const masks = resolved.masks || [];
   const signature = classRenderSignature(settings);
-  let surface = surfaces.get(overlay2);
-  if (!surface) {
-    surface = { canvas: document.createElement("canvas") };
-    surfaces.set(overlay2, surface);
+  const current = surfaces.get(overlay2) || [];
+  current.length = masks.length;
+  for (const [index, mask] of masks.entries()) {
+    if (!current[index]) {
+      const canvas2 = document.createElement("canvas");
+      current[index] = { canvas: canvas2, context: canvas2.getContext("2d") };
+    }
+    const surface = current[index];
+    if (surface.mask !== mask || surface.signature !== signature || surface.canvas.width !== mask.width || surface.canvas.height !== mask.height) {
+      if (surface.canvas.width !== mask.width) surface.canvas.width = mask.width;
+      if (surface.canvas.height !== mask.height) surface.canvas.height = mask.height;
+      surface.context.putImageData(new ImageData(colorize(mask, settings), mask.width, mask.height), 0, 0);
+      surface.mask = mask;
+      surface.signature = signature;
+    }
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(surface.canvas, ...maskPlacement(mask.space, mapper.display));
   }
-  if (surface.mask !== mask || surface.signature !== signature || surface.canvas.width !== mask.width || surface.canvas.height !== mask.height) {
-    if (surface.canvas.width !== mask.width) surface.canvas.width = mask.width;
-    if (surface.canvas.height !== mask.height) surface.canvas.height = mask.height;
-    surface.canvas.getContext("2d").putImageData(new ImageData(colorize(mask, settings), mask.width, mask.height), 0, 0);
-    surface.mask = mask;
-    surface.signature = signature;
-  }
-  ctx.imageSmoothingEnabled = false;
-  ctx.drawImage(surface.canvas, ...maskPlacement(mask.space, mapper.display));
+  surfaces.set(overlay2, current);
 }
 var semantic_segmentation_default = withClassSettings(defineFeature({
   id: "semantic-segmentation",
@@ -13403,10 +13638,11 @@ var semantic_segmentation_default = withClassSettings(defineFeature({
   resolve: resolve2,
   render: render2,
   legend(resolved, settings = resolved.settings) {
-    const present = /* @__PURE__ */ new Set();
-    classesIn(resolved.mask).forEach((id) => present.add(id));
-    const message2 = !resolved.mask ? resolved.message || "No class map in the displayed frame." : "";
-    return classLegend(present, settings, message2);
+    const message2 = !resolved.masks?.length ? resolved.message || "No class map in the displayed frame." : "";
+    return {
+      ...classLegend(resolved.present || /* @__PURE__ */ new Set(), settings, message2),
+      presenceLabels: ["Present in masks", "Absent from masks"]
+    };
   }
 }));
 
@@ -13644,7 +13880,17 @@ function resolve4(result, index) {
         ambiguous = true;
         continue;
       }
-      const region = geometry(parents[0].data);
+      if (!geometry(parents[0].data)) continue;
+      const observed = records[0].data.observedImage;
+      if (!observed) {
+        missing = true;
+        continue;
+      }
+      if (records.some((record) => ["frameId", "frameWidth", "frameHeight", "x", "y", "width", "height", "spatialValid"].some((key) => record.data.observedImage?.[key] !== observed[key]))) {
+        ambiguous = true;
+        continue;
+      }
+      const region = geometry({ ...observed, confidence: parents[0].data.confidence });
       if (!region) continue;
       const candidates = records[0].data.candidates;
       if (records.length > 1 || Array.isArray(candidates) && candidates.length > 1) ambiguous = true;
@@ -13671,7 +13917,7 @@ function resolve4(result, index) {
   const resolved = { ...result, items: regions, regions };
   if (ambiguous) Object.assign(resolved, { state: "ambiguous", message: "Ambiguous OCR relationships or candidates; unambiguous regions only, conflicting text omitted." });
   else if (invalid) Object.assign(resolved, { state: regions.length ? "partial" : "unsupported", message: "Invalid OCR geometry, text, or confidence; affected content omitted." });
-  else if (missing) Object.assign(resolved, { state: "partial", message: "Waiting for subject boxes with declared image geometry." });
+  else if (missing) Object.assign(resolved, { state: "partial", message: "Waiting for declared subjects and observed image coverage." });
   resolvedFrames2.set(result.output, resolved);
   return resolved;
 }
@@ -14345,7 +14591,8 @@ function updateLegends() {
       }
     }
     for (const [id, item] of row.legendNodes) {
-      const text2 = present.has(id) ? "In frame" : resolved.state === "ready" ? "Not in frame" : "Unavailable";
+      const [presentLabel, absentLabel] = legend.presenceLabels || ["In frame", "Not in frame"];
+      const text2 = present.has(id) ? presentLabel : resolved.state === "ready" ? absentLabel : "Unavailable";
       if (item.presence && item.presence.textContent !== text2) {
         item.presence.textContent = text2;
       }

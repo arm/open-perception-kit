@@ -98,6 +98,13 @@ by the context rather than stored as transient context state. See
 
 ### Declared stage roles
 
+Native plugins must be rebuilt against the matching OPK runtime headers and
+dependencies when upgrading, including the runtime-ROI changes to `OpChainContext`
+and Op interfaces. Do not mix prebuilt plugin libraries from an earlier checkout
+with this runtime: the loader does not negotiate or validate C++ ABI/layout
+compatibility. Same-major serialized SDK compatibility is not a native plugin ABI
+guarantee.
+
 An OpChain v3 ID declares how the chain uses an Op instance. See
 [OpChain stage roles](opchain-stage-roles.md) for the role interfaces, plugin
 implementations, stage order and binding rules. For descriptor upgrades, see
