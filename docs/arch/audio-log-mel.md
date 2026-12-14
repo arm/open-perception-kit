@@ -584,12 +584,26 @@ speaker/FIFO cache updates must be integrated before consecutive calls can
 produce continuous diarization. In particular, running every frontend window
 with an empty cache would discard speaker identity between windows.
 
+`preproc::CpuAudioFeaturePadding(128, 8)` prepares contiguous time-major features
+for a step call. Its `process(source, destination)` copies the valid Float32
+values once, zero-fills complete padding frames, and returns the padded frame
+count. It uses caller-owned storage with no allocations. Source and destination
+must not overlap; storage beyond the padded prefix is left unchanged.
+
+For example, 100 valid frames become 104, while 37 become 40. The returned count
+must determine the inference input shape: having room for 104 frames does not
+make a 40-frame input into a 104-frame input. The original valid frame count
+remains separate for trimming probabilities. Apply this helper to an assembled
+diarization chunk including its lookahead, rather than inserting padding between
+frontend windows. Buffering and runtime input resizing are not wired up yet.
+
 Tests exercise binding, tensor selection and storage ownership, buffering,
 multiple-window draining, short tails, delayed timestamps, reset behavior and
 real GStreamer scheduling:
 
 ```bash
 meson test -C development/build-active \
+  cpu_audio_feature_padding_tests \
   audio_frame_trim_tests nemotron_audio_preprocess_tests nemotron_audio_step_tests \
   audio_window_pipeline_tests audio_metadata_pipeline_tests \
   config_validator_tests --print-errorlogs
