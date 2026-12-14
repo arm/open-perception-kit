@@ -158,13 +158,15 @@ void restoreFrameCoordinates(std::vector<Detection> &detections,
         detection.top = modelToFrameY(detection.top, image);
         detection.bottom = modelToFrameY(detection.bottom, image);
 
-        detection.left = clampCoordinate(detection.left, 0.0f, static_cast<float>(image.width - 1));
-        detection.right =
-            clampCoordinate(detection.right, 0.0f, static_cast<float>(image.width - 1));
-        detection.top = clampCoordinate(detection.top, 0.0f, static_cast<float>(image.height - 1));
+        detection.left = clampCoordinate(detection.left, 0.0f, static_cast<float>(image.width));
+        detection.right = clampCoordinate(detection.right, 0.0f, static_cast<float>(image.width));
+        detection.top = clampCoordinate(detection.top, 0.0f, static_cast<float>(image.height));
         detection.bottom =
-            clampCoordinate(detection.bottom, 0.0f, static_cast<float>(image.height - 1));
+            clampCoordinate(detection.bottom, 0.0f, static_cast<float>(image.height));
     }
+    std::erase_if(detections, [](const auto &detection) {
+        return detection.right <= detection.left || detection.bottom <= detection.top;
+    });
 }
 
 opk::Result<std::vector<Detection>> parseCenterClassScores(const opk::TensorParser::Input &input,

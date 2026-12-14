@@ -176,6 +176,28 @@ void TextDisplay::appendLines(std::vector<std::string> &lines,
     }
 }
 
+void TextDisplay::appendLines(std::vector<std::string> &lines,
+                              const open_perception_kit::metadata::InferenceRegionT &payload) {
+    lines.push_back(fmt::format("InferenceRegion: {} explicitly_configured={}",
+                                layerLabel(payload.layer.get()),
+                                payload.explicitly_configured
+                                    ? (*payload.explicitly_configured ? "true" : "false")
+                                    : "unavailable"));
+    if (!open_perception_kit::validImageSpace(payload.space.get())) {
+        lines.emplace_back("  space=unavailable");
+        return;
+    }
+    const auto &space = *payload.space;
+    lines.push_back(fmt::format("  frame={} original={}x{} origin=({},{}) extent=({},{})",
+                                space.frame_id,
+                                space.width,
+                                space.height,
+                                space.origin_x,
+                                space.origin_y,
+                                space.extent_width,
+                                space.extent_height));
+}
+
 void TextDisplay::appendLines(
     std::vector<std::string> &lines,
     const open_perception_kit::metadata::VoiceActivityDetectionsT &payload) {

@@ -84,10 +84,12 @@ opk::Result<void> InferenceOp::configure(const opk::AttributeMap &attributes) {
 opk::Result<opk::op::OpSignal> InferenceOp::process(opk::op::OpChainContext &opChainContext) {
     OPK_PERF_SCOPE(fmt::format("onnx/Infer/{}", inference->getModel().name));
 
-    if (opChainContext.inferenceInfo.audio.discontinuity) {
+    if (opChainContext.inferenceInfo.audio.discontinuity ||
+        opChainContext.imageFeedbackResetPending) {
         auto reset = inference->resetFeedbackState();
         if (!reset)
             return tl::unexpected(reset.error());
+        opChainContext.imageFeedbackResetPending = false;
     }
 
     // inference

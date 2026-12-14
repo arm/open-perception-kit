@@ -26,12 +26,22 @@ services:
     extends:
       file: ../compose.base.yaml
       service: opk-common-dev-model-image
-    image: ${OPK_DEV_IMAGE:-open-perception-kit-dev}
+    image: ${OPK_DEV_IMAGE:-${COMPOSE_PROJECT_NAME:-open-perception-kit}-dev}
     container_name: ${OPK_DEV_CONTAINER_NAME:-open-perception-kit}
-    hostname: ${OPK_DEV_CONTAINER_NAME:-open-perception-kit}
-    extra_hosts:
-      - "${OPK_DEV_CONTAINER_NAME:-open-perception-kit}:127.0.0.1"
-    command: sleep infinity
+    init: true
+    command:
+      - /usr/bin/zsh
+      - -ec
+      - |
+        # SSH starts a fresh shell. Save the runtime paths and this checkout's endpoints.
+        (umask 077; typeset -pxm PATH LD_LIBRARY_PATH GST_PLUGIN_PATH GST_DEBUG OPK_PROJECT_ROOT \
+          OPK_PYTHON_RUNTIME_VENV OPK_DEVTOOLS_VENV WEBRTC_HOST_IP 'OPK_PUBLISHED_PORT_*' \
+          'OPK_WEBRTC_TURN_*' > ~/.opk-ssh-env)
+        sudo install -d -m 0755 /run/sshd
+        sudo ssh-keygen -A
+        exec sudo /usr/sbin/sshd -D -e -p 2222 -o AuthenticationMethods=publickey -o PermitRootLogin=no
+    volumes:
+      - ${SSH_AUTH_SOCK:-/dev/null}:/ssh-agent
     environment:
       OPK_MLWL: ${OPK_MLWL:-disabled}
       VK_DRIVER_FILES:

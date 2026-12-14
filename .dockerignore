@@ -81,6 +81,9 @@ data/videos/
 
 !.devcontainer/
 !.devcontainer/**
+.devcontainer/docker-compose.*.network.yaml
+.devcontainer/*.tmp
+.devcontainer/.env
 !.github/
 !.github/**
 !.vscode/

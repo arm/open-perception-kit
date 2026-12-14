@@ -23,8 +23,8 @@ type NativePayload = {
     constructor: Function;
 };
 export declare const SDK_NAME = "open_perception_kit";
-export declare const SDK_VERSION = "1.5.0";
-export declare const SCHEMA_SET_SHA256 = "57f3e4d9d7e2ea6a1eb641888029722df0eac6656a935f6cd55437192da3a992";
+export declare const SDK_VERSION = "1.6.0";
+export declare const SCHEMA_SET_SHA256 = "4f68d654678f160debd017f164ae5fc0ce4b3ef09a22fd92ad34ee586af6fe5f";
 export declare const EXTERNAL_KEY_MIN: bigint;
 export declare enum ProducerIdentityStatus {
     NameMismatch = "name_mismatch",

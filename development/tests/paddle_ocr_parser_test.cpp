@@ -192,6 +192,13 @@ TEST_F(PaddleOcrRecognitionParserTest, CollapsesAdjacentRepeatsBeforeRemovingBla
 
     open_perception_kit::FrameResults results;
     opk::stdop::postproc::PaddleOcrRecognitionParser parser;
+    input.inferenceInfo.image = {.width = 100,
+                                 .height = 30,
+                                 .frameId = 7,
+                                 .frameWidth = 640,
+                                 .frameHeight = 480,
+                                 .cropX = 50,
+                                 .cropY = 20};
     const auto parsed = parser.parse(input, results);
     ASSERT_TRUE(parsed) << parsed.error().toString();
     ASSERT_EQ(results.count<open_perception_kit::metadata::ClassificationsT>(), 1U);
@@ -204,6 +211,9 @@ TEST_F(PaddleOcrRecognitionParserTest, CollapsesAdjacentRepeatsBeforeRemovingBla
     ASSERT_TRUE(classifications[0]->object);
     EXPECT_EQ(classifications[0]->object->parent_id, 42U);
     EXPECT_EQ(classifications[0]->subject_id, 42U);
+    ASSERT_TRUE(classifications[0]->observed_image);
+    EXPECT_EQ(classifications[0]->observed_image->origin_x, 50);
+    EXPECT_EQ(classifications[0]->observed_image->extent_width, 100);
     EXPECT_EQ(classifications[0]->kind,
               open_perception_kit::metadata::ClassificationKind::RecognizedText);
     EXPECT_TRUE(classifications[0]->label_set.empty());

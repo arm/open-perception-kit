@@ -200,6 +200,12 @@ struct OpInterfaceResultProducer {
  */
 struct OpInterfacePostprocessor : OpInterfaceResultProducer {};
 
+// Promise that processing never replaces/mutates inference output tensors or
+// their interpretation metadata. Unknown custom Ops are potential tensor writers.
+struct OpInterfaceReadOnlyInferenceOutput {
+    virtual ~OpInterfaceReadOnlyInferenceOutput() = default;
+};
+
 /**
  * @brief Interface for operations that declare typed FrameResults input requirements.
  */

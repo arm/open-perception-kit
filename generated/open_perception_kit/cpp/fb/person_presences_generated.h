@@ -134,6 +134,7 @@ struct PersonPresenceT : public ::flatbuffers::NativeTable {
     std::unique_ptr<open_perception_kit::metadata::ObjectMetaT> object{};
     std::unique_ptr<open_perception_kit::metadata::PersonPresenceResultT> result{};
     ::flatbuffers::Optional<uint64_t> subject_id = ::flatbuffers::nullopt;
+    std::unique_ptr<open_perception_kit::metadata::ImageSpaceT> observed_image{};
     PersonPresenceT() = default;
     PersonPresenceT(const PersonPresenceT &o);
     PersonPresenceT(PersonPresenceT &&) FLATBUFFERS_NOEXCEPT = default;
@@ -146,7 +147,8 @@ struct PersonPresence FLATBUFFERS_FINAL_CLASS : private ::flatbuffers::Table {
     enum FlatBuffersVTableOffset FLATBUFFERS_VTABLE_UNDERLYING_TYPE {
         VT_OBJECT = 4,
         VT_RESULT = 6,
-        VT_SUBJECT_ID = 8
+        VT_SUBJECT_ID = 8,
+        VT_OBSERVED_IMAGE = 10
     };
     const open_perception_kit::metadata::ObjectMeta *object() const {
         return GetPointer<const open_perception_kit::metadata::ObjectMeta *>(VT_OBJECT);
@@ -157,11 +159,16 @@ struct PersonPresence FLATBUFFERS_FINAL_CLASS : private ::flatbuffers::Table {
     ::flatbuffers::Optional<uint64_t> subject_id() const {
         return GetOptional<uint64_t, uint64_t>(VT_SUBJECT_ID);
     }
+    const open_perception_kit::metadata::ImageSpace *observed_image() const {
+        return GetPointer<const open_perception_kit::metadata::ImageSpace *>(VT_OBSERVED_IMAGE);
+    }
     bool Verify(::flatbuffers::Verifier &verifier) const {
         return VerifyTableStart(verifier) && VerifyOffset(verifier, VT_OBJECT) &&
                verifier.VerifyTable(object()) && VerifyOffset(verifier, VT_RESULT) &&
                verifier.VerifyTable(result()) &&
-               VerifyField<uint64_t>(verifier, VT_SUBJECT_ID, 8) && verifier.EndTable();
+               VerifyField<uint64_t>(verifier, VT_SUBJECT_ID, 8) &&
+               VerifyOffset(verifier, VT_OBSERVED_IMAGE) &&
+               verifier.VerifyTable(observed_image()) && verifier.EndTable();
     }
     PersonPresenceT *UnPack(const ::flatbuffers::resolver_function_t *_resolver = nullptr) const;
     void UnPackTo(PersonPresenceT *_o,
@@ -186,6 +193,10 @@ struct PersonPresenceBuilder {
     void add_subject_id(uint64_t subject_id) {
         fbb_.AddElement<uint64_t>(PersonPresence::VT_SUBJECT_ID, subject_id);
     }
+    void add_observed_image(
+        ::flatbuffers::Offset<open_perception_kit::metadata::ImageSpace> observed_image) {
+        fbb_.AddOffset(PersonPresence::VT_OBSERVED_IMAGE, observed_image);
+    }
     explicit PersonPresenceBuilder(::flatbuffers::FlatBufferBuilder &_fbb) : fbb_(_fbb) {
         start_ = fbb_.StartTable();
     }
@@ -200,11 +211,13 @@ inline ::flatbuffers::Offset<PersonPresence> CreatePersonPresence(
     ::flatbuffers::FlatBufferBuilder &_fbb,
     ::flatbuffers::Offset<open_perception_kit::metadata::ObjectMeta> object = 0,
     ::flatbuffers::Offset<open_perception_kit::metadata::PersonPresenceResult> result = 0,
-    ::flatbuffers::Optional<uint64_t> subject_id = ::flatbuffers::nullopt) {
+    ::flatbuffers::Optional<uint64_t> subject_id = ::flatbuffers::nullopt,
+    ::flatbuffers::Offset<open_perception_kit::metadata::ImageSpace> observed_image = 0) {
     PersonPresenceBuilder builder_(_fbb);
     if (subject_id) {
         builder_.add_subject_id(*subject_id);
     }
+    builder_.add_observed_image(observed_image);
     builder_.add_result(result);
     builder_.add_object(object);
     return builder_.Finish();
@@ -387,12 +400,16 @@ inline PersonPresenceT::PersonPresenceT(const PersonPresenceT &o)
     : object((o.object) ? new open_perception_kit::metadata::ObjectMetaT(*o.object) : nullptr),
       result((o.result) ? new open_perception_kit::metadata::PersonPresenceResultT(*o.result)
                         : nullptr),
-      subject_id(o.subject_id) {}
+      subject_id(o.subject_id),
+      observed_image((o.observed_image)
+                         ? new open_perception_kit::metadata::ImageSpaceT(*o.observed_image)
+                         : nullptr) {}
 
 inline PersonPresenceT &PersonPresenceT::operator=(PersonPresenceT o) FLATBUFFERS_NOEXCEPT {
     std::swap(object, o.object);
     std::swap(result, o.result);
     std::swap(subject_id, o.subject_id);
+    std::swap(observed_image, o.observed_image);
     return *this;
 }
 
@@ -437,6 +454,19 @@ inline void PersonPresence::UnPackTo(PersonPresenceT *_o,
         auto _e = subject_id();
         _o->subject_id = _e;
     }
+    {
+        auto _e = observed_image();
+        if (_e) {
+            if (_o->observed_image) {
+                _e->UnPackTo(_o->observed_image.get(), _resolver);
+            } else {
+                _o->observed_image = std::unique_ptr<open_perception_kit::metadata::ImageSpaceT>(
+                    _e->UnPack(_resolver));
+            }
+        } else if (_o->observed_image) {
+            _o->observed_image.reset();
+        }
+    }
 }
 
 inline ::flatbuffers::Offset<PersonPresence>
@@ -461,7 +491,10 @@ PersonPresence::Pack(::flatbuffers::FlatBufferBuilder &_fbb,
     auto _object = _o->object ? CreateObjectMeta(_fbb, _o->object.get(), _rehasher) : 0;
     auto _result = _o->result ? CreatePersonPresenceResult(_fbb, _o->result.get(), _rehasher) : 0;
     auto _subject_id = _o->subject_id;
-    return open_perception_kit::metadata::CreatePersonPresence(_fbb, _object, _result, _subject_id);
+    auto _observed_image =
+        _o->observed_image ? CreateImageSpace(_fbb, _o->observed_image.get(), _rehasher) : 0;
+    return open_perception_kit::metadata::CreatePersonPresence(
+        _fbb, _object, _result, _subject_id, _observed_image);
 }
 
 inline PersonPresencesT::PersonPresencesT(const PersonPresencesT &o)

@@ -17,19 +17,50 @@
 
 #include "op/Op.h"
 
+#include <array>
 #include <atomic>
 #include <chrono>
+#include <cmath>
 #include <condition_variable>
 #include <cstdint>
 #include <cstring>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <thread>
 #include <vector>
 
 namespace {
+
+// Fixed image backend for controller/preprocessor pipeline tests; no model artifact needed.
+class ImageInferenceOp final : public opk::op::Op, public opk::op::OpInterfaceInference {
+    opk::Model model_;
+    mutable std::array<float, size_t{8} * 8 * 3> input_{};
+
+  public:
+    opk::Result<void> configure(const opk::AttributeMap &) override {
+        opk::ModelInput input;
+        input.dataKind = opk::DataKind::ImageRgbHwc;
+        input.shape = opk::Shape(1, 8, 8, 3);
+        model_.inputs = {input};
+        return {};
+    }
+    opk::Result<void> bind(size_t, const std::vector<opk::op::Op *> &) override {
+        return {};
+    }
+    const opk::Model &getModel() const override {
+        return model_;
+    }
+    uint8_t *getTensorDataAddress(size_t) const override {
+        return reinterpret_cast<uint8_t *>(input_.data());
+    }
+    opk::Result<opk::op::OpSignal> process(opk::op::OpChainContext &context) override {
+        context.inferenceOutputTensorCount = 0;
+        return opk::op::OpSignal::Continue;
+    }
+};
 
 class DelayOp;
 
@@ -59,6 +90,16 @@ class DelayOp final : public opk::op::Op,
 
     opk::Result<void> configure(const opk::AttributeMap &attributes) override {
         processError_ = attributes.getStringOrDefault("process-error", "");
+        expectedInvalidation_ = attributes.contains("expect-invalidated")
+                                    ? std::optional(attributes.getBool("expect-invalidated"))
+                                    : std::nullopt;
+        signal_ = attributes.getBoolOrDefault("abort-chain", false)  ? opk::op::OpSignal::AbortChain
+                  : attributes.getBoolOrDefault("break-loop", false) ? opk::op::OpSignal::BreakLoop
+                                                                     : opk::op::OpSignal::Continue;
+        emitBox_ = attributes.getBoolOrDefault("emit-box", false);
+        replaceTensors_ = attributes.getBoolOrDefault("replace-tensors-from-input", false);
+        boxTensor_ = attributes.getBoolOrDefault("box-output-tensor", false);
+        consumeCrop_ = attributes.getBoolOrDefault("consume-crop", false);
         provided_ = {attributes.getStringOrDefault("provided-payload-type", "")};
         required_ = {"input",
                      attributes.getStringOrDefault("required-payload-type", ""),
@@ -77,7 +118,43 @@ class DelayOp final : public opk::op::Op,
         return {};
     }
 
-    opk::Result<opk::op::OpSignal> process(opk::op::OpChainContext &) override {
+    opk::Result<opk::op::OpSignal> process(opk::op::OpChainContext &context) override {
+        if (replaceTensors_) {
+            const auto producer = context.inputProducerId(instanceId, required_);
+            bool found = false;
+            open_perception_kit::forEachBoxDetectionFromProducer(
+                *context.frameResults, producer, [&](const auto &box) {
+                    if (std::isfinite(box.confidence)) {
+                        output_[0] = box.confidence;
+                        output_[1] = 1.0f - output_[0];
+                        found = true;
+                    }
+                });
+            if (!found)
+                return tl::unexpected(
+                    OPK_ERROR(opk::ErrorFlag::InvalidData, "Missing writer input"));
+            context.inferenceOutputTensorCount = 1;
+            context.inferenceOutputTensors[0] = opk::TensorView(
+                output_.data(), sizeof(output_), opk::Shape(1, 2), opk::Dtype::Float32, 1, 0);
+            if (boxTensor_) {
+                boxOutput_[4] = output_[0];
+                context.inferenceOutputTensors[0] = opk::TensorView(boxOutput_.data(),
+                                                                    sizeof(boxOutput_),
+                                                                    opk::Shape(1, 1, 6),
+                                                                    opk::Dtype::Float32,
+                                                                    1,
+                                                                    0);
+            }
+        }
+        if (expectedInvalidation_ && context.inputsInvalidated != *expectedInvalidation_)
+            return tl::unexpected(
+                OPK_ERROR(opk::ErrorFlag::InvalidData, "Unexpected invalidation notification"));
+        if (consumeCrop_) {
+            if (context.inferenceImageCrops.empty())
+                return opk::op::OpSignal::BreakLoop;
+            context.inferenceImageCrops.pop_back();
+            context.inferenceImageCropIds.pop_back();
+        }
         if (!processError_.empty()) {
             return tl::unexpected(OPK_ERROR(opk::ErrorFlag::InvalidData, processError_));
         }
@@ -93,8 +170,38 @@ class DelayOp final : public opk::op::Op,
             }
         }
         std::this_thread::sleep_for(std::chrono::milliseconds(delayMilliseconds_.load()));
+        if (emitBox_) {
+            const auto producer =
+                producerInfo(context.inferenceInfo.inferElementId, "fixture", "test/Delay");
+            const auto frameId = context.videoFrameId("pipelineVideoFrame", producer);
+            const auto *const frame = context.getVideoFrame("pipelineVideoFrame");
+            const auto &image = context.inferenceInfo.image;
+            const auto crop =
+                image.frameId ? opk::PixelRect{image.cropX, image.cropY, image.width, image.height}
+                              : opk::PixelRect{0, 0, frame->width(), frame->height()};
+            open_perception_kit::metadata::BoxDetectionsT boxes;
+            boxes.layer = open_perception_kit::makeLayerInfo({.producer = &producer});
+            auto box = std::make_unique<open_perception_kit::metadata::BoxDetectionT>();
+            box->object = open_perception_kit::makeObjectMeta();
+            box->box = open_perception_kit::makeImageBoundingBox(
+                {.width = crop.width,
+                 .height = crop.height,
+                 .frameId = frameId,
+                 .frameWidth = static_cast<uint32_t>(frame->width()),
+                 .frameHeight = static_cast<uint32_t>(frame->height()),
+                 .cropX = crop.x,
+                 .cropY = crop.y},
+                .25f,
+                .25f,
+                .5f,
+                .5f,
+                true);
+            box->confidence = .9f;
+            boxes.detections.push_back(std::move(box));
+            context.frameResults->add(std::move(boxes));
+        }
         ++completedExecutions_;
-        return opk::op::OpSignal::Continue;
+        return signal_;
     }
 
     std::vector<opk::OutputCapability> getProvidedOutputs() const override {
@@ -137,6 +244,14 @@ class DelayOp final : public opk::op::Op,
 
   private:
     std::string processError_;
+    std::optional<bool> expectedInvalidation_;
+    opk::op::OpSignal signal_ = opk::op::OpSignal::Continue;
+    bool emitBox_ = false;
+    bool replaceTensors_ = false;
+    bool boxTensor_ = false;
+    std::array<float, 2> output_{};
+    std::array<float, 6> boxOutput_{2, 2, 6, 6, .9f, 0};
+    bool consumeCrop_ = false;
     opk::OutputCapability provided_;
     opk::InputReference required_;
     DelayOpHandle *handle_ = nullptr;
@@ -163,6 +278,8 @@ extern "C" void opk_delete_op_instance(void *instance) {
 }
 
 extern "C" void *opk_create_op_instance(const char *opName) {
+    if (opName != nullptr && std::strcmp(opName, "Inference") == 0)
+        return std::make_unique<ImageInferenceOp>().release();
     if (opName == nullptr || std::strcmp(opName, "Delay") != 0)
         return nullptr;
     return std::make_unique<DelayOp>().release();

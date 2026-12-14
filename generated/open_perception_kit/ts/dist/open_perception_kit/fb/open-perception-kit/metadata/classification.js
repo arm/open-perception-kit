@@ -19,6 +19,7 @@
 import * as flatbuffers from 'flatbuffers';
 import { ClassificationCandidate } from '../../open-perception-kit/metadata/classification-candidate.js';
 import { ClassificationKind } from '../../open-perception-kit/metadata/classification-kind.js';
+import { ImageSpace } from '../../open-perception-kit/metadata/image-space.js';
 import { ObjectMeta } from '../../open-perception-kit/metadata/object-meta.js';
 export class Classification {
     constructor() {
@@ -61,8 +62,12 @@ export class Classification {
         const offset = this.bb.__offset(this.bb_pos, 12);
         return offset ? this.bb.readUint64(this.bb_pos + offset) : null;
     }
+    observedImage(obj) {
+        const offset = this.bb.__offset(this.bb_pos, 14);
+        return offset ? (obj || new ImageSpace()).__init(this.bb.__indirect(this.bb_pos + offset), this.bb) : null;
+    }
     static startClassification(builder) {
-        builder.startObject(5);
+        builder.startObject(6);
     }
     static addObject(builder, objectOffset) {
         builder.addFieldOffset(0, objectOffset, 0);
@@ -89,11 +94,14 @@ export class Classification {
     static addSubjectId(builder, subjectId) {
         builder.addFieldInt64(4, subjectId, null);
     }
+    static addObservedImage(builder, observedImageOffset) {
+        builder.addFieldOffset(5, observedImageOffset, 0);
+    }
     static endClassification(builder) {
         const offset = builder.endObject();
         return offset;
     }
-    static createClassification(builder, objectOffset, candidatesOffset, labelSetOffset, kind, subjectId) {
+    static createClassification(builder, objectOffset, candidatesOffset, labelSetOffset, kind, subjectId, observedImageOffset = 0) {
         Classification.startClassification(builder);
         Classification.addObject(builder, objectOffset);
         Classification.addCandidates(builder, candidatesOffset);
@@ -101,10 +109,11 @@ export class Classification {
         Classification.addKind(builder, kind);
         if (subjectId !== null)
             Classification.addSubjectId(builder, subjectId);
+        Classification.addObservedImage(builder, observedImageOffset);
         return Classification.endClassification(builder);
     }
     unpack() {
-        return new ClassificationT((this.object() !== null ? this.object().unpack() : null), this.bb.createObjList(this.candidates.bind(this), this.candidatesLength()), this.labelSet(), this.kind(), this.subjectId());
+        return new ClassificationT((this.object() !== null ? this.object().unpack() : null), this.bb.createObjList(this.candidates.bind(this), this.candidatesLength()), this.labelSet(), this.kind(), this.subjectId(), (this.observedImage() !== null ? this.observedImage().unpack() : null));
     }
     unpackTo(_o) {
         _o.object = (this.object() !== null ? this.object().unpack() : null);
@@ -112,20 +121,31 @@ export class Classification {
         _o.labelSet = this.labelSet();
         _o.kind = this.kind();
         _o.subjectId = this.subjectId();
+        _o.observedImage = (this.observedImage() !== null ? this.observedImage().unpack() : null);
     }
 }
 export class ClassificationT {
-    constructor(object = null, candidates = [], labelSet = null, kind = ClassificationKind.Unspecified, subjectId = null) {
+    constructor(object = null, candidates = [], labelSet = null, kind = ClassificationKind.Unspecified, subjectId = null, observedImage = null) {
         this.object = object;
         this.candidates = candidates;
         this.labelSet = labelSet;
         this.kind = kind;
         this.subjectId = subjectId;
+        this.observedImage = observedImage;
     }
     pack(builder) {
         const object = (this.object !== null ? this.object.pack(builder) : 0);
         const candidates = Classification.createCandidatesVector(builder, builder.createObjectOffsetList(this.candidates));
         const labelSet = (this.labelSet !== null ? builder.createString(this.labelSet) : 0);
-        return Classification.createClassification(builder, object, candidates, labelSet, this.kind, this.subjectId);
+        const observedImage = (this.observedImage !== null ? this.observedImage.pack(builder) : 0);
+        Classification.startClassification(builder);
+        Classification.addObject(builder, object);
+        Classification.addCandidates(builder, candidates);
+        Classification.addLabelSet(builder, labelSet);
+        Classification.addKind(builder, this.kind);
+        if (this.subjectId !== null)
+            Classification.addSubjectId(builder, this.subjectId);
+        Classification.addObservedImage(builder, observedImage);
+        return Classification.endClassification(builder);
     }
 }

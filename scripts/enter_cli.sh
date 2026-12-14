@@ -55,23 +55,7 @@ eval "$detect_output"
 
 cd "${REPO_ROOT}"
 
-if ! docker inspect -f '{{.State.Running}}' "${OPK_CONTAINER_NAME}" 2> /dev/null | grep -q '^true$'; then
-    echo "Container is not running: ${OPK_CONTAINER_NAME}"
-    echo "Starting it now..."
-    "${START_CONTAINER_SCRIPT}"
-fi
-
-if docker inspect -f '{{.State.Running}}' "${OPK_CONTAINER_NAME}" 2> /dev/null | grep -q '^true$' &&
-    ! docker exec -u dev "${OPK_CONTAINER_NAME}" test -w /work > /dev/null 2>&1; then
-    echo "Container /work is not writable as dev."
-    echo "Recreating it with the host UID/GID mapping..."
-    "${START_CONTAINER_SCRIPT}" --recreate
-fi
-
-if ! docker inspect -f '{{.State.Running}}' "${OPK_CONTAINER_NAME}" 2> /dev/null | grep -q '^true$'; then
-    echo "Error: container did not start: ${OPK_CONTAINER_NAME}" >&2
-    exit 1
-fi
+"$START_CONTAINER_SCRIPT"
 
 if ! dev_passwd_entry="$(docker exec "${OPK_CONTAINER_NAME}" getent passwd dev)"; then
     echo "Error: could not determine the dev user's login shell." >&2
@@ -83,9 +67,4 @@ if [[ "${DEV_LOGIN_SHELL}" != /* ]]; then
     exit 1
 fi
 
-DOCKER_EXEC_ARGS=(docker exec -it -u dev)
-if [ -f "${REPO_ROOT}/devices.env" ]; then
-    DOCKER_EXEC_ARGS+=(--env-file "${REPO_ROOT}/devices.env")
-fi
-DOCKER_EXEC_ARGS+=(-e TERM="${TERM:-xterm-256color}" "${OPK_CONTAINER_NAME}" "${DEV_LOGIN_SHELL}" -l)
-exec "${DOCKER_EXEC_ARGS[@]}"
+exec docker exec -it -u dev -e TERM="${TERM:-xterm-256color}" "${OPK_CONTAINER_NAME}" "${DEV_LOGIN_SHELL}" -l

@@ -140,6 +140,9 @@ opk::Result<void> ImageNetClassificationParser::parse(const opk::TensorParser::I
     if (input.inferenceInfo.parentId != 0U)
         classification->subject_id = input.inferenceInfo.parentId;
     classification->object = open_perception_kit::makeObjectMeta(0U, input.inferenceInfo.parentId);
+    auto observed = open_perception_kit::makeImageSpace(input.inferenceInfo.image);
+    if (open_perception_kit::validImageSpace(observed.get()))
+        classification->observed_image = std::move(observed);
 
     classification->candidates.reserve(numResults);
     for (int i = 0; i < numResults; ++i) {

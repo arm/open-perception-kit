@@ -32,6 +32,7 @@ from open_perception_kit.fb.open_perception_kit.metadata.PersonPresences import 
 from open_perception_kit.fb.open_perception_kit.metadata.FilteredDetections import FilteredDetectionsT
 from open_perception_kit.fb.open_perception_kit.metadata.FrameContext import FrameContextT
 from open_perception_kit.fb.open_perception_kit.metadata.FrameIdentity import FrameIdentityT
+from open_perception_kit.fb.open_perception_kit.metadata.InferenceRegion import InferenceRegionT
 from open_perception_kit.fb.open_perception_kit.metadata.ObjectEmbeddings import ObjectEmbeddingsT
 from .tracking import State, identity_key, valid_track
 from open_perception_kit.fb.open_perception_kit.metadata.ObjectTracks import ObjectTracksT
@@ -250,6 +251,7 @@ def _normalize_classification(classification: Any) -> dict[str, Any]:
     data["labelSet"] = _text(classification.labelSet)
     data["kind"] = int(classification.kind)
     data["subjectId"] = None if classification.subjectId is None else int(classification.subjectId)
+    data["observedImage"] = _observed_image_data(classification.observedImage)
     data["candidates"] = [
         _candidate_data(candidate)
         for candidate in classification.candidates or []
@@ -275,6 +277,7 @@ def _normalize_camera_contact(contact: Any) -> dict[str, Any]:
 
 def _normalize_person_presence(person_presence: Any) -> dict[str, Any]:
     data = _object_data(person_presence.object)
+    data["observedImage"] = _observed_image_data(person_presence.observedImage)
     data.update(
         {
             "result": None if person_presence.result is None else {
@@ -480,6 +483,56 @@ def _normalize_frame_contexts(frame_results: FrameResults, snapshot: FrameResult
             payload.layer,
             items,
         )
+    # IDs resolve within a packet; source, dimensions and PTS establish correspondence
+    # between packets. Multiple observations with that key are indeterminate.
+    correspondences = {}
+    for key, payload in snapshot.payloads.items():
+        for item in payload.items:
+            if item["item_type"] == "VideoFrame":
+                data = item["data"]
+                address = (key, data["originalWidth"], data["originalHeight"], data["presentationTsNs"])
+                correspondences.setdefault(address, []).append(data)
+    for frames in correspondences.values():
+        for data in frames:
+            data["ambiguousCorrespondence"] = len(frames) != 1
+
+
+def _normalize_inference_regions(frame_results: FrameResults, snapshot: FrameResultsSnapshot) -> None:
+    frames = {}
+    producer_regions = {}
+    for key, payload in snapshot.payloads.items():
+        for item in payload.items:
+            if item["item_type"] == "VideoFrame":
+                frames.setdefault(item["data"]["id"], []).append((key, item["data"]))
+    for payload in frame_results.for_each(InferenceRegionT):
+        space = payload.space
+        data = _image_space_data(space)
+        data["explicitlyConfigured"] = payload.explicitlyConfigured
+        candidates = frames.get(space.frameId, []) if space else []
+        producer = _layer_info_dict(payload.layer)["producer"]
+        valid = (data["spatialValid"] and type(payload.explicitlyConfigured) is bool
+                 and producer is not None and bool(producer["instanceId"])
+                 and producer["component"] == "gstreamer/opkinfer" and len(candidates) == 1)
+        if valid:
+            source, frame = candidates[0]
+            valid = (not frame["ambiguousCorrespondence"] and frame["originalWidth"] == space.width
+                     and frame["originalHeight"] == space.height
+                     and all(float(value).is_integer() for value in
+                             (space.originX, space.originY, space.extentWidth, space.extentHeight)))
+            data.update(source=astuple(source), presentationTsNs=frame["presentationTsNs"],
+                        x=space.originX, y=space.originY, width=space.extentWidth, height=space.extentHeight)
+            if payload.explicitlyConfigured is False:
+                valid = valid and (space.originX, space.originY, space.extentWidth,
+                                   space.extentHeight) == (0, 0, space.width, space.height)
+        data["spatialValid"] = valid
+        if producer and producer["instanceId"]:
+            producer_regions.setdefault(producer["instanceId"], []).append(data)
+        _add_payload_items(snapshot, _payload_key("open_perception_kit.metadata.InferenceRegion", payload.layer),
+                           payload.layer, [{"item_type": "InferenceRegion", "data": data}])
+    for regions in producer_regions.values():
+        if len(regions) != 1:
+            for data in regions:
+                data["spatialValid"] = False
 
 
 def _normalize_payload_collection(
@@ -512,6 +565,13 @@ def _normalize_audio_window(window: Any) -> dict[str, Any]:
     }}
 
 
+def _observed_image_data(space):
+    if space is None:
+        return None
+    return {**_image_space_data(space), "frameId": space.frameId,
+            "x": space.originX, "y": space.originY, "width": space.extentWidth, "height": space.extentHeight}
+
+
 def _resolve_subjects(snapshot: FrameResultsSnapshot) -> None:
     subjects = {}
     frame_counts = {}
@@ -527,6 +587,19 @@ def _resolve_subjects(snapshot: FrameResultsSnapshot) -> None:
                 item["data"]["ambiguousSubject"] = len(candidates) != 1
     for payload in snapshot.payloads.values():
         for item in payload.items:
+            observed = item["data"].get("observedImage")
+            if observed is not None:
+                frames = subjects.get(observed["frameId"], [])
+                observed["source"] = None
+                if len(frames) == 1 and frames[0][1]["item_type"] == "VideoFrame":
+                    source, frame = frames[0][0], frames[0][1]["data"]
+                    observed["source"] = astuple(source) if source.producer_instance_id else None
+                    observed["presentationTsNs"] = frame["presentationTsNs"]
+                    observed["spatialValid"] &= (not frame["ambiguousCorrespondence"]
+                                                 and observed["frameWidth"] == frame["originalWidth"]
+                                                 and observed["frameHeight"] == frame["originalHeight"])
+                elif frames:
+                    observed["spatialValid"] = False
             if item["item_type"] not in ("Classification", "CameraContact", "PersonPresence", "GazeMeasurement", "ObjectEmbedding", "ObjectTrack"):
                 continue
             candidates = subjects.get(item["data"]["subjectId"], [])
@@ -617,6 +690,7 @@ def normalize_frame_results(frame_results: FrameResults, frame_counter: int | No
             snapshot.frame_counter = snapshot.frame_id
             snapshot.handled_payloads += 1
     _normalize_frame_contexts(frame_results, snapshot)
+    _normalize_inference_regions(frame_results, snapshot)
     _normalize_payload_collection(
         frame_results, snapshot, PitchEstimatesT,
         "open_perception_kit.metadata.PitchEstimates", "estimates", _normalize_pitch,

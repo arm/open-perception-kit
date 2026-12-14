@@ -27,6 +27,58 @@
 #include "opk/TensorParser.h"
 #include "opk/TensorView.h"
 #include "postproc/YoloParser.h"
+#include "postproc/YoloXParser.h"
+
+TEST(YoloParser, HalfOpenBoundsRetainOnePixelAndClippedDetections) {
+    const std::vector<float> corners{
+        0, 0, 320, 320, .9f, 0, 160, 0, 480, 320, .8f, 0, 430, 110, 530, 210, .7f, 0};
+    const std::vector<float> centers{
+        160, 160, 320, 320, 1, .9f, 320, 160, 320, 320, 1, .8f, 480, 160, 100, 100, 1, .7f};
+    for (const bool yoloX : {false, true}) {
+        for (const uint32_t extent : {1U, 2U, 320U}) {
+            SCOPED_TRACE(yoloX);
+            SCOPED_TRACE(extent);
+            opk::AttributeMap attributes;
+            attributes.set("outputFormat", "cornerScoreClass");
+            attributes.set("applyNms", false);
+            attributes.set("normalizeOutputCoordinates", false);
+            attributes.set("decoded", true);
+            attributes.set("classCount", int64_t{1});
+            const auto &values = yoloX ? centers : corners;
+            opk::TensorView tensor(values.data(),
+                                   values.size() * sizeof(float),
+                                   opk::Shape(1, 3, 6),
+                                   opk::Dtype::Float32,
+                                   1,
+                                   0);
+            opk::TensorParser::Input input(attributes);
+            input.tensors[0] = &tensor;
+            input.inferenceInfo.image = {.width = extent,
+                                         .height = extent,
+                                         .modelWidth = 320,
+                                         .modelHeight = 320,
+                                         .frameId = 1,
+                                         .frameWidth = extent,
+                                         .frameHeight = extent};
+            open_perception_kit::FrameResults results;
+            opk::stdop::postproc::YoloParser parser;
+            opk::stdop::postproc::YoloXParser xParser;
+            const auto parsed =
+                yoloX ? xParser.parse(input, results) : parser.parse(input, results);
+            ASSERT_TRUE(parsed) << parsed.error().info;
+            ASSERT_EQ(results.count<open_perception_kit::metadata::BoxDetectionsT>(), 1U);
+            results.for_each<open_perception_kit::metadata::BoxDetectionsT>(
+                [extent](const auto &payload) {
+                    ASSERT_EQ(payload.detections.size(), 2U);
+                    EXPECT_FLOAT_EQ(payload.detections[0]->box->width, static_cast<float>(extent));
+                    EXPECT_FLOAT_EQ(payload.detections[0]->box->height, static_cast<float>(extent));
+                    EXPECT_FLOAT_EQ(payload.detections[1]->box->x, static_cast<float>(extent) / 2);
+                    EXPECT_FLOAT_EQ(payload.detections[1]->box->width,
+                                    static_cast<float>(extent) / 2);
+                });
+        }
+    }
+}
 
 TEST(YoloParser, RejectsInvalidCategoryIdsBeforePublishingUnsignedIdentity) {
     opk::AttributeMap attrs;

@@ -41,7 +41,7 @@ EOF
 }
 
 RECREATE="false"
-BUILD="true"
+BUILD_POLICY=always
 COMPOSE_ENV_FILE=""
 
 while [[ $# -gt 0 ]]; do
@@ -50,7 +50,7 @@ while [[ $# -gt 0 ]]; do
             RECREATE="true"
             ;;
         --no-build)
-            BUILD="false"
+            BUILD_POLICY=never
             ;;
         --env-file)
             if [[ $# -lt 2 ]]; then
@@ -92,32 +92,28 @@ export HF_DOWNLOAD_CACHEBUST
 HF_DOWNLOAD_CACHEBUST="$("${REPO_ROOT}/scripts/private/generate-hf-download-cachebust.sh")"
 CONTAINER_READY_FILE="/tmp/opk-development-entrypoint-ready"
 
+source "${REPO_ROOT}/scripts/private/workspace-name.sh"
+project="$(get_compose_project_name opk-dev)"
+if [[ -n "$COMPOSE_ENV_FILE" && "$COMPOSE_ENV_FILE" != /* ]]; then
+    COMPOSE_ENV_FILE="$PWD/$COMPOSE_ENV_FILE"
+fi
+
+BUILD_FILES=(-f .devcontainer/compose.devcont.yaml)
+if [[ -n "${OPK_DEV_CACHE_FROM:-}" ]]; then
+    BUILD_FILES+=(-f .devcontainer/docker-compose.devcont.registry-cache.yaml)
+fi
+if [[ "${OPK_PLATFORM_ID}" == macos ]]; then
+    BUILD_FILES+=(-f .devcontainer/docker-compose.devcont.macos-cache.yaml)
+fi
 COMPOSE_FILES=(
     -f .devcontainer/compose.devcont.yaml
-    -f .devcontainer/docker-compose.ssh-agent.yaml
+    -f .devcontainer/docker-compose.devcont.workspace.yaml
     -f .devcontainer/docker-compose.devcont.video.yaml
     -f .devcontainer/docker-compose.devcont.audio.yaml
     -f .devcontainer/docker-compose.devcont.shared_memory.yaml
+    -f .devcontainer/docker-compose.devcont.platform.yaml
+    -f .devcontainer/docker-compose.devcont.network.yaml
 )
-if [[ -n "${XDG_RUNTIME_DIR:-}" && -d "${XDG_RUNTIME_DIR}" ]]; then
-    COMPOSE_FILES+=(-f .devcontainer/docker-compose.devcont.wayland.yaml)
-fi
-
-COMPOSE_COMMAND=(docker compose)
-if [[ -n "${COMPOSE_ENV_FILE}" ]]; then
-    COMPOSE_COMMAND+=(--env-file "${COMPOSE_ENV_FILE}")
-fi
-
-OPK_WEBRTC_TURN="$(bash scripts/private/select-webrtc-turn-mode.sh "${OPK_PLATFORM_ID}")"
-if [[ -n "${OPK_DEV_CACHE_FROM:-}" ]]; then
-    COMPOSE_FILES+=(-f .devcontainer/docker-compose.devcont.registry-cache.yaml)
-fi
-if [[ "${OPK_PLATFORM_ID}" == macos ]]; then
-    COMPOSE_FILES+=(-f .devcontainer/docker-compose.devcont.macos-cache.yaml)
-fi
-if [[ "${OPK_WEBRTC_TURN}" == enabled ]]; then
-    COMPOSE_FILES+=(-f .devcontainer/docker-compose.devcont.turn.yaml)
-fi
 
 require_docker() {
     if ! command -v docker > /dev/null 2>&1; then
@@ -168,6 +164,7 @@ wait_for_container_ready() {
     done
 
     echo "Error: quick-start container did not become ready within 300 seconds: ${OPK_CONTAINER_NAME}" >&2
+    echo "After saving files from the container writable layer, run ./scripts/quick-start/start-container.sh --recreate to replace it." >&2
     docker logs "${OPK_CONTAINER_NAME}" >&2 || true
     return 1
 }
@@ -201,16 +198,10 @@ print_enter_hint() {
     echo "Enter it with:"
     echo "  ./scripts/enter_cli.sh"
     echo "       or"
-    if [[ -f "${REPO_ROOT}/devices.env" ]]; then
-        echo "  docker exec -it -u dev --env-file devices.env -e TERM=\"\$TERM\" ${OPK_CONTAINER_NAME} bash"
-    else
-        echo "  docker exec -it -u dev -e TERM=\"\$TERM\" ${OPK_CONTAINER_NAME} bash"
-    fi
+    echo "  docker exec -it -u dev -e TERM=\"\$TERM\" ${OPK_CONTAINER_NAME} bash"
 }
 
 cd "${REPO_ROOT}"
-
-mkdir -p .cache/ccache "${OPK_CCACHE_PATH:-.cache/ccache}"
 
 HOST_UID="$(id -u)"
 HOST_GID="$(id -g)"
@@ -218,40 +209,63 @@ export HOST_UID HOST_GID
 
 require_docker
 
+running_name="$(docker ps --filter "label=com.docker.compose.project=$project" \
+    --filter "label=com.docker.compose.service=$OPK_CONTAINER_SERVICE" \
+    --filter label=com.docker.compose.oneoff=False --format '{{.Names}}')"
+turn_overrides="$(python3 scripts/private/workspace-network.py --export-turn-overrides "$project" "$COMPOSE_ENV_FILE")"
+eval "$turn_overrides"
+COMPOSE_COMMAND=(docker compose -p "$project")
+if [[ -n "${OPK_COMPOSE_ENV_FILE:-}" ]]; then
+    COMPOSE_COMMAND+=(--env-file "$OPK_COMPOSE_ENV_FILE")
+elif [[ -f "$REPO_ROOT/.env" ]]; then
+    COMPOSE_COMMAND+=(--env-file "$REPO_ROOT/.env")
+fi
+WEBRTC_HOST_IP="$(bash scripts/private/detect-webrtc-host-ip.sh)"
+export WEBRTC_HOST_IP
+
+if [[ "$running_name" == "$OPK_CONTAINER_NAME" && "$RECREATE" != true ]]; then
+    # Older editor containers override the entrypoint that writes the ready marker.
+    editor_folder="$(docker inspect -f '{{index .Config.Labels "devcontainer.local_folder"}}' "$OPK_CONTAINER_NAME")"
+    if [[ -z "$editor_folder" ]]; then
+        wait_for_container_ready
+    fi
+    endpoints="$(python3 scripts/private/workspace-network.py --running-endpoints "$project" "$OPK_CONTAINER_NAME")"
+    if container_state_writable; then
+        if [[ -n "$endpoints" ]]; then
+            printf '%s\n' "$endpoints"
+            print_enter_hint
+            exit 0
+        fi
+        if [[ "$BUILD_POLICY" == always ]]; then
+            BUILD_POLICY=if-missing
+        fi
+    fi
+
+    echo "Refreshing the checkout container and its network settings."
+    RECREATE="true"
+fi
+
+# Build before reserving a port slot so a cancelled build cannot strand a relay.
+export OPK_BUILD_BASE_IMAGE="${OPK_BUILD_BASE_IMAGE:-$project-build-base}"
+image="$("${COMPOSE_COMMAND[@]}" "${BUILD_FILES[@]}" config --images "${OPK_CONTAINER_SERVICE}")"
+if [[ "$BUILD_POLICY" == never ]]; then
+    docker image inspect "$image" > /dev/null
+elif [[ "$BUILD_POLICY" == always ]] || ! docker image inspect "$image" > /dev/null 2>&1; then
+    "${COMPOSE_COMMAND[@]}" "${BUILD_FILES[@]}" build opk-build-base "${OPK_CONTAINER_SERVICE}"
+fi
+
 echo
 echo "Generating device overrides..."
 bash .devcontainer/platform_init.sh \
-    "${OPK_CONTAINER_SERVICE}" "${OPK_PICAMERA}" "${OPK_WEBRTC_TURN}"
-
-if container_running && [[ "$RECREATE" != "true" ]]; then
-    if container_ready && container_state_writable; then
-        print_enter_hint
-        exit 0
-    fi
-
-    echo "Container is running, but startup readiness or project-root writability was not confirmed."
-    echo "Recreating it with the host UID/GID mapping..."
-    RECREATE="true"
-fi
+    "${OPK_CONTAINER_SERVICE}" "${OPK_PICAMERA}" enabled
 
 echo "Starting quick-start container:"
 echo "  Platform: ${OPK_PLATFORM_NAME} (${OPK_PLATFORM_ID})"
 echo "  Service:  ${OPK_CONTAINER_SERVICE}"
 echo "  Name:     ${OPK_CONTAINER_NAME}"
-if [[ "$BUILD" == "true" ]]; then
-    echo
-    echo "Building shared development base..."
-    bash scripts/private/build-dev-base.sh
-fi
-
 echo
-echo "Building and starting container..."
-UP_ARGS=(up -d --remove-orphans)
-if [[ "$BUILD" == "true" ]]; then
-    UP_ARGS+=(--build)
-else
-    UP_ARGS+=(--no-build)
-fi
+echo "Starting container..."
+UP_ARGS=(up -d --no-deps --remove-orphans --no-build)
 if [[ "$RECREATE" == "true" ]]; then
     UP_ARGS+=(--force-recreate)
 fi

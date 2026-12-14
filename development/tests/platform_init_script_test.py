@@ -17,12 +17,14 @@
 import json
 import os
 import re
+import runpy
 import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import Mock, patch
 
 
 REPOSITORY_ARGUMENT = Path(sys.argv[1]) if len(sys.argv) > 1 else None
@@ -61,7 +63,10 @@ if (failure == command and (
     sys.exit(1)
 
 containers = state["containers"]
-if command == "ps":
+if command == "compose":
+    workspace = Path(arguments[arguments.index("-f") + 1])
+    print(json.dumps({"name": workspace.read_text().splitlines()[0].removeprefix("name: ")}))
+elif command == "ps":
     filters = [arguments[i + 1] for i, value in enumerate(arguments) if value == "--filter"]
     template = arguments[arguments.index("--format") + 1]
     for container_id, container in containers.items():
@@ -128,14 +133,24 @@ class PlatformInitScriptTests(unittest.TestCase):
             REPOSITORY_ROOT / PLATFORM_INIT_PATH,
             self.checkout / PLATFORM_INIT_PATH,
         )
-        for kind in ("devcont", "rich"):
-            name = f".devcontainer/docker-compose.{kind}.turn.yaml"
-            shutil.copy2(REPOSITORY_ROOT / name, self.checkout / name)
+        for helper in ("scripts/private/workspace-name.sh", ".devcontainer/docker-compose.devcont.macos-cache.yaml",
+                       ".devcontainer/docker-compose.devcont.wayland.yaml"):
+            shutil.copy2(REPOSITORY_ROOT / helper, self.checkout / helper)
+        (self.checkout / "scripts/private/workspace-network.py").write_text(
+            "import os, sys\n"
+            "if sys.argv[1] == '--export-turn-overrides':\n"
+            "    from pathlib import Path\n"
+            "    selection = Path('.cache') / (sys.argv[2] + '.env-file')\n"
+            "    if selection.exists():\n"
+            "        assert selection.read_text() == os.environ['OPK_TEST_SELECTED_FILE']\n"
+            "        print('export WEBRTC_HOST_IP=' + os.environ['OPK_TEST_RESOLVED_IP'])\n"
+            "else:\n"
+            "    print('Starting checkout network', sys.argv[4])\n", encoding="utf-8"
+        )
 
         scripts = {
             "dev-init.sh": "exit 0\n",
             "generate-hf-download-cachebust.sh": "echo test-cachebust\n",
-            "select-webrtc-turn-mode.sh": "echo enabled\n",
             "detect-webrtc-host-ip.sh": (
                 'echo called >> "$OPK_PLATFORM_INIT_TEST_DETECTOR_LOG"\n'
                 f"echo {CURRENT_IP}\n"
@@ -165,8 +180,10 @@ class PlatformInitScriptTests(unittest.TestCase):
             capture_output=True,
             text=True,
             check=True,
-        ).stdout.strip()[:12]
-        self.project = f"opk-dev-{workspace_hash}"
+        ).stdout.strip()[:8]
+        self.project = f"opk-dev-checkout-with-spaces-{workspace_hash}"
+        self.container_name = f"opk-checkout-with-spaces-{workspace_hash}"
+        self.relay_name = f"opk-checkout-with-spaces-turn-{workspace_hash}"
 
     def container(
         self,
@@ -229,6 +246,7 @@ class PlatformInitScriptTests(unittest.TestCase):
         for name in (
             "WEBRTC_HOST_IP",
             "COMPOSE_PROJECT_NAME",
+            "OPK_COMPOSE_ENV_FILE",
             "OPK_DEV_CONTAINER_NAME",
             "HF_DOWNLOAD_CACHEBUST",
             "OPK_WEBRTC_TURN_MIN_PORT",
@@ -248,7 +266,7 @@ class PlatformInitScriptTests(unittest.TestCase):
             environment["WEBRTC_HOST_IP"] = explicit_ip
         arguments = [service, "disabled", turn, kind]
         if cleanup:
-            arguments.append("stop-other-devcontainers")
+            arguments.append("vscode")
         return subprocess.run(
             ["bash", str(self.checkout / PLATFORM_INIT_PATH), *arguments],
             cwd=self.temporary_root,
@@ -285,72 +303,72 @@ class PlatformInitScriptTests(unittest.TestCase):
             self.assertIn("-f", call)
             self.assertFalse(any("v" in value for value in call[1:] if value.startswith("-")))
 
-    def workspace_restart_policies(self) -> dict[str, str]:
-        workspace = self.checkout / ".devcontainer/docker-compose.devcont.workspace.yaml"
-        if not workspace.exists():
-            return {}
-        policies = {}
-        service = None
-        for line in workspace.read_text(encoding="utf-8").splitlines():
-            match = re.fullmatch(r"  ([\w-]+):", line)
-            if match:
-                service = match.group(1)
-            match = re.fullmatch(r"    restart: (.+)", line)
-            if match:
-                policies[service] = match.group(1).strip("\"'")
-        return policies
+    def test_relay_binding_retries_only_automatic_slots(self) -> None:
+        network = runpy.run_path(str(REPOSITORY_ROOT / "scripts/private/workspace-network.py"))
+        bind = network["start_network"]
+        bounds = {"OPK_WEBRTC_TURN_MIN_PORT": "49000", "OPK_WEBRTC_TURN_MAX_PORT": "49050"}
+        config = json.dumps({"services": {"coturn": {"environment": bounds}}})
+        with (patch.dict(os.environ, {}, clear=True), patch.object(subprocess, "check_output", return_value=config),
+              patch("builtins.print") as export):
+            network["export_turn_overrides"](self.project)
+            export.assert_not_called()
+            network["export_turn_overrides"](self.project, "turn.env")
+            for key, port in bounds.items():
+                export.assert_any_call(f"export {key}={port}")
+        conflict = subprocess.CompletedProcess([], 1, stderr="port is already allocated")
+        success = subprocess.CompletedProcess([], 0, stderr="")
+        with (patch.dict(os.environ, {}, clear=True), patch.object(subprocess, "check_output", return_value=""),
+              patch.object(subprocess, "run", side_effect=[conflict, success]) as launch):
+            relay, listener, minimum, maximum = bind(self.project, self.relay_name)
+            self.assertEqual(launch.call_count, 2)
+            self.assertEqual((listener, minimum, maximum), (3578, 49100, 49150))
+            self.assertIn("49100-49150:49100-49150/udp", relay)
+            self.assertIn(f'container_name: "{self.relay_name}"', relay)
+            self.assertIn('restart: "no"', relay)
+            self.assertIn("9199:9999", relay)
+            self.assertIn("2122:2222", relay)
+        with (patch.dict(os.environ, {}, clear=True), patch.object(subprocess, "check_output", return_value=""),
+              patch.object(subprocess, "run", return_value=conflict) as launch):
+            with self.assertRaisesRegex(SystemExit, "All 10 automatic port slots are busy"):
+                bind(self.project, self.relay_name)
+            self.assertEqual(launch.call_count, network["AUTOMATIC_SLOTS"])
+            self.assertIn("9099:9999", launch.call_args_list[0].kwargs["input"])
+        with (patch.dict(os.environ, {"OPK_PORT_SLOT": "21", "OPK_WEBRTC_TURN_MIN_PORT": "52000"}, clear=True),
+              patch.object(subprocess, "check_output", return_value=""),
+              patch.object(subprocess, "run", return_value=success) as launch):
+            relay, listener, minimum, maximum = bind(self.project, self.relay_name)
+            self.assertEqual(launch.call_count, 1)
+            self.assertEqual((listener, minimum, maximum), (5478, 52000, 52050))
+            self.assertIn("11099:9999", relay)
 
-    def test_removes_stale_running_and_stopped_pairs_without_volumes(self) -> None:
-        for running in (True, False):
-            with self.subTest(running=running):
-                self.set_containers(
-                    {
-                        "dev-current": self.container("opk-dev", running=running),
-                        "turn-current": self.container(
-                            "coturn",
-                            running=running,
-                            working_dir=self.checkout if not running else None,
-                        ),
-                    }
-                )
-                completed = self.run_init()
-                self.assertEqual(completed.returncode, 0, completed.stderr)
-                self.assert_removed("dev-current", "turn-current")
-                self.assertEqual(self.invocations("start"), [])
-                self.assertEqual(self.containers(), {})
-                for name in (".env", ".devcontainer/.env", "devices.env"):
-                    contents = (self.checkout / name).read_text(encoding="utf-8")
-                    self.assertIn(f"WEBRTC_HOST_IP={CURRENT_IP}\n", contents)
-                    self.assertIn("OPK_TEST_SENTINEL=preserve\n", contents)
+        running = {"NetworkSettings": {"Ports": {"9999/tcp": [{"HostPort": "9199"}]}}}
+        with patch.dict(os.environ, {}, clear=True):
+            self.assertEqual(network["preferred_slot"](running), 2)
+        with patch.dict(os.environ, OPK_PORT_SLOT="1"):
+            with self.assertRaisesRegex(SystemExit, "Stop this checkout"):
+                network["preferred_slot"](running)
 
-    def test_removes_pair_when_only_relay_is_stale_or_an_ip_is_missing(self) -> None:
-        for dev_ip, turn_ip in (
-            (CURRENT_IP, STALE_IP),
-            (None, CURRENT_IP),
-            (CURRENT_IP, None),
-        ):
-            with self.subTest(dev_ip=dev_ip, turn_ip=turn_ip):
-                self.set_containers(
-                    {
-                        "dev-current": self.container("opk-dev", dev_ip),
-                        "turn-current": self.container("coturn", turn_ip, running=False),
-                    }
-                )
-                completed = self.run_init()
-                self.assertEqual(completed.returncode, 0, completed.stderr)
-                self.assert_removed("dev-current", "turn-current")
-                self.assertEqual(self.invocations("start"), [])
-                self.assertEqual(self.containers(), {})
+    def test_dev_replacement_waits_for_an_accepted_relay(self) -> None:
+        network = runpy.run_path(str(REPOSITORY_ROOT / "scripts/private/workspace-network.py"))
+        main = network["main"]
+        arguments = (self.project, "opk-dev", "devcont", self.relay_name, "existing-dev")
+        with patch.dict(main.__globals__, start_network=Mock(side_effect=SystemExit("invalid slot"))), \
+                patch.object(subprocess, "run") as docker:
+            with self.assertRaisesRegex(SystemExit, "invalid slot"):
+                main(*arguments)
+            docker.assert_not_called()
 
-    def test_removes_remaining_member_of_partial_pair(self) -> None:
-        for service in ("opk-dev", "coturn"):
-            with self.subTest(service=service):
-                self.set_containers({"remaining": self.container(service, CURRENT_IP)})
-                completed = self.run_init()
-                self.assertEqual(completed.returncode, 0, completed.stderr)
-                self.assert_removed("remaining")
-                self.assertEqual(self.invocations("start"), [])
-                self.assertEqual(self.containers(), {})
+        for matches in (True, False):
+            with self.subTest(matches=matches), patch.dict(
+                main.__globals__, start_network=Mock(return_value=("services:", 3478, 49000, 49050)),
+                running_relay=Mock(return_value={"Id": "new-relay"}), published_ports=Mock(return_value={}),
+                matches_network=Mock(return_value=matches), write_private=Mock(), report_network=Mock(),
+            ), patch.dict(os.environ, WEBRTC_HOST_IP=CURRENT_IP), patch.object(subprocess, "run") as docker:
+                main(*arguments)
+                if matches:
+                    docker.assert_not_called()
+                else:
+                    docker.assert_called_once_with(["docker", "rm", "-f", "existing-dev"], check=True)
 
     def test_no_existing_pair_needs_no_removal_or_policy_update(self) -> None:
         self.set_containers({})
@@ -362,28 +380,18 @@ class PlatformInitScriptTests(unittest.TestCase):
 
     def test_oneoff_containers_are_excluded_from_pair_reconciliation(self) -> None:
         for service in ("opk-dev", "coturn"):
-            for running, pair_ip, oneoff_ip, removed in (
-                (True, CURRENT_IP, STALE_IP, ()),
-                (False, CURRENT_IP, STALE_IP, ()),
-                (True, STALE_IP, CURRENT_IP, ("dev-current", "turn-current")),
-                (False, STALE_IP, CURRENT_IP, ("dev-current", "turn-current")),
-            ):
-                with self.subTest(service=service, running=running, pair_ip=pair_ip):
+            for running in (True, False):
+                with self.subTest(service=service, running=running):
                     containers = {
-                        "dev-current": self.container("opk-dev", pair_ip, restart="no"),
-                        "turn-current": self.container("coturn", pair_ip, restart="no"),
-                        "oneoff": self.container(
-                            service, oneoff_ip, running=running, oneoff=True
-                        ),
+                        "dev-current": self.container("opk-dev", CURRENT_IP, restart="no"),
+                        "turn-current": self.container("coturn", CURRENT_IP, restart="no"),
+                        "oneoff": self.container(service, STALE_IP, running=running, oneoff=True),
                     }
                     self.set_containers(containers)
                     completed = self.run_init()
                     self.assertEqual(completed.returncode, 0, completed.stderr)
-                    self.assert_removed(*removed)
-                    self.assertEqual(
-                        self.containers(),
-                        {key: value for key, value in containers.items() if key not in removed},
-                    )
+                    self.assert_removed()
+                    self.assertEqual(self.containers(), containers)
                     for command in ("stop", "start", "update"):
                         self.assertEqual(self.invocations(command), [])
 
@@ -425,59 +433,17 @@ class PlatformInitScriptTests(unittest.TestCase):
                     all(item["restart"] == "no" for item in self.containers().values())
                 )
 
-    def test_starts_stopped_relay_when_matching_dev_is_running(self) -> None:
-        for restart in ("no", "unless-stopped"):
-            with self.subTest(restart=restart):
-                self.set_containers(
-                    {
-                        "dev-current": self.container("opk-dev", CURRENT_IP, restart=restart),
-                        "turn-current": self.container(
-                            "coturn", CURRENT_IP, running=False, restart=restart
-                        ),
-                    }
-                )
-                completed = self.run_init()
-                self.assertEqual(completed.returncode, 0, completed.stderr)
-                self.assert_removed()
-                self.assertEqual(self.invocations("start"), [["start", "turn-current"]])
-                containers = self.containers()
-                self.assertEqual(set(containers), {"dev-current", "turn-current"})
-                self.assertTrue(all(item["running"] for item in containers.values()))
-                self.assertTrue(all(item["restart"] == "no" for item in containers.values()))
-
-    def test_stopped_dev_leaves_relay_startup_to_compose(self) -> None:
-        for turn_running in (True, False):
-            with self.subTest(turn_running=turn_running):
-                containers = {
-                    "dev-current": self.container(
-                        "opk-dev", CURRENT_IP, running=False, restart="no"
-                    ),
-                    "turn-current": self.container(
-                        "coturn", CURRENT_IP, running=turn_running, restart="no"
-                    ),
-                }
-                self.set_containers(containers)
-                completed = self.run_init()
-                self.assertEqual(completed.returncode, 0, completed.stderr)
-                self.assertEqual(self.invocations("start"), [])
-                self.assert_removed()
-                self.assertEqual(self.containers(), containers)
-
-    def test_running_state_inspection_and_relay_start_failures_are_fatal(self) -> None:
-        for failure in ("inspect-running-dev-current", "inspect-running-turn-current", "start"):
-            with self.subTest(failure=failure):
-                containers = {
-                    "dev-current": self.container("opk-dev", CURRENT_IP, restart="no"),
-                    "turn-current": self.container(
-                        "coturn", CURRENT_IP, running=False, restart="no"
-                    ),
-                }
-                self.set_containers(containers, failure=failure)
-                completed = self.run_init()
-                self.assertNotEqual(completed.returncode, 0, completed.stdout)
-                self.assertIn(f"Simulated Docker {failure} failure", completed.stderr)
-                self.assert_removed()
-                self.assertEqual(self.containers(), containers)
+    def test_stopped_relay_is_reconciled_by_network_setup(self) -> None:
+        self.set_containers({
+            "dev-current": self.container("opk-dev", CURRENT_IP),
+            "turn-current": self.container("coturn", CURRENT_IP, running=False),
+        })
+        completed = self.run_init()
+        self.assertEqual(completed.returncode, 0, completed.stderr)
+        self.assertIn(f"Starting checkout network {self.relay_name}", completed.stdout)
+        workspace = self.checkout / ".devcontainer/docker-compose.devcont.workspace.yaml"
+        self.assertIn(f"container_name: {self.container_name}\n", workspace.read_text())
+        self.assert_removed()
 
     def test_other_projects_working_directories_and_services_are_untouched(self) -> None:
         other_directory = self.temporary_root / "other checkout"
@@ -488,8 +454,8 @@ class PlatformInitScriptTests(unittest.TestCase):
                 "turn-other": self.container("coturn", working_dir=other_directory),
             },
             "other-project": {
-                "dev-other": self.container("opk-dev", project="other-project"),
-                "turn-other": self.container("coturn", project="other-project"),
+                "dev-other": self.container("opk-dev", project="other-project", working_dir=other_directory),
+                "turn-other": self.container("coturn", project="other-project", working_dir=other_directory),
             },
             "rich": {
                 "dev-rich": self.container(
@@ -512,14 +478,10 @@ class PlatformInitScriptTests(unittest.TestCase):
                 self.assertEqual(self.invocations("stop"), [])
                 self.assertEqual(self.invocations("start"), [])
 
-    def test_restart_override_and_reconciliation_only_apply_to_vscode_turn_launch(self) -> None:
-        for arguments, expected in (
-            ({}, {"opk-dev": "no", "coturn": "no"}),
-            ({"turn": "auto"}, {"opk-dev": "no", "coturn": "no"}),
-            ({"turn": "disabled"}, {}),
-            ({"cleanup": False}, {}),
-            ({"service": "opk-dev-rich"}, {}),
-            ({"service": "opk-dev-rich", "kind": "rich"}, {}),
+    def test_reconciliation_only_applies_to_vscode_turn_launch(self) -> None:
+        for arguments in (
+            {"turn": "disabled"}, {"cleanup": False}, {"service": "opk-dev-rich"},
+            {"service": "opk-dev-rich", "kind": "rich"},
         ):
             with self.subTest(arguments=arguments):
                 workspace = self.checkout / ".devcontainer/docker-compose.devcont.workspace.yaml"
@@ -531,12 +493,10 @@ class PlatformInitScriptTests(unittest.TestCase):
                 self.set_containers(containers)
                 completed = self.run_init(**arguments)
                 self.assertEqual(completed.returncode, 0, completed.stderr)
-                self.assertEqual(self.workspace_restart_policies(), expected)
-                if not expected:
-                    self.assertEqual(self.containers(), containers)
-                    self.assert_removed()
-                    self.assertEqual(self.invocations("update"), [])
-                    self.assertEqual(self.invocations("start"), [])
+                self.assertEqual(self.containers(), containers)
+                self.assert_removed()
+                self.assertEqual(self.invocations("update"), [])
+                self.assertEqual(self.invocations("start"), [])
 
     def test_explicit_ip_is_used_for_reconciliation_and_env_without_detection(self) -> None:
         explicit_ip = "198.51.100.7"
@@ -552,13 +512,26 @@ class PlatformInitScriptTests(unittest.TestCase):
         self.assertEqual(self.invocations("update"), [])
         self.assertFalse(self.detector_log.exists())
         for name in (".env", ".devcontainer/.env", "devices.env"):
-            self.assertIn(
+            self.assertNotIn(
                 f"WEBRTC_HOST_IP={explicit_ip}\n",
                 (self.checkout / name).read_text(encoding="utf-8"),
             )
 
+        env_file = self.checkout / ".env"
+        ip_expression = "WEBRTC_HOST_IP=${LAN_IP}"
+        env_file.write_text(ip_expression + "\n", encoding="utf-8")
+        containers = self.containers()
+        (self.checkout / ".cache" / f"{self.project}.env-file").write_text(str(env_file), encoding="utf-8")
+        self.set_containers(containers)
+        with patch.dict(os.environ, {"OPK_TEST_SELECTED_FILE": str(env_file), "OPK_TEST_RESOLVED_IP": explicit_ip}):
+            completed = self.run_init()
+        self.assertEqual(completed.returncode, 0, completed.stderr)
+        self.assertEqual(self.containers(), containers)
+        self.assertFalse(self.detector_log.exists())
+        self.assertIn(ip_expression, env_file.read_text(encoding="utf-8").splitlines())
+
     def test_docker_discovery_inspection_removal_and_update_failures_are_fatal(self) -> None:
-        for command in ("ps", "inspect", "rm", "update"):
+        for command in ("ps", "inspect", "update"):
             with self.subTest(command=command):
                 ip = CURRENT_IP if command == "update" else STALE_IP
                 self.set_containers(
@@ -571,6 +544,20 @@ class PlatformInitScriptTests(unittest.TestCase):
                 completed = self.run_init()
                 self.assertNotEqual(completed.returncode, 0, completed.stdout)
                 self.assertIn(f"Simulated Docker {command} failure", completed.stderr)
+
+        # Reconnect must distinguish an inspection error from a confirmed stale pair.
+        network = REPOSITORY_ROOT / "scripts/private/workspace-network.py"
+        self.set_containers({"relay": self.container("coturn", CURRENT_IP)}, failure="inspect")
+        reconnect = subprocess.run(
+            [sys.executable, str(network), "--running-endpoints", self.project, self.container_name],
+            cwd=self.checkout, capture_output=True, text=True,
+            env={**os.environ, "PATH": f"{self.bin_dir}{os.pathsep}{os.environ['PATH']}",
+                 "OPK_PLATFORM_INIT_TEST_STATE": str(self.state_path),
+                 "OPK_PLATFORM_INIT_TEST_LOG": str(self.log_path)},
+        )
+        self.assertNotEqual(reconnect.returncode, 0)
+        self.assertIn("Simulated Docker inspect failure", reconnect.stderr)
+        self.assertFalse(self.invocations("rm"))
 
 
 if __name__ == "__main__":
