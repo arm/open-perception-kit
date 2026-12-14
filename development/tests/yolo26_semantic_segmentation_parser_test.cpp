@@ -17,6 +17,7 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <memory>
@@ -182,6 +183,22 @@ TEST_F(Yolo26SemanticSegmentationParserTest, CropPlacementSurvivesMaskRestoratio
     });
     input.inferenceInfo.image.cropX = 18;
     EXPECT_FALSE(parser.parse(input, output));
+}
+
+TEST_F(Yolo26SemanticSegmentationParserTest, PreservesQuantizedClassConversion) {
+    std::fill(classes.begin(), classes.end(), 255U);
+    tensor = {classes.data(), classes.size(), tensor.getShape(), opk::Dtype::Uint8, 0.5F, 219.0F};
+    ASSERT_TRUE(parser.parse(input, output));
+    const auto payload = output.get<SemanticSegmentationMasksT>();
+    ASSERT_TRUE(payload.has_value());
+    ASSERT_EQ(payload->value().masks.size(), 1U);
+    ASSERT_NE(payload->value().masks[0], nullptr);
+    ASSERT_NE(payload->value().masks[0]->bitmap, nullptr);
+    EXPECT_EQ(payload->value().masks[0]->bitmap->pixels, std::vector<std::uint8_t>(6U, 18U));
+    const auto before = open_perception_kit::serialize(output);
+    classes.back() = 220U; // An unsampled fractional class must still be rejected.
+    EXPECT_FALSE(parser.parse(input, output));
+    EXPECT_EQ(open_perception_kit::serialize(output), before);
 }
 
 } // namespace
