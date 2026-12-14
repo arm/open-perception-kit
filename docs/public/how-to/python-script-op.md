@@ -154,6 +154,37 @@ The producer records the runtime instance ID, the
 property is read-only. Do not mutate its producer object; use it while
 constructing payloads for the current invocation.
 
+Spatial postprocessors can read `context.image`, an immutable mapping of the
+actual preprocessing geometry, or `None` when no image geometry is available.
+Its integer fields are `width`, `height` (crop pixels), `crop_x`, `crop_y`,
+`frame_id`, `frame_width`, `frame_height`, `model_width`, `model_height`, and
+`letterbox_left`, `letterbox_right`, `letterbox_top`, `letterbox_bottom` (model
+pixels). Undo model padding/resize before constructing crop-local coordinates;
+use the frame and crop fields to construct the generated `ImageSpaceT`.
+The mapping is a snapshot for this invocation, not the configured ROI: cascade
+intersections may be smaller. OPK does not automatically transform arbitrary
+custom or opaque Python payloads.
+
+For image `ClassificationT` and `PersonPresenceT` results, set `observedImage`
+from the actual image being assessed, independently of `subjectId` and producer
+metadata. For results computed from the current inference tensors:
+
+```python
+from open_perception_kit.fb.open_perception_kit.metadata.ImageSpace import ImageSpaceT
+
+image = context.image
+observed_image = None if image is None else ImageSpaceT(
+    frameId=image["frame_id"], width=image["frame_width"], height=image["frame_height"],
+    originX=image["crop_x"], originY=image["crop_y"],
+    extentWidth=image["width"], extentHeight=image["height"],
+)
+# Pass observedImage=observed_image when constructing the generated result item.
+```
+
+Absence means unknown/not applicable, never full-frame. Cached results retain
+their original coverage. If assessing another input source rather than the current
+tensors, use that input's actual image basis, not `context.image`.
+
 ## Tensor contract
 
 Each `opk_python_ops.Tensor` provides:
@@ -234,6 +265,38 @@ logs. The WebUI does not display Python tracebacks; it may only show the visible
 effect of the failed pipeline, such as a frozen or disconnected stream.
 
 ## State and deployment
+
+`context.inputs_invalidated` is a read-only boolean snapshot for this invocation.
+In video processing, it is true when this Op's inputs or image basis have been invalidated since its
+last successful call, even if producer IDs and local image geometry are unchanged.
+Repeated invalidations coalesce. Inactive/QoS/device skips and uninvoked Ops in
+empty or interrupted loops retain the notification. A successful callback returning
+`None` acknowledges it; exceptions, invalid return values and wrapper failures do
+not. In crop loops only the first successful call receives the pending notification.
+
+The script owns its state: OPK neither reloads modules nor clears their globals.
+Clear dependent caches before reusing or publishing cached observations, for example:
+
+```python
+observations = []
+
+
+@python_script
+def process(env: Envelope, tensors: tuple[Tensor, ...], context: Context) -> None:
+    if context.inputs_invalidated:
+        observations.clear()
+    # Consume this invocation's inputs before publishing accumulated results.
+```
+
+Invalidation follows [declared dependencies and image stages](../../arch/explicit-input-connections.md#image-state-invalidation),
+not script names. Unrelated pre-controller callbacks keep their state on a local
+ROI change; source-basis changes invalidate them too. This notification is separate
+from the ONNX backend's acknowledgement of a successful recurrent-feedback reset.
+
+Audio callbacks snapshot input bindings but do not receive this video input-change
+notification guarantee. Stateful audio scripts must compare
+`dict(context.input_producers)` with their previous copied mapping and clear
+dependent state when it changes. Retain the copy, not the call-scoped mapping.
 
 ### Advanced custom Linux environments
 

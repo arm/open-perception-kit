@@ -122,7 +122,8 @@ class AudioMetadataPipelineTest(unittest.TestCase):
             process = run_file_pipeline([
                 "audiotestsrc", "num-buffers=2", "samplesperbuffer=256", "wave=sine", "!",
                 "audio/x-raw,format=F32LE,rate=16000,channels=1,layout=interleaved", "!",
-                "opkinfer", "name=audio", f"opchain-path={descriptor}", "!", "opkcomm", "method=file", f"file-name={output}", "!",
+                "bin.(", "name=mic", "opkinfer", "name=audio", "infer-id=audio-stage", f"opchain-path={descriptor}", ")", "!",
+                "opkcomm", "method=file", f"file-name={output}", "!",
                 "appsink", "wait-on-eos=true", "sync=false", "async=false",
             ], output, 2, env=environment, cwd=Path(__file__).resolve().parents[2])
             self.assertEqual(process.returncode, 0, process.stdout + process.stderr)
@@ -138,6 +139,8 @@ class AudioMetadataPipelineTest(unittest.TestCase):
                 self.assertEqual(source.originalSampleCount, 256)
                 self.assertEqual(source.presentationTsNs, index * 16000000)
                 self.assertIsNotNone(payloads[0].layer.producer)
+                self.assertEqual(payloads[0].layer.producer.instanceId, b"audio")
+                self.assertEqual(payloads[0].layer.inferElementId, b"audio-stage")
             self.assertEqual(len(trace.read_text().splitlines()), 1)
 
 

@@ -17,9 +17,10 @@
 
 # namespace: metadata
 
-import open_perception_kit.fb.open_perception_kit.metadata.ObjectMeta
+import open_perception_kit.fb.open_perception_kit.metadata.ImageSpace
 from typing import Optional
 import open_perception_kit.fb.open_perception_kit.metadata.PersonPresenceResult
+import open_perception_kit.fb.open_perception_kit.metadata.ObjectMeta
 import flatbuffers
 from flatbuffers.compat import import_numpy
 np = import_numpy()
@@ -75,9 +76,19 @@ class PersonPresence(object):
             return self._tab.Get(flatbuffers.number_types.Uint64Flags, o + self._tab.Pos)
         return None
 
+    # PersonPresence
+    def ObservedImage(self):
+        o = flatbuffers.number_types.UOffsetTFlags.py_type(self._tab.Offset(10))
+        if o != 0:
+            x = self._tab.Indirect(o + self._tab.Pos)
+            obj = open_perception_kit.fb.open_perception_kit.metadata.ImageSpace.ImageSpace()
+            obj.Init(self._tab.Bytes, x)
+            return obj
+        return None
+
 
 def PersonPresenceStart(builder):
-    builder.StartObject(3)
+    builder.StartObject(4)
 
 
 def Start(builder):
@@ -108,6 +119,14 @@ def AddSubjectId(builder, subjectId):
     PersonPresenceAddSubjectId(builder, subjectId)
 
 
+def PersonPresenceAddObservedImage(builder, observedImage):
+    builder.PrependUOffsetTRelativeSlot(3, flatbuffers.number_types.UOffsetTFlags.py_type(observedImage), 0)
+
+
+def AddObservedImage(builder, observedImage):
+    PersonPresenceAddObservedImage(builder, observedImage)
+
+
 def PersonPresenceEnd(builder):
     return builder.EndObject()
 
@@ -124,12 +143,15 @@ class PersonPresenceT(object):
         object=None,
         result=None,
         subjectId=None,
+        observedImage=None,
     ):
         # type: Optional[open_perception_kit.fb.open_perception_kit.metadata.ObjectMeta.ObjectMetaT]
         self.object = object
         # type: Optional[open_perception_kit.fb.open_perception_kit.metadata.PersonPresenceResult.PersonPresenceResultT]
         self.result = result
         self.subjectId = subjectId  # type: Optional[int]
+        # type: Optional[open_perception_kit.fb.open_perception_kit.metadata.ImageSpace.ImageSpaceT]
+        self.observedImage = observedImage
 
     @classmethod
     def InitFromBuf(cls, buf, pos):
@@ -159,6 +181,9 @@ class PersonPresenceT(object):
             self.result = open_perception_kit.fb.open_perception_kit.metadata.PersonPresenceResult.PersonPresenceResultT.InitFromObj(
                 personPresence.Result())
         self.subjectId = personPresence.SubjectId()
+        if personPresence.ObservedImage() is not None:
+            self.observedImage = open_perception_kit.fb.open_perception_kit.metadata.ImageSpace.ImageSpaceT.InitFromObj(
+                personPresence.ObservedImage())
 
     # PersonPresenceT
     def Pack(self, builder):
@@ -166,11 +191,15 @@ class PersonPresenceT(object):
             object = self.object.Pack(builder)
         if self.result is not None:
             result = self.result.Pack(builder)
+        if self.observedImage is not None:
+            observedImage = self.observedImage.Pack(builder)
         PersonPresenceStart(builder)
         if self.object is not None:
             PersonPresenceAddObject(builder, object)
         if self.result is not None:
             PersonPresenceAddResult(builder, result)
         PersonPresenceAddSubjectId(builder, self.subjectId)
+        if self.observedImage is not None:
+            PersonPresenceAddObservedImage(builder, observedImage)
         personPresence = PersonPresenceEnd(builder)
         return personPresence

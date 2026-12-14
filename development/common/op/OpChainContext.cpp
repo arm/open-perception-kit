@@ -33,19 +33,35 @@ OpChainContext::videoFrameId(const std::string &name,
     const auto found = videoFrameIds.find(frame);
     if (found != videoFrameIds.end())
         return found->second;
+    const auto id = appendVideoSource(*frameResults,
+                                      inferenceInfo.inferElementId,
+                                      producer,
+                                      frame->width(),
+                                      frame->height(),
+                                      frame->timestampNs());
+    videoFrameIds.emplace(frame, id);
+    return id;
+}
+
+uint64_t
+OpChainContext::appendVideoSource(open_perception_kit::FrameResults &results,
+                                  const std::string &inferId,
+                                  const open_perception_kit::metadata::ProducerInfoT &producer,
+                                  const uint32_t width,
+                                  const uint32_t height,
+                                  const uint64_t timestampNs) {
     open_perception_kit::metadata::FrameContextT payload;
-    const auto layerId = "rootLayer_" + inferenceInfo.inferElementId;
+    const auto layerId = "rootLayer_" + inferId;
     payload.layer =
         open_perception_kit::makeLayerInfo({.inferElementId = layerId, .producer = &producer});
     payload.video = std::make_unique<open_perception_kit::metadata::VideoFrameContextT>();
     payload.video->object = open_perception_kit::makeObjectMeta();
-    payload.video->original_width = frame->width();
-    payload.video->original_height = frame->height();
-    if (frame->timestampNs() != opk::mediaio::InvalidTimestampNs)
-        payload.video->presentation_ts_ns = frame->timestampNs();
+    payload.video->original_width = width;
+    payload.video->original_height = height;
+    if (timestampNs != opk::mediaio::InvalidTimestampNs)
+        payload.video->presentation_ts_ns = timestampNs;
     const auto id = payload.video->object->id;
-    frameResults->add(std::move(payload));
-    videoFrameIds.emplace(frame, id);
+    results.add(std::move(payload));
     return id;
 }
 

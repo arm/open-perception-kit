@@ -125,6 +125,8 @@ void printTypedPayloadText(const open_perception_kit::container::envelope &frame
     printPayloadBranch<open_perception_kit::metadata::FrameIdentityT>(frameResults,
                                                                       printedPayloads);
     printPayloadBranch<open_perception_kit::metadata::FrameContextT>(frameResults, printedPayloads);
+    printPayloadBranch<open_perception_kit::metadata::InferenceRegionT>(frameResults,
+                                                                        printedPayloads);
     printPayloadBranch<open_perception_kit::metadata::AudioWindowsT>(frameResults, printedPayloads);
     printPayloadBranch<open_perception_kit::metadata::VoiceActivityDetectionsT>(frameResults,
                                                                                 printedPayloads);

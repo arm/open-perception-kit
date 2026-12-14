@@ -23,6 +23,18 @@
 
 using namespace gst;
 
+bool Tools::padIsFlushing(GstPad *const pad) {
+    GST_OBJECT_LOCK(pad);
+    const bool flushing = GST_PAD_IS_FLUSHING(pad);
+    GST_OBJECT_UNLOCK(pad);
+    return flushing;
+}
+
+bool Tools::videoInfoIsEqual(const GstVideoInfo &first, const GstVideoInfo &second) {
+    return gst_video_info_is_equal(&first, &second) &&
+           GST_VIDEO_INFO_FIELD_ORDER(&first) == GST_VIDEO_INFO_FIELD_ORDER(&second);
+}
+
 GstElement *Tools::topPipeline(GstElement *const element) {
     if (!element) {
         return nullptr;

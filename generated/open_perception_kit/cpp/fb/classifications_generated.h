@@ -175,6 +175,7 @@ struct ClassificationT : public ::flatbuffers::NativeTable {
     open_perception_kit::metadata::ClassificationKind kind =
         open_perception_kit::metadata::ClassificationKind::Unspecified;
     ::flatbuffers::Optional<uint64_t> subject_id = ::flatbuffers::nullopt;
+    std::unique_ptr<open_perception_kit::metadata::ImageSpaceT> observed_image{};
     ClassificationT() = default;
     ClassificationT(const ClassificationT &o);
     ClassificationT(ClassificationT &&) FLATBUFFERS_NOEXCEPT = default;
@@ -189,7 +190,8 @@ struct Classification FLATBUFFERS_FINAL_CLASS : private ::flatbuffers::Table {
         VT_CANDIDATES = 6,
         VT_LABEL_SET = 8,
         VT_KIND = 10,
-        VT_SUBJECT_ID = 12
+        VT_SUBJECT_ID = 12,
+        VT_OBSERVED_IMAGE = 14
     };
     const open_perception_kit::metadata::ObjectMeta *object() const {
         return GetPointer<const open_perception_kit::metadata::ObjectMeta *>(VT_OBJECT);
@@ -211,13 +213,18 @@ struct Classification FLATBUFFERS_FINAL_CLASS : private ::flatbuffers::Table {
     ::flatbuffers::Optional<uint64_t> subject_id() const {
         return GetOptional<uint64_t, uint64_t>(VT_SUBJECT_ID);
     }
+    const open_perception_kit::metadata::ImageSpace *observed_image() const {
+        return GetPointer<const open_perception_kit::metadata::ImageSpace *>(VT_OBSERVED_IMAGE);
+    }
     bool Verify(::flatbuffers::Verifier &verifier) const {
         return VerifyTableStart(verifier) && VerifyOffset(verifier, VT_OBJECT) &&
                verifier.VerifyTable(object()) && VerifyOffset(verifier, VT_CANDIDATES) &&
                verifier.VerifyVector(candidates()) && verifier.VerifyVectorOfTables(candidates()) &&
                VerifyOffset(verifier, VT_LABEL_SET) && verifier.VerifyString(label_set()) &&
                VerifyField<uint8_t>(verifier, VT_KIND, 1) &&
-               VerifyField<uint64_t>(verifier, VT_SUBJECT_ID, 8) && verifier.EndTable();
+               VerifyField<uint64_t>(verifier, VT_SUBJECT_ID, 8) &&
+               VerifyOffset(verifier, VT_OBSERVED_IMAGE) &&
+               verifier.VerifyTable(observed_image()) && verifier.EndTable();
     }
     ClassificationT *UnPack(const ::flatbuffers::resolver_function_t *_resolver = nullptr) const;
     void UnPackTo(ClassificationT *_o,
@@ -248,6 +255,10 @@ struct ClassificationBuilder {
     void add_subject_id(uint64_t subject_id) {
         fbb_.AddElement<uint64_t>(Classification::VT_SUBJECT_ID, subject_id);
     }
+    void add_observed_image(
+        ::flatbuffers::Offset<open_perception_kit::metadata::ImageSpace> observed_image) {
+        fbb_.AddOffset(Classification::VT_OBSERVED_IMAGE, observed_image);
+    }
     explicit ClassificationBuilder(::flatbuffers::FlatBufferBuilder &_fbb) : fbb_(_fbb) {
         start_ = fbb_.StartTable();
     }
@@ -267,11 +278,13 @@ inline ::flatbuffers::Offset<Classification> CreateClassification(
     ::flatbuffers::Offset<::flatbuffers::String> label_set = 0,
     open_perception_kit::metadata::ClassificationKind kind =
         open_perception_kit::metadata::ClassificationKind::Unspecified,
-    ::flatbuffers::Optional<uint64_t> subject_id = ::flatbuffers::nullopt) {
+    ::flatbuffers::Optional<uint64_t> subject_id = ::flatbuffers::nullopt,
+    ::flatbuffers::Offset<open_perception_kit::metadata::ImageSpace> observed_image = 0) {
     ClassificationBuilder builder_(_fbb);
     if (subject_id) {
         builder_.add_subject_id(*subject_id);
     }
+    builder_.add_observed_image(observed_image);
     builder_.add_label_set(label_set);
     builder_.add_candidates(candidates);
     builder_.add_object(object);
@@ -287,7 +300,8 @@ inline ::flatbuffers::Offset<Classification> CreateClassificationDirect(
     const char *label_set = nullptr,
     open_perception_kit::metadata::ClassificationKind kind =
         open_perception_kit::metadata::ClassificationKind::Unspecified,
-    ::flatbuffers::Optional<uint64_t> subject_id = ::flatbuffers::nullopt) {
+    ::flatbuffers::Optional<uint64_t> subject_id = ::flatbuffers::nullopt,
+    ::flatbuffers::Offset<open_perception_kit::metadata::ImageSpace> observed_image = 0) {
     auto candidates__ =
         candidates
             ? _fbb.CreateVector<
@@ -296,7 +310,7 @@ inline ::flatbuffers::Offset<Classification> CreateClassificationDirect(
             : 0;
     auto label_set__ = label_set ? _fbb.CreateString(label_set) : 0;
     return open_perception_kit::metadata::CreateClassification(
-        _fbb, object, candidates__, label_set__, kind, subject_id);
+        _fbb, object, candidates__, label_set__, kind, subject_id, observed_image);
 }
 
 ::flatbuffers::Offset<Classification>
@@ -477,7 +491,10 @@ ClassificationCandidate::Pack(::flatbuffers::FlatBufferBuilder &_fbb,
 
 inline ClassificationT::ClassificationT(const ClassificationT &o)
     : object((o.object) ? new open_perception_kit::metadata::ObjectMetaT(*o.object) : nullptr),
-      label_set(o.label_set), kind(o.kind), subject_id(o.subject_id) {
+      label_set(o.label_set), kind(o.kind), subject_id(o.subject_id),
+      observed_image((o.observed_image)
+                         ? new open_perception_kit::metadata::ImageSpaceT(*o.observed_image)
+                         : nullptr) {
     candidates.reserve(o.candidates.size());
     for (const auto &candidates_ : o.candidates) {
         candidates.emplace_back(
@@ -493,6 +510,7 @@ inline ClassificationT &ClassificationT::operator=(ClassificationT o) FLATBUFFER
     std::swap(label_set, o.label_set);
     std::swap(kind, o.kind);
     std::swap(subject_id, o.subject_id);
+    std::swap(observed_image, o.observed_image);
     return *this;
 }
 
@@ -550,6 +568,19 @@ inline void Classification::UnPackTo(ClassificationT *_o,
         auto _e = subject_id();
         _o->subject_id = _e;
     }
+    {
+        auto _e = observed_image();
+        if (_e) {
+            if (_o->observed_image) {
+                _e->UnPackTo(_o->observed_image.get(), _resolver);
+            } else {
+                _o->observed_image = std::unique_ptr<open_perception_kit::metadata::ImageSpaceT>(
+                    _e->UnPack(_resolver));
+            }
+        } else if (_o->observed_image) {
+            _o->observed_image.reset();
+        }
+    }
 }
 
 inline ::flatbuffers::Offset<Classification>
@@ -586,8 +617,10 @@ Classification::Pack(::flatbuffers::FlatBufferBuilder &_fbb,
     auto _label_set = _o->label_set.empty() ? 0 : _fbb.CreateString(_o->label_set);
     auto _kind = _o->kind;
     auto _subject_id = _o->subject_id;
+    auto _observed_image =
+        _o->observed_image ? CreateImageSpace(_fbb, _o->observed_image.get(), _rehasher) : 0;
     return open_perception_kit::metadata::CreateClassification(
-        _fbb, _object, _candidates, _label_set, _kind, _subject_id);
+        _fbb, _object, _candidates, _label_set, _kind, _subject_id, _observed_image);
 }
 
 inline ClassificationsT::ClassificationsT(const ClassificationsT &o)

@@ -58,6 +58,9 @@ opk::Result<void> PersonClassificationParser::parse(const opk::TensorParser::Inp
     result->object = open_perception_kit::makeObjectMeta(0U, input.inferenceInfo.parentId);
     if (input.inferenceInfo.parentId != 0U)
         result->subject_id = input.inferenceInfo.parentId;
+    auto observed = open_perception_kit::makeImageSpace(input.inferenceInfo.image);
+    if (open_perception_kit::validImageSpace(observed.get()))
+        result->observed_image = std::move(observed);
     if (std::isfinite(rawYes) && std::isfinite(rawNo)) {
         result->result = std::make_unique<open_perception_kit::metadata::PersonPresenceResultT>();
         result->result->person_present = rawYes > rawNo;

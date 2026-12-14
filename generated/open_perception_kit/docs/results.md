@@ -116,6 +116,28 @@ input being consumed. Skip object IDs in the union of matching
 `policy_revision` identifies the filter installation within the producer process.
 The same revision can identify different filters in recordings from different runs.
 
+## Inference region snapshots
+<!-- SDK payloads: InferenceRegion -->
+
+`InferenceRegion` records a video inference element's effective configuration at
+the buffer boundary, **not evidence that inference executed**. Each video
+`opkinfer` publishes one snapshot per forwarded valid buffer, including inactive,
+skipped, empty-result and full-frame buffers. Audio and direct-runtime callers do
+not publish this record; absence means unknown, not full-frame selection.
+
+`layer.producer` identifies the actual element with component `gstreamer/opkinfer`.
+`space` contains the actual integer source-pixel selection: finite, positive,
+bounded extents and integral origins. Its nonzero `frame_id` must resolve to exactly
+one same-packet `FrameContext.video` observation with matching full dimensions.
+Retain that observation when forwarding the snapshot.
+
+`explicitly_configured=false` means default/reset full-frame selection; `true`
+means explicit selection, including explicit full-frame. An absent value is
+unknown and invalid for a produced snapshot, not false. Per-subject cascade crops
+remain in the individual result spaces and may be smaller than this selection.
+Compare configuration, producer and effective geometry in corresponding source
+bases, not nondeterministic packet-local frame IDs.
+
 ## Classifications and decisions
 <!-- SDK payloads: Classifications CameraContacts PersonPresences GazeMeasurements -->
 
@@ -134,6 +156,22 @@ not silently become subjectless when resolution fails.
 Contact and gaze subjects identify box or track observations. Classifications
 also support video-frame and audio-window observations; presence supports
 video-frame observations. Follow the subject's own validity rules.
+
+`Classification.observed_image` and `PersonPresence.observed_image` record the
+actual source image region assessed, including a cascade's clipped crop. They are
+independent of `subject_id`, derivation, producer names, inference aliases and
+configured `InferenceRegion` snapshots. A negative person decision applies only
+to this observed area, never to the surrounding scene. Absence means unknown or
+not applicable, not the whole frame or subject box; audio leaves it absent.
+
+Validate it as an `ImageSpace`. Coverage is self-contained even when its source
+frame observation is no longer retained. If a matching frame observation is
+present, require a unique match and identical source dimensions. Declared subjects
+still require their normal unique, valid resolution; their frame IDs may differ
+from the observed receiving frame's ID. Preserve original coverage when forwarding
+cached results. Do not substitute the current crop or infer coverage from an
+element's configured ROI. Render unknown coverage as unknown or omit spatial
+verdicts rather than asserting a whole-scene result.
 
 Gaze uses unmirrored image axes: x right, y down. Its image-plane projection is
 `dx = -sin(yaw) * cos(pitch)`, `dy = -sin(pitch)`, with degree angles converted to

@@ -44,16 +44,23 @@ test('classification labels retain producer headings and separate left/right col
 test('person presence uses the classification feature without implying face contact', () => {
     const layer = {payloadType: 'PersonPresences', contentType: 'personClassification',
         detections: [{type: 'PersonClassification', data: {result: {personPresent: true, yesScore: 2, noScore: -1}}}]};
-    assert.equal(render({layers: [layer]}, [select('classifications', layer)]).calls[0].text, 'PERSON');
+    const draw = () => {
+        layer.detections[0].data.observedImage = {x: 0, y: 0, width: 640, height: 480,
+            frameWidth: 640, frameHeight: 480, spatialValid: true};
+        layer.detections[0].data.subject = {type: 'Rect', valid: true,
+            data: {x: 0, y: 0, width: 640, height: 480, frameWidth: 640, frameHeight: 480}};
+        return render({layers: [layer]}, [select('classifications', layer)]).calls;
+    };
+    assert.equal(draw()[0].text, 'PERSON');
     layer.detections[0].data = {result: {personPresent: false, yesScore: .1, noScore: .9}};
-    assert.equal(render({layers: [layer]}, [select('classifications', layer)]).calls[0].text, 'NON-PERSON');
+    assert.equal(draw()[0].text, 'NON-PERSON');
     for (const data of [{result: null}, {result: {personPresent: true, yesScore: .8, noScore: NaN}},
         {result: {personPresent: false, yesScore: .8, noScore: null}}]) {
         layer.detections[0].data = data;
-        assert.equal(render({layers: [layer]}, [select('classifications', layer)]).calls.length, 0);
+        assert.equal(draw().length, 0);
     }
     layer.detections[0].data = {result: {personPresent: false, yesScore: 0, noScore: 1}};
-    assert.equal(render({layers: [layer]}, [select('classifications', layer)]).calls[0].text, 'NON-PERSON');
+    assert.equal(draw()[0].text, 'NON-PERSON');
 });
 
 test('kind is explicit and invalid confidence is never rendered as zero', () => {

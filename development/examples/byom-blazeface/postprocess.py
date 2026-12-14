@@ -220,7 +220,11 @@ def _weighted_nms(
     return detections
 
 
-def _decode_faces(boxes: numpy.ndarray, scores: numpy.ndarray) -> list[dict[str, float]]:
+def _decode_faces(boxes: numpy.ndarray, scores: numpy.ndarray, image) -> list[dict[str, float]]:
+    left = image["letterbox_left"] / INPUT_SIZE
+    top = image["letterbox_top"] / INPUT_SIZE
+    right = 1.0 - image["letterbox_right"] / INPUT_SIZE
+    bottom = 1.0 - image["letterbox_bottom"] / INPUT_SIZE
     logits = numpy.clip(scores[0, :, 0], -100.0, 100.0)
     probabilities = numpy.empty_like(logits, dtype=numpy.float32)
     nonnegative = logits >= 0.0
@@ -239,8 +243,15 @@ def _decode_faces(boxes: numpy.ndarray, scores: numpy.ndarray) -> list[dict[str,
             (center_x - width * 0.5, center_y - height * 0.5, width, height),
             dtype=numpy.float64,
         )
-        if numpy.isfinite(box).all() and box[2] > 0.0 and box[3] > 0.0:
-            candidates.append((box, float(probabilities[index])))
+        # Padding-only candidates must not consume NMS clusters or the face budget.
+        if (numpy.isfinite(box).all() and box[2] > 0.0 and box[3] > 0.0
+                and box[0] < right and box[0] + box[2] > left
+                and box[1] < bottom and box[1] + box[3] > top):
+            x, y = max(box[0], left), max(box[1], top)
+            box = numpy.asarray((x, y, min(box[0] + box[2], right) - x,
+                                 min(box[1] + box[3], bottom) - y))
+            if box[2] > 0 and box[3] > 0:
+                candidates.append((box, float(probabilities[index])))
 
     faces = []
     for box, confidence in _weighted_nms(candidates):
@@ -266,6 +277,45 @@ def _decode_faces(boxes: numpy.ndarray, scores: numpy.ndarray) -> list[dict[str,
     return faces[:MAX_FACES]
 
 
+def _validate_image(image) -> tuple[int, int]:
+    fields = ("width", "height", "crop_x", "crop_y", "frame_width", "frame_height",
+              "model_width", "model_height", "letterbox_left", "letterbox_right",
+              "letterbox_top", "letterbox_bottom")
+    if image is None or any(type(image.get(key)) is not int or image[key] < 0 for key in fields):
+        raise RuntimeError("BlazeFace requires valid preprocessing image geometry")
+    width, height = image["width"], image["height"]
+    frame_width, frame_height = image["frame_width"], image["frame_height"]
+    inner_width = image["model_width"] - image["letterbox_left"] - image["letterbox_right"]
+    inner_height = image["model_height"] - image["letterbox_top"] - image["letterbox_bottom"]
+    if (min(width, height, frame_width, frame_height, inner_width, inner_height) <= 0
+            or image["model_width"] != INPUT_SIZE or image["model_height"] != INPUT_SIZE
+            or image["crop_x"] + width > frame_width or image["crop_y"] + height > frame_height):
+        raise RuntimeError("BlazeFace requires valid preprocessing image geometry")
+    return inner_width, inner_height
+
+
+def _source_faces(faces: list[dict[str, float]], image, inner_size: tuple[int, int]) -> list[dict[str, float]]:
+    # faces.v1 uses full-source fractions, not model or crop coordinates.
+    inner_width, inner_height = inner_size
+    width, height = image["width"], image["height"]
+    frame_width, frame_height = image["frame_width"], image["frame_height"]
+    projected = []
+    for face in faces:
+        left = min(max((face["x"] * INPUT_SIZE - image["letterbox_left"]) / inner_width, 0.0), 1.0)
+        top = min(max((face["y"] * INPUT_SIZE - image["letterbox_top"]) / inner_height, 0.0), 1.0)
+        right = min(max(((face["x"] + face["width"]) * INPUT_SIZE - image["letterbox_left"]) / inner_width, 0.0), 1.0)
+        bottom = min(max(((face["y"] + face["height"]) * INPUT_SIZE - image["letterbox_top"]) / inner_height, 0.0), 1.0)
+        if right > left and bottom > top:
+            projected.append({
+                "x": (image["crop_x"] + left * width) / frame_width,
+                "y": (image["crop_y"] + top * height) / frame_height,
+                "width": (right - left) * width / frame_width,
+                "height": (bottom - top) * height / frame_height,
+                "confidence": face["confidence"],
+            })
+    return projected
+
+
 # This is the only callback OPK invokes. It owns no state between frames.
 @python_script
 def process(
@@ -273,10 +323,10 @@ def process(
     tensors: tuple[Tensor, ...],
     context: Context,
 ) -> None:
-    del context
     boxes, scores = _validated_outputs(tensors)
+    inner_size = _validate_image(context.image)
     json_bytes = json.dumps(
-        {"faces": _decode_faces(boxes, scores)},
+        {"faces": _source_faces(_decode_faces(boxes, scores, context.image), context.image, inner_size)},
         ensure_ascii=False,
         separators=(",", ":"),
     ).encode("utf-8")

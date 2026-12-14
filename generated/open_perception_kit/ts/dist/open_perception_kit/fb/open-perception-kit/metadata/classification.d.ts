@@ -19,6 +19,7 @@
 import * as flatbuffers from 'flatbuffers';
 import { ClassificationCandidate, ClassificationCandidateT } from '../../open-perception-kit/metadata/classification-candidate.js';
 import { ClassificationKind } from '../../open-perception-kit/metadata/classification-kind.js';
+import { ImageSpace, ImageSpaceT } from '../../open-perception-kit/metadata/image-space.js';
 import { ObjectMeta, ObjectMetaT } from '../../open-perception-kit/metadata/object-meta.js';
 export declare class Classification implements flatbuffers.IUnpackableObject<ClassificationT> {
     bb: flatbuffers.ByteBuffer | null;
@@ -33,6 +34,7 @@ export declare class Classification implements flatbuffers.IUnpackableObject<Cla
     labelSet(optionalEncoding: flatbuffers.Encoding): string | Uint8Array | null;
     kind(): ClassificationKind;
     subjectId(): bigint | null;
+    observedImage(obj?: ImageSpace): ImageSpace | null;
     static startClassification(builder: flatbuffers.Builder): void;
     static addObject(builder: flatbuffers.Builder, objectOffset: flatbuffers.Offset): void;
     static addCandidates(builder: flatbuffers.Builder, candidatesOffset: flatbuffers.Offset): void;
@@ -41,8 +43,9 @@ export declare class Classification implements flatbuffers.IUnpackableObject<Cla
     static addLabelSet(builder: flatbuffers.Builder, labelSetOffset: flatbuffers.Offset): void;
     static addKind(builder: flatbuffers.Builder, kind: ClassificationKind): void;
     static addSubjectId(builder: flatbuffers.Builder, subjectId: bigint): void;
+    static addObservedImage(builder: flatbuffers.Builder, observedImageOffset: flatbuffers.Offset): void;
     static endClassification(builder: flatbuffers.Builder): flatbuffers.Offset;
-    static createClassification(builder: flatbuffers.Builder, objectOffset: flatbuffers.Offset, candidatesOffset: flatbuffers.Offset, labelSetOffset: flatbuffers.Offset, kind: ClassificationKind, subjectId: bigint | null): flatbuffers.Offset;
+    static createClassification(builder: flatbuffers.Builder, objectOffset: flatbuffers.Offset, candidatesOffset: flatbuffers.Offset, labelSetOffset: flatbuffers.Offset, kind: ClassificationKind, subjectId: bigint | null, observedImageOffset?: flatbuffers.Offset): flatbuffers.Offset;
     unpack(): ClassificationT;
     unpackTo(_o: ClassificationT): void;
 }
@@ -52,6 +55,7 @@ export declare class ClassificationT implements flatbuffers.IGeneratedObject {
     labelSet: string | Uint8Array | null;
     kind: ClassificationKind;
     subjectId: bigint | null;
-    constructor(object?: ObjectMetaT | null, candidates?: (ClassificationCandidateT)[], labelSet?: string | Uint8Array | null, kind?: ClassificationKind, subjectId?: bigint | null);
+    observedImage: ImageSpaceT | null;
+    constructor(object?: ObjectMetaT | null, candidates?: (ClassificationCandidateT)[], labelSet?: string | Uint8Array | null, kind?: ClassificationKind, subjectId?: bigint | null, observedImage?: ImageSpaceT | null);
     pack(builder: flatbuffers.Builder): flatbuffers.Offset;
 }

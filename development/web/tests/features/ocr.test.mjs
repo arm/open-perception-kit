@@ -38,9 +38,31 @@ function fixture() {
             {type: 'Classification', data: {uuid: '301', parentUuid: 'unrelated', subjectUuid: '201', kind: ClassificationKind.RecognizedText, candidates: [{text: '東京 AB', confidence: 0.9}]}},
             {type: 'Classification', data: {uuid: '302', parentUuid: 'unrelated', subjectUuid: '9007199254740993', kind: ClassificationKind.RecognizedText, candidates: [{text: 'PLATE 1234', confidence: 0.95}]}},
         ]};
+    for (const item of reader.detections) {
+        const box = detector.detections.find(box => box.data.uuid === item.data.subjectUuid).data;
+        item.data.observedImage = {x: box.x, y: box.y, width: box.width, height: box.height,
+            frameId: '42', frameWidth: 640, frameHeight: 480, spatialValid: true};
+    }
     return {detector, reader, frame: {layers: [video, detector, reader]}};
 }
 function resolved(frame, source) { return resolveOverlay(indexFrame(frame), createOverlay('ocr', outputSource(source))); }
+
+test('OCR recognition renders only observed coverage, never the larger subject or guessed coverage', () => {
+    const {reader, detector, frame} = fixture();
+    reader.detections = [reader.detections[0]];
+    Object.assign(detector.detections[1].data, {x: 100, y: 100, width: 400, height: 50});
+    Object.assign(reader.detections[0].data.observedImage, {x: 150, y: 100, width: 100, height: 50});
+    assert.deepEqual(resolved(frame, reader).regions[0].box, {x: 150, y: 100, width: 100, height: 50});
+    const calls = render(frame, [select('ocr', reader)], 640, 480, 640, 480).calls;
+    assert.ok(calls.some(call => call.rect?.join() === '150,100,100,50'));
+    assert.ok(!calls.some(call => call.rect?.join() === '100,100,400,50'));
+    detector.detections[1].data.spatialValid = false;
+    assert.deepEqual(resolved(frame, reader).regions, []);
+    detector.detections[1].data.spatialValid = true;
+    delete reader.detections[0].data.observedImage;
+    assert.deepEqual(resolved(frame, reader).regions, []);
+    assert.equal(resolved(frame, reader).state, 'partial');
+});
 
 test('OCR requires an explicit compatible source, without content-type or model-name inference', () => {
     const {detector, reader, frame} = fixture();
