@@ -21,6 +21,7 @@ stdops = shared_module(
     'GenericImagePreprocessOp.cpp',
     'GenericAudioPreprocessOp.cpp',
     'NemotronAudioPreprocessOp.cpp',
+    'AudioFrameTrimOp.cpp',
     'PaddleOcrPreprocessOp.cpp',
     'InferenceControllerOp.cpp',
     'TurnDetectorOp.cpp',

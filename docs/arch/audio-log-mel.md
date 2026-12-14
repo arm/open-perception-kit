@@ -530,8 +530,8 @@ audio preprocessor in that chain is unsupported. Later inference stages may
 consume tensors rather than another scheduled PCM source.
 
 After preparation, `context.audioFrontendFrameCount` gives the valid frontend
-output length. Downstream processing must keep only that many log-mel frames;
-this Op does not trim or copy inference outputs. Audio sample positions and
+output length. Place `AudioFrameTrim` after frontend inference to keep only that
+many log-mel frames; preprocessing itself does not change inference outputs. Audio sample positions and
 timestamps describe the emitted interval, which can precede the latest input
 chunk. The first emitted window after reset carries the discontinuity flag even
 if earlier input deliveries produced no output. Timestamps can be recovered
@@ -541,13 +541,34 @@ emitted interval. The `pipelineAudioData` view continues to describe incoming
 samples, or is empty during draining; downstream code must not treat it as the
 emitted window's raw PCM.
 
+### Frontend frame trimming
+
+The model-local `config/models/nemotron-3-diarization/opchain-frontend.json`
+connects `NemotronAudioPreprocess`, ONNX inference, and `AudioFrameTrim`.
+For a full 16000-sample chunk, inference receives `[1, 16512]` PCM and produces
+`[1, 101, 128]` LogMel features. Trimming exposes the first 100 frames as
+`[1, 100, 128]`. A partial final chunk exposes only its valid frame count.
+
+`opk-std-ops/AudioFrameTrim` accepts `outputTensorIndex` (default 0). The selected
+output must be Float32 with layout `[1, frames, features]`, and
+`context.audioFrontendFrameCount` must be positive and no larger than the
+available frame count. Missing metadata or an incompatible tensor is an error.
+Other output tensors are unchanged.
+
+Trimming replaces only the selected `TensorView`, reducing its frame dimension,
+element count, and byte count. It allocates no tensor storage and copies no data.
+The inference backend still owns the original buffer; downstream consumers must
+use the view before the next inference overwrites that storage. The model's
+output descriptor remains `[1, 101, 128]` so the next inference still has room
+for the complete output. No diarization inference is included in this chain yet.
+
 Tests exercise binding, tensor selection and storage ownership, buffering,
 multiple-window draining, short tails, delayed timestamps, reset behavior and
 real GStreamer scheduling:
 
 ```bash
 meson test -C development/build-active \
-  nemotron_audio_preprocess_tests nemotron_audio_step_tests \
+  audio_frame_trim_tests nemotron_audio_preprocess_tests nemotron_audio_step_tests \
   audio_window_pipeline_tests audio_metadata_pipeline_tests \
   config_validator_tests --print-errorlogs
 ```

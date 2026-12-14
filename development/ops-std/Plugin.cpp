@@ -20,6 +20,7 @@
 #include <cstring>
 
 #include "GenericAudioPreprocessOp.h"
+#include "AudioFrameTrimOp.h"
 #include "NemotronAudioPreprocessOp.h"
 #include "GenericImagePreprocessOp.h"
 #include "GenericPostprocessOp.h"
@@ -28,6 +29,8 @@
 #include "TurnDetectorOp.h"
 
 opk::op::Op *createOp(const std::string &opName) {
+    if (opName == "AudioFrameTrim")
+        return new opk::stdop::AudioFrameTrimOp();
     if (opName == "GenericPostprocess")
         return new opk::stdop::GenericPostprocessOp();
     if (opName == "NemotronAudioPreprocess")

@@ -1024,6 +1024,15 @@ cpu_pcm_padding_tests = executable(
 )
 test('cpu_pcm_padding_tests', cpu_pcm_padding_tests)
 
+audio_frame_trim_tests = executable(
+  'audio_frame_trim_tests',
+  ['audio_frame_trim_test.cpp', '../ops-std/AudioFrameTrimOp.cpp'],
+  include_directories: [common_include, include_directories('../ops-std')],
+  dependencies: [gtest_main_dep, gtest_dep, opk_deps],
+  link_with: [common],
+)
+test('audio_frame_trim_tests', audio_frame_trim_tests)
+
 nemotron_audio_preprocess_tests = executable(
   'nemotron_audio_preprocess_tests',
   [

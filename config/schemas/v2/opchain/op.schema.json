@@ -27,6 +27,9 @@
   },
   "allOf": [
     {
+      "$ref": "urn:arm:opk:schema:audio-frame-trim-op:v2"
+    },
+    {
       "$ref": "urn:arm:opk:schema:nemotron-audio-preprocess-op:v2"
     },
     {

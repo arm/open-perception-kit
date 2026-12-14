@@ -1,10 +1,10 @@
 {
-  "version": "2.0.0",
+  "version": "2.0.1",
   "name": "NemotronDiarizationFrontend",
   "displayName": "Nemotron diarization frontend",
   "task": "Audio feature extraction",
   "runtime": "ONNX",
-  "description": "Extracts untrimmed LogMel features from mono 16 kHz PCM using Nemotron streaming preprocessing and frontend inference.",
+  "description": "Extracts valid LogMel frames from mono 16 kHz PCM using Nemotron streaming preprocessing and frontend inference.",
   "ops": [
     {
       "id": "opk-std-ops/NemotronAudioPreprocess",
@@ -16,6 +16,12 @@
       "id": "opk-onnx-ops/Inference",
       "attributes": {
         "modelDescriptor": "model-frontend.json"
+      }
+    },
+    {
+      "id": "opk-std-ops/AudioFrameTrim",
+      "attributes": {
+        "outputTensorIndex": 0
       }
     }
   ]

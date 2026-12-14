@@ -497,6 +497,25 @@ TEST(ConfigValidator, NemotronAudioPreprocessAttributes) {
     EXPECT_FALSE(opk::config::validateOpChainJson(document.dump()));
 }
 
+TEST(ConfigValidator, AudioFrameTrimAttributes) {
+    nlohmann::json document{
+        {"version", "2.4.0"}, {"name", "trim"}, {"description", "Trim frontend frames"},
+        {"ops", {{{"id", "opk-std-ops/AudioFrameTrim"}}}}};
+    EXPECT_TRUE(opk::config::validateOpChainJson(document.dump()));
+    auto &attrs = document["ops"][0]["attributes"];
+    for (const int index : {0, 15}) {
+        attrs = {{"outputTensorIndex", index}};
+        EXPECT_TRUE(opk::config::validateOpChainJson(document.dump()));
+    }
+    for (const auto &invalid : {nlohmann::json(-1), nlohmann::json(16), nlohmann::json("0"),
+                               nlohmann::json(true), nlohmann::json(0.5)}) {
+        attrs = {{"outputTensorIndex", invalid}};
+        EXPECT_FALSE(opk::config::validateOpChainJson(document.dump()));
+    }
+    attrs = {{"frameCount", 100}};
+    EXPECT_FALSE(opk::config::validateOpChainJson(document.dump()));
+}
+
 TEST(ConfigValidator, PcmPreEmphasisContract) {
     nlohmann::json document{
         {"version", "2.4.0"},

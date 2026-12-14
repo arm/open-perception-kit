@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:arm:opk:schema:audio-frame-trim-op:v2",
+  "title": "AudioFrameTrim Op v2",
+  "if": {
+    "properties": {
+      "id": {
+        "const": "opk-std-ops/AudioFrameTrim"
+      }
+    },
+    "required": [
+      "id"
+    ]
+  },
+  "then": {
+    "properties": {
+      "attributes": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "outputTensorIndex": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 15,
+            "default": 0
+          }
+        }
+      }
+    }
+  }
+}
