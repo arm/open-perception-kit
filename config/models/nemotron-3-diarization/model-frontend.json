@@ -1,0 +1,21 @@
+{
+  "version": "2.0.0",
+  "name": "nemotron-3-diarization-frontend",
+  "legal": "https://huggingface.co/DimQ1/nemotron-3-diarization-onnx",
+  "modelFile": "diar_frontend.onnx",
+  "dynamicOutput": false,
+  "inputTensors": [
+    {
+      "shape": [1, 16512],
+      "dataKind": "AudioPcm",
+      "valueType": "Float32"
+    }
+  ],
+  "outputTensors": [
+    {
+      "shape": [1, 101, 128],
+      "dataKind": "RawTensorData",
+      "valueType": "Float32"
+    }
+  ]
+}

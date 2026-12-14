@@ -1,0 +1,22 @@
+{
+  "version": "2.0.0",
+  "name": "NemotronDiarizationFrontend",
+  "displayName": "Nemotron diarization frontend",
+  "task": "Audio feature extraction",
+  "runtime": "ONNX",
+  "description": "Extracts untrimmed LogMel features from mono 16 kHz PCM using Nemotron streaming preprocessing and frontend inference.",
+  "ops": [
+    {
+      "id": "opk-std-ops/NemotronAudioPreprocess",
+      "attributes": {
+        "inputAudioTensorIndex": 0
+      }
+    },
+    {
+      "id": "opk-onnx-ops/Inference",
+      "attributes": {
+        "modelDescriptor": "model-frontend.json"
+      }
+    }
+  ]
+}
