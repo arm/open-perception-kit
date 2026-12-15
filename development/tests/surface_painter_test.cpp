@@ -1121,7 +1121,7 @@ TEST(DebugOverlayRendererTest, PersonPresenceUsesExplicitCoverageNotRegionProven
 TEST(DebugOverlayRendererTest, CascadePersonPresenceKeepsActualObservedImageIndependentOfSubject) {
     using namespace open_perception_kit::metadata;
     const auto base = makePersonClassificationFrameResults(.1f, .9f);
-    for (int variant = 0; variant < 14; ++variant) {
+    for (int variant = 0; variant < 17; ++variant) {
         SCOPED_TRACE(variant);
         ScopedPersonPresencesT presences;
         FrameContextT frame;
@@ -1172,6 +1172,18 @@ TEST(DebugOverlayRendererTest, CascadePersonPresenceKeepsActualObservedImageInde
         if (variant == 11)
             region.layer->producer->component = "wrong";
         open_perception_kit::FrameResults results;
+        if (variant == 14 || variant == 15) {
+            FrameContextT audio;
+            audio.audio = std::make_unique<AudioFrameContextT>();
+            audio.audio->object =
+                open_perception_kit::makeObjectMeta(variant == 14 ? frame.video->object->id : 88);
+            results.add(std::move(audio));
+        }
+        if (variant == 16) {
+            auto collision = std::make_unique<BoxDetectionT>(*boxes.detections[0]);
+            collision->object->id = frame.video->object->id;
+            boxes.detections.push_back(std::move(collision));
+        }
         if (variant != 10)
             results.add(frame);
         if (variant == 7)
@@ -1210,7 +1222,8 @@ TEST(DebugOverlayRendererTest, CascadePersonPresenceKeepsActualObservedImageInde
         request.options.boxProducers.emplace();
         waitForPersonClassificationBlinkOn();
         ASSERT_EQ(opk::osd::drawDebugOverlay(request), opk::osd::DebugOverlayStatus::Drawn);
-        const bool valid = variant <= 2 || variant == 4 || variant == 5 || variant >= 9;
+        const bool valid =
+            variant <= 2 || variant == 4 || variant == 5 || (variant >= 9 && variant != 15);
         EXPECT_EQ(activeAreaChanged(surface), valid);
         if (valid) {
             const int right = variant == 2 || variant == 13 ? 500 : 200;

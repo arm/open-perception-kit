@@ -30,6 +30,10 @@ from open_perception_kit.fb.open_perception_kit.metadata.ScopedPersonPresences i
 from open_perception_kit.fb.open_perception_kit.metadata.Classification import ClassificationT
 from open_perception_kit.fb.open_perception_kit.metadata.Classifications import ClassificationsT
 from open_perception_kit.fb.open_perception_kit.metadata.ClassificationKind import ClassificationKind
+from open_perception_kit.fb.open_perception_kit.metadata.ClassificationCandidate import ClassificationCandidateT
+from open_perception_kit.fb.open_perception_kit.metadata.AudioFrameContext import AudioFrameContextT
+from open_perception_kit.fb.open_perception_kit.metadata.BoxDetection import BoxDetectionT
+from open_perception_kit.fb.open_perception_kit.metadata.BoxDetections import BoxDetectionsT
 from plumber.frame_results_decode import FrameResultsFrame
 from plumber.frame_results_compare import compare_frame_results_frame
 from plumber.frame_results_normalize import normalize_frame_results
@@ -62,6 +66,81 @@ class InferenceRegionComparisonTest(unittest.TestCase):
         self.assertTrue(self.compare(packet(*fixture(1)), packet(*fixture(876))))
         for changed in (fixture(x=11), fixture(source_width=101), fixture(producer="other"), fixture(explicit=None)):
             self.assertFalse(self.compare(packet(*fixture()), packet(*changed)))
+
+    def test_regions_need_known_cross_recording_source_and_time_even_when_geometry_is_valid(self):
+        for missing in ("source", "time"):
+            source, region = fixture()
+            if missing == "source":
+                source.layer = None
+            else:
+                source.video.presentationTsNs = None
+            current = packet(source, region)
+            snapshot = normalize_frame_results(current)
+            data = next(item["data"] for payload in snapshot.payloads.values() for item in payload.items
+                        if item["item_type"] == "InferenceRegion")
+            self.assertTrue(data["spatialValid"])
+            self.assertFalse(self.compare(current, current))
+
+    def test_frame_references_ignore_nonvideo_ids_but_declared_subjects_do_not(self):
+        for Root in (PersonPresencesT, ScopedPersonPresencesT):
+            for collision in (FrameContextT(audio=AudioFrameContextT(object=ObjectMetaT(id=7))),
+                              BoxDetectionsT(detections=[BoxDetectionT(object=ObjectMetaT(id=7))])):
+                source, region = fixture(7)
+                presence = Root(presences=[PersonPresenceT(subjectId=7, observedImage=region.space,
+                                                           result=PersonPresenceResultT(personPresent=False))])
+                snapshot = normalize_frame_results(packet(source, collision, region, presence))
+                items = [item for payload in snapshot.payloads.values() for item in payload.items]
+                self.assertTrue(next(item for item in items if item["item_type"] == "InferenceRegion")[
+                                "data"]["spatialValid"])
+                item = next(item for item in items if item["item_type"] == "PersonPresence")
+                self.assertTrue(item["data"]["observedImage"]["spatialValid"])
+                self.assertIsNone(item["subject"])
+
+    def test_intentionally_subjectless_image_assessments_compare_observed_source_not_local_ids(self):
+        for presence in (False, True):
+            def observation(frame_id, x=10, subject=None):
+                source, region = fixture(frame_id, x=x)
+                item = (PersonPresenceT(subjectId=subject, observedImage=region.space,
+                                        result=PersonPresenceResultT(personPresent=False)) if presence else
+                        ClassificationT(subjectId=subject, observedImage=region.space,
+                                        kind=ClassificationKind.RecognizedText, candidates=[ClassificationCandidateT(text="read")]))
+                root = ScopedPersonPresencesT(
+                    presences=[item]) if presence else ClassificationsT(classifications=[item])
+                return source, root
+            original = packet(*observation(71))
+            self.assertTrue(self.compare(original, packet(*observation(171))))
+            self.assertFalse(self.compare(original, packet(*observation(171, x=11))))
+            self.assertFalse(self.compare(original, packet(*observation(171, subject=999))))
+            for missing in ("source", "time", "duplicate"):
+                source, root = observation(71)
+                if missing == "source":
+                    source.layer = None
+                elif missing == "time":
+                    source.video.presentationTsNs = None
+                unknown = packet(source, source, root) if missing == "duplicate" else packet(source, root)
+                self.assertFalse(self.compare(unknown, unknown))
+
+    def test_declared_video_subjects_match_distinct_pts_and_reject_missing_correspondence(self):
+        def observation(first_id, second_id, selected=0):
+            first, region = fixture(first_id)
+            second, _ = fixture(second_id)
+            second.video.presentationTsNs = 1
+            root = PersonPresencesT(presences=[PersonPresenceT(subjectId=(first_id, second_id)[selected],
+                                                               result=PersonPresenceResultT(personPresent=False))])
+            return first, second, root
+        original = packet(*observation(71, 72))
+        self.assertTrue(self.compare(original, packet(*observation(171, 172))))
+        self.assertFalse(self.compare(original, packet(*observation(171, 172, 1))))
+        for missing in ("source", "time", "duplicate"):
+            first, second, root = observation(71, 72)
+            if missing == "source":
+                first.layer = None
+            elif missing == "time":
+                first.video.presentationTsNs = None
+            else:
+                second.video.presentationTsNs = first.video.presentationTsNs
+            unknown = packet(first, second, root)
+            self.assertFalse(self.compare(unknown, unknown))
 
     def test_observed_coverage_compares_source_time_and_geometry_not_packet_ids(self):
         for presence in (True, False):

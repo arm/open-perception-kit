@@ -1486,6 +1486,7 @@ function validCandidate(classification, candidate) {
   return false;
 }
 function presenceOutcome(data) {
+  if (!data || !validClassificationContext(data)) return null;
   const result = data?.result;
   if (!result || typeof result.personPresent !== "boolean") return null;
   if (result.yesScore == null && result.noScore == null) return result.personPresent;
@@ -4345,12 +4346,16 @@ var number = (value, digits = 2) => {
   if (typeof value !== "number" || !Number.isFinite(value)) return "";
   return value.toFixed(digits);
 };
+function observedImageDetail(observed) {
+  if (!observed) return "Observed area unknown/not applicable";
+  return `Observed area ${observed.spatialValid ? "" : "invalid; "}frame ${observed.frameId}; source ${observed.frameWidth}x${observed.frameHeight}; origin (${observed.x},${observed.y}); extent (${observed.width},${observed.height})`;
+}
 function detectionSummary(detection) {
   const type = detection?.type || "Detection";
   const data = detection?.data || {};
   if (type === "InferenceRegion") return {
     title: "Inference configuration",
-    detail: data.spatialValid ? `${data.explicitlyConfigured ? "Explicit" : "Default"} region: x ${data.x} y ${data.y} w ${data.width} h ${data.height}` : "Invalid or unavailable inference region",
+    detail: data.spatialValid ? `${data.explicitlyConfigured ? "Explicit" : "Default"} region: frame ${data.frameId}; source ${data.frameWidth}x${data.frameHeight}; x ${data.x} y ${data.y} w ${data.width} h ${data.height}` : "Invalid or unavailable inference region",
     meta: "Not execution evidence"
   };
   if (type === "Rect") {
@@ -4381,9 +4386,11 @@ function detectionSummary(detection) {
   }
   if (type === "Classification") {
     if (!validClassificationContext(data))
-      return { title: "Classification unavailable", detail: "Subject missing, ambiguous or invalid", meta: "" };
+      return { title: "Classification unavailable", detail: `Subject missing, ambiguous or invalid; ${observedImageDetail(data.observedImage)}`, meta: "" };
     const window2 = audioWindow(detection);
-    const detail = window2 ? windowDetail(window2) : "classification";
+    const detail = window2 ? windowDetail(window2) : observedImageDetail(data.observedImage);
+    if (data.observedImage && !data.observedImage.spatialValid)
+      return { title: "Classification unavailable", detail, meta: "" };
     const best = Array.isArray(data.candidates) ? data.candidates[0] : null;
     if (!best) return {
       title: validEmptyClassification(data) ? "No candidates" : "Classification unavailable",
@@ -4432,9 +4439,12 @@ function detectionSummary(detection) {
     };
   }
   if (type === "PersonClassification") {
+    const coverage = observedImageDetail(data.observedImage);
+    if (!validClassificationContext(data))
+      return { title: "Presence unavailable", detail: `Subject missing, ambiguous or invalid; ${coverage}`, meta: "" };
     return {
       title: "Person classification",
-      detail: presenceOutcome(data) === null ? "Presence unavailable" : `${data.result.personPresent ? "Person" : "No person"}; raw yes ${number(data.result.yesScore)} no ${number(data.result.noScore)}`,
+      detail: presenceOutcome(data) === null || !data.observedImage?.spatialValid ? `Presence unavailable; ${coverage}` : `${data.result.personPresent ? "Person" : "No person"}; raw yes ${number(data.result.yesScore)} no ${number(data.result.noScore)}; ${coverage}`,
       meta: ""
     };
   }
@@ -4445,6 +4455,7 @@ function detectionSummary(detection) {
   };
 }
 function layerTitle(layer2) {
+  if (layer2.payloadType === "InferenceRegion") return `Inference region (${layer2.producer?.instanceId || "producer unknown"})`;
   return layer2.model || layer2.payloadType || layer2.engine || "Layer";
 }
 function createNode(tag, className, text3) {
@@ -13373,11 +13384,16 @@ function decodeFrameResultsMessage(message2) {
     });
   }
   const subjects = /* @__PURE__ */ new Map();
+  const videoFrames = /* @__PURE__ */ new Map();
   for (const output of layers) for (const item of output.detections) {
     if (!["AudioWindow", "AudioFrame", "VideoFrame", "Rect"].includes(item.type)) continue;
     if (!item.data.uuid || item.data.uuid === "0") continue;
     if (!subjects.has(item.data.uuid)) subjects.set(item.data.uuid, []);
     subjects.get(item.data.uuid).push(item);
+    if (item.type === "VideoFrame") {
+      if (!videoFrames.has(item.data.uuid)) videoFrames.set(item.data.uuid, []);
+      videoFrames.get(item.data.uuid).push(item);
+    }
   }
   for (const candidates of subjects.values()) {
     if (candidates.length > 1) {
@@ -13393,7 +13409,7 @@ function decodeFrameResultsMessage(message2) {
   for (const output of layers) for (const item of output.detections) {
     if (item.type === "InferenceRegion") {
       const data = item.data;
-      const candidates2 = subjects.get(data.frameId) || [];
+      const candidates2 = videoFrames.get(data.frameId) || [];
       const frame = candidates2.length === 1 && candidates2[0].type === "VideoFrame" ? candidates2[0].data : null;
       data.spatialValid = Boolean(data.spatialValid && typeof data.explicitlyConfigured === "boolean" && output.producer?.instanceId && output.producer?.component === "gstreamer/opkinfer" && regionProducers.get(output.producer.instanceId) === 1 && frame && frame.originalWidth === data.frameWidth && frame.originalHeight === data.frameHeight && [data.x, data.y, data.width, data.height].every(Number.isInteger) && (data.explicitlyConfigured || data.x === 0 && data.y === 0 && data.width === data.frameWidth && data.height === data.frameHeight));
       if (!data.spatialValid) output.status = "invalid";
@@ -13401,15 +13417,13 @@ function decodeFrameResultsMessage(message2) {
     if (!["Classification", "PersonClassification"].includes(item.type)) continue;
     const observed = item.data.observedImage;
     if (observed) {
-      const frames = subjects.get(observed.frameId) || [];
+      const frames = videoFrames.get(observed.frameId) || [];
       observed.spatialValid = Boolean(observed.spatialValid && (!frames.length || frames.length === 1 && frames[0].type === "VideoFrame" && frames[0].data.originalWidth === observed.frameWidth && frames[0].data.originalHeight === observed.frameHeight));
     }
     if (item.data.subjectUuid == null) continue;
-    let candidates = subjects.get(item.data.subjectUuid) || [];
-    if (item.type === "PersonClassification")
-      candidates = candidates.filter((candidate) => candidate.type === "Rect" || candidate.type === "VideoFrame");
+    const candidates = subjects.get(item.data.subjectUuid) || [];
     const subject = candidates.length === 1 ? candidates[0] : null;
-    const valid = subject?.type === "AudioWindow" ? validAudioWindow(subject.data) : subject?.type === "VideoFrame" ? subject.data.originalWidth > 0 && subject.data.originalHeight > 0 : subject?.type === "Rect" && subject.data.spatialValid && subject.data.trackingValid !== false;
+    const valid = subject?.type === "AudioWindow" ? item.type === "Classification" && validAudioWindow(subject.data) : subject?.type === "VideoFrame" ? subject.data.originalWidth > 0 && subject.data.originalHeight > 0 : subject?.type === "Rect" && subject.data.spatialValid && subject.data.trackingValid !== false;
     item.data.subject = subject ? { type: subject.type, data: subject.data, valid: Boolean(valid) } : null;
   }
   return {
@@ -13733,13 +13747,16 @@ var classifications_default = defineFeature({
   label: "Classifications",
   accepts: (source) => ["Classifications", "PersonPresences", "ScopedPersonPresences"].includes(source.payloadType),
   resolve(result) {
+    let invalid = false;
     const items = result.items.map((item) => {
+      if (!validClassificationContext(item.data) || item.data.observedImage && item.data.observedImage.spatialValid !== true)
+        invalid = true;
       if (item.type !== "PersonClassification") return item;
       const { subject, observedImage } = item.data;
       const coverage = validClassificationContext(item.data) && subject?.type !== "AudioWindow" && observedImage?.spatialValid === true ? observedImage : null;
       return { ...item, coverage };
     });
-    return { ...result, items, ...items.some((item) => item.type === "PersonClassification" && !item.coverage) ? { state: "partial", message: "Person-presence coverage is missing, invalid or ambiguous." } : {} };
+    return { ...result, items, ...invalid || items.some((item) => item.type === "PersonClassification" && !item.coverage) ? { state: "partial", message: "Assessment subjects or coverage are missing, invalid or ambiguous; affected spatial content omitted." } : {} };
   },
   render({ ctx, mapper, layout, now }, resolved, settings) {
     for (const { type, data, layer: layer2, coverage } of resolved.items) {
@@ -13998,14 +14015,16 @@ function colorize(mask, settings) {
 }
 function resolve2(result) {
   const items = result.items.filter((item) => item.type === "SemanticSegmentationMask");
-  const invalid = (state2, message2) => ({ ...result, items: [], masks: [], state: state2, message: message2 });
+  const invalid = (state2, message2) => ({ ...result, items: [], masks: [], present: /* @__PURE__ */ new Set(), state: state2, message: message2 });
   const masks = items.map((item) => item.data);
-  if (masks.length > 512 || masks.reduce((sum, mask) => sum + mask.width * mask.height, 0) > MAX_MASK_PIXELS)
+  if (masks.length > 512 || masks.reduce((sum, mask) => sum + (mask?.width || 0) * (mask?.height || 0), 0) > MAX_MASK_PIXELS)
     return invalid("unsupported", "Too many mask samples for this source.");
   const present = /* @__PURE__ */ new Set();
   for (const mask of masks) {
-    const error2 = maskGeometryError(mask, "SemanticSegmentationMask");
+    const error2 = maskGeometryError(mask || {}, "SemanticSegmentationMask");
     if (error2) return invalid(error2.state, error2.message);
+    if (["frameId", "width", "height"].some((key) => mask.space[key] !== masks[0].space[key]))
+      return invalid("unsupported", "Class maps have incompatible source frames or dimensions.");
     if (mask.labelSet !== masks[0].labelSet) return invalid("unsupported", "Class maps have different label sets.");
     classesIn(mask).forEach((id) => present.add(id));
     if (present.size > MAX_CLASSES) return invalid("unsupported", `Too many classes (maximum ${MAX_CLASSES}).`);
@@ -14289,11 +14308,15 @@ function resolve4(result, index) {
         continue;
       }
       if (!geometry(parents[0].data)) continue;
-      const observed = records[0].data.observedImage;
-      if (!observed) {
-        missing = true;
-        continue;
+      let unusableCoverage = false;
+      for (const record of records) {
+        if (!record.data.observedImage) {
+          missing = true;
+          unusableCoverage = true;
+        } else if (!geometry(record.data.observedImage)) unusableCoverage = true;
       }
+      if (unusableCoverage) continue;
+      const observed = records[0].data.observedImage;
       if (records.some((record) => ["frameId", "frameWidth", "frameHeight", "x", "y", "width", "height", "spatialValid"].some((key) => record.data.observedImage?.[key] !== observed[key]))) {
         ambiguous = true;
         continue;

@@ -78,6 +78,21 @@ std::string boxLabel(const BoundingBoxT *box) {
                        (*pixels)[3]);
 }
 
+std::string observedImageLabel(const open_perception_kit::metadata::ImageSpaceT *const space) {
+    if (!space)
+        return "    coverage: unknown/not applicable; no spatial verdict";
+    if (!open_perception_kit::validImageSpace(space))
+        return "    coverage: invalid; no spatial verdict";
+    return fmt::format("    coverage: frame={} origin=({},{}) extent=({},{}) source={}x{}",
+                       space->frame_id,
+                       space->origin_x,
+                       space->origin_y,
+                       space->extent_width,
+                       space->extent_height,
+                       space->width,
+                       space->height);
+}
+
 std::string valueRangeUint8(const std::vector<std::uint8_t> &pixels) {
     if (pixels.empty()) {
         return "values=empty";
@@ -183,11 +198,25 @@ void TextDisplay::appendLines(std::vector<std::string> &lines,
                                 payload.explicitly_configured
                                     ? (*payload.explicitly_configured ? "true" : "false")
                                     : "unavailable"));
-    if (!open_perception_kit::validImageSpace(payload.space.get())) {
-        lines.emplace_back("  space=unavailable");
+    const auto *const producer = payload.layer ? payload.layer->producer.get() : nullptr;
+    if (!open_perception_kit::validImageSpace(payload.space.get()) ||
+        !payload.explicitly_configured || !producer || producer->instance_id.empty() ||
+        producer->component != "gstreamer/opkinfer") {
+        lines.emplace_back(
+            "  invalid inference region: missing/invalid space, producer or explicitness");
         return;
     }
     const auto &space = *payload.space;
+    if (std::floor(space.origin_x) != space.origin_x ||
+        std::floor(space.origin_y) != space.origin_y ||
+        std::floor(space.extent_width) != space.extent_width ||
+        std::floor(space.extent_height) != space.extent_height ||
+        (!*payload.explicitly_configured &&
+         (space.origin_x != 0 || space.origin_y != 0 || space.extent_width != space.width ||
+          space.extent_height != space.height))) {
+        lines.emplace_back("  invalid inference region: nonintegral selection or non-full default");
+        return;
+    }
     lines.push_back(fmt::format("  frame={} original={}x{} origin=({},{}) extent=({},{})",
                                 space.frame_id,
                                 space.width,
@@ -327,6 +356,7 @@ void TextDisplay::appendLines(std::vector<std::string> &lines,
             open_perception_kit::metadata::EnumNameClassificationKind(classification->kind),
             classification->subject_id ? std::to_string(*classification->subject_id)
                                        : "unspecified"));
+        lines.push_back(observedImageLabel(classification->observed_image.get()));
         std::size_t candidateIndex = 0U;
         for (const auto &candidate : classification->candidates) {
             ++candidateIndex;
@@ -414,6 +444,7 @@ void appendPresences(std::vector<std::string> &lines,
 
         const auto *const coverage = presence->observed_image.get();
         const bool validCoverage = open_perception_kit::validImageSpace(coverage);
+        lines.push_back(observedImageLabel(coverage));
         if (!presence->result || !opk::classification::validPresenceResult(*presence->result) ||
             (coverageRequired && !validCoverage)) {
             lines.push_back(fmt::format("  person-presence #{}: {} unavailable",
@@ -429,17 +460,6 @@ void appendPresences(std::vector<std::string> &lines,
                         result.person_present ? "person" : "no person",
                         result.yes_score ? fmt::format("{:.3f}", *result.yes_score) : "unavailable",
                         result.no_score ? fmt::format("{:.3f}", *result.no_score) : "unavailable"));
-        lines.push_back(
-            validCoverage
-                ? fmt::format("    coverage: frame={} origin=({},{}) extent=({},{}) source={}x{}",
-                              coverage->frame_id,
-                              coverage->origin_x,
-                              coverage->origin_y,
-                              coverage->extent_width,
-                              coverage->extent_height,
-                              coverage->width,
-                              coverage->height)
-                : "    coverage: unknown or invalid; no spatial verdict");
     }
 }
 } // namespace

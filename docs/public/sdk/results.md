@@ -129,6 +129,8 @@ not publish this record; absence means unknown, not full-frame selection.
 bounded extents and integral origins. Its nonzero `frame_id` must resolve to exactly
 one same-packet `FrameContext.video` observation with matching full dimensions.
 Retain that observation when forwarding the snapshot.
+This is a typed video-frame reference: unrelated box, track or audio object IDs
+do not enter its candidate set. Duplicate video observations with that ID do.
 
 `explicitly_configured=false` means default/reset full-frame selection; `true`
 means explicit selection, including explicit full-frame. An absent value is
@@ -172,6 +174,15 @@ from the observed receiving frame's ID. Preserve original coverage when forwardi
 cached results. Do not substitute the current crop or infer coverage from an
 element's configured ROI. Render unknown coverage as unknown or omit spatial
 verdicts rather than asserting a whole-scene result.
+The coverage frame reference, like an inference region's reference, selects only
+`FrameContext.video`. In contrast, resolve `subject_id` among all referenceable
+observations before checking the allowed subject type: a video/audio or video/box
+ID collision is ambiguous, not a reason to discard candidates until one fits.
+For cross-recording comparison, self-contained coverage is not correspondence:
+require a known logical source and a unique media PTS in that source, with matching
+full dimensions. Missing source/PTS is indeterminate, not equal because local IDs
+or dimensions happen to match. Intentionally subjectless image assessments may
+use that observed-source correspondence; invalid declared subjects cannot.
 
 From SDK 1.7, spatial publishers use `ScopedPersonPresences` for cropped decisions
 so older readers skip them instead of displaying scene-wide absence. The native

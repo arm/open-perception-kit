@@ -42,6 +42,7 @@
 #include <set>
 #include <string>
 #include <string_view>
+#include <unordered_map>
 
 namespace opk::osd {
 namespace {
@@ -736,20 +737,20 @@ void drawCameraContactMarkers(opk::raster::SurfacePainter &painter,
         });
 }
 
+using VideoFrameIndex =
+    std::unordered_map<uint64_t, const open_perception_kit::metadata::VideoFrameContextT *>;
+
 bool observedImageBox(const DebugOverlaySurface &surface,
-                      const open_perception_kit::ClassificationSubjectIndex &subjects,
+                      const VideoFrameIndex &frames,
                       const open_perception_kit::metadata::ImageSpaceT *const observed,
                       PixelBox &box) {
     if (!open_perception_kit::validImageSpace(observed))
         return false;
-    const auto found = subjects.find(observed->frame_id);
-    if (found != subjects.end()) {
-        const auto frame =
-            found->second ? std::get_if<const open_perception_kit::metadata::VideoFrameContextT *>(
-                                &*found->second)
-                          : nullptr;
-        if (!frame || (*frame)->original_width != observed->width ||
-            (*frame)->original_height != observed->height)
+    const auto found = frames.find(observed->frame_id);
+    if (found != frames.end()) {
+        const auto *const frame = found->second;
+        if (!frame || frame->original_width != observed->width ||
+            frame->original_height != observed->height)
             return false;
     }
     auto coverage = open_perception_kit::makeBoundingBox(0, 0, 1, 1);
@@ -761,6 +762,7 @@ bool observedImageBox(const DebugOverlaySurface &surface,
 void drawPersonPresence(opk::raster::SurfacePainter &painter,
                         const DebugOverlaySurface &surface,
                         const open_perception_kit::ClassificationSubjectIndex &subjects,
+                        const VideoFrameIndex &frames,
                         const open_perception_kit::metadata::PersonPresenceT &presence) {
     if (surface.width == 0U || surface.height == 0U || opk::Time::utcMs() % 1000U >= 800U) {
         return;
@@ -775,7 +777,7 @@ void drawPersonPresence(opk::raster::SurfacePainter &painter,
             return;
     }
     if (!presence.result || !opk::classification::validPresenceResult(*presence.result) ||
-        !observedImageBox(surface, subjects, presence.observed_image.get(), box))
+        !observedImageBox(surface, frames, presence.observed_image.get(), box))
         return;
     const bool isPerson = presence.result->person_present;
     const std::string_view label = isPerson ? "PERSON" : "NON-PERSON";
@@ -799,11 +801,12 @@ void drawPersonPresence(opk::raster::SurfacePainter &painter,
 void drawPersonClassifications(opk::raster::SurfacePainter &painter,
                                const DebugOverlaySurface &surface,
                                const open_perception_kit::FrameResults &frameResults,
-                               const open_perception_kit::ClassificationSubjectIndex &subjects) {
-    const auto draw = [&painter, &surface, &subjects](const auto &payload) {
+                               const open_perception_kit::ClassificationSubjectIndex &subjects,
+                               const VideoFrameIndex &frames) {
+    const auto draw = [&painter, &surface, &subjects, &frames](const auto &payload) {
         for (const auto &presence : payload.presences) {
             if (presence) {
-                drawPersonPresence(painter, surface, subjects, *presence);
+                drawPersonPresence(painter, surface, subjects, frames, *presence);
             }
         }
     };
@@ -876,7 +879,8 @@ int drawClassificationList(opk::raster::SurfacePainter &painter,
 void drawImageClassifications(opk::raster::SurfacePainter &painter,
                               const DebugOverlaySurface &surface,
                               const open_perception_kit::FrameResults &frameResults,
-                              const open_perception_kit::ClassificationSubjectIndex &subjects) {
+                              const open_perception_kit::ClassificationSubjectIndex &subjects,
+                              const VideoFrameIndex &frames) {
     int leftBottomOffset = 0;
     int rightBottomOffset = 0;
     using open_perception_kit::metadata::ClassificationsT;
@@ -898,7 +902,7 @@ void drawImageClassifications(opk::raster::SurfacePainter &painter,
             std::string description(heading);
             if (classification->observed_image) {
                 PixelBox box;
-                if (!observedImageBox(surface, subjects, classification->observed_image.get(), box))
+                if (!observedImageBox(surface, frames, classification->observed_image.get(), box))
                     continue;
                 painter.drawRect(
                     box.x, box.y, box.width, box.height, opk::Colors::white, ObjectBoxThickness);
@@ -1000,8 +1004,19 @@ DebugOverlayStatus drawDebugOverlay(const DebugOverlayRequest &request) noexcept
         request.frameResults->count<open_perception_kit::metadata::ClassificationsT>()) {
         const auto subjects =
             open_perception_kit::indexClassificationSubjects(*request.frameResults);
-        drawPersonClassifications(painter, request.surface, *request.frameResults, subjects);
-        drawImageClassifications(painter, request.surface, *request.frameResults, subjects);
+        VideoFrameIndex frames;
+        request.frameResults->for_each<open_perception_kit::metadata::FrameContextT>(
+            [&](const auto &payload) {
+                if (payload.video && payload.video->object && payload.video->object->id != 0) {
+                    const auto [entry, inserted] =
+                        frames.try_emplace(payload.video->object->id, payload.video.get());
+                    if (!inserted)
+                        entry->second = nullptr;
+                }
+            });
+        drawPersonClassifications(
+            painter, request.surface, *request.frameResults, subjects, frames);
+        drawImageClassifications(painter, request.surface, *request.frameResults, subjects, frames);
     }
     if (request.options.performanceOverlayEnabled) {
         drawPerformanceOverlay(painter, request.surface, *request.frameResults);

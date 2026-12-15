@@ -635,8 +635,11 @@ Choose **OCR**, then explicitly select **From**:
 
 - A `Classifications` source supplies `RecognizedText` records with no categorical
   namespace/ID. Each `subject_id` must uniquely identify a current-frame
-  `BoxDetections` object. Geometry comes from that subject's declared image space,
-  not derivation parents, candidate coordinates or array order.
+  `BoxDetections` object. Recognition geometry comes from the assessment's valid
+  `observed_image`, which can be smaller than the detector's box. The subject
+  establishes the relationship and region confidence, not replacement coverage.
+  Missing/invalid coverage is reported and omitted, never inferred from that box,
+  derivation parents, configured ROI, candidate coordinates or array order.
   Only the selected recognition source contributes text.
 - A `BoxDetections` source supplies regions directly. Its optional `text` field
   is displayed when populated; otherwise the view is region-only. This mode
@@ -680,7 +683,9 @@ axis-aligned envelopes, not its internal rotated quads; rotated/perspective
 regions are not inferred from axis-aligned boxes. Missing or duplicate subject
 objects omit the affected regions. Multiple recognition records/candidates for
 one region retain an unlabelled outline and report ambiguity rather than choosing
-arbitrary text. Malformed geometry/text/scores are omitted with status feedback;
+arbitrary text when their valid assessed areas agree. Coverage validation examines
+all records before selecting a representative, independently of record order.
+Malformed geometry/text/scores are omitted with status feedback;
 outputs exceeding 4096 records are rejected.
 
 OCR follows the shared [overlay hold and clearing rules](#overlay-timing).

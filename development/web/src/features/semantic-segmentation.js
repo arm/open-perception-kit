@@ -59,15 +59,17 @@ function colorize(mask, settings) {
 
 function resolve(result) {
     const items = result.items.filter(item => item.type === 'SemanticSegmentationMask');
-    const invalid = (state, message) => ({...result, items: [], masks: [], state, message});
+    const invalid = (state, message) => ({...result, items: [], masks: [], present: new Set(), state, message});
     const masks = items.map(item => item.data);
     // Bound aggregate work and cached raster memory, not just each individual map.
-    if (masks.length > 512 || masks.reduce((sum, mask) => sum + mask.width * mask.height, 0) > MAX_MASK_PIXELS)
+    if (masks.length > 512 || masks.reduce((sum, mask) => sum + (mask?.width || 0) * (mask?.height || 0), 0) > MAX_MASK_PIXELS)
         return invalid('unsupported', 'Too many mask samples for this source.');
     const present = new Set();
     for (const mask of masks) {
-        const error = maskGeometryError(mask, 'SemanticSegmentationMask');
+        const error = maskGeometryError(mask || {}, 'SemanticSegmentationMask');
         if (error) return invalid(error.state, error.message);
+        if (['frameId', 'width', 'height'].some(key => mask.space[key] !== masks[0].space[key]))
+            return invalid('unsupported', 'Class maps have incompatible source frames or dimensions.');
         if (mask.labelSet !== masks[0].labelSet) return invalid('unsupported', 'Class maps have different label sets.');
         classesIn(mask).forEach(id => present.add(id));
         if (present.size > MAX_CLASSES) return invalid('unsupported', `Too many classes (maximum ${MAX_CLASSES}).`);

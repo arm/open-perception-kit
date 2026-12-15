@@ -23,15 +23,18 @@ export default defineFeature({
     id: 'classifications', label: 'Classifications',
     accepts: (source) => ['Classifications', 'PersonPresences', 'ScopedPersonPresences'].includes(source.payloadType),
     resolve(result) {
+        let invalid = false;
         const items = result.items.map(item => {
+            if (!validClassificationContext(item.data) || item.data.observedImage && item.data.observedImage.spatialValid !== true)
+                invalid = true;
             if (item.type !== 'PersonClassification') return item;
             const {subject, observedImage} = item.data;
             const coverage = validClassificationContext(item.data) && subject?.type !== 'AudioWindow'
                 && observedImage?.spatialValid === true ? observedImage : null;
             return {...item, coverage};
         });
-        return {...result, items, ...(items.some(item => item.type === 'PersonClassification' && !item.coverage)
-            ? {state: 'partial', message: 'Person-presence coverage is missing, invalid or ambiguous.'} : {})};
+        return {...result, items, ...(invalid || items.some(item => item.type === 'PersonClassification' && !item.coverage)
+            ? {state: 'partial', message: 'Assessment subjects or coverage are missing, invalid or ambiguous; affected spatial content omitted.'} : {})};
     },
     render({ctx, mapper, layout, now}, resolved, settings) {
         for (const {type, data, layer, coverage} of resolved.items) {

@@ -2463,7 +2463,7 @@ test.describe('OCR overlays', () => {
     });
     await page.goto('/', {waitUntil: 'domcontentloaded'});
     const emit = (options = {}) => page.evaluate(({live = false, detectorOnly = false, missing = false,
-      duplicate = false, text = 'PLATE 1234', score = 0.9, model = 'reader'} = {}) => {
+      duplicate = false, partial = false, text = 'PLATE 1234', score = 0.9, model = 'reader'} = {}) => {
       const detector = {payloadType: 'BoxDetections', model: 'detector', contentType: '', detections: [{type: 'Rect', data: {
         uuid: '200', parentUuid: '42', x: 80, y: 0, width: 160, height: 40, confidence: 0.8,
         spatialValid: true, frameWidth: 640, frameHeight: 480,
@@ -2471,7 +2471,7 @@ test.describe('OCR overlays', () => {
       const reader = {payloadType: 'Classifications', model, contentType: '', detections: [{type: 'Classification', data: {
         uuid: '300', parentUuid: 'unrelated', subjectUuid: '200', kind: 2, labelSet: '', candidates: [{text, confidence: score}],
         observedImage: {frameId: '42', frameWidth: 640, frameHeight: 480,
-          x: 80, y: 0, width: 160, height: 40, spatialValid: true},
+          x: partial ? 160 : 120, y: 0, width: partial ? 40 : 80, height: 20, spatialValid: true},
       }}]};
       const frame = {layers: [
         {payloadType: 'FrameContext', detections: [{type: 'VideoFrame', data: {uuid: '42', originalWidth: 640, originalHeight: 480}}]},
@@ -2490,9 +2490,10 @@ test.describe('OCR overlays', () => {
     const texts = () => page.evaluate(() => window.ocrText.map(item => item.text));
     const samples = () => page.locator('#clientOsdCanvas').evaluate(canvas => {
       const context = canvas.getContext('2d');
-      return [[200, 230], [400, 250], [202, 308], [200, 50]].map(([x, y]) => [...context.getImageData(x, y, 1, 1).data]);
+      // Assessed crop border/interior/label, letterbox, and the unused detector border.
+      return [[300, 230], [400, 225], [302, 258], [200, 50], [200, 230]].map(([x, y]) => [...context.getImageData(x, y, 1, 1).data]);
     });
-    const clear = Array.from({length: 4}, () => [0, 0, 0, 0]);
+    const clear = Array.from({length: 5}, () => [0, 0, 0, 0]);
     await emit({live: true, detectorOnly: true});
     await page.getByRole('button', {name: 'Overlays', exact: true}).click();
     await page.locator('#addOverlayBtn').click();
@@ -2509,7 +2510,11 @@ test.describe('OCR overlays', () => {
     await expect.poll(samples).toEqual(clear);
     await emit();
     await expect.poll(texts).toEqual(['PLATE 1234']);
-    await expect.poll(samples).toEqual([[0, 255, 255, 255], [0, 0, 0, 0], [0, 0, 0, 199], [0, 0, 0, 0]]);
+    await expect.poll(samples).toEqual([[0, 255, 255, 255], [0, 0, 0, 0], [0, 0, 0, 199], [0, 0, 0, 0], [0, 0, 0, 0]]);
+    await emit({partial: true});
+    await expect.poll(texts).toEqual(['PLATE 1234']);
+    await expect.poll(samples).toEqual([[0, 0, 0, 0], [0, 255, 255, 255], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]]);
+    await emit();
     await emit({live: true, text: 'newer, unmatched'});
     await expect.poll(texts).toEqual(['PLATE 1234']);
     await card.getByLabel('Regions', {exact: true}).uncheck();

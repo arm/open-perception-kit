@@ -85,11 +85,13 @@ def layer(infer_element_id: str) -> LayerInfoT:
 
 def frame_payload() -> FrameContextT:
     return FrameContextT(
-        layer=layer("camera"),
+        layer=LayerInfoT(model="model-a", inferElementId="camera", engine="test",
+                         producer=ProducerInfoT(component="camera", instanceId="camera")),
         video=VideoFrameContextT(
             object=ObjectMetaT(id=1),
             originalWidth=100,
             originalHeight=100,
+            presentationTsNs=0,
         ),
     )
 

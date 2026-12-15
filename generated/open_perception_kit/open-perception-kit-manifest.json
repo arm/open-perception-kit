@@ -65,8 +65,8 @@
     },
     {
       "path": "cpp/docs/results.md",
-      "sha256": "5343407971bac9ceea0a27de1ce55b297261405c090d0e2ad920297b38dedd28",
-      "size": 17627
+      "sha256": "224fe92865d670ec1929caec221a1a2badeea60c0ca00e98043c41b3bc857602",
+      "size": 18505
     },
     {
       "path": "cpp/docs/rust.md",
@@ -280,8 +280,8 @@
     },
     {
       "path": "docs/results.md",
-      "sha256": "631d684db2852477ca0a477f0f11fa30961a0b0e9729e7f5a8c0bdc8151ab59a",
-      "size": 17784
+      "sha256": "636cb082b2fd4de558a8a9117ff99d6f443d7ff38c3ab5ba97afdee0cb609a7a",
+      "size": 18662
     },
     {
       "path": "docs/rust.md",
@@ -350,8 +350,8 @@
     },
     {
       "path": "python/src/open_perception_kit/docs/results.md",
-      "sha256": "5343407971bac9ceea0a27de1ce55b297261405c090d0e2ad920297b38dedd28",
-      "size": 17627
+      "sha256": "224fe92865d670ec1929caec221a1a2badeea60c0ca00e98043c41b3bc857602",
+      "size": 18505
     },
     {
       "path": "python/src/open_perception_kit/docs/rust.md",
@@ -875,8 +875,8 @@
     },
     {
       "path": "rust/docs/results.md",
-      "sha256": "5343407971bac9ceea0a27de1ce55b297261405c090d0e2ad920297b38dedd28",
-      "size": 17627
+      "sha256": "224fe92865d670ec1929caec221a1a2badeea60c0ca00e98043c41b3bc857602",
+      "size": 18505
     },
     {
       "path": "rust/docs/rust.md",
@@ -2255,8 +2255,8 @@
     },
     {
       "path": "ts/docs/results.md",
-      "sha256": "5343407971bac9ceea0a27de1ce55b297261405c090d0e2ad920297b38dedd28",
-      "size": 17627
+      "sha256": "224fe92865d670ec1929caec221a1a2badeea60c0ca00e98043c41b3bc857602",
+      "size": 18505
     },
     {
       "path": "ts/docs/rust.md",
@@ -3016,8 +3016,8 @@
       },
       {
         "path": "docs/public/sdk/results.md",
-        "sha256": "76d0aa02b609216e5d95026d34ed46ff9970e352962d0eeb34181b1f6968a245",
-        "size": 17621
+        "sha256": "beb5f2f61f1a4894f32af9c08431c9e832bc2ef88abf72deadc0ab09f2fa24c3",
+        "size": 18499
       },
       {
         "path": "docs/public/sdk/rust.md",
