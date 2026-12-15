@@ -24,8 +24,9 @@ limitations under the License.
 
 `opkinfer` is a `GstBaseTransform` element that executes an OpChain inside a
 GStreamer pipeline. GStreamer provides media transport and scheduling;
-`opkinfer` adapts each frame into the OPK runtime model and invokes the configured
-micropipeline.
+`opkinfer` adapts scheduled video frames into the OPK runtime model and invokes the
+configured micropipeline. Inactive and skipped video buffers still publish their
+configuration snapshot; they are not evidence that inference executed.
 
 ## Element Contract
 
@@ -181,8 +182,10 @@ unchanged. Result spaces describe actual crops, not model padding.
 
 Effective ROI geometry changes invalidate image-stage feedback state and explicitly
 dependent downstream state. Changes A→B→A before another buffer still invalidate;
-default-full↔explicit-full alone does not. Switching units without changing the
-resolved pixel rectangle under known caps does not invalidate state. A later caps
+default-full↔explicit-full alone preserves model feedback, but invalidates the
+`InferenceRegion` address and consumers that declared that dependency. Switching
+units without changing the resolved pixel rectangle under known caps preserves
+model feedback too. A later caps
 change still invalidates the image basis. ONNX feedback reset stays pending per
 inference Op until that Op actually runs and resets successfully. Inactive,
 cadence/QoS/device skips and empty cascade crops do not consume it. Source stream changes
@@ -200,6 +203,8 @@ Every forwarded valid video buffer receives one
 snapshot from this element, including skipped and inactive buffers. It records
 configuration, not execution. It references a matching same-packet video source
 observation; skipped buffers do not need their pixels mapped for publication.
+That source observation ID is separate from the carrying packet's `FrameIdentity`;
+resolve `space.frame_id` to `FrameContext.video`, not to the packet frame number.
 Its `ImageSpace` always describes actual source pixels; property units add no wire field.
 Metadata attachment/publication failure stops the flow.
 
@@ -314,7 +319,9 @@ filter tail. These are streaming control semantics, independent of any VAD model
 
 By default, when an active `opkinfer` starts or changes from inactive to active, it sends an
 `opk-result-required` upstream event for each externally required typed output.
-The addressed upstream `opkinfer` becomes active when its declared payload root matches. A newly
+The addressed upstream `opkinfer` becomes active when its declared model output matches.
+A requirement for its element-owned `InferenceRegion` alone does not activate it:
+that snapshot is available while inactive. A newly
 activated provider sends its own requirements, so activation can propagate
 transitively through multiple dependent elements. Set
 `auto-activate-model-dependencies=false` on a consumer to select its providers manually;
@@ -524,7 +531,7 @@ writes to those states. Read-only entries cannot be set.
 | Property | Purpose | Default | Accepted values / Example | Changeable in |
 | --- | --- | --- | --- | --- |
 | `opchain-path` | OpChain JSON descriptor to load. | Unset (`null`) | Path; e.g. `config/models/yolo26n-320/opchain.json`. Required for startup. | NULL/READY |
-| `active` | Enable per-frame OpChain execution. | `true` | `true`, `false` | Live |
+| `active` | Allow scheduled OpChain execution. | `true` | `true`, `false` | Live |
 | `roi` | Atomic rectangular inference selection. | `"null"` | JSON `null` or `{x,y,width,height}` with optional `units`: `"normalized"` (default) or `"pixels"`; e.g. `{"x":80,"y":60,"width":160,"height":120,"units":"pixels"}`. See [Inference region](#inference-region) for bounds and readback. | Live |
 | `auto-activate-model-dependencies` | Activate upstream content providers when this model is enabled. Set `false` when the caller selects providers explicitly. | `true` | `true`, `false` | NULL/READY |
 | `infer-id` | Producer identifier attached to result layers. | `""` → element name | String; e.g. `detector`. Empty uses the element name. | NULL/READY |

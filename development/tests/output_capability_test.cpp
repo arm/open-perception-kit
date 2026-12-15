@@ -19,7 +19,6 @@
 #include "op/OpRef.h"
 #include "opk/InputBindings.h"
 #include <array>
-#include <filesystem>
 #include <gtest/gtest.h>
 
 namespace {
@@ -168,10 +167,7 @@ TEST(OutputCapabilities,
                     std::tuple{"independent", "other/boxes", "YoloParser"}}) {
         opk::op::OpRef controller, inference, output;
         ASSERT_TRUE(controller.bind(OPK_STDOPS_PATH, "InferenceController"));
-        ASSERT_TRUE(inference.bind(
-            (std::filesystem::path(OPK_STDOPS_PATH).parent_path() / "opk-test-qos-delay.so")
-                .string(),
-            "Inference"));
+        ASSERT_TRUE(inference.bind(OPK_DELAY_PATH, "Inference"));
         const opk::AttributeMap empty;
         ASSERT_TRUE(inference->configure(empty));
         ASSERT_TRUE(output.bind(OPK_STDOPS_PATH, "GenericPostprocess"));

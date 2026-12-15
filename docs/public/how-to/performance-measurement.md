@@ -151,6 +151,46 @@ After running a recipe by clicking `Run Recipe`, you will get the measurement re
 
 ![Performix results](../assets/performix-results.jpg)
 
+## ROI boundary comparison in the development container
+
+From the repository root inside the official development container, build the
+plugins and provision the one model through its existing download owner:
+
+```bash
+./scripts/build.sh debug true
+python3 scripts/download-models.py --models-dir config/models --model yolo26n-320
+export LD_LIBRARY_PATH="$PWD/development/build-active/meson-out${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+export PYTHONPATH="$PWD/generated/open_perception_kit/python/src${PYTHONPATH:+:$PYTHONPATH}"
+/opt/opk-venvs/devtools/bin/python development/tests/benchmark_inference_region.py \
+  development/build-active/meson-out config/models/yolo26n-320/opchain.json \
+  --frames 100 --repeats 3 > roi-boundary.json
+```
+
+The positional arguments are the built GStreamer plugin directory and a runnable
+OpChain. A custom mirror build can supply `--performance-plugin` and `--comm-plugin`
+with their configured full paths, and must expose its Op libraries on
+`LD_LIBRARY_PATH`. Frames and repeats must be positive.
+
+The report measures `opkinfer` sink-to-source elapsed time on a non-live synthetic
+640×480 source. Full-frame and ROI modes include preprocessing, inference,
+postprocessing and element metadata work—not just backend inference duration.
+Inactive and QoS-skipped modes characterize the forwarding/metadata boundary.
+These are neither source-paced camera FPS nor end-to-end application throughput.
+Use the existing performance scopes or the deployment procedure below for backend
+timing and complete source-paced measurements.
+
+An unmeasured priming buffer establishes the segment before QoS injection. Then
+five warm-up buffers precede each measured run. Each sampled active buffer must
+have a newly completed `stage:inference` performance scope; sampled inactive and
+QoS-skipped buffers must not. `opkperformance` uses `update-interval=1`; evidence
+serialization occurs after the measured boundary. Rejected ROI configuration,
+missing execution evidence, unexpected skips or bus errors abort rather than
+produce a misleading throughput report. Backends without
+that instrumentation are not verifiable by this tool. The p95 is nearest-rank
+(`ceil(0.95 × N)`, one-based), so two samples `[1, 10]` report `10`.
+Record hardware, build type, OpChain, preprocessing/backend and run parameters
+with observations; this command establishes no target-device performance baseline.
+
 ## ONNX thread tuning
 
 Set `intraOpNumThreads` in an `opk-onnx-ops/inference/Inference` Op's attributes to

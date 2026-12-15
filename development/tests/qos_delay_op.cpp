@@ -16,6 +16,7 @@
  */
 
 #include "op/Op.h"
+#include "perf/PerformanceMetrics.h"
 
 #include <array>
 #include <atomic>
@@ -61,6 +62,7 @@ class ImageInferenceOp final : public opk::op::Op, public opk::op::OpInterfaceIn
         return reinterpret_cast<uint8_t *>(input_.data());
     }
     opk::Result<opk::op::OpSignal> process(opk::op::OpChainContext &context) override {
+        OPK_PERF_SCOPE("test/Infer/image");
         if (expectedReset_ && context.imageFeedbackResetPending != *expectedReset_)
             return tl::unexpected(
                 OPK_ERROR(opk::ErrorFlag::InvalidData, "Unexpected feedback reset"));

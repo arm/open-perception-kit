@@ -37,12 +37,16 @@ BOXES = "open_perception_kit.metadata.BoxDetections"
 ROI = '{"x":0.25,"y":0.25,"width":0.5,"height":0.5}'
 FULL = '{"x":0,"y":0,"width":1,"height":1}'
 PIXELS = '{"x":16,"y":12,"width":33,"height":23,"units":"pixels"}'
+if sys.argv[2] not in ("enabled", "disabled"):
+    raise RuntimeError("Pass Meson's configured Python Ops availability: enabled or disabled")
+PYTHON_OPS_ENABLED = sys.argv[2] == "enabled"
+PYTHON_OPS_REASON = "Python Ops disabled in this Meson build; case executes Python scripts/filters"
 
 
 class InferenceRegionPipelineTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.Gst = load_gstreamer_plugins([Path(path).resolve() for path in sys.argv[2:]])
+        cls.Gst = load_gstreamer_plugins([Path(path).resolve() for path in sys.argv[3:]])
         import gi
         gi.require_version("GstVideo", "1.0")
         from gi.repository import GObject, GstVideo
@@ -335,6 +339,7 @@ class InferenceRegionPipelineTest(unittest.TestCase):
                 self.assertEqual(self.tracks(resumed, "unrelated")[0].identity.sessionId, unrelated)
                 release_pipeline(pipeline, self.Gst)
 
+    @unittest.skipUnless(PYTHON_OPS_ENABLED, PYTHON_OPS_REASON)
     def test_filter_roi_and_tracker_preserve_one_packet_identity_and_filter_errors(self):
         script = Path(self.directory.name) / "filter.py"
         script.write_text('''from open_perception_kit.fb.open_perception_kit.metadata.FrameContext import FrameContextT
@@ -400,6 +405,7 @@ def filter_candidates(candidates, context, *, keep: bool = True):
         self.assertIsNotNone(error)
         self.assertIn("combined filter failure", error.parse_error()[0].message)
 
+    @unittest.skipUnless(PYTHON_OPS_ENABLED, PYTHON_OPS_REASON)
     def test_middle_filter_roi_clears_predictions_on_first_exclusion_and_later_keep_all(self):
         script = Path(self.directory.name) / "middle_filter.py"
         script.write_text('def filter_candidates(candidates, context, *, keep: bool = False):\n'
@@ -435,6 +441,7 @@ def filter_candidates(candidates, context, *, keep: bool = True):
         self.assertEqual(list(kept_after_change.for_each(FilteredDetectionsT)), [])
         self.assertNotEqual(self.tracks(kept_after_change)[0].identity.sessionId, kept_session)
 
+    @unittest.skipUnless(PYTHON_OPS_ENABLED, PYTHON_OPS_REASON)
     def test_upstream_filter_scope_invalidates_cascade_without_touching_raw_source(self):
         script = Path(self.directory.name) / "keep_filter.py"
         script.write_text('def filter_candidates(candidates, context):\n    return [item.key for item in candidates]\n')
@@ -476,6 +483,7 @@ def process(env, tensors, context):
         infer.set_property("roi", FULL)
         self.assertEqual(state(), [[2, False]])
 
+    @unittest.skipUnless(PYTHON_OPS_ENABLED, PYTHON_OPS_REASON)
     def test_tracker_filter_output_invalidation_uses_effective_policy_and_reaches_consumer(self):
         script = Path(self.directory.name) / "tracker_filter.py"
         script.write_text('def filter_candidates(candidates, context):\n    return [item.key for item in candidates]\n')
@@ -679,9 +687,8 @@ def process(env, tensors, context):
         self.assertEqual(len(invalidations), 5)
         self.assertIn("infer/independent", " ".join(invalidations[2:]))
 
+    @unittest.skipUnless(PYTHON_OPS_ENABLED, PYTHON_OPS_REASON)
     def test_python_cache_invalidation_survives_inactive_and_qos_without_geometry_change(self):
-        if not (Path(sys.argv[1]).resolve().parent / "opk-python-ops.so").exists():
-            self.skipTest("Python Ops are unavailable")
         upstream = json.loads(self.descriptor.read_text())
         upstream["ops"][-2]["attributes"].pop("control-handle")
         self.other_descriptor.write_text(json.dumps(upstream))
@@ -780,6 +787,7 @@ def process(env, tensors, context):
             self.assertFalse(region.explicitlyConfigured)
             self.assertEqual((region.space.extentWidth, region.space.extentHeight), (65, 47))
 
+    @unittest.skipUnless(PYTHON_OPS_ENABLED, PYTHON_OPS_REASON)
     def test_inactive_element_region_is_discoverable_and_invalidates_declared_python_consumer(self):
         region_type = "open_perception_kit.metadata.InferenceRegion"
         script = Path(self.directory.name) / "region_consumer.py"
@@ -1254,4 +1262,4 @@ def process(env, tensors, context):
 
 
 if __name__ == "__main__":
-    unittest.main(argv=[sys.argv[0]])
+    unittest.main(argv=[sys.argv[0]], verbosity=2)

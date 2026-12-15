@@ -14,12 +14,60 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+#include "GenericPostprocessOp.h"
 #include "mediaio/PixelBufferVideoFrame.h"
 #include "op/OpChain.h"
 #include <algorithm>
 #include <array>
 #include <filesystem>
 #include <gtest/gtest.h>
+#include <utility>
+
+namespace opk::stdop {
+// Replace the parser in the real plugin instance; no runtime registration API is needed.
+struct GenericPostprocessTestAccess {
+    static void setParser(opk::op::Op &op, std::unique_ptr<opk::TensorParser> parser) {
+        static_cast<GenericPostprocessOp &>(op).parser = std::move(parser);
+    }
+};
+} // namespace opk::stdop
+
+TEST(ImageStateInvalidation, NativeParserReceivesLatchedFlagUntilSuccessfulParse) {
+    struct RecordingParser final : opk::TensorParser {
+        std::vector<bool> seen;
+        bool fail = true;
+        std::vector<opk::OutputCapability> getProvidedOutputs() const override {
+            return {};
+        }
+        opk::Result<void> parse(const Input &input, open_perception_kit::FrameResults &) override {
+            seen.push_back(input.inputsInvalidated);
+            if (std::exchange(fail, false))
+                return tl::unexpected(
+                    OPK_ERROR(opk::ErrorFlag::InvalidData, "native fixture failure"));
+            return {};
+        }
+    };
+    opk::op::OpRef post;
+    ASSERT_TRUE(post.bind(OPK_STDOPS_PATH, "GenericPostprocess"));
+    post->instanceId = "parser";
+    opk::AttributeMap attributes;
+    ASSERT_TRUE(post->configure(attributes.set("parser", "DummyParser")));
+    auto parser = std::make_unique<RecordingParser>();
+    const auto *const recording = parser.get();
+    opk::stdop::GenericPostprocessTestAccess::setParser(*post.get(), std::move(parser));
+    opk::op::OpChain chain;
+    chain.add(post);
+    ASSERT_TRUE(chain.bind());
+    open_perception_kit::FrameResults results;
+    opk::op::OpChainContext context;
+    context.frameResults = &results;
+    chain.invalidateImageState(
+        {}, "infer", {}, opk::op::ImageInvalidationScope::DependenciesOnly, {"parser"});
+    EXPECT_FALSE(chain.execute(context));
+    ASSERT_TRUE(chain.execute(context));
+    ASSERT_TRUE(chain.execute(context));
+    EXPECT_EQ(recording->seen, (std::vector<bool>{true, true, false}));
+}
 
 TEST(ImageStateInvalidation, SuccessfulControlSignalsAcknowledgeOnlyTheInvokedOp) {
     for (const auto *const signal : {"break-loop", "abort-chain"}) {

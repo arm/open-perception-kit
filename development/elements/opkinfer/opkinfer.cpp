@@ -129,7 +129,6 @@ struct GstOpkInferRegionControl {
 struct GstOpkInferRegionSnapshot {
     opk::PixelRect rect;
     bool explicitlyConfigured;
-    bool active;
     opk::InputBindingSnapshot bindings;
     opk::FiltersSnapshot filters;
 };
@@ -1512,8 +1511,7 @@ static GstFlowReturn gst_opkinfer_process_video_buffer(GstOpkInfer *self, GstBuf
                           (nullptr));
         return GST_FLOW_ERROR;
     }
-    const GstOpkInferRegionSnapshot snapshot{
-        *resolved, configured, framePolicy.active, bindings, filters};
+    const GstOpkInferRegionSnapshot snapshot{*resolved, configured, bindings, filters};
     auto &members = *self->runtimeMembers;
     members.appliedInputBindings = snapshot.bindings;
     const auto scope = sourceBasisChanged   ? opk::op::ImageInvalidationScope::SourceBasis
@@ -1553,7 +1551,7 @@ static GstFlowReturn gst_opkinfer_process_video_buffer(GstOpkInfer *self, GstBuf
         }
         members.pendingInvalidation.clear(); // GstPad now owns replay and the buffer barrier.
     }
-    if (!snapshot.active)
+    if (!framePolicy.active)
         return gst_opkinfer_publish_skipped_region(self, buffer, snapshot);
 
     const bool measure = GST_CLOCK_TIME_IS_VALID(framePolicy.frameStartedAt);

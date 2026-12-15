@@ -72,7 +72,7 @@ choices and removing retired selector fields. The previous record remains a back
 ## Image state invalidation
 
 Video ROI, source-basis and adopted input-binding changes propagate through
-serialized sticky `opk-results-invalidated` downstream events. Their `outputs` list
+serialized sticky `opk-results-invalidated.slot.N` downstream events. Their `outputs` list
 contains deduplicated `payload-type` and `producer-id` addresses. Old queued
 buffers precede the event; it is not an out-of-band, flush or restart command.
 Downstream inference elements expand affected outputs through their stream-applied
