@@ -45,6 +45,10 @@ class OpChain {
     std::vector<opk::op::Op *> opPtrs;
     std::unique_ptr<ExecutionSelection> executionSelection;
     void clear();
+    std::vector<size_t> bufferedStages;
+    bool bufferedInputFinished = false;
+    opk::Result<void> executeBufferedRange(OpChainContext &context, const size_t start);
+    opk::Result<void> drainBufferedStage(OpChainContext &context, const size_t index);
 
   public:
     OpChain();
@@ -89,6 +93,14 @@ class OpChain {
     /// Audio chains must be unlooped.
     opk::Result<size_t> getRequiredAudioSamples() const;
     OpInterfaceStreamingAudioPreprocessor *getStreamingAudioPreprocessor() const;
+
+    /// Call after the upstream source (including its own pending windows) has fully drained.
+    /// Finishes buffered stages in order and runs their downstream Ops for every pending output.
+    /// Returns whether any buffered output was drained. Repeated calls return false.
+    opk::Result<bool> finishBufferedStages(OpChainContext &context);
+
+    /// Discards pending buffered outputs and allows new input after EOS.
+    void resetBufferedStages();
     /**
      * @brief Adds an operation reference to the chain.
      *

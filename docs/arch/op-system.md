@@ -67,6 +67,42 @@ At runtime:
 
 Execution is ordered and deterministic for a given descriptor and input state.
 
+## Buffered stages
+
+An Op can implement `OpInterfaceBufferedStage` when one input delivery may
+produce zero, one, or several outputs. This capability is supported only in
+unlooped chains; binding rejects a chain that combines it with `loopId`.
+
+The Op's regular `process(context)` ingests the current input and returns
+`Continue` without publishing an output. It must copy anything it retains into
+owned storage. The chain clears the current output tensor count, then calls
+`drainOutput(context)` while `hasReadyOutput()` is true. Each drain must publish
+exactly one output, restore its corresponding metadata, and return `Continue`.
+The chain runs all downstream Ops before draining another output. Operations
+before the buffered stage are not rerun. A stage with no ready output stops
+downstream execution for that delivery.
+
+The same rule applies recursively when downstream Ops include another buffered
+stage. This prevents duplicate input ingestion and ensures that downstream
+consumers use each borrowed output before its producer overwrites the storage.
+An error from ingestion, draining, or downstream execution is propagated to the
+caller. A ready stage returning a non-`Continue` signal from its drain is an error.
+
+After the upstream source has fully drained, the host calls
+`OpChain::finishBufferedStages(context)`. It signals `finishInput()` and drains
+each stage in order, finishing downstream stages only after all upstream output
+has reached them. The result reports whether any buffered output was drained.
+Repeated finishing is a no-op. New input after finishing requires
+`resetBufferedStages()`, which discards retained input and clears EOS state.
+After a failed finish, reset is also required before feeding a new stream.
+
+This is a runtime capability, not a new descriptor setting. The host must supply
+the context and connect EOS/reset notifications explicitly. GStreamer's audio
+source draining and the Nemotron feature-buffer Op are not connected to these
+new hooks yet. Chains without buffered stages retain the existing loop and
+execution behavior. The `buffered_opchain_tests` suite exercises the contract
+with small test Ops, including cascaded buffers and EOS tails.
+
 ## Core Contracts
 
 ### Op

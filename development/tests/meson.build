@@ -174,6 +174,22 @@ model_manager_tests = executable(
   link_with : [common],
 )
 
+buffered_stage_test_ops = shared_module(
+  'opk-test-buffered-stage', 'buffered_stage_test_ops.cpp',
+  include_directories: common_include,
+  dependencies: [opk_deps],
+  link_with: [common],
+  name_prefix: '',
+)
+buffered_opchain_tests = executable(
+  'buffered_opchain_tests', 'buffered_opchain_test.cpp',
+  include_directories: common_include,
+  dependencies: [gtest_main_dep, gtest_dep, opk_deps],
+  link_with: [common],
+  cpp_args: ['-DBUFFERED_STAGE_PLUGIN="' + buffered_stage_test_ops.full_path() + '"'],
+)
+test('buffered_opchain_tests', buffered_opchain_tests, depends: buffered_stage_test_ops)
+
 opchain_descriptor_tests = executable(
   'opchain_descriptor_tests',
   ['opchain_descriptor_test.cpp'],

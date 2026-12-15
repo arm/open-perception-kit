@@ -45,6 +45,8 @@ void OpChain::clear() {
     }
     opPtrs.clear();
     opRefs.clear();
+    bufferedStages.clear();
+    bufferedInputFinished = false;
 }
 
 const std::string &OpChain::getName() const {
@@ -286,6 +288,16 @@ opk::Result<void> OpChain::bind() {
         identities.push_back(opPtrs[i]->instanceId);
     }
 
+    bufferedStages.clear();
+    bufferedInputFinished = false;
+    for (size_t i = 0; i < opPtrs.size(); ++i)
+        if (opPtrs[i]->as<OpInterfaceBufferedStage>())
+            bufferedStages.push_back(i);
+    if (!bufferedStages.empty() &&
+        std::ranges::any_of(opPtrs, [](const Op *op) { return op->loopId != 0; }))
+        return tl::unexpected(OPK_ERROR(opk::ErrorFlag::InvalidOpChain,
+                                        "Buffered stages require an unlooped OpChain"));
+
     for (size_t i = 0; i < opPtrs.size(); i++) {
         if (const auto *producer = opPtrs[i]->as<OpInterfacePostprocessor>()) {
             for (const auto &output : producer->getProvidedOutputs())
@@ -345,6 +357,12 @@ opk::Result<void> OpChain::execute(opk::op::OpChainContext &opChainContext,
 
     size_t currentIndex = 0;
     opChainContext.resetVideoFrameIds();
+    if (!bufferedStages.empty()) {
+        if (bufferedInputFinished)
+            return tl::unexpected(OPK_ERROR(opk::ErrorFlag::InvalidData,
+                                            "Reset buffered stages before providing input after EOS"));
+        return executeBufferedRange(opChainContext, 0);
+    }
 
     auto firstWorkerIndexForLoop = [this](size_t index, size_t loopId) {
         size_t firstGroupIndex = index;
@@ -394,4 +412,68 @@ opk::Result<void> OpChain::execute(opk::op::OpChainContext &opChainContext,
     }
 
     return {};
+}
+
+opk::Result<void> OpChain::executeBufferedRange(OpChainContext &context, const size_t start) {
+    for (size_t index = start; index < opPtrs.size(); ++index) {
+        auto *const op = opPtrs[index];
+        const auto result = op->process(context);
+        if (!result)
+            return tl::unexpected(ExecutionSelection::operationError(*op, result.error()));
+        if (*result == OpSignal::AbortChain)
+            return {};
+        if (op->as<OpInterfaceBufferedStage>()) {
+            if (*result != OpSignal::Continue)
+                return tl::unexpected(OPK_ERROR(opk::ErrorFlag::InvalidData,
+                                                "A buffered stage must return Continue after ingesting input"));
+            context.inferenceOutputTensorCount = 0;
+            // Every output runs its complete suffix before this stage publishes the next one.
+            return drainBufferedStage(context, index);
+        }
+    }
+    return {};
+}
+
+opk::Result<void> OpChain::drainBufferedStage(OpChainContext &context, const size_t index) {
+    auto *const op = opPtrs[index];
+    auto *const stage = op->as<OpInterfaceBufferedStage>();
+    while (stage->hasReadyOutput()) {
+        const auto result = stage->drainOutput(context);
+        if (!result)
+            return tl::unexpected(ExecutionSelection::operationError(*op, result.error()));
+        if (*result != OpSignal::Continue)
+            return tl::unexpected(OPK_ERROR(opk::ErrorFlag::InvalidData,
+                                            "A ready buffered stage must publish an output when drained"));
+        if (const auto downstream = executeBufferedRange(context, index + 1); !downstream)
+            return downstream;
+    }
+    return {};
+}
+
+opk::Result<bool> OpChain::finishBufferedStages(OpChainContext &context) {
+    if (bufferedInputFinished || bufferedStages.empty())
+        return false;
+    if (executionSelection) {
+        const auto ready = executionSelection->prepareFrame(true);
+        if (!ready)
+            return tl::unexpected(ready.error());
+        if (!*ready)
+            return tl::unexpected(OPK_ERROR(opk::ErrorFlag::InvalidData, "Buffered stage devices are not ready"));
+    }
+    bufferedInputFinished = true;
+    bool emitted = false;
+    for (const size_t index : bufferedStages) {
+        auto *const stage = opPtrs[index]->as<OpInterfaceBufferedStage>();
+        stage->finishInput();
+        emitted = emitted || stage->hasReadyOutput();
+        if (const auto result = drainBufferedStage(context, index); !result)
+            return tl::unexpected(result.error());
+    }
+    return emitted;
+}
+
+void OpChain::resetBufferedStages() {
+    for (const size_t index : bufferedStages)
+        opPtrs[index]->as<OpInterfaceBufferedStage>()->resetStream();
+    bufferedInputFinished = false;
 }

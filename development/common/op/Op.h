@@ -63,6 +63,21 @@ struct OpInterfaceInference {
     virtual uint8_t *getTensorDataAddress(size_t index) const = 0;
 };
 
+/// Optional buffered stage in an unlooped chain. process() ingests the current input and
+/// returns Continue; it does not publish an output. OpChain then drains all ready outputs,
+/// executing only downstream Ops after each one. Retained inputs must be owned by the stage.
+struct OpInterfaceBufferedStage {
+    virtual ~OpInterfaceBufferedStage() = default;
+    virtual bool hasReadyOutput() const = 0;
+    /// Called only when ready. Publish exactly one output and return Continue, or an error.
+    /// Restore that output's metadata too: downstream Ops may have changed the context.
+    virtual Result<OpSignal> drainOutput(OpChainContext &context) = 0;
+    /// Upstream is exhausted. Enable partial-tail draining; must be idempotent.
+    virtual void finishInput() = 0;
+    /// Discard pending input and EOS state at stream discontinuities.
+    virtual void resetStream() = 0;
+};
+
 /// Optional CPU input resizing capability. Call only between synchronous inference calls.
 struct OpInterfaceResizableInput {
     virtual ~OpInterfaceResizableInput() = default;
