@@ -16,6 +16,7 @@
  */
 
 #include "NemotronFeaturePreprocessOp.h"
+#include "NemotronCacheUpdateOp.h"
 
 #include <climits>
 #include <cstdint>
@@ -25,6 +26,7 @@ using opk::op::OpSignal;
 
 opk::Result<void> NemotronFeaturePreprocessOp::configure(const opk::AttributeMap &attributes) {
     configured_ = false;
+    cacheUpdate_ = nullptr;
     inference_ = nullptr;
     resizable_ = nullptr;
     shared_ = nullptr;
@@ -52,6 +54,7 @@ opk::Result<void> NemotronFeaturePreprocessOp::configure(const opk::AttributeMap
 
 opk::Result<void> NemotronFeaturePreprocessOp::bind(const size_t index,
                                                    const std::vector<opk::op::Op *> &ops) {
+    cacheUpdate_ = nullptr;
     inference_ = nullptr;
     resizable_ = nullptr;
     shared_ = nullptr;
@@ -68,6 +71,12 @@ opk::Result<void> NemotronFeaturePreprocessOp::bind(const size_t index,
         input.shape.rank != 3 || input.shape.dims[0] != 1 || input.shape.dims[2] != 128 ||
         input.matchShapeOutputIndex != opk::InvalidTensorIndex)
         return tl::unexpected(OPK_ERROR(opk::ErrorFlag::InvalidOpChain, "Expected raw Float32 feature input [1, frames, 128]"));
+    if (index + 2 < ops.size() && ops[index + 2])
+        cacheUpdate_ = ops[index + 2]->as<NemotronCacheUpdateOp>();
+    if (inference->getModel().inputs.size() > 1 && !cacheUpdate_)
+        return tl::unexpected(OPK_ERROR(opk::ErrorFlag::InvalidOpChain, "Diarization cache input requires an adjacent NemotronCacheUpdate"));
+    if (cacheUpdate_)
+        cacheUpdate_->resetCache();
     inference_ = inference;
     resizable_ = resizable;
     shared_ = next->as<opk::op::OpInterfaceSharedInput>();
@@ -75,6 +84,8 @@ opk::Result<void> NemotronFeaturePreprocessOp::bind(const size_t index,
 }
 
 void NemotronFeaturePreprocessOp::resetStream() {
+    if (cacheUpdate_)
+        cacheUpdate_->resetCache();
     buffer_.reset();
     origin_.reset();
     nextInputSample_.reset();
@@ -149,6 +160,10 @@ opk::Result<OpSignal> NemotronFeaturePreprocessOp::drainOutput(opk::op::OpChainC
     auto *const data = inference_->getTensorDataAddress(0);
     if (!data || reinterpret_cast<std::uintptr_t>(data) % alignof(float) != 0)
         return tl::unexpected(OPK_ERROR(opk::ErrorFlag::InvalidData, "Feature input must be writable and Float32-aligned"));
+    if (cacheUpdate_) {
+        if (const auto result = cacheUpdate_->prepareInput(*window); !result)
+            return tl::unexpected(result.error());
+    }
     const auto prepared = buffer_.prepare({reinterpret_cast<float *>(data), window->paddedFrameCount * 128});
     if (!prepared)
         return tl::unexpected(prepared.error());

@@ -49,7 +49,7 @@ class AudioWindowTest(unittest.TestCase):
         self.pts_base = 0
 
     def create(self, hop=0, window=512, rate=16000, extra=None, second_window=None, copy_input=False,
-               loop_id=None, preprocess=None, nemotron=False, feature_step=False):
+               loop_id=None, preprocess=None, nemotron=False, feature_step=False, cache_step=False):
         attributes = {"trace": str(self.trace), "window": window, **(extra or {})}
         ops = [{"id": "opk-test-audio-window/Window", "attributes": attributes}]
         if preprocess is not None or nemotron:
@@ -62,8 +62,12 @@ class AudioWindowTest(unittest.TestCase):
             ops.extend([
                 {"id": "opk-std-ops/NemotronFeaturePreprocess", "attributes": {
                     "chunkFrames": 8, "rightContextFrames": 8, "maxInputFrames": 20}},
-                {"id": "opk-test-audio-window/FeatureStep", "attributes": {"trace": str(self.feature_trace)}},
+                {"id": "opk-test-audio-window/FeatureStep", "attributes": {"trace": str(self.feature_trace), "cache": cache_step}},
             ])
+        if cache_step:
+            ops.append({"id": "opk-std-ops/NemotronCacheUpdate", "attributes": {
+                "fifoLength": 4, "updatePeriod": 3, "speakerCacheLength": 24,
+                "silenceEmbedding": [-1.0] * 512}})
         if second_window is not None:
             ops.append({"id": "opk-test-audio-window/Window", "attributes": {
                 **attributes, "window": second_window}})
@@ -207,6 +211,21 @@ class AudioWindowTest(unittest.TestCase):
         self.assertEqual([row[:4] for row in rows], [[0, 1280, 1, 16], [0, 480, 1, 8]])
         self.assertEqual(rows[-1][6:], [0, 1, 2, 0, 0, 0, 0, 0])
         self.assertEqual(rows[-1][4:6], [6733 * 62500, (6733 + 480) * 62500])
+
+    def test_speaker_cache_updates_between_eos_chunks(self):
+        self.create(window=3712, nemotron=True, feature_step=True, cache_step=True)
+        self.push(6733)
+        self.finish_audio()
+        self.assertEqual([row[-1] for row in self.feature_rows()], [0, 1, 2, 3, 4, 5])
+
+    def test_speaker_cache_discontinuity_starts_empty(self):
+        self.create(window=3712, nemotron=True, feature_step=True, cache_step=True)
+        self.push(6733)
+        self.push(480, discontinuity=True)
+        self.finish_audio()
+        rows = self.feature_rows()
+        self.assertEqual([row[-1] for row in rows], [0, 0])
+        self.assertEqual(rows[-1][:3], [0, 480, 1])
 
     def test_nemotron_rejects_overlapping_input_schedule(self):
         self.create(window=832, hop=160, nemotron=True)

@@ -170,6 +170,10 @@ class FeatureStepOp final : public opk::op::Op, public opk::op::OpInterfaceInfer
     opk::Model model_;
     mutable std::vector<float> input_;
     std::string trace_;
+    bool cacheEnabled_ = false;
+    mutable std::vector<float> cache_;
+    std::vector<float> embeddings_;
+    std::vector<float> probabilities_;
   public:
     opk::Result<void> configure(const opk::AttributeMap &attributes) override {
         trace_ = attributes.getString("trace");
@@ -177,14 +181,19 @@ class FeatureStepOp final : public opk::op::Op, public opk::op::OpInterfaceInfer
         input.dataKind = opk::DataKind::RawTensorData;
         input.shape = opk::Shape(1, 104, 128);
         model_.inputs.push_back(input);
+        cacheEnabled_ = attributes.getBoolOrDefault("cache", false);
+        if (cacheEnabled_) {
+            input.shape = opk::Shape(1, 0, 512);
+            model_.inputs.push_back(input);
+        }
         return {};
     }
     opk::Result<void> bind(size_t, const std::vector<opk::op::Op *> &) override { return {}; }
     const opk::Model &getModel() const override { return model_; }
-    uint8_t *getTensorDataAddress(size_t) const override { return reinterpret_cast<uint8_t *>(input_.data()); }
+    uint8_t *getTensorDataAddress(size_t index) const override { return reinterpret_cast<uint8_t *>(index == 0 ? input_.data() : cache_.data()); }
     opk::Result<void> resizeInputTensor(const size_t index, const opk::Shape &shape) override {
         model_.inputs[index].shape = shape;
-        input_.resize(shape.getFullValueCount());
+        (index == 0 ? input_ : cache_).resize(shape.getFullValueCount());
         return {};
     }
     opk::Result<opk::op::OpSignal> process(opk::op::OpChainContext &context) override {
@@ -196,6 +205,23 @@ class FeatureStepOp final : public opk::op::Op, public opk::op::OpInterfaceInfer
               << audio.windowEndTimestampNs.value_or(UINT64_MAX);
         for (size_t f = 0; f < input_.size() / 128; ++f)
             trace << ' ' << input_[f * 128];
+        if (cacheEnabled_) {
+            const size_t rows = cache_.size() / 512;
+            const size_t current = input_.size() / (128 * 8);
+            for (size_t row = 0; row < rows; ++row)
+                if (cache_[row * 512] != static_cast<float>(row))
+                    return tl::unexpected(OPK_ERROR(opk::ErrorFlag::InvalidData, "Incorrect retained cache embeddings"));
+            embeddings_.resize(current * 512);
+            for (size_t row = 0; row < current; ++row)
+                std::fill_n(embeddings_.begin() + row * 512, 512, static_cast<float>(audio.windowStartSample / 1280 + row));
+            probabilities_.assign((rows + current) * 8, 0.01f);
+            context.inferenceOutputTensorCount = 3;
+            context.inferenceOutputTensors[0] = opk::TensorView(embeddings_.data(), embeddings_.size() * sizeof(float),
+                opk::Shape(1, static_cast<int>(current), 512), opk::Dtype::Float32, 1, 0);
+            context.inferenceOutputTensors[2] = opk::TensorView(probabilities_.data(), probabilities_.size() * sizeof(float),
+                opk::Shape(1, static_cast<int>(rows + current), 8), opk::Dtype::Float32, 1, 0);
+            trace << ' ' << rows;
+        }
         trace << '\n';
         if (!trace)
             return tl::unexpected(OPK_ERROR(opk::ErrorFlag::InvalidData, "Cannot write feature trace"));

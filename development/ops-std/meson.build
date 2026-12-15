@@ -23,6 +23,7 @@ stdops = shared_module(
     'NemotronAudioPreprocessOp.cpp',
     'AudioFrameTrimOp.cpp',
     'NemotronFeaturePreprocessOp.cpp',
+    'NemotronCacheUpdateOp.cpp',
     'PaddleOcrPreprocessOp.cpp',
     'InferenceControllerOp.cpp',
     'TurnDetectorOp.cpp',

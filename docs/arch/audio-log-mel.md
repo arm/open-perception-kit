@@ -579,9 +579,9 @@ valid frontend features; the remaining four arise from feature padding.
 
 This descriptor requires Model format 2.1, which permits zero dimensions for
 `RawTensorData` inputs. It establishes the initial inference contract only.
-The frontend-only chain does not yet invoke it. The feature preparation Op below
-provides buffering and lookahead, but speaker/FIFO cache updates must still be
-integrated before consecutive calls can produce continuous diarization. In particular, running every frontend window
+The frontend-only chain does not yet invoke it. The feature preparation and cache-update Ops below
+provide buffering, lookahead, and recurrent speaker/FIFO cache updates. Probability
+selection and speaker-result publication remain separate integration steps. In particular, running every frontend window
 with an empty cache would discard speaker identity between windows.
 
 `preproc::CpuAudioFeaturePadding(128, 8)` prepares contiguous time-major features
@@ -681,9 +681,13 @@ Audio discontinuities, gaps, seeks/flushes, and deactivation discard buffered
 features through the audio reset lifecycle. Direct OpChain callers must invoke
 `resetBufferedStages()` themselves before starting another stream.
 
-This Op prepares only feature input. It neither fills nor resets the embedding
-cache, updates speaker/FIFO state, nor trims probabilities. Therefore the
-checked-in frontend-only chain remains unchanged until those steps are ready.
+When the step model has a cache input, `NemotronCacheUpdate` must immediately
+follow inference. Feature preparation asks that Op to fill cache input 1 before
+each inference and resets its state with the feature stream. A missing cache
+update is rejected at bind, preventing consecutive calls with an empty cache.
+A single-input feature consumer can still run without a cache-update Op.
+Neither Op trims probabilities or publishes speaker results, so the checked-in
+frontend-only chain remains unchanged until those steps are ready.
 Model-specific preparation is needed because the generic tensor builder does
 not retain cross-delivery feature lookahead or emit multiple inference windows.
 Tests use a resizable model-shaped consumer to verify exact input values and
@@ -748,10 +752,62 @@ hash. Regenerate it with NumPy installed using:
 python development/tests/generate_nemotron_cache_fixture.py /path/to/diar_common.py
 ```
 
-This checkpoint adds the cache algorithm only. The preparation Op does not yet
-call it, and there is no cache-update Op after inference. Connecting these calls
-and stream reset is the next integration step; the frontend-only descriptor is
-unchanged.
+### Cache-update Op
+
+Use the following adjacent sequence in an unlooped chain:
+
+```text
+AudioFrameTrim -> NemotronFeaturePreprocess -> diar_step inference -> NemotronCacheUpdate
+```
+
+`opk-std-ops/NemotronCacheUpdate` owns the cache helper. Its required attributes
+are `fifoLength`, `updatePeriod`, and `silenceEmbedding` (the complete 512-value
+array from `diar_config.json`, not a zero-filled replacement). The optional
+attributes `speakerCacheLength`, `predictionThreshold`, `latestFramesBoost`,
+`strongBoostRate`, `weakBoostRate`, and `minPositiveRate` use the helper's defaults
+above. They correspond to the export's `aosc` values. The maximum current chunk
+size comes from the adjacent feature preparation Op.
+
+Choose matching feature and FIFO settings from the same export mode. For example,
+offline uses 2720 feature frames, 320 lookahead feature frames, `fifoLength: 40`,
+and `updatePeriod: 300`. Ultra-low-latency uses 24 feature frames, eight lookahead
+frames, `fifoLength: 264`, and `updatePeriod: 222`. Attribute arrays follow the
+existing OpChain configuration mechanism; this Op does not load a second config
+file or select a mode implicitly.
+
+Before each inference, feature preparation calls `prepareInput(window)` on the
+cache-update Op. It resizes cache input 1 to `[1, cachedFrames, 512]`, restores
+backend-owned storage when necessary, and copies `[speaker cache, FIFO]` there.
+On the first call, or after reset, the input has zero rows. Empty tensors do not
+require a non-null data pointer. Cache input must be raw Float32 and cannot also
+use tensor feedback or automatic output-shape matching.
+
+After inference, `process()` validates output 0 (`chunk_embeds`) and output 2
+(`frame_probs`). It retains exactly `ceil(validFeatureFrames / 8)` current
+embeddings; lookahead embeddings are excluded. The final partial encoder group
+is retained, matching the reference runner. The complete pooled probabilities
+include the previous cache before the new input. All three model output views
+remain untouched for downstream consumers.
+
+`preparedStep()` retains the **input** cache length, valid feature length, and
+input embedding length after the update. Future probability selection must use
+that input cache length, rather than the newly updated cache size. Preparing a
+second inference before updating the first result, or updating one result twice,
+is an error. A malformed result leaves the cache and pending update unchanged;
+a corrected result can be retried. Inference failures should be followed by a
+stream reset before starting a new stream.
+
+The feature Op's reset hook immediately clears both feature and cache state,
+including a pending update. The next preparation resizes the backend cache input
+to zero rows. This covers direct resets and the existing GStreamer EOS,
+discontinuity, gap, flush, and stream-restart lifecycle: EOS drains and updates
+each remaining chunk before reset, while interruptions discard old state.
+
+Native tests cover cache contents between calls, lookahead exclusion, partial
+final groups, reset, failed resizing, malformed outputs, and invalid wiring.
+GStreamer tests exercise cache updates between EOS-drained chunks and an empty
+cache after a discontinuity. Full speaker segmentation is not implemented by
+these Ops.
 
 ### Runtime input resizing
 

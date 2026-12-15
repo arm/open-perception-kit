@@ -16,6 +16,7 @@
  */
 
 #include "NemotronFeaturePreprocessOp.h"
+#include "NemotronCacheUpdateOp.h"
 #include <gtest/gtest.h>
 #include <algorithm>
 
@@ -28,6 +29,8 @@ class Step : public opk::op::Op, public opk::op::OpInterfaceInference,
   public:
     opk::Model model;
     mutable std::vector<float> values;
+    mutable std::vector<float> cacheValues;
+    bool failCacheResize = false;
     bool failResize = false;
     bool failOwned = false;
     size_t ownedCalls = 0;
@@ -42,16 +45,17 @@ class Step : public opk::op::Op, public opk::op::OpInterfaceInference,
     opk::Result<void> bind(size_t, const std::vector<opk::op::Op *> &) override { return {}; }
     opk::Result<OpSignal> process(opk::op::OpChainContext &) override { return OpSignal::Continue; }
     const opk::Model &getModel() const override { return model; }
-    uint8_t *getTensorDataAddress(size_t) const override { return reinterpret_cast<uint8_t *>(values.data()); }
+    uint8_t *getTensorDataAddress(size_t index) const override {
+        return reinterpret_cast<uint8_t *>(index == 0 ? values.data() : cacheValues.data());
+    }
     opk::Result<void> resizeInputTensor(const size_t index, const opk::Shape &shape) override {
-        EXPECT_EQ(index, 0u);
+        if (index == 1 && failCacheResize) return tl::unexpected(OPK_ERROR(opk::ErrorFlag::InvalidData, "Cache resize failure"));
         if (failResize) return tl::unexpected(OPK_ERROR(opk::ErrorFlag::InvalidData, "Resize failure"));
-        model.inputs[0].shape = shape;
-        values.assign(shape.getFullValueCount(), -1);
+        model.inputs[index].shape = shape;
+        (index == 0 ? values : cacheValues).assign(shape.getFullValueCount(), -1);
         return {};
     }
     opk::Result<void> setOwnedInputStorage(const size_t index) override {
-        EXPECT_EQ(index, 0u);
         ++ownedCalls;
         if (failOwned) return tl::unexpected(OPK_ERROR(opk::ErrorFlag::InvalidData, "Ownership failure"));
         return {};
@@ -204,5 +208,121 @@ TEST_F(FeaturePreprocess, ValidatesConfigurationAndBinding) {
     EXPECT_FALSE(op.bind(0, {&op, &op}));
     step.model.inputs[0].shape = opk::Shape(1, 8, 512);
     EXPECT_FALSE(op.bind(0, {&op, &step}));
+}
+class CacheCycle : public FeaturePreprocess {
+  protected:
+    opk::stdop::NemotronCacheUpdateOp update;
+    std::vector<float> outputEmbeddings;
+    std::vector<float> outputProbabilities;
+    opk::AttributeMap cacheAttributes;
+    void SetUp() override {
+        FeaturePreprocess::SetUp();
+        auto input = step.model.inputs[0];
+        input.shape = opk::Shape(1, 0, 512);
+        step.model.inputs.push_back(input);
+        cacheAttributes.set("fifoLength", int64_t{4});
+        cacheAttributes.set("updatePeriod", int64_t{3});
+        cacheAttributes.set("speakerCacheLength", int64_t{24});
+        cacheAttributes.setArray("silenceEmbedding", opk::AttributeValue::Array(512, opk::AttributeValue(-1.0f)));
+        ASSERT_TRUE(update.configure(cacheAttributes));
+        ASSERT_TRUE(op.bind(0, {&op, &step, &update}));
+        ASSERT_TRUE(update.bind(2, {&op, &step, &update}));
+    }
+    void outputs() {
+        const auto info = *update.preparedStep();
+        const size_t start = op.preparedWindow()->startFrame / 8;
+        outputEmbeddings.resize(info.inputEmbeddingFrames * 512);
+        for (size_t i = 0; i < info.inputEmbeddingFrames; ++i)
+            std::fill_n(outputEmbeddings.begin() + i * 512, 512, static_cast<float>(start + i));
+        outputProbabilities.assign((info.cachedFrames + info.inputEmbeddingFrames) * 8, 0.01f);
+        context.inferenceOutputTensorCount = 3;
+        context.inferenceOutputTensors[0] = opk::TensorView(outputEmbeddings.data(), outputEmbeddings.size() * sizeof(float),
+            opk::Shape(1, static_cast<int>(info.inputEmbeddingFrames), 512), opk::Dtype::Float32, 1, 0);
+        context.inferenceOutputTensors[2] = opk::TensorView(outputProbabilities.data(), outputProbabilities.size() * sizeof(float),
+            opk::Shape(1, static_cast<int>(info.cachedFrames + info.inputEmbeddingFrames), 8), opk::Dtype::Float32, 1, 0);
+    }
+};
+
+TEST_F(CacheCycle, SuppliesPreviousCacheExcludesLookaheadAndRetainsPartialFinalEmbedding) {
+    feed(0, 100, true);
+    ASSERT_TRUE(op.process(context));
+    size_t rows = 0;
+    for (const size_t start : {0, 24, 48, 72, 96}) {
+        if (start == 72) op.finishInput();
+        ASSERT_TRUE(op.drainOutput(context));
+        EXPECT_EQ(step.model.inputs[1].shape, opk::Shape(1, static_cast<int>(rows), 512));
+        EXPECT_EQ(update.preparedStep()->cachedFrames, rows);
+        ASSERT_EQ(step.cacheValues.size(), rows * 512);
+        for (size_t i = 0; i < rows; ++i) EXPECT_EQ(step.cacheValues[i * 512], i);
+        outputs();
+        const auto *const output = context.inferenceOutputTensors[0].getData();
+        ASSERT_TRUE(update.process(context));
+        rows += start == 96 ? 1 : 3;
+        EXPECT_EQ(update.cachedFrames(), rows);
+        EXPECT_EQ(update.preparedStep()->cachedFrames, rows - (start == 96 ? 1 : 3));
+        EXPECT_EQ(context.inferenceOutputTensorCount, 3u);
+        EXPECT_EQ(context.inferenceOutputTensors[0].getData(), output);
+        EXPECT_FALSE(update.process(context)); // Cannot accidentally append the same result twice.
+    }
+    EXPECT_EQ(rows, 13u);
+}
+
+TEST_F(CacheCycle, ResetDiscardsPendingInferenceAndClearsBackendCacheOnNextPreparation) {
+    feed(0, 64, true);
+    ASSERT_TRUE(op.process(context));
+    ASSERT_TRUE(op.drainOutput(context));
+    outputs();
+    ASSERT_TRUE(update.process(context));
+    ASSERT_TRUE(op.drainOutput(context));
+    EXPECT_EQ(step.model.inputs[1].shape, opk::Shape(1, 3, 512));
+    EXPECT_FALSE(op.drainOutput(context)); // A second preparation cannot skip the previous update.
+    op.resetStream();
+    EXPECT_EQ(update.cachedFrames(), 0u);
+    EXPECT_FALSE(update.preparedStep());
+    feed(100, 32, true);
+    ASSERT_TRUE(op.process(context));
+    ASSERT_TRUE(op.drainOutput(context));
+    EXPECT_EQ(step.model.inputs[1].shape, opk::Shape(1, 0, 512));
+    EXPECT_TRUE(step.cacheValues.empty());
+    outputs();
+    ASSERT_TRUE(update.process(context));
+    EXPECT_EQ(update.cachedFrames(), 3u);
+}
+
+TEST_F(CacheCycle, CacheResizeAndMalformedOutputFailuresCanBeRetried) {
+    feed(0, 64, true);
+    ASSERT_TRUE(op.process(context));
+    step.failCacheResize = true;
+    EXPECT_FALSE(op.drainOutput(context));
+    EXPECT_FALSE(update.preparedStep());
+    step.failCacheResize = false;
+    ASSERT_TRUE(op.drainOutput(context));
+    EXPECT_EQ(op.preparedWindow()->startFrame, 0u);
+    outputs();
+    context.inferenceOutputTensors[2] = {};
+    EXPECT_FALSE(update.process(context));
+    EXPECT_EQ(update.cachedFrames(), 0u);
+    EXPECT_FALSE(op.drainOutput(context));
+    outputs();
+    ASSERT_TRUE(update.process(context));
+    ASSERT_TRUE(op.drainOutput(context));
+    EXPECT_EQ(op.preparedWindow()->startFrame, 24u);
+}
+
+TEST_F(CacheCycle, RejectsInvalidConfigurationAndMissingOrConflictingWiring) {
+    EXPECT_FALSE(op.bind(0, {&op, &step}));
+    EXPECT_FALSE(update.bind(1, {&step, &update}));
+    cacheAttributes.setArray("silenceEmbedding", opk::AttributeValue::Array(511, opk::AttributeValue(0.0f)));
+    EXPECT_FALSE(update.configure(cacheAttributes));
+    EXPECT_FALSE(update.bind(2, {&op, &step, &update}));
+    cacheAttributes.setArray("silenceEmbedding", opk::AttributeValue::Array(512, opk::AttributeValue(-1.0f)));
+    ASSERT_TRUE(update.configure(cacheAttributes));
+    opk::TensorFeedback feedback;
+    feedback.toInputTensorIndex = 1;
+    step.model.tensorFeedbacks.push_back(feedback);
+    EXPECT_FALSE(update.bind(2, {&op, &step, &update}));
+    step.model.tensorFeedbacks.clear();
+    step.model.inputs[1].shape = opk::Shape(1, 0, 128);
+    EXPECT_FALSE(update.bind(2, {&op, &step, &update}));
 }
 } // namespace

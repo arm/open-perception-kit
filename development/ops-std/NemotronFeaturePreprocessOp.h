@@ -22,8 +22,10 @@
 
 namespace opk::stdop {
 
+class NemotronCacheUpdateOp;
+
 /// Buffered bridge from trimmed frontend output 0 to diar_step feature input 0.
-/// Does not manage speaker-cache input. Feed contiguous 16 kHz frontend intervals;
+/// An adjacent NemotronCacheUpdate supplies cache input. Feed contiguous 16 kHz frontend intervals;
 /// reset on discontinuity. All retained features are owned by the buffer.
 class NemotronFeaturePreprocessOp : public opk::op::Op,
                                     public opk::op::OpInterfaceBufferedStage,
@@ -39,10 +41,12 @@ class NemotronFeaturePreprocessOp : public opk::op::Op,
 
     /// Metadata of the last prepared window, for downstream cache/probability handling.
     const std::optional<preproc::NemotronFeatureBuffer::Window> &preparedWindow() const;
+    size_t maxChunkEmbeddingFrames() const { return chunkFrames_ / 8; }
 
   private:
     std::optional<uint64_t> timestamp(const uint64_t sample) const;
 
+    NemotronCacheUpdateOp *cacheUpdate_ = nullptr;
     preproc::NemotronFeatureBuffer buffer_;
     const opk::op::OpInterfaceInference *inference_ = nullptr;
     opk::op::OpInterfaceResizableInput *resizable_ = nullptr;
