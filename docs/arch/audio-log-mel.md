@@ -579,9 +579,9 @@ valid frontend features; the remaining four arise from feature padding.
 
 This descriptor requires Model format 2.1, which permits zero dimensions for
 `RawTensorData` inputs. It establishes the initial inference contract only.
-The frontend chain does not yet invoke it: feature buffering, lookahead, and
-speaker/FIFO cache updates must be integrated before consecutive calls can
-produce continuous diarization. In particular, running every frontend window
+The frontend-only chain does not yet invoke it. The feature preparation Op below
+provides buffering and lookahead, but speaker/FIFO cache updates must still be
+integrated before consecutive calls can produce continuous diarization. In particular, running every frontend window
 with an empty cache would discard speaker identity between windows.
 
 `preproc::CpuAudioFeaturePadding(128, 8)` prepares contiguous time-major features
@@ -595,7 +595,7 @@ must determine the inference input shape: having room for 104 frames does not
 make a 40-frame input into a 104-frame input. The original valid frame count
 remains separate for trimming probabilities. Apply this helper to an assembled
 diarization chunk including its lookahead, rather than inserting padding between
-frontend windows. Feature buffering is not wired up yet.
+frontend windows. The feature preparation Op below assembles those windows.
 
 ### Diarization feature buffering
 
@@ -628,8 +628,66 @@ copies the selected frames directly into caller storage, including across ring
 wraparound, using the split-source `CpuAudioFeaturePadding` overload. There is
 no intermediate packed array and no allocation during append or preparation.
 Lookahead values are deliberately copied again when used by the next window.
-The helper does not execute inference or manage the speaker cache; OpChain
-wiring and EOS/discontinuity propagation to it remain separate integration work.
+The helper does not execute inference or manage the speaker cache.
+
+### Feature preparation Op
+
+`opk-std-ops/NemotronFeaturePreprocess` connects the feature buffer to the
+[buffered-stage lifecycle](op-system.md#buffered-stages). Place it after
+`AudioFrameTrim`, immediately before the step inference. It consumes output
+index 0 and fills feature input index 0, both Float32 `[1, frames, 128]`.
+It requires a backend implementing `OpInterfaceResizableInput`.
+
+All three attributes are required, in 10 ms feature frames:
+
+```json
+{
+  "id": "opk-std-ops/NemotronFeaturePreprocess",
+  "attributes": {
+    "chunkFrames": 24,
+    "rightContextFrames": 8,
+    "maxInputFrames": 100
+  }
+}
+```
+
+These example chunk/lookahead counts correspond to the ultra-low-latency mode.
+`maxInputFrames` bounds a single trimmed frontend delivery; it is 100 for the
+checked-in one-second frontend descriptor. The private ring reserves
+`chunkFrames + rightContextFrames + maxInputFrames` frames so it can retain
+lookahead and accept the next delivery. Larger deliveries are rejected.
+Chunk and right-context sizes must be multiples of eight, with a positive chunk.
+
+`process()` copies arriving features into the ring once. Each `drainOutput()`
+resizes the backend feature input to the prepared padded length, ensures owned
+storage when the backend supports shared input, reacquires the pointer, and
+copies the window directly there. There is no intermediate packing array.
+The input backend may allocate when its shape changes. Lookahead stays in the
+ring and is included again in the next window.
+
+Each drain restores the source/session identity and the current chunk's sample
+interval and timestamps, excluding lookahead and padding. It sets
+`audioFrontendFrameCount` to the valid chunk length. `preparedWindow()` exposes
+valid, lookahead, and padded counts for subsequent cache/probability handling.
+Only the first emitted chunk after reset carries discontinuity. A timestamp
+anchor can be recovered from a later frontend delivery. Missing or
+unrepresentable timestamps remain absent. Unannounced gaps or overlaps in the
+frontend intervals are rejected.
+
+At EOS, `opkinfer` first delivers the remaining PCM and drains the frontend;
+then it finishes buffered stages in order, allowing partial feature windows.
+Final results use the existing zero-byte, zero-duration metadata carrier.
+Audio discontinuities, gaps, seeks/flushes, and deactivation discard buffered
+features through the audio reset lifecycle. Direct OpChain callers must invoke
+`resetBufferedStages()` themselves before starting another stream.
+
+This Op prepares only feature input. It neither fills nor resets the embedding
+cache, updates speaker/FIFO state, nor trims probabilities. Therefore the
+checked-in frontend-only chain remains unchanged until those steps are ready.
+Model-specific preparation is needed because the generic tensor builder does
+not retain cross-delivery feature lookahead or emit multiple inference windows.
+Tests use a resizable model-shaped consumer to verify exact input values and
+lifecycle behavior without requiring downloaded models.
 
 ### Runtime input resizing
 
@@ -664,7 +722,7 @@ real GStreamer scheduling:
 
 ```bash
 meson test -C development/build-active \
-  nemotron_feature_buffer_tests \
+  nemotron_feature_preprocess_tests nemotron_feature_buffer_tests \
   cpu_audio_feature_padding_tests \
   audio_frame_trim_tests nemotron_audio_preprocess_tests nemotron_audio_step_tests \
   audio_window_pipeline_tests audio_metadata_pipeline_tests \

@@ -64,6 +64,7 @@ struct GstOpkInferMembers {
     uint64_t audioSegmentIndex = 0;
 
     void resetAudio() {
+        opChain.resetBufferedStages();
         if (audioStream)
             audioStream->resetAudioStream();
         if (pcmAudioBuffer)
@@ -822,6 +823,32 @@ static GstFlowReturn gst_opkinfer_drain_ready_audio(GstOpkInfer *self, GstBuffer
     return GST_FLOW_OK;
 }
 
+/// Finish downstream buffers only after the audio frontend has emitted its last window.
+static GstFlowReturn gst_opkinfer_finish_buffered_stages(GstOpkInfer *self, GstBuffer *buffer,
+                                                        bool &emitted) {
+    if (!opk::FrameResultsMeta::has(buffer) && !opk::FrameResultsMeta::add(buffer))
+        return GST_FLOW_ERROR;
+    const auto result = opk::FrameResultsMeta::mutate<GstFlowReturn>(buffer, [self, &emitted](auto &frameResults) {
+        opk::op::OpChainContext context;
+        context.frameResults = &frameResults;
+        context.inputBindings = gst_opkinfer_input_bindings(self);
+        context.inferenceInfo.inferElementId = gst_opkinfer_get_effective_inferId(self);
+        const auto finished = self->runtimeMembers->opChain.finishBufferedStages(context);
+        if (!finished) {
+            GST_ELEMENT_ERROR(self, STREAM, FAILED, ("Buffered audio drain failed: %s",
+                               finished.error().toString().c_str()), (nullptr));
+            return GST_FLOW_ERROR;
+        }
+        emitted = emitted || *finished;
+        return GST_FLOW_OK;
+    });
+    if (!std::holds_alternative<GstFlowReturn>(result)) {
+        GST_ELEMENT_ERROR(self, STREAM, FAILED, ("Failed to update final audio metadata"), (nullptr));
+        return GST_FLOW_ERROR;
+    }
+    return std::get<GstFlowReturn>(result);
+}
+
 static GstFlowReturn gst_opkinfer_finish_audio_stream(GstOpkInfer *self) {
     if (!self->isAudio || !self->runtimeMembers || !gst_opkinfer_is_active(self))
         return GST_FLOW_OK;
@@ -853,6 +880,8 @@ static GstFlowReturn gst_opkinfer_finish_audio_stream(GstOpkInfer *self) {
         members.audioStream->finishAudioStream();
         result = gst_opkinfer_drain_ready_audio(self, output, &emitted);
     }
+    if (result == GST_FLOW_OK)
+        result = gst_opkinfer_finish_buffered_stages(self, output, emitted);
     if (result != GST_FLOW_OK || !emitted) {
         gst_buffer_unref(output);
         return result;

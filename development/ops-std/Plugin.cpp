@@ -21,6 +21,7 @@
 
 #include "GenericAudioPreprocessOp.h"
 #include "AudioFrameTrimOp.h"
+#include "NemotronFeaturePreprocessOp.h"
 #include "NemotronAudioPreprocessOp.h"
 #include "GenericImagePreprocessOp.h"
 #include "GenericPostprocessOp.h"
@@ -29,6 +30,8 @@
 #include "TurnDetectorOp.h"
 
 opk::op::Op *createOp(const std::string &opName) {
+    if (opName == "NemotronFeaturePreprocess")
+        return new opk::stdop::NemotronFeaturePreprocessOp();
     if (opName == "AudioFrameTrim")
         return new opk::stdop::AudioFrameTrimOp();
     if (opName == "GenericPostprocess")

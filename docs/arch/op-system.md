@@ -97,10 +97,11 @@ Repeated finishing is a no-op. New input after finishing requires
 After a failed finish, reset is also required before feeding a new stream.
 
 This is a runtime capability, not a new descriptor setting. The host must supply
-the context and connect EOS/reset notifications explicitly. GStreamer's audio
-source draining and the Nemotron feature-buffer Op are not connected to these
-new hooks yet. Chains without buffered stages retain the existing loop and
-execution behavior. The `buffered_opchain_tests` suite exercises the contract
+the context and connect EOS/reset notifications explicitly. For streaming audio,
+`opkinfer` finishes buffered stages after draining the frontend and attaches their
+final results to the same zero-duration EOS carrier. Audio resets also reset all
+buffered stages. Other hosts must connect these hooks themselves. Chains without
+buffered stages retain the existing loop and execution behavior. The `buffered_opchain_tests` suite exercises the contract
 with small test Ops, including cascaded buffers and EOS tails.
 
 ## Core Contracts

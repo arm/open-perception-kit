@@ -31,6 +31,8 @@ class AudioWindowOp final : public opk::op::Op, public opk::op::OpInterfaceInfer
     std::string trace_;
     mutable std::vector<float> input_;
     bool keyword_ = false;
+    bool features_ = false;
+    std::vector<float> featuresData_;
     std::optional<float> streamBase_;
     std::array<float, 4> scores_{};
 
@@ -38,6 +40,7 @@ class AudioWindowOp final : public opk::op::Op, public opk::op::OpInterfaceInfer
     opk::Result<void> configure(const opk::AttributeMap &attributes) override {
         trace_ = attributes.getString("trace");
         keyword_ = attributes.getBoolOrDefault("keyword", false);
+        features_ = attributes.getBoolOrDefault("features", false);
         opk::ModelInput input;
         input.dataKind = attributes.getBoolOrDefault("logmel", false) ? opk::DataKind::AudioLogMel
                                                                       : opk::DataKind::AudioPcm;
@@ -144,6 +147,15 @@ class AudioWindowOp final : public opk::op::Op, public opk::op::OpInterfaceInfer
             context.inferenceOutputTensors[0] = opk::TensorView(
                 scores_.data(), sizeof(scores_), opk::Shape(1, 4), opk::Dtype::Float32, 1, 0);
         }
+        if (features_) {
+            const auto frames = context.audioFrontendFrameCount.value();
+            featuresData_.resize(frames * 128);
+            for (size_t f = 0; f < frames; ++f)
+                std::fill_n(featuresData_.begin() + f * 128, 128, static_cast<float>(begin / 160 + f));
+            context.inferenceOutputTensorCount = 1;
+            context.inferenceOutputTensors[0] = opk::TensorView(featuresData_.data(), featuresData_.size() * sizeof(float),
+                opk::Shape(1, static_cast<int>(frames), 128), opk::Dtype::Float32, 1, 0);
+        }
         if (context.audioFrontendFrameCount)
             trace << ' ' << *context.audioFrontendFrameCount;
         trace << '\n';
@@ -152,8 +164,48 @@ class AudioWindowOp final : public opk::op::Op, public opk::op::OpInterfaceInfer
         return opk::op::OpSignal::Continue;
     }
 };
+// Resizable diar_step-shaped consumer; records real prepared inputs without a model artifact.
+class FeatureStepOp final : public opk::op::Op, public opk::op::OpInterfaceInference,
+                            public opk::op::OpInterfaceResizableInput {
+    opk::Model model_;
+    mutable std::vector<float> input_;
+    std::string trace_;
+  public:
+    opk::Result<void> configure(const opk::AttributeMap &attributes) override {
+        trace_ = attributes.getString("trace");
+        opk::ModelInput input;
+        input.dataKind = opk::DataKind::RawTensorData;
+        input.shape = opk::Shape(1, 104, 128);
+        model_.inputs.push_back(input);
+        return {};
+    }
+    opk::Result<void> bind(size_t, const std::vector<opk::op::Op *> &) override { return {}; }
+    const opk::Model &getModel() const override { return model_; }
+    uint8_t *getTensorDataAddress(size_t) const override { return reinterpret_cast<uint8_t *>(input_.data()); }
+    opk::Result<void> resizeInputTensor(const size_t index, const opk::Shape &shape) override {
+        model_.inputs[index].shape = shape;
+        input_.resize(shape.getFullValueCount());
+        return {};
+    }
+    opk::Result<opk::op::OpSignal> process(opk::op::OpChainContext &context) override {
+        const auto &audio = context.inferenceInfo.audio;
+        std::ofstream trace(trace_, std::ios::app);
+        trace << audio.windowStartSample << ' ' << audio.windowEndSample << ' '
+              << audio.discontinuity << ' ' << model_.inputs[0].shape.dims[1] << ' '
+              << audio.windowStartTimestampNs.value_or(UINT64_MAX) << ' '
+              << audio.windowEndTimestampNs.value_or(UINT64_MAX);
+        for (size_t f = 0; f < input_.size() / 128; ++f)
+            trace << ' ' << input_[f * 128];
+        trace << '\n';
+        if (!trace)
+            return tl::unexpected(OPK_ERROR(opk::ErrorFlag::InvalidData, "Cannot write feature trace"));
+        return opk::op::OpSignal::Continue;
+    }
+};
 } // namespace
 extern "C" void *opk_create_op_instance(const char *name) {
+    if (name && std::strcmp(name, "FeatureStep") == 0)
+        return std::make_unique<FeatureStepOp>().release();
     if (!name || std::strcmp(name, "Window") != 0)
         return nullptr;
     return std::make_unique<AudioWindowOp>().release();

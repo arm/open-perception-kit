@@ -76,6 +76,7 @@ opk::Result<void> NemotronFeatureBuffer::append(const std::span<const float> fea
     std::copy_n(features.begin(), firstValues, storage_.begin() + tail * featuresPerFrame);
     std::copy(features.begin() + firstValues, features.end(), storage_.begin());
     bufferedFrames_ += frames;
+
     return {};
 }
 
@@ -83,10 +84,12 @@ std::optional<NemotronFeatureBuffer::Window> NemotronFeatureBuffer::nextWindow()
     if (storage_.empty() || bufferedFrames_ == 0 ||
         (!finished_ && bufferedFrames_ < config_.chunkFrames + config_.rightContextFrames))
         return std::nullopt;
+
     const size_t valid = std::min(bufferedFrames_, config_.chunkFrames);
     const size_t lookahead = std::min(bufferedFrames_ - valid, config_.rightContextFrames);
     const size_t frames = valid + lookahead;
     const size_t padded = frames + (frameMultiple - frames % frameMultiple) % frameMultiple;
+
     return Window{nextFrame_, valid, lookahead, padded};
 }
 
@@ -95,6 +98,7 @@ NemotronFeatureBuffer::prepare(const std::span<float> destination) {
     const auto window = nextWindow();
     if (!window)
         return tl::unexpected(OPK_ERROR(opk::ErrorFlag::InvalidData, "No feature window is ready"));
+
     const size_t frames = window->validFrameCount + window->lookaheadFrameCount;
     const size_t firstFrames = std::min(frames, config_.capacityFrames - head_);
     const auto storage = std::span<const float>(storage_);
@@ -103,9 +107,11 @@ NemotronFeatureBuffer::prepare(const std::span<float> destination) {
     const auto result = CpuAudioFeaturePadding(featuresPerFrame, frameMultiple).process(first, second, destination);
     if (!result)
         return tl::unexpected(result.error());
+
     head_ = (head_ + window->validFrameCount) % config_.capacityFrames;
     bufferedFrames_ -= window->validFrameCount;
     nextFrame_ += window->validFrameCount;
+
     return *window;
 }
 

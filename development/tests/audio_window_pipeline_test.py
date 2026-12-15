@@ -49,13 +49,21 @@ class AudioWindowTest(unittest.TestCase):
         self.pts_base = 0
 
     def create(self, hop=0, window=512, rate=16000, extra=None, second_window=None, copy_input=False,
-               loop_id=None, preprocess=None, nemotron=False):
+               loop_id=None, preprocess=None, nemotron=False, feature_step=False):
         attributes = {"trace": str(self.trace), "window": window, **(extra or {})}
         ops = [{"id": "opk-test-audio-window/Window", "attributes": attributes}]
         if preprocess is not None or nemotron:
             attributes["preprocessed"] = True
             name = "NemotronAudioPreprocess" if nemotron else "GenericAudioPreprocess"
             ops.insert(0, {"id": "opk-std-ops/" + name, "attributes": preprocess or {}})
+        if feature_step:
+            attributes["features"] = True
+            self.feature_trace = Path(self.directory.name) / "features.txt"
+            ops.extend([
+                {"id": "opk-std-ops/NemotronFeaturePreprocess", "attributes": {
+                    "chunkFrames": 8, "rightContextFrames": 8, "maxInputFrames": 20}},
+                {"id": "opk-test-audio-window/FeatureStep", "attributes": {"trace": str(self.feature_trace)}},
+            ])
         if second_window is not None:
             ops.append({"id": "opk-test-audio-window/Window", "attributes": {
                 **attributes, "window": second_window}})
@@ -165,6 +173,40 @@ class AudioWindowTest(unittest.TestCase):
         self.push(159)
         self.finish_audio()
         self.assertEqual(self.rows(), [])
+
+    def feature_rows(self):
+        if not self.feature_trace.exists():
+            return []
+        return [[int(float(value)) for value in line.split()]
+                for line in self.feature_trace.read_text().splitlines()]
+
+    def test_feature_buffer_finishes_after_frontend_and_pads_tail(self):
+        self.create(window=3712, nemotron=True, feature_step=True)  # 20 real frontend frames
+        self.push(6733)  # Two scheduled deliveries; frontend lookahead delays the second window.
+        rows = self.feature_rows()
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0][:6], [0, 1280, 1, 16, 0, 80000000])
+        self.assertEqual(rows[0][6:], list(range(16)))
+        self.finish_audio()
+        rows = self.feature_rows()
+        self.assertEqual([row[:4] for row in rows], [[0, 1280, 1, 16],
+            [1280, 2560, 0, 16], [2560, 3840, 0, 16], [3840, 5120, 0, 16],
+            [5120, 6400, 0, 16], [6400, 6720, 0, 8]])
+        for i in range(4):
+            self.assertEqual(rows[i][6:], list(range(i * 8, i * 8 + 16)))
+        self.assertEqual(rows[4][6:], list(range(32, 42)) + [0] * 6)
+        self.assertEqual(rows[5][6:], [40, 41] + [0] * 6)
+        self.assertEqual(rows[5][4:6], [400000000, 420000000])
+
+    def test_feature_buffer_reset_discards_old_segment(self):
+        self.create(window=3712, nemotron=True, feature_step=True)
+        self.push(6733)
+        self.push(480, discontinuity=True)
+        self.finish_audio()
+        rows = self.feature_rows()
+        self.assertEqual([row[:4] for row in rows], [[0, 1280, 1, 16], [0, 480, 1, 8]])
+        self.assertEqual(rows[-1][6:], [0, 1, 2, 0, 0, 0, 0, 0])
+        self.assertEqual(rows[-1][4:6], [6733 * 62500, (6733 + 480) * 62500])
 
     def test_nemotron_rejects_overlapping_input_schedule(self):
         self.create(window=832, hop=160, nemotron=True)
