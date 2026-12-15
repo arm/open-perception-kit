@@ -33,6 +33,7 @@ import {CameraContactsT} from '../../../generated/open_perception_kit/ts/dist/op
 import {CameraContactT} from '../../../generated/open_perception_kit/ts/dist/open_perception_kit/fb/open-perception-kit/metadata/camera-contact.js';
 import {CameraContactResultT} from '../../../generated/open_perception_kit/ts/dist/open_perception_kit/fb/open-perception-kit/metadata/camera-contact-result.js';
 import {PersonPresencesT} from '../../../generated/open_perception_kit/ts/dist/open_perception_kit/fb/open-perception-kit/metadata/person-presences.js';
+import {ScopedPersonPresencesT} from '../../../generated/open_perception_kit/ts/dist/open_perception_kit/fb/open-perception-kit/metadata/scoped-person-presences.js';
 import {PersonPresenceT} from '../../../generated/open_perception_kit/ts/dist/open_perception_kit/fb/open-perception-kit/metadata/person-presence.js';
 import {PersonPresenceResultT} from '../../../generated/open_perception_kit/ts/dist/open_perception_kit/fb/open-perception-kit/metadata/person-presence-result.js';
 import {FrameContextT} from '../../../generated/open_perception_kit/ts/dist/open_perception_kit/fb/open-perception-kit/metadata/frame-context.js';
@@ -210,7 +211,7 @@ test('person verdicts use actual observed coverage, independent of configured RO
     region.explicitlyConfigured = true;
     const presence = new PersonPresenceT(new ObjectMetaT(12n), new PersonPresenceResultT(false, .1, .9), 7n);
     presence.observedImage = new ImageSpaceT(7n, 640, 480, 20, 40, 200, 120);
-    const presences = new PersonPresencesT(1, 0, layer(), [presence]);
+    const presences = new ScopedPersonPresencesT(1, 0, layer(), [presence]);
     const person = new BoxDetectionT();
     person.object = new ObjectMetaT(88n);
     person.text = 'person';
@@ -222,7 +223,8 @@ test('person verdicts use actual observed coverage, independent of configured RO
         for (const payload of payloads) envelope.add(payload);
         const frame = decodeFrameResultsMessage({frame_results_encoding: FRAME_RESULTS_ENCODING,
             frame_results_packet_b64: Buffer.from(envelope.serialize()).toString('base64')}).frame_results;
-        const canvas = render(frame, [select('classifications', frame.layers.find(p => p.payloadType === 'PersonPresences'))],
+        const canvas = render(frame, [select('classifications', frame.layers.find(p =>
+            ['PersonPresences', 'ScopedPersonPresences'].includes(p.payloadType)))],
             1280, 960);
         for (const call of canvas.calls.filter(call => call.rect))
             assert.ok(canvas.clips.some(bounds => JSON.stringify(bounds) === JSON.stringify(call.rect)),
@@ -263,6 +265,10 @@ test('person verdicts use actual observed coverage, independent of configured RO
     assert.equal(full.length, 1);
     assert.equal(full[0].text, 'NON-PERSON');
     assert.ok(full[0].x > 500 && full[0].y > 400);
+    const legacy = new PersonPresencesT(1, 0, presences.layer, [presence]);
+    assert.deepEqual(draw(source, region, legacy), full);
+    presence.observedImage = null;
+    assert.deepEqual(draw(source, region, legacy), []); // Old wire coverage is unknown, not full-frame.
 });
 
 test('image classification panels show assessed coverage and distinguish unknown from invalid', () => {

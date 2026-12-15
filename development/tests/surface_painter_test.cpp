@@ -1123,10 +1123,14 @@ TEST(DebugOverlayRendererTest, CascadePersonPresenceKeepsActualObservedImageInde
     const auto base = makePersonClassificationFrameResults(.1f, .9f);
     for (int variant = 0; variant < 14; ++variant) {
         SCOPED_TRACE(variant);
-        PersonPresencesT presences;
+        ScopedPersonPresencesT presences;
         FrameContextT frame;
         InferenceRegionT region;
-        base.for_each<PersonPresencesT>([&](const auto &p) { presences = p; });
+        base.for_each<PersonPresencesT>([&](const auto &p) {
+            PersonPresencesT copy = p;
+            presences.layer = std::move(copy.layer);
+            presences.presences = std::move(copy.presences);
+        });
         base.for_each<FrameContextT>([&](const auto &p) { frame = p; });
         base.for_each<InferenceRegionT>([&](const auto &p) { region = p; });
         presences.presences[0]->subject_id = 88;

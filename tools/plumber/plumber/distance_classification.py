@@ -81,6 +81,9 @@ def distance_camera_contact(gt_item: dict, out_item: dict, _gt_parent_item: dict
 
 
 def distance_person_presence(gt_item: dict, out_item: dict, _gt_parent_item: dict, _out_parent_item) -> float:
+    if any(item.get("data", {}).get("coverageRequired") and item["data"].get("observedImage") is None
+           for item in (gt_item, out_item)):
+        return 1.0
     if not _same_observed_image(gt_item, out_item):
         return 1.0
     if distance_subject(gt_item, out_item, _gt_parent_item, _out_parent_item) > GEOMETRY_THRESHOLD:

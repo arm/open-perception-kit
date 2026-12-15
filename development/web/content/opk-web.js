@@ -7366,7 +7366,7 @@ var ClassificationT = class {
     const object = this.object !== null ? this.object.pack(builder) : 0;
     const candidates = Classification.createCandidatesVector(builder, builder.createObjectOffsetList(this.candidates));
     const labelSet = this.labelSet !== null ? builder.createString(this.labelSet) : 0;
-    const observedImage = this.observedImage !== null ? this.observedImage.pack(builder) : 0;
+    const observedImage = this.observedImage != null ? this.observedImage.pack(builder) : 0;
     Classification.startClassification(builder);
     Classification.addObject(builder, object);
     Classification.addCandidates(builder, candidates);
@@ -9880,7 +9880,7 @@ var PersonPresenceT = class {
   pack(builder) {
     const object = this.object !== null ? this.object.pack(builder) : 0;
     const result = this.result !== null ? this.result.pack(builder) : 0;
-    const observedImage = this.observedImage !== null ? this.observedImage.pack(builder) : 0;
+    const observedImage = this.observedImage != null ? this.observedImage.pack(builder) : 0;
     PersonPresence.startPersonPresence(builder);
     PersonPresence.addObject(builder, object);
     PersonPresence.addResult(builder, result);
@@ -10438,6 +10438,111 @@ var PromptAssociationT = class {
     PromptAssociation.addParentId(builder, this.parentId);
     PromptAssociation.addMatches(builder, matches);
     return PromptAssociation.endPromptAssociation(builder);
+  }
+};
+
+// generated/open_perception_kit/ts/dist/open_perception_kit/fb/open-perception-kit/metadata/scoped-person-presences.js
+var ScopedPersonPresences = class _ScopedPersonPresences {
+  constructor() {
+    this.bb = null;
+    this.bb_pos = 0;
+  }
+  __init(i, bb) {
+    this.bb_pos = i;
+    this.bb = bb;
+    return this;
+  }
+  static getRootAsScopedPersonPresences(bb, obj) {
+    return (obj || new _ScopedPersonPresences()).__init(bb.readInt32(bb.position()) + bb.position(), bb);
+  }
+  static getSizePrefixedRootAsScopedPersonPresences(bb, obj) {
+    bb.setPosition(bb.position() + SIZE_PREFIX_LENGTH);
+    return (obj || new _ScopedPersonPresences()).__init(bb.readInt32(bb.position()) + bb.position(), bb);
+  }
+  static bufferHasIdentifier(bb) {
+    return bb.__has_identifier("SPRS");
+  }
+  schemaMajor() {
+    const offset = this.bb.__offset(this.bb_pos, 4);
+    return offset ? this.bb.readUint16(this.bb_pos + offset) : 1;
+  }
+  schemaMinor() {
+    const offset = this.bb.__offset(this.bb_pos, 6);
+    return offset ? this.bb.readUint16(this.bb_pos + offset) : 0;
+  }
+  layer(obj) {
+    const offset = this.bb.__offset(this.bb_pos, 8);
+    return offset ? (obj || new LayerInfo()).__init(this.bb.__indirect(this.bb_pos + offset), this.bb) : null;
+  }
+  presences(index, obj) {
+    const offset = this.bb.__offset(this.bb_pos, 10);
+    return offset ? (obj || new PersonPresence()).__init(this.bb.__indirect(this.bb.__vector(this.bb_pos + offset) + index * 4), this.bb) : null;
+  }
+  presencesLength() {
+    const offset = this.bb.__offset(this.bb_pos, 10);
+    return offset ? this.bb.__vector_len(this.bb_pos + offset) : 0;
+  }
+  static startScopedPersonPresences(builder) {
+    builder.startObject(4);
+  }
+  static addSchemaMajor(builder, schemaMajor) {
+    builder.addFieldInt16(0, schemaMajor, 1);
+  }
+  static addSchemaMinor(builder, schemaMinor) {
+    builder.addFieldInt16(1, schemaMinor, 0);
+  }
+  static addLayer(builder, layerOffset) {
+    builder.addFieldOffset(2, layerOffset, 0);
+  }
+  static addPresences(builder, presencesOffset) {
+    builder.addFieldOffset(3, presencesOffset, 0);
+  }
+  static createPresencesVector(builder, data) {
+    builder.startVector(4, data.length, 4);
+    for (let i = data.length - 1; i >= 0; i--) {
+      builder.addOffset(data[i]);
+    }
+    return builder.endVector();
+  }
+  static startPresencesVector(builder, numElems) {
+    builder.startVector(4, numElems, 4);
+  }
+  static endScopedPersonPresences(builder) {
+    const offset = builder.endObject();
+    return offset;
+  }
+  static finishScopedPersonPresencesBuffer(builder, offset) {
+    builder.finish(offset, "SPRS");
+  }
+  static finishSizePrefixedScopedPersonPresencesBuffer(builder, offset) {
+    builder.finish(offset, "SPRS", true);
+  }
+  unpack() {
+    return new ScopedPersonPresencesT(this.schemaMajor(), this.schemaMinor(), this.layer() !== null ? this.layer().unpack() : null, this.bb.createObjList(this.presences.bind(this), this.presencesLength()));
+  }
+  unpackTo(_o) {
+    _o.schemaMajor = this.schemaMajor();
+    _o.schemaMinor = this.schemaMinor();
+    _o.layer = this.layer() !== null ? this.layer().unpack() : null;
+    _o.presences = this.bb.createObjList(this.presences.bind(this), this.presencesLength());
+  }
+};
+var ScopedPersonPresencesT = class {
+  constructor(schemaMajor = 1, schemaMinor = 0, layer2 = null, presences = []) {
+    this.schemaMajor = schemaMajor;
+    this.schemaMinor = schemaMinor;
+    this.layer = layer2;
+    this.presences = presences;
+  }
+  pack(builder) {
+    const layer2 = this.layer !== null ? this.layer.pack(builder) : 0;
+    const presences = ScopedPersonPresences.createPresencesVector(builder, builder.createObjectOffsetList(this.presences));
+    ScopedPersonPresences.startScopedPersonPresences(builder);
+    ScopedPersonPresences.addSchemaMajor(builder, this.schemaMajor);
+    ScopedPersonPresences.addSchemaMinor(builder, this.schemaMinor);
+    ScopedPersonPresences.addLayer(builder, layer2);
+    ScopedPersonPresences.addPresences(builder, presences);
+    return ScopedPersonPresences.endScopedPersonPresences(builder);
   }
 };
 
@@ -12284,6 +12389,8 @@ var decode_4206868447697726802 = (blob) => PitchEstimates.getRootAsPitchEstimate
 var verify_4206868447697726802 = (blob) => PitchEstimates.bufferHasIdentifier(new ByteBuffer(blob));
 var decode_5708111647489290303 = (blob) => PromptAssociation.getRootAsPromptAssociation(new ByteBuffer(blob)).unpack();
 var verify_5708111647489290303 = (blob) => PromptAssociation.bufferHasIdentifier(new ByteBuffer(blob));
+var decode_6856665566271924322 = (blob) => ScopedPersonPresences.getRootAsScopedPersonPresences(new ByteBuffer(blob)).unpack();
+var verify_6856665566271924322 = (blob) => ScopedPersonPresences.bufferHasIdentifier(new ByteBuffer(blob));
 var decode_3128408959875976772 = (blob) => SegmentationMasks.getRootAsSegmentationMasks(new ByteBuffer(blob)).unpack();
 var verify_3128408959875976772 = (blob) => SegmentationMasks.bufferHasIdentifier(new ByteBuffer(blob));
 var decode_133049182594848948 = (blob) => SemanticSegmentationMasks.getRootAsSemanticSegmentationMasks(new ByteBuffer(blob)).unpack();
@@ -12435,6 +12542,14 @@ var _TYPE_REGISTRY = /* @__PURE__ */ new Map([
     decode: decode_5708111647489290303,
     verify: verify_5708111647489290303
   }],
+  [6856665566271924322n, {
+    name: "open_perception_kit::metadata::ScopedPersonPresences",
+    root_type: "ScopedPersonPresences",
+    qualified_root_type: "open_perception_kit.metadata.ScopedPersonPresences",
+    file_identifier: "SPRS",
+    decode: decode_6856665566271924322,
+    verify: verify_6856665566271924322
+  }],
   [3128408959875976772n, {
     name: "open_perception_kit::metadata::SegmentationMasks",
     root_type: "SegmentationMasks",
@@ -12510,6 +12625,7 @@ var _CLASS_TO_ID = /* @__PURE__ */ new Map([
   [PersonPresencesT, 7550522492754457054n],
   [PitchEstimatesT, 4206868447697726802n],
   [PromptAssociationT, 5708111647489290303n],
+  [ScopedPersonPresencesT, 6856665566271924322n],
   [SegmentationMasksT, 3128408959875976772n],
   [SemanticSegmentationMasksT, 133049182594848948n],
   [TextPromptInputsT, 7676226797863811345n],
@@ -12533,8 +12649,8 @@ var __classPrivateFieldGet = function(receiver, state2, kind, f) {
 };
 var _ExternalKey_value;
 var SDK_NAME = "open_perception_kit";
-var SDK_VERSION = "1.6.0";
-var SCHEMA_SET_SHA256 = "4f68d654678f160debd017f164ae5fc0ce4b3ef09a22fd92ad34ee586af6fe5f";
+var SDK_VERSION = "1.7.0";
+var SCHEMA_SET_SHA256 = "a72b76feeedf18347bb6b4602045b66fab9e425f897ed08a0da0e4f35a5bfe9e";
 var EXTERNAL_KEY_MIN = BigInt("9223372036854775808");
 var EXTERNAL_KEY_MASK = EXTERNAL_KEY_MIN - BigInt(1);
 var EXTERNAL_HASH_OFFSET = BigInt("14695981039346656037");
@@ -12999,6 +13115,7 @@ var classificationMappers = /* @__PURE__ */ new Map([
     subjectUuid: item.subjectId == null ? null : identifier(item.subjectId)
   } }))]
 ]);
+classificationMappers.set("ScopedPersonPresences", classificationMappers.get("PersonPresences"));
 function observedImageData(space) {
   return space == null ? null : {
     frameId: identifier(space.frameId),
@@ -13614,7 +13731,7 @@ var movement_trails_default = defineFeature({
 var classifications_default = defineFeature({
   id: "classifications",
   label: "Classifications",
-  accepts: (source) => ["Classifications", "PersonPresences"].includes(source.payloadType),
+  accepts: (source) => ["Classifications", "PersonPresences", "ScopedPersonPresences"].includes(source.payloadType),
   resolve(result) {
     const items = result.items.map((item) => {
       if (item.type !== "PersonClassification") return item;
@@ -14473,6 +14590,7 @@ var DEFAULT_FEATURES = new Map(Object.entries({
   TrackTraces: "movement-trails",
   Classifications: "classifications",
   PersonPresences: "classifications",
+  ScopedPersonPresences: "classifications",
   CameraContacts: "camera-contact",
   GazeMeasurements: "gaze",
   PerformanceMeasurements: "performance",

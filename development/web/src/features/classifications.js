@@ -21,7 +21,7 @@ import {classificationHeading, drawClassification, drawPersonClassification} fro
 
 export default defineFeature({
     id: 'classifications', label: 'Classifications',
-    accepts: (source) => ['Classifications', 'PersonPresences'].includes(source.payloadType),
+    accepts: (source) => ['Classifications', 'PersonPresences', 'ScopedPersonPresences'].includes(source.payloadType),
     resolve(result) {
         const items = result.items.map(item => {
             if (item.type !== 'PersonClassification') return item;

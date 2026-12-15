@@ -26,6 +26,7 @@ from open_perception_kit.fb.open_perception_kit.metadata.InferenceRegion import 
 from open_perception_kit.fb.open_perception_kit.metadata.PersonPresence import PersonPresenceT
 from open_perception_kit.fb.open_perception_kit.metadata.PersonPresenceResult import PersonPresenceResultT
 from open_perception_kit.fb.open_perception_kit.metadata.PersonPresences import PersonPresencesT
+from open_perception_kit.fb.open_perception_kit.metadata.ScopedPersonPresences import ScopedPersonPresencesT
 from open_perception_kit.fb.open_perception_kit.metadata.Classification import ClassificationT
 from open_perception_kit.fb.open_perception_kit.metadata.Classifications import ClassificationsT
 from open_perception_kit.fb.open_perception_kit.metadata.ClassificationKind import ClassificationKind
@@ -72,12 +73,16 @@ class InferenceRegionComparisonTest(unittest.TestCase):
                                         result=PersonPresenceResultT(personPresent=False)) if presence else
                         ClassificationT(subjectId=frame_id, observedImage=image,
                                         kind=ClassificationKind.Categorical, labelSet="test:labels", candidates=[]))
-                payload = PersonPresencesT(presences=[item]) if presence else ClassificationsT(classifications=[item])
+                payload = ScopedPersonPresencesT(
+                    presences=[item]) if presence else ClassificationsT(classifications=[item])
                 return source, payload
             valid = packet(*observation(71))
             self.assertTrue(self.compare(valid, packet(*observation(92))))
             for args in ({"x": 11}, {"missing": True}, {"pts": 1}):
                 self.assertFalse(self.compare(valid, packet(*observation(71, **args))))
+            if presence:
+                missing = packet(*observation(71, missing=True))
+                self.assertFalse(self.compare(missing, missing))
             source, payload = observation(71)
             item = payload.presences[0] if presence else payload.classifications[0]
             item.observedImage.extentWidth = 0
@@ -93,7 +98,7 @@ class InferenceRegionComparisonTest(unittest.TestCase):
                 self.assertFalse(self.compare(uncertain, uncertain))
 
     def test_old_presence_table_decodes_unknown_coverage(self):
-        # The pre-1.3 item table had exactly three slots. Serialize that layout,
+        # The pre-1.6 item table had exactly three slots. Serialize that layout,
         # not a new object with observedImage=None, to exercise old wire bytes.
         class OldPresence:
             def Pack(self, builder):

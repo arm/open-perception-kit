@@ -64,6 +64,8 @@ TEST(OutputCapabilities, ParsersAdvertiseOnlySdkPayloadTypes) {
                                                    : std::vector<opk::OutputCapability>{output};
         if (std::string_view(parser) == "KeywordClassificationParser")
             expected.push_back(outputCapability<AudioWindowsT>());
+        if (std::string_view(parser) == "PersonClassificationParser")
+            expected.push_back(outputCapability<ScopedPersonPresencesT>());
         EXPECT_EQ(provider->getProvidedOutputs(), expected);
         if (!output.payloadType.empty())
             EXPECT_TRUE(opk::isKnownPayloadType(output.payloadType));

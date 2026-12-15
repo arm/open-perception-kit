@@ -112,14 +112,16 @@ constructor(
   public object: ObjectMetaT|null = null,
   public result: PersonPresenceResultT|null = null,
   public subjectId: bigint|null = null,
-  public observedImage: ImageSpaceT|null = null
-){}
+  observedImage: ImageSpaceT|null = null
+){ this.observedImage = observedImage; }
+
+public observedImage?: ImageSpaceT|null;
 
 
 pack(builder:flatbuffers.Builder): flatbuffers.Offset {
   const object = (this.object !== null ? this.object!.pack(builder) : 0);
   const result = (this.result !== null ? this.result!.pack(builder) : 0);
-  const observedImage = (this.observedImage !== null ? this.observedImage!.pack(builder) : 0);
+  const observedImage = (this.observedImage != null ? this.observedImage!.pack(builder) : 0);
 
   PersonPresence.startPersonPresence(builder);
   PersonPresence.addObject(builder, object);

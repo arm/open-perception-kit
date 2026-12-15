@@ -396,10 +396,14 @@ void TextDisplay::appendLines(std::vector<std::string> &lines,
     }
 }
 
-void TextDisplay::appendLines(std::vector<std::string> &lines,
-                              const open_perception_kit::metadata::PersonPresencesT &payload) {
+namespace {
+template <typename Payload>
+void appendPresences(std::vector<std::string> &lines,
+                     const Payload &payload,
+                     const std::string_view name,
+                     const bool coverageRequired) {
     lines.push_back(fmt::format(
-        "PersonPresences: {} count={}", layerLabel(payload.layer.get()), payload.presences.size()));
+        "{}: {} count={}", name, layerLabel(payload.layer.get()), payload.presences.size()));
     std::size_t index = 0U;
     for (const auto &presence : payload.presences) {
         ++index;
@@ -408,7 +412,10 @@ void TextDisplay::appendLines(std::vector<std::string> &lines,
             continue;
         }
 
-        if (!presence->result || !opk::classification::validPresenceResult(*presence->result)) {
+        const auto *const coverage = presence->observed_image.get();
+        const bool validCoverage = open_perception_kit::validImageSpace(coverage);
+        if (!presence->result || !opk::classification::validPresenceResult(*presence->result) ||
+            (coverageRequired && !validCoverage)) {
             lines.push_back(fmt::format("  person-presence #{}: {} unavailable",
                                         index,
                                         objectLabel(presence->object.get())));
@@ -422,7 +429,30 @@ void TextDisplay::appendLines(std::vector<std::string> &lines,
                         result.person_present ? "person" : "no person",
                         result.yes_score ? fmt::format("{:.3f}", *result.yes_score) : "unavailable",
                         result.no_score ? fmt::format("{:.3f}", *result.no_score) : "unavailable"));
+        lines.push_back(
+            validCoverage
+                ? fmt::format("    coverage: frame={} origin=({},{}) extent=({},{}) source={}x{}",
+                              coverage->frame_id,
+                              coverage->origin_x,
+                              coverage->origin_y,
+                              coverage->extent_width,
+                              coverage->extent_height,
+                              coverage->width,
+                              coverage->height)
+                : "    coverage: unknown or invalid; no spatial verdict");
     }
+}
+} // namespace
+
+void TextDisplay::appendLines(std::vector<std::string> &lines,
+                              const open_perception_kit::metadata::PersonPresencesT &payload) {
+    appendPresences(lines, payload, "PersonPresences", false);
+}
+
+void TextDisplay::appendLines(
+    std::vector<std::string> &lines,
+    const open_perception_kit::metadata::ScopedPersonPresencesT &payload) {
+    appendPresences(lines, payload, "ScopedPersonPresences", true);
 }
 
 void TextDisplay::appendLines(std::vector<std::string> &lines,

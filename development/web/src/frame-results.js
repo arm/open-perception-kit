@@ -146,6 +146,7 @@ const classificationMappers = new Map([
         subjectUuid: item.subjectId == null ? null : identifier(item.subjectId),
     }}))],
 ]);
+classificationMappers.set('ScopedPersonPresences', classificationMappers.get('PersonPresences'));
 
 function observedImageData(space) {
     return space == null ? null : {frameId: identifier(space.frameId), frameWidth: space.width, frameHeight: space.height,

@@ -214,6 +214,8 @@ TEST(ImageStateInvalidation, CustomTensorWriterInvalidatesFollowingParserUntilNe
     opk::op::OpChainContext context;
     context.frameResults = &results;
     context.inferenceInfo.inferElementId = "infer";
+    context.inferenceInfo.image = {
+        .width = 64, .height = 48, .frameId = 1, .frameWidth = 64, .frameHeight = 48};
     ASSERT_TRUE(chain.execute(context));
     for (const bool rebind : {false, true}) {
         opk::AttributeMap dirty;
@@ -239,7 +241,10 @@ TEST(ImageStateInvalidation, CustomTensorWriterInvalidatesFollowingParserUntilNe
     // Known read-only parser invalidation must not dirty the next custom Op.
     const auto affected = chain.invalidateImageState(
         {}, "infer", {}, ImageInvalidationScope::DependenciesOnly, {"parser"});
-    EXPECT_EQ(affected, (std::vector<opk::OutputReference>{{presences, "infer/parser"}}));
+    EXPECT_EQ(affected,
+              (std::vector<opk::OutputReference>{
+                  {presences, "infer/parser"},
+                  {opk::outputCapability<ScopedPersonPresencesT>().payloadType, "infer/parser"}}));
     ASSERT_TRUE(siblingOp->configure(noReset));
     ASSERT_TRUE(chain.execute(context));
 }

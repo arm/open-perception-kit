@@ -800,14 +800,15 @@ void drawPersonClassifications(opk::raster::SurfacePainter &painter,
                                const DebugOverlaySurface &surface,
                                const open_perception_kit::FrameResults &frameResults,
                                const open_perception_kit::ClassificationSubjectIndex &subjects) {
-    frameResults.for_each<open_perception_kit::metadata::PersonPresencesT>(
-        [&painter, &surface, &subjects](const auto &payload) {
-            for (const auto &presence : payload.presences) {
-                if (presence) {
-                    drawPersonPresence(painter, surface, subjects, *presence);
-                }
+    const auto draw = [&painter, &surface, &subjects](const auto &payload) {
+        for (const auto &presence : payload.presences) {
+            if (presence) {
+                drawPersonPresence(painter, surface, subjects, *presence);
             }
-        });
+        }
+    };
+    frameResults.for_each<open_perception_kit::metadata::PersonPresencesT>(draw);
+    frameResults.for_each<open_perception_kit::metadata::ScopedPersonPresencesT>(draw);
 }
 
 int drawClassificationList(opk::raster::SurfacePainter &painter,
@@ -995,6 +996,7 @@ DebugOverlayStatus drawDebugOverlay(const DebugOverlayRequest &request) noexcept
     drawGazeVectors(painter, request.surface, *request.frameResults);
     drawCameraContactMarkers(painter, request.surface, *request.frameResults);
     if (request.frameResults->count<open_perception_kit::metadata::PersonPresencesT>() ||
+        request.frameResults->count<open_perception_kit::metadata::ScopedPersonPresencesT>() ||
         request.frameResults->count<open_perception_kit::metadata::ClassificationsT>()) {
         const auto subjects =
             open_perception_kit::indexClassificationSubjects(*request.frameResults);

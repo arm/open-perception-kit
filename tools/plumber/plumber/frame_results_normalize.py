@@ -29,6 +29,7 @@ from open_perception_kit.fb.open_perception_kit.metadata.CoordinateUnits import 
 from open_perception_kit.fb.open_perception_kit.metadata.Classifications import ClassificationsT
 from open_perception_kit.fb.open_perception_kit.metadata.CameraContacts import CameraContactsT
 from open_perception_kit.fb.open_perception_kit.metadata.PersonPresences import PersonPresencesT
+from open_perception_kit.fb.open_perception_kit.metadata.ScopedPersonPresences import ScopedPersonPresencesT
 from open_perception_kit.fb.open_perception_kit.metadata.FilteredDetections import FilteredDetectionsT
 from open_perception_kit.fb.open_perception_kit.metadata.FrameContext import FrameContextT
 from open_perception_kit.fb.open_perception_kit.metadata.FrameIdentity import FrameIdentityT
@@ -275,9 +276,10 @@ def _normalize_camera_contact(contact: Any) -> dict[str, Any]:
     return {"item_type": "CameraContact", "data": data}
 
 
-def _normalize_person_presence(person_presence: Any) -> dict[str, Any]:
+def _normalize_person_presence(person_presence: Any, *, coverage_required=False) -> dict[str, Any]:
     data = _object_data(person_presence.object)
     data["observedImage"] = _observed_image_data(person_presence.observedImage)
+    data["coverageRequired"] = coverage_required
     data.update(
         {
             "result": None if person_presence.result is None else {
@@ -714,6 +716,11 @@ def normalize_frame_results(frame_results: FrameResults, frame_counter: int | No
     _normalize_payload_collection(
         frame_results, snapshot, PersonPresencesT,
         "open_perception_kit.metadata.PersonPresences", "presences", _normalize_person_presence,
+    )
+    _normalize_payload_collection(
+        frame_results, snapshot, ScopedPersonPresencesT,
+        "open_perception_kit.metadata.ScopedPersonPresences", "presences",
+        lambda item: _normalize_person_presence(item, coverage_required=True),
     )
     _normalize_payload_collection(
         frame_results, snapshot, VoiceActivityDetectionsT,

@@ -79,6 +79,21 @@ TEST(MetadataTextDisplay, PresenceShowsRawScoresRatherThanInventedProbabilities)
     const auto text = TextDisplay::formatText(payload);
     EXPECT_NE(text.find("outcome=person"), std::string::npos);
     EXPECT_NE(text.find("raw_yes=2.000 raw_no=-1.000"), std::string::npos);
+    EXPECT_NE(text.find("coverage: unknown"), std::string::npos);
+    open_perception_kit::metadata::ScopedPersonPresencesT scoped;
+    scoped.presences = std::move(payload.presences);
+    EXPECT_EQ(TextDisplay::formatText(scoped).find("outcome=person"), std::string::npos);
+    scoped.presences[0]->observed_image = open_perception_kit::makeImageSpace({.width = 20,
+                                                                               .height = 10,
+                                                                               .frameId = 7,
+                                                                               .frameWidth = 64,
+                                                                               .frameHeight = 48,
+                                                                               .cropX = 4,
+                                                                               .cropY = 5});
+    const auto scopedText = TextDisplay::formatText(scoped);
+    EXPECT_NE(scopedText.find("ScopedPersonPresences:"), std::string::npos);
+    EXPECT_NE(scopedText.find("outcome=person"), std::string::npos);
+    EXPECT_NE(scopedText.find("origin=(4,5) extent=(20,10)"), std::string::npos);
 }
 
 TEST(MetadataTextDisplay, AudioMissingAndMeasuredZeroRemainDistinct) {
