@@ -47,6 +47,50 @@ Run these commands from a host shell in the checkout.
 ./scripts/quick-start/cleanup-container.sh  # Remove this folder's quick-start containers
 ```
 
+### Manage containers
+
+Run `./scripts/container-manager.py` to group OPK containers by checkout. A TURN
+relay can appear under two checkouts. Cleaning one keeps the relay while another
+container depends on it. Use `--list` to see folders, container names and states,
+including stopped containers and relays left behind by an interrupted launch.
+
+Use Up/Down to move and Space to mark folders, or choose **All OPK workspaces**.
+On the same screen, press **1** for containers only (the default) or **2** for
+containers and images. Press Enter to preview the cleanup. With no folders
+marked, Enter previews the highlighted folder. In the preview, press Enter to
+remove the listed items or Esc to return to your selection.
+
+In the text menu, enter group numbers. For example, `1 3 +images` previews
+containers and images for groups 1 and 3.
+
+The menu recognizes older OPK containers by their Compose service, launch image
+or OPK runtime environment. A container with no checkout appears under its own
+name. If an image-ID launch can be identified only by a current image alias,
+it appears under **Possible OPK containers** and requires explicit selection.
+
+**Unknown/orphaned TURN containers** lists each `coturn/coturn` container without
+a matching OPK container. These may belong to other applications. Select one
+explicitly to clean it up. Even then, cleanup keeps a relay if another container
+shares its network namespace. **All OPK workspaces** skips both unverified groups.
+
+Choose **containers and images** on the first pass if you want both. Once the
+last container for a checkout is gone, its group disappears from the menu.
+Image cleanup includes the selected containers' launch references. It includes
+the default build-base tag only if the image's build labels identify the
+project and its `opk-build-base` service, and no OPK main container remains in
+that project. Images used by other containers are kept.
+If a container was launched by image ID or digest, its local tags are preserved.
+If a remaining container mounts an image by a mutable tag, Docker exposes only
+the original tag. Cleanup then keeps the images and removes the selected containers.
+Cleanup removes a tag using its approved manifest digest. Docker's classic
+image store keeps mutable tags because it cannot remove them by tag and digest
+together. The separate host-wide reset includes unrelated projects. Check the
+Docker context or `DOCKER_HOST` in the heading before confirming with Enter.
+It can point to a remote daemon.
+All three actions preserve named volumes and checkout files.
+
+### Port selection
+
 When starting without a running relay, the checkout tries slots 1 through 10 in
 order. Docker binds all of a slot's ports together. Other containers or host
 services can make a slot unavailable. Reconnecting to a running relay preserves
