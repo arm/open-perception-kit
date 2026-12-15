@@ -42,8 +42,8 @@ test.describe('ROI editor', () => {
       target: request.target, operation: request.operation, configurationId: request.configurationId,
       status: request.operation === 'get' ? 'snapshot' : 'accepted', value: selectedPort(request).value,
       source: selectedPort(request).source, outputIdentity: selectedPort(request).outputIdentity});
-    await page.routeWebSocket('**/ws', ws => {
-      if (new URL(ws.url()).port !== '8001') return;
+    await page.routeWebSocket('**/ws', async ws => {
+      if (new URL(ws.url()).port !== String(await page.evaluate(() => window.OPK_CONFIG.ctrlPort))) return;
       control = ws;
       ws.onMessage(raw => {
         const request = JSON.parse(raw);
@@ -318,8 +318,8 @@ test.describe('ROI editor', () => {
           frameId: '7', frameWidth: 320, frameHeight: 320}}],
       }))}}));
     }, ports);
-    await page.routeWebSocket('**/ws', ws => {
-      if (new URL(ws.url()).port !== '8001') return;
+    await page.routeWebSocket('**/ws', async ws => {
+      if (new URL(ws.url()).port !== String(await page.evaluate(() => window.OPK_CONFIG.ctrlPort))) return;
       control = ws;
       ws.onMessage(async raw => {
         const request = JSON.parse(raw);
@@ -457,7 +457,7 @@ test.describe('ROI editor', () => {
       window.WebSocket = class extends Native {
         constructor(...args) {
           super(...args);
-          if (new URL(args[0]).port === '8001') {
+          if (new URL(args[0]).port === String(window.OPK_CONFIG.ctrlPort)) {
             window.roiControlSockets.push(this);
             this.addEventListener('message', event => {
               const message = JSON.parse(event.data);
@@ -492,7 +492,7 @@ test.describe('ROI editor', () => {
     const sets = () => page.evaluate(() => window.roiRequests.filter(request => request.operation === 'set').length);
     const runtime = () => page.evaluate(() => new Promise((resolve, reject) => {
       const port = window.roiReport.models.flatMap(model => model.inputPorts || []).find(port => port.supported && port.port === 'roi');
-      const socket = new window.roiNativeSocket('ws://127.0.0.1:8001/ws');
+      const socket = new window.roiNativeSocket(`ws://${window.location.hostname}:${window.OPK_CONFIG.ctrlPort}/ws`);
       const timeout = setTimeout(() => { socket.close(); reject(new Error('Runtime GET timed out')); }, 10000);
       socket.onopen = () => socket.send(JSON.stringify({type: 'pipeline_input', version: '1.0.0', requestId: 'browser-oracle',
         operation: 'get', target: port.target, configurationId: port.configurationId}));

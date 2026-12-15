@@ -803,8 +803,8 @@ OPK_SMOKE_NATIVE=1 OPK_SMOKE_ROI='{"x":0.1,"y":0.2,"width":0.7,"height":0.6}' \
 `OPK_SMOKE_ROI` modifies only a temporary copy of the checked-in smoke pipeline
 to exercise the existing `opkinfer.roi` startup property. The original pipeline
 and model artifacts are reused. The native-mode supervisor retains EOF-driven
-shutdown; host mode defaults to its original container and supports an explicit
-`OPK_CONTAINER` override. Screenshots and traces stay in the smoke owner's ignored
+shutdown; host mode discovers the current checkout's container and published
+ports through the quick-start environment. Screenshots and traces stay in the smoke owner's ignored
 test-results directory.
 
 The semantic feature tests cover zero/unknown IDs, palette stability, malformed
