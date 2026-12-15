@@ -1744,6 +1744,8 @@ static GstStructure *gst_opkinfer_input_request(GstOpkInfer *const self,
             return gst_opkinfer_input_error("invalid-source",
                                             "Pixel SET requires expected source dimensions");
 
+        // Resolving the hierarchy takes object locks itself, including this element's.
+        const auto producerId = gst_opkinfer_producer_id(self);
         g_autoptr(GMutexLocker) objectLock = g_mutex_locker_new(GST_OBJECT_GET_LOCK(self));
         const auto &control = self->region;
         const bool sourceKnown = !control.audio && control.width && control.height;
@@ -1761,6 +1763,7 @@ static GstStructure *gst_opkinfer_input_request(GstOpkInfer *const self,
         // Allocate/canonicalize before committing. Capture the response under the same lock,
         // never by setting a property and reading it back after a concurrent writer.
         const auto canonical = (set ? *requested : control.accepted).json();
+        const bool valueChanged = set && canonical != control.accepted.json();
         g_autoptr(GstStructure) response =
             gst_structure_new("opk-input-result",
                               "status",
@@ -1780,7 +1783,7 @@ static GstStructure *gst_opkinfer_input_request(GstOpkInfer *const self,
                               sourceKnown ? control.height : 0U,
                               "producer-id",
                               G_TYPE_STRING,
-                              GST_OBJECT_NAME(self),
+                              producerId.c_str(),
                               "infer-id",
                               G_TYPE_STRING,
                               gst_opkinfer_get_effective_inferId(self),
@@ -1791,9 +1794,10 @@ static GstStructure *gst_opkinfer_input_request(GstOpkInfer *const self,
                 return gst_opkinfer_input_error("invalid-value",
                                                 "ROI does not fit the negotiated source");
         }
-        GstStructure *const result = response;
-        response = nullptr;
-        return result;
+        g_clear_pointer(&objectLock, g_mutex_locker_free);
+        if (valueChanged)
+            g_object_notify(G_OBJECT(self), "roi");
+        return g_steal_pointer(&response);
     } catch (...) {
         return gst_opkinfer_input_error("internal-error", "Input request failed");
     }

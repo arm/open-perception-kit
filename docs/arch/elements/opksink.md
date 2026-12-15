@@ -271,9 +271,10 @@ A later FrameResults association identifies the revision observed during
 inference. It may refer to an older buffer even after a replacement or clear.
 For runnable examples see [MobileSAM box prompts](../../public/how-to/box-prompts.md)
 and [YOLO-E text and visual prompts](../../public/how-to/query-prompts.md).
-Opening the ROI editor suspends live-video prompt drawing so the gestures cannot
+Enabling **Edit ROIs** suspends live-video prompt drawing so the gestures cannot
 overlap. It does not cancel accepted prompts; numeric prompt controls and visual
-reference editing retain their existing behavior. Closing ROI restores live drawing.
+reference editing retain their existing behavior. Turn off **Edit ROIs** to restore
+live drawing; collapsing a stage's ROI coordinate panel does not restore it.
 
 ### Browser Metadata Configuration
 
@@ -346,6 +347,9 @@ and target. A `snapshot` (GET) or `accepted` (SET) carries canonical `value`,
 `outputIdentity: {producerId, inferId}`. `rejected` carries `error: {code, message}`
 instead. Target identity is not IREG output identity. Acceptance is configuration
 readback, not evidence that any frame applied or executed the selection.
+`producerId` matches IREG's URI-escaped, slash-separated path below the pipeline,
+including enclosing bins; for example, target `["right", "shared"]` has producer
+`right/shared`. `inferId` is the effective inference ID, independent of that path.
 
 Results are sent only to the requesting connection. The worker resolves the
 current ModelManager snapshot at execution, rechecks `configurationId`, and
@@ -385,6 +389,12 @@ owns its counters; retired jobs cannot execute against or decrement a new one.
 GLib enqueue failure returns `enqueue-failed`, increments `enqueueFailures`,
 discards queued work, and disables admission until a service restart rather than
 retaining an unserviceable queue. The worker is created eagerly at startup.
+Filter commands and model-edit acquisition retain their original command type in
+admission and execution error replies, allowing their dialogs to recover. These
+sender-only errors do not overwrite another client's shared pipeline error state.
+An owner can release its model-edit session even when the queue is full or the
+pipeline state lock is busy: release only clears session bookkeeping and does not
+mutate the graph. A non-owner cannot release that session.
 
 The additive `control` report contains `pipelineInputVersion`, `connectedClients`,
 `pendingCommands`, `enqueueFailures`, and `backpressureCloses` for the current
@@ -392,12 +402,24 @@ server generation. `pipeline_state.busy` continues to reflect outstanding work.
 Periodic authoritative snapshots expose successful input changes to all clients;
 input rejections do not overwrite the pipeline's shared error status.
 
-Outbound playback/model/ROI buffering is bounded to 1 MiB per client. Messages waiting to
-be posted to the I/O thread have the same byte budget; buffered-amount checks run
-on that thread, not on the command worker. A client exceeding either budget is
+The outbound transport queue starts with a 1 MiB per-client byte budget. If an
+authoritative inventory exceeds that size, the budget grows to 1 MiB plus the
+largest serialized inventory sent during that connection. This
+allows a complete initial inventory larger than 1 MiB without changing its wire
+format or discarding models. Only server-owned inventory reports can enlarge the
+budget; replies cannot. Reply messages waiting for the I/O thread retain their
+separate 1 MiB budget. Connections with oversized inventories coalesce reports
+into one latest pending snapshot, retried by the report timer when transport
+space is available. Thus a burst of state changes cannot queue repeated large
+catalogs. Ordinary small-inventory connections retain FIFO report delivery.
+Buffered-amount checks run on the I/O thread, not on the command worker.
+A client whose reply traffic exceeds either byte budget is
 closed, with a one-second close-handshake deadline; shutdown does not wait for
 that client to consume queued data. No I/O locks are held while joining threads.
 Prompt notifications retain their own bounded admission and delivery policy.
+The two queue budgets are separate, and the transport can also own an active
+write. This bounds queued growth relative to the configured inventory, rather
+than promising a fixed 1 MiB total process-memory ceiling.
 
 A disconnect may discard a queued request or lose the reply to a completed SET.
 The latter has an unknown outcome for the client: the server does not roll back

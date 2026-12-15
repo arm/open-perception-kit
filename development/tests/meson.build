@@ -837,6 +837,16 @@ test(
   timeout : 60,
 )
 test('opktracker_matching_tests', opktracker_matching_tests)
+test(
+  'opkinfer_input_request_pipeline_tests',
+  test_python,
+  args : [files('opkinfer_input_request_pipeline_test.py'), qos_delay_op.full_path(),
+          gstopkinfer.full_path(), gstopktracker.full_path(), opkcomm.full_path()],
+  env : python_guest_script_test_env,
+  depends : [qos_delay_op, gstopkinfer, gstopktracker, opkcomm, stdops] +
+            (python_ops_enabled ? [python_ops] : []),
+  timeout : 60,
+)
 test('opktracker_tracking_output_tests', opktracker_tracking_output_tests)
 opktracker_pipeline_tests = executable(
   'opktracker_pipeline_tests', ['opktracker_pipeline_test.cpp'],

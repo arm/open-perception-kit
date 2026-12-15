@@ -110,7 +110,9 @@ class CtrlWebSocket {
 
     void send_to_all(const std::string &text);
     void send_to(const BrowserSessionId &browserSessionId, const nlohmann::json &message);
-    void send_text(const BrowserSessionId &browserSessionId, const std::string &text);
+    void send_text(const BrowserSessionId &browserSessionId,
+                   const std::string &text,
+                   const bool inventory = false);
 
     void on_open(const BrowserSessionId &browserSessionId);
     void on_close(const BrowserSessionId &browserSessionId);

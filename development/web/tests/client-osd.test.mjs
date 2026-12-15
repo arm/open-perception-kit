@@ -706,6 +706,22 @@ test('effective ROI follows only displayed matches through holds, redraws, reset
         assert.deepEqual(drawn.map(item => item.rect), [[160, 120, 320, 120], [1, 2, 10, 20]]);
         const stageColor = roiColor({producerId: 'stage', inferId: 'stage'});
         assert.equal(drawn[0].color, stageColor, 'retired hidden/color preferences cannot suppress the current ROI');
+        // Both status rows and an open editor are refreshed once per stable matched frame.
+        const checkbox = find(get('overlayList'), element => element.role === 'switch');
+        let statusUpdates = 0, draftUpdates = 0, checked = checkbox.checked, disabled;
+        Object.defineProperty(checkbox, 'checked', {get: () => checked, set: value => { checked = value; statusUpdates++; }});
+        get('addOverlayBtn').fire('click');
+        Object.defineProperty(get('saveOverlayBtn'), 'disabled', {get: () => disabled, set: value => { disabled = value; draftUpdates++; }});
+        statusUpdates = draftUpdates = 0;
+        match(first);
+        assert.equal(statusUpdates, 1);
+        assert.equal(draftUpdates, 1);
+        statusUpdates = draftUpdates = 0;
+        match(null);
+        assert.equal(statusUpdates, 1, 'unmatched frames still refresh statuses');
+        assert.equal(draftUpdates, 1, 'unmatched frames still refresh the draft');
+        get('cancelOverlayBtn').fire('click');
+        match(first);
         const preferences = storage.get(OVERLAY_STORAGE_KEY);
         setInferenceRegionEditing({producerId: 'stage', inferId: 'other'});
         assert.equal(drawn.length, 2, 'editing another identity cannot hide this ROI');

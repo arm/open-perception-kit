@@ -76,7 +76,15 @@ class PipelineInputWebSocketTest(unittest.TestCase):
         self.addCleanup(self.session.abort)
         self.sequence = 0
 
-    def start(self, nested=False, playing=True):
+    def start(self, nested=False, playing=True, large_inventory=False):
+        if large_inventory:
+            descriptor = json.loads(self.descriptor.read_text())
+            descriptor["ops"][2]["attributes"]["modelDescriptor"] = str(self.descriptor.parent / "model.json")
+            for index in range(512):
+                folder = self.descriptor.parent.parent / f"inventory-{index}"
+                folder.mkdir()
+                descriptor.update(version="3.0.1", name=f"inventory-{index}-" + "x" * 2048)
+                (folder / "opchain.json").write_text(json.dumps(descriptor))
         stage = f'opkinfer name=infer active=false opchain-path="{self.descriptor}"'
         if nested:
             stage = (f'bin.( name=left opkinfer name=shared active=false opchain-path="{self.descriptor}" ) ! '
@@ -97,12 +105,18 @@ class PipelineInputWebSocketTest(unittest.TestCase):
         self.assertEqual(self.pipeline.get_state(5 * self.gst.SECOND)[1], state)
         self.client, self.messages = self.connect()
         wait_for(lambda: self.reports(self.messages), "initial input capabilities")
+        if large_inventory:
+            self.client.send_text('{"type":"refresh_available_opchains"}')
+            wait_for(lambda: len(self.reports(self.messages)[-1]["model_editor"]["availableOpChains"]) == 513,
+                     "large inventory delivered", timeout=20)
         if playing:
             wait_for(lambda: all(row["inputPorts"][0]["source"]["available"]
                                  for row in self.reports(self.messages)[-1]["models"]), "source caps")
 
     def connect(self):
         client = connect_websocket(self.session, self.sink.get_property("ctrl-port"))
+        # Soup's default receive ceiling is below the large-inventory regression payload.
+        client.set_max_incoming_payload_size(4 * 1024 * 1024)
         messages = []
         client.connect("message", lambda _socket, _kind, data: messages.append(json.loads(data.get_data())))
         return client, messages
@@ -136,7 +150,15 @@ class PipelineInputWebSocketTest(unittest.TestCase):
         wait_for(lambda: self.reports(messages) and self.reports(messages)[-1]["control"]["pendingCommands"] == 0
                  and not self.reports(messages)[-1]["pipeline_state"]["busy"], "control queue drained")
 
-    def block_worker(self, callback=None):
+    def command_reply(self, command, client=None, messages=None):
+        client = client or self.client
+        messages = self.messages if messages is None else messages
+        before = len(messages)
+        client.send_text(json.dumps(command))
+        wait_for(lambda: any(m.get("type") == command["type"] for m in messages[before:]), "typed command result")
+        return next(m for m in messages[before:] if m.get("type") == command["type"])
+
+    def block_worker(self, callback=None, command=None, signal="notify::active"):
         entered, release = threading.Event(), threading.Event()
         infer = self.pipeline.get_by_name("infer")
 
@@ -146,10 +168,10 @@ class PipelineInputWebSocketTest(unittest.TestCase):
             if callback:
                 callback()
 
-        handler = infer.connect("notify::active", gate)
+        handler = infer.connect(signal, gate)
         self.addCleanup(infer.disconnect, handler)
         self.addCleanup(release.set)
-        self.client.send_text(json.dumps({"type": "model_toggle", "name": "infer"}))
+        self.client.send_text(json.dumps(command or {"type": "model_toggle", "name": "infer"}))
         wait_for(entered.is_set, "worker entered property callback")
         return release
 
@@ -287,6 +309,13 @@ class PipelineInputWebSocketTest(unittest.TestCase):
         other.send_text('{"type":"model_toggle","name":"infer"}')
         wait_for(lambda: any(m.get("type") == "control_error" and m.get(
             "code") == "busy" for m in others), "legacy overflow rejection")
+        for command in ({"type": "list_detection_filters"}, {"type": "describe_filter_parameters"},
+                        {"type": "set_detection_filter"}, {"type": "model_edit_session", "active": True}):
+            reply = self.command_reply(command, other, others)
+            self.assertEqual(reply["code"], "busy")
+            self.assertTrue(reply["error"])
+            if command["type"] == "model_edit_session":
+                self.assertFalse(reply["active"])
         release.set()
         wait_for(lambda: all(any(m.get("requestId") == r["requestId"]
                  for m in self.messages) for r in requests), "accepted queued inputs")
@@ -363,8 +392,80 @@ class PipelineInputWebSocketTest(unittest.TestCase):
         self.assertEqual(self.exchange(self.request())["error"]["code"], "target-unavailable")
         self.assertIsNone(self.pipeline.get_by_name("infer"))
 
+    def test_owner_can_release_while_mutation_queue_is_full(self):
+        self.start(playing=False)
+        self.client.send_text('{"type":"refresh_available_opchains"}')
+        wait_for(lambda: self.reports(self.messages)[-1]["model_editor"]["availableOpChains"], "fixture catalog")
+        other, others = self.connect()
+        self.assertTrue(self.command_reply({"type": "model_edit_session", "active": True})["active"])
+        editor = self.reports(self.messages)[-1]["model_editor"]
+        release = self.block_worker(command={
+            "type": "model_edit", "action": "replace", "name": "infer", "path": str(self.descriptor),
+            "modelGroup": editor["modelGroups"][0]["id"], "configurationId": editor["configurationId"],
+        }, signal="notify::opchain-path")
+        for _ in range(63):
+            other.send_text('{"type":"change_pipeline_state","state":"INVALID"}')
+        wait_for(lambda: self.reports(others) and self.reports(others)[-1]["control"]["pendingCommands"] == 64,
+                 "full queue during graph edit")
+        self.assertEqual(self.command_reply({"type": "model_edit_session",
+                         "active": True}, other, others)["code"], "busy")
+        # A non-owner cannot release someone else's session, even when the queue is full.
+        other.send_text('{"type":"model_edit_session","active":false}')
+        barrier = self.request()
+        self.assertEqual(self.exchange(barrier, other, others)["error"]["code"], "busy")
+        self.assertTrue(self.reports(others)[-1]["model_editor"]["editing"])
+        self.client.send_text('{"type":"model_edit_session","active":false}')
+        wait_for(lambda: not self.reports(others)[-1]["model_editor"]["editing"], "owner release bypasses full queue")
+        release.set()
+        self.idle(others)
+        self.assertTrue(self.command_reply({"type": "model_edit_session", "active": True}, other, others)["active"])
+
+    def test_typed_failures_and_owner_release_under_state_lock_contention(self):
+        self.start(playing=False)
+        self.assertTrue(self.command_reply({"type": "model_edit_session", "active": True})["active"])
+        entered, release = threading.Event(), threading.Event()
+
+        def hold_state_lock():
+            self.pipeline.state_lock.lock()
+            try:
+                entered.set()
+                release.wait(10)
+            finally:
+                self.pipeline.state_lock.unlock()
+
+        thread = threading.Thread(target=hold_state_lock)
+        thread.start()
+        self.addCleanup(thread.join, 12)
+        self.addCleanup(release.set)
+        wait_for(entered.is_set, "state lock held by another thread")
+        for command in ({"type": "list_detection_filters"}, {"type": "describe_filter_parameters"},
+                        {"type": "set_detection_filter"}, {"type": "model_edit_session", "active": True}):
+            reply = self.command_reply(command)
+            self.assertEqual(reply["code"], "pipeline-busy")
+            self.assertTrue(reply["error"])
+            if command["type"] == "model_edit_session":
+                self.assertFalse(reply["active"])
+        self.client.send_text('{"type":"model_edit_session","active":false}')
+        wait_for(lambda: not self.reports(self.messages)
+                 [-1]["model_editor"]["editing"], "owner release bypasses state lock")
+        release.set()
+        thread.join(2)
+        self.assertFalse(thread.is_alive())
+        self.assertTrue(self.command_reply({"type": "model_edit_session", "active": True})["active"])
+
+    def test_large_initial_inventory_reaches_fast_client_intact(self):
+        self.start(playing=False, large_inventory=True)
+        other, others = self.connect()
+        wait_for(lambda: self.reports(others), "large first report to a new connection")
+        report = self.reports(others)[-1]
+        self.assertGreater(len(json.dumps(report)), 1024 * 1024)
+        self.assertEqual(len(report["model_editor"]["availableOpChains"]), 513)
+        self.assertEqual(report["models"][0]["name"], "input-test")
+        self.assertEqual(report["control"]["backpressureCloses"], 0)
+        self.assertEqual(self.exchange(self.request(), other, others)["status"], "snapshot")
+
     def test_slow_reader_is_closed_without_blocking_other_clients_or_stop(self):
-        self.start()
+        self.start(large_inventory=True)
         slow = socket.socket()
         self.addCleanup(slow.close)
         slow.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 1024)

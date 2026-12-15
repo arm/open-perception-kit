@@ -342,13 +342,15 @@ def check_control(session, pipeline, gst):
         message = "{"
         websocket.send_text(message)
         check_playback_after(message)
-        assert errors.pop()["code"] == "invalid-json"
+        error = errors.pop()
+        assert error["code"] == "invalid-json"
 
         # type
         message = '{"type":1}'
         websocket.send_text(message)
         check_playback_after(message)
-        assert errors.pop()["code"] == "unsupported-type"
+        error = errors.pop()
+        assert error["code"] == "unsupported-type"
 
         # name: valid toggles the model; invalid leaves it unchanged.
         valid = json.dumps({"type": "model_toggle", "name": "model"})

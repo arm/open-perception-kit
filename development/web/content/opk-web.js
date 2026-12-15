@@ -1877,7 +1877,8 @@ function regionHandles(box) {
 }
 function hitRegion(point, box) {
   if (!box) return "outside";
-  const handle = regionHandles(box).find((handle2) => Math.abs(handle2.x - point.cssX) <= 8 && Math.abs(handle2.y - point.cssY) <= 8);
+  const distance = (handle2) => Math.hypot(handle2.x - point.cssX, handle2.y - point.cssY);
+  const handle = regionHandles(box).filter((handle2) => Math.abs(handle2.x - point.cssX) <= 8 && Math.abs(handle2.y - point.cssY) <= 8).sort((a, b) => distance(a) - distance(b))[0];
   if (handle) return handle.mode;
   return point.cssX >= box.x && point.cssX <= box.x + box.width && point.cssY >= box.y && point.cssY <= box.y + box.height ? "move" : "outside";
 }
@@ -14357,11 +14358,13 @@ var inference_region_default = defineFeature({
       const anchor = `${box.x},${box.y}`;
       const offset = labels.get(anchor) || 0;
       labels.set(anchor, offset + height);
-      drawTextChip(
+      const start = Math.max(display.y, Math.min(box.y + 4, display.y + display.height - height));
+      const y = start + (start > display.y + display.height / 2 ? -offset : offset);
+      if (y >= display.y && y + height <= display.y + display.height) drawTextChip(
         ctx,
         label,
         Math.max(display.x, Math.min(box.x + 4, display.x + display.width - width)),
-        Math.max(display.y, Math.min(box.y + 4 + offset, display.y + display.height - height)),
+        y,
         13,
         color
       );
@@ -14608,7 +14611,6 @@ function node(tag, className, text3) {
 }
 function persist() {
   notice.textContent = saveOverlays(storage, overlays, restored.defaultSources);
-  window.dispatchEvent?.(new Event("overlay-preferences-change"));
 }
 function setPanelOpen(open) {
   panel.hidden = !open;
@@ -15160,13 +15162,13 @@ window.addEventListener("video-frame-results", (event) => {
     displayedFrameIndex = indexFrame(event.detail, showExcluded.checked);
     missingFrameSince = null;
     updateMetadata(event.detail, void 0, displayedFrameIndex);
-  } else if (displayedFrameIndex.frame && missingFrameSince === null) {
-    missingFrameSince = performance.now();
+  } else {
+    if (displayedFrameIndex.frame && missingFrameSince === null) missingFrameSince = performance.now();
+    updateStatuses();
+    if (dialog2.open) updateDraft();
   }
   drawDisplayedFrame();
-  updateStatuses();
   updateLegends();
-  if (dialog2.open) updateDraft();
 });
 function clearDisplayedFrame() {
   displayedFrameIndex = indexFrame(null);
@@ -15981,7 +15983,7 @@ function displayedRegion(index, port2) {
   const resolved = resolveOverlay(index, { featureId: "inference-region", selection: { primary: source }, settings: {} }, { displayedFrameMatched: true });
   if (resolved.state !== "ready" || resolved.items.length !== 1) return null;
   const region = resolved.items[0].data;
-  return region.frameWidth === port2.source.width && region.frameHeight === port2.source.height ? { source, region } : null;
+  return region.frameWidth === port2.source.width && region.frameHeight === port2.source.height ? region : null;
 }
 function portStatus(port2, pipeline2, connected) {
   const supported = Boolean(connected && port2?.supported === true && port2.version === INPUT_VERSION && validTarget(port2.target) && Number.isSafeInteger(port2.configurationId) && port2.configurationId >= 0);
@@ -16000,8 +16002,8 @@ function editableRegions(index, models2, pipeline2, connected) {
   }
   return ports.flatMap((port2) => {
     if (targets.get(targetKey(port2.target)) !== 1 || identities.get(identityKey(port2)) !== 1 || portStatus(port2, pipeline2, connected).reason) return [];
-    const displayed = displayedRegion(index, port2);
-    return displayed ? [{ port: port2, region: displayed.region }] : [];
+    const region = displayedRegion(index, port2);
+    return region ? [{ port: port2, region }] : [];
   });
 }
 var RoiEditorState = class {
@@ -16127,6 +16129,12 @@ var repainting = false;
 var pendingPointer = null;
 var pointerTarget = null;
 var pickerSnapshot = null;
+var animationFrame = null;
+var unknownOutcomes = /* @__PURE__ */ new Map();
+var requestKey = (input) => JSON.stringify([targetKey(input.target), input.configurationId]);
+function markOutcomeUnknown(input, message2 = "Request no longer tracked. Read current state before making further changes.") {
+  unknownOutcomes.set(requestKey(input), `Outcome unknown for ${JSON.stringify(input.target.elementPath)} (configuration ${input.configurationId}). ${message2}`);
+}
 function text2(node2, value) {
   if (node2.textContent !== value) node2.textContent = value;
 }
@@ -16154,26 +16162,33 @@ function updateUi() {
   }
   text2(element("roiStatus"), state.pending ? ticket?.operation === "set" ? "Updating\u2026" : "Loading\u2026" : state.reason || "");
   text2(element("roiReportNotice"), refreshNeeded && state.dirty ? "Settings changed in another client." : "");
-  text2(element("roiError"), error);
-  element("roiError").hidden = !error;
+  const message2 = [...unknownOutcomes.values(), error].filter(Boolean).join(" ");
+  text2(element("roiError"), message2);
+  element("roiError").hidden = !message2;
+}
+function refreshIfIdle() {
+  if (host?.open && refreshNeeded && !state.dirty && !gesture && !pendingPointer && !state.pending && state.canRead) void request2("get");
 }
 function cancelGesture(restore = true) {
   const waiting = pendingPointer;
   pendingPointer = null;
   if (waiting && canvas2.hasPointerCapture(waiting.pointerId)) canvas2.releasePointerCapture(waiting.pointerId);
-  if (!gesture) return;
-  const previous = gesture;
-  gesture = null;
-  if (canvas2.hasPointerCapture(previous.pointerId)) canvas2.releasePointerCapture(previous.pointerId);
-  if (restore) {
-    state.edit(previous.before);
-    writeFields();
-    updateUi();
+  if (gesture) {
+    const previous = gesture;
+    gesture = null;
+    if (canvas2.hasPointerCapture(previous.pointerId)) canvas2.releasePointerCapture(previous.pointerId);
+    if (restore) {
+      state.edit(previous.before);
+      writeFields();
+      updateUi();
+    }
   }
+  if (restore) refreshIfIdle();
 }
 function abandonRequest() {
   const previous = ticket;
   ticket = null;
+  if (previous?.operation === "set") markOutcomeUnknown(previous.input);
   previous?.controller.abort();
 }
 function observe() {
@@ -16190,21 +16205,25 @@ function observe() {
   } else if (previousValue !== roiKey(state.port?.value) && state.reportDiffers) refreshNeeded = true;
   updateUi();
   if (state.canRead && !state.known && !ticket && attemptedRevision !== state.revision) void request2("get");
-  else if (refreshNeeded && !state.dirty && !gesture && !state.pending && state.canRead) void request2("get");
+  else refreshIfIdle();
 }
 function commit() {
-  if (!editToggle.checked || repainting || !state.editable || !state.dirty || Object.keys(state.errors).length) return;
+  if (!state.dirty) {
+    refreshIfIdle();
+    return;
+  }
+  if (!editToggle.checked || repainting || !state.editable || Object.keys(state.errors).length) return;
   queued = true;
   if (!state.pending) void request2("set");
 }
 async function request2(operation, keepError = false) {
   if (!state.canRead || state.pending || operation === "set" && (!editToggle.checked || !state.canCommit)) return;
+  if (operation === "get") refreshNeeded = false;
   cancelGesture(operation !== "set");
   const input = state.request(operation);
-  const current = { controller: new AbortController(), operation, revision: state.revision, editRevision: state.editRevision };
+  const current = { controller: new AbortController(), input, operation, revision: state.revision, editRevision: state.editRevision };
   let recover = false;
   if (operation === "set") queued = false;
-  else refreshNeeded = false;
   ticket = current;
   attemptedRevision = state.revision;
   state.pending = true;
@@ -16220,10 +16239,12 @@ async function request2(operation, keepError = false) {
       writeFields();
       throw new Error("Source changed during readback. Retry after fresh state arrives.");
     }
+    if (operation === "get") unknownOutcomes.delete(requestKey(input));
     if (!edited) writeFields();
   } catch (failure) {
     if (ticket !== current || !state.target) return;
-    error = `${failure.outcomeUnknown ? "Outcome unknown. " : ""}${failure.message}`;
+    if (failure.outcomeUnknown) markOutcomeUnknown(input, failure.message);
+    error = failure.outcomeUnknown ? "" : failure.message;
     cancelGesture(false);
     pointerTarget = null;
     hidePicker();
@@ -16240,7 +16261,7 @@ async function request2(operation, keepError = false) {
       armPendingGesture();
       if (recover && state.canRead) void request2("get", true);
       else if (queued && state.canCommit) void request2("set");
-      else if (refreshNeeded && !state.dirty && !gesture && state.canRead) void request2("get");
+      else refreshIfIdle();
     }
   }
 }
@@ -16302,7 +16323,6 @@ window.addEventListener("pipeline-stopped", () => {
   if (!state.target) return;
   queued = refreshNeeded = false;
   state.invalidate();
-  cancelGesture(false);
   abandonRequest();
   writeFields();
   updateUi();
@@ -16341,6 +16361,7 @@ for (const field of Object.values(fields)) {
     queued = false;
     error = "";
     updateUi();
+    refreshIfIdle();
   });
   field.addEventListener("change", commit);
   field.addEventListener("keydown", (event) => {
@@ -16370,6 +16391,8 @@ editToggle.addEventListener("change", () => {
     writeFields();
     observe();
   }
+  if (animationFrame !== null) window.cancelAnimationFrame(animationFrame);
+  drawEditor();
   window.dispatchEvent(new Event("roi-editor-visibility-change"));
 });
 function pointerGeometry() {
@@ -16645,15 +16668,16 @@ canvas2.addEventListener("pointerup", (event) => {
   }
   if (!gesture || gesture.pointerId !== event.pointerId) return;
   const geometry = pointerGeometry();
-  if (!geometry || geometry.layoutKey !== gesture.layoutKey) {
+  if (!geometry || gesture.revision !== state.revision || geometry.layoutKey !== gesture.layoutKey || !regionsFor(geometry).some((region) => region.key === targetKey(state.target))) {
     cancelGesture();
     return;
   }
   cancelGesture(false);
   commit();
 });
-canvas2.addEventListener("pointercancel", () => cancelGesture());
-canvas2.addEventListener("lostpointercapture", () => cancelGesture());
+for (const type of ["pointercancel", "lostpointercapture"]) canvas2.addEventListener(type, (event) => {
+  if (gesture && event.pointerId === gesture.pointerId || pendingPointer && event.pointerId === pendingPointer.pointerId) cancelGesture();
+});
 canvas2.addEventListener("contextmenu", (event) => {
   const geometry = pointerGeometry();
   if (!geometry) return;
@@ -16662,7 +16686,14 @@ canvas2.addEventListener("contextmenu", (event) => {
   showPicker(event, geometry, regionsFor(geometry));
 });
 function drawEditor() {
-  canvas2.hidden = !editToggle.checked;
+  animationFrame = null;
+  if (canvas2.hidden !== !editToggle.checked) canvas2.hidden = !editToggle.checked;
+  if (!editToggle.checked) {
+    canvas2.style.visibility = "hidden";
+    canvas2.style.pointerEvents = "none";
+    setInferenceRegionEditing(null);
+    return;
+  }
   const geometry = pointerGeometry(), regions = geometry ? regionsFor(geometry) : [];
   const visible = Boolean(geometry && regions.length);
   if (gesture && (!visible || geometry.layoutKey !== gesture.layoutKey || !regions.some((region) => region.key === targetKey(state.target)))) cancelGesture();
@@ -16712,9 +16743,9 @@ function drawEditor() {
       ctx.restore();
     }
   }
-  window.requestAnimationFrame(drawEditor);
+  animationFrame = window.requestAnimationFrame(drawEditor);
 }
-window.requestAnimationFrame(drawEditor);
+drawEditor();
 
 // development/web/src/app.js
 modelsManager.promptPanels = new PromptPanels(ctrlSendPrompt, () => modelsManager.repaint());

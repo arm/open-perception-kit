@@ -97,8 +97,10 @@ own row, including models enabled later. Defaults show detection boxes, movement
 trails, classifications, camera contact, gaze, performance text and supported
 mask features. Tracker boxes are not added alongside detector boxes; add
 **Tracked objects** explicitly for that presentation. OCR and circular markers
-remain explicit choices. Inference regions always appear in their stage colors for current
-valid metadata, independently of saved overlay preferences. Styles, visibility and removal use the same controls as
+remain explicit choices. Inference regions appear automatically in stage colors
+when metadata matches the displayed frame. Saved inference-region entries are
+ignored; these outlines are independent of the configurable overlay list.
+For configurable overlays, styles, visibility and removal use the same controls as
 manually added overlays. A source is initialized only once: removing its row does
 not recreate it on later frames, reconnects or reloads. Existing saved lists,
 including empty lists, retain their exact configuration.
@@ -388,7 +390,9 @@ pixels have associated field errors and are not sent.
 
 - Moving or resizing the rectangle sends an update on pointer release. Numeric
   changes send when a field loses focus or Enter is pressed. Each request carries
-  the current configuration ID and source dimensions. There is no separate Apply.
+  the current configuration ID; pixel SETs also carry source dimensions in
+  `expectedSource`. GET forbids that guard and full-frame Reset omits it.
+  There is no separate Apply.
 - **Reset** immediately sends `null`, restoring full frame.
 - Clicking or dragging a region selects its stage. If several regions or handles
   overlap at the pointer and none is selected, a color-coded menu asks which stage
@@ -795,6 +799,8 @@ readback, stale menus and mid-gesture cancellation. It is not live-stream
 evidence. Run the existing owner inside the development container:
 
 ```sh
+npm --prefix .github/scripts/quick-start-smoke ci --ignore-scripts --no-audit --no-fund
+.github/scripts/quick-start-smoke/node_modules/.bin/playwright install --with-deps --only-shell chromium
 OPK_SMOKE_NATIVE=1 OPK_SMOKE_ROI='{"x":0.1,"y":0.2,"width":0.7,"height":0.6}' \
   .github/scripts/quick-start-smoke/node_modules/.bin/playwright test \
   --config .github/scripts/quick-start-smoke/playwright.config.js --grep 'ROI editor'
@@ -806,6 +812,8 @@ and model artifacts are reused. The native-mode supervisor retains EOF-driven
 shutdown; host mode discovers the current checkout's container and published
 ports through the quick-start environment. Screenshots and traces stay in the smoke owner's ignored
 test-results directory.
+Host mode forwards `OPK_SMOKE_ROI` to the container when set. Both modes compare
+startup readback using canonical units and source-pixel endpoint rounding.
 
 The semantic feature tests cover zero/unknown IDs, palette stability, malformed
 maps, declared image-space geometry, source isolation, and cached colorization. The controlled

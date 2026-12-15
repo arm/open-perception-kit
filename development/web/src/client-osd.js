@@ -89,7 +89,6 @@ function node(tag, className, text) {
 
 function persist() {
     notice.textContent = saveOverlays(storage, overlays, restored.defaultSources);
-    window.dispatchEvent?.(new Event('overlay-preferences-change'));
 }
 
 function setPanelOpen(open) {
@@ -655,13 +654,13 @@ window.addEventListener('video-frame-results', (event) => {
         displayedFrameIndex = indexFrame(event.detail, showExcluded.checked);
         missingFrameSince = null;
         updateMetadata(event.detail, undefined, displayedFrameIndex);
-    } else if (displayedFrameIndex.frame && missingFrameSince === null) {
-        missingFrameSince = performance.now();
+    } else {
+        if (displayedFrameIndex.frame && missingFrameSince === null) missingFrameSince = performance.now();
+        updateStatuses();
+        if (dialog.open) updateDraft();
     }
     drawDisplayedFrame();
-    updateStatuses();
     updateLegends();
-    if (dialog.open) updateDraft();
 });
 
 function clearDisplayedFrame() {

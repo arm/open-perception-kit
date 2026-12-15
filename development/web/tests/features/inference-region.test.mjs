@@ -68,6 +68,14 @@ test('explicit ROI basis wins over the first FrameContext and uses contained CSS
     assert.equal(render(frame, [overlay], 640, 480, 0, 0, fresh).calls.length, 0);
 });
 
+test('coincident bottom-edge labels stack upward without overlapping or leaving the image', () => {
+    const index = indexFrame({layers: [region({y: 470, height: 10}), region({y: 470, height: 10}, 'other')]});
+    const labels = render(index.frame, inferenceRegionOverlays(index), 640, 480, 640, 480, fresh).calls.filter(call => call.text);
+    assert.equal(labels.length, 2);
+    assert.equal(labels[0].y - labels[1].y, 17);
+    assert.ok(labels.every(label => label.y >= 0 && label.y + 13 <= 480));
+});
+
 test('default full-frame and independent crop extents draw only in the contained video image', () => {
     const full = region({x: 0, y: 0, width: 640, height: 480, explicitlyConfigured: false});
     const overlay = select(feature.id, full);

@@ -389,6 +389,20 @@ constexpr std::size_t kMaxElementNameBytes = 1024;
 constexpr std::size_t kMaxInputBindings = 128;
 constexpr std::size_t kMaxInputBindingsBytes = 65536;
 
+json command_rejection(const json &command, const input::InputError &error) {
+    const auto type = command.value("type", "");
+    json reply{{"type", kControlError}, {"code", error.code}, {"error", error.message}};
+    if (type == kModelEditSession) {
+        reply["type"] = type;
+        reply["active"] = false;
+    } else if (type == detection_filter_editor::listCommand ||
+               type == detection_filter_editor::describeCommand ||
+               type == detection_filter_editor::setDetectionFilterCommand) {
+        reply["type"] = type;
+    }
+    return reply;
+}
+
 // Never wait for a state lock while shutdown may be joining the WebSocket thread.
 class PipelineStateLock {
   public:
@@ -441,6 +455,10 @@ struct CtrlWebSocket::Session {
     std::atomic_bool closing{false};
     std::atomic_uint pendingInputs{0};
     std::atomic_size_t queuedSendBytes{0};
+    std::atomic_size_t sendBudget{kMaxSendBytes};
+    std::mutex reportMutex;
+    std::string pendingReport;
+    bool reportPosted = false;
 };
 
 struct CtrlWebSocket::ControlRequest {
@@ -478,6 +496,12 @@ void CtrlWebSocket::process_command(gpointer data, gpointer) try {
         if (request->generation == control->generation && request->generation->active)
             control->record_error(message);
     };
+    const auto rejectCommand = [&](const input::InputError &error) {
+        const auto reply = command_rejection(request->message, error);
+        control->send_to(request->browserSessionId, reply);
+        if (reply.at("type") == kControlError)
+            recordError(error.message);
+    };
     try {
         // Serialize all mutations with stop/restart as well as the existing graph-edit worker.
         const PipelineStateLock stateLock(request->sink.get());
@@ -488,8 +512,11 @@ void CtrlWebSocket::process_command(gpointer data, gpointer) try {
                     input::makeRejection(
                         *request->input,
                         {"pipeline-busy", "Pipeline is changing state; retry when it finishes"}));
-            else
-                throw std::runtime_error("Pipeline is changing state; retry when it finishes");
+            else {
+                const input::InputError error{"pipeline-busy",
+                                              "Pipeline is changing state; retry when it finishes"};
+                rejectCommand(error);
+            }
         } else if (request->generation->active && request->session->connected) {
             if (request->input) {
                 const auto rejection =
@@ -508,12 +535,8 @@ void CtrlWebSocket::process_command(gpointer data, gpointer) try {
                 request->browserSessionId,
                 input::makeRejection(*request->input,
                                      {"internal-error", "Input request execution failed"}));
-        } else if (request->message.at("type") == kModelEditSession) {
-            control->send_to(
-                request->browserSessionId,
-                {{"type", kModelEditSession}, {"active", false}, {"error", error.what()}});
         } else {
-            recordError(error.what());
+            rejectCommand({"execution-failed", error.what()});
         }
     } catch (...) {
         if (request->input)
@@ -521,8 +544,9 @@ void CtrlWebSocket::process_command(gpointer data, gpointer) try {
                 request->browserSessionId,
                 input::makeRejection(*request->input,
                                      {"internal-error", "Input request execution failed"}));
-        else
-            recordError("Control request execution failed");
+        else {
+            rejectCommand({"execution-failed", "Control request execution failed"});
+        }
     }
     request->complete();
     if (request->generation->active)
@@ -535,6 +559,13 @@ void CtrlWebSocket::process_command(gpointer data, gpointer) try {
 void CtrlWebSocket::enqueue_command(const BrowserSessionId &browserSessionId,
                                     const json &message,
                                     const std::optional<input::InputRequest> &inputRequest) {
+    // Releasing ownership only changes session bookkeeping. It must remain possible while
+    // the mutation queue is full or a pipeline state transition holds the state lock.
+    if (!inputRequest && message.value("type", "") == kModelEditSession &&
+        !message.at("active").get<bool>()) {
+        handle_edit_session(browserSessionId, false);
+        return;
+    }
     input::InputError failure{"busy", "Control command queue is full"};
     std::shared_ptr<GThreadPool> retiredQueue;
     {
@@ -572,11 +603,9 @@ void CtrlWebSocket::enqueue_command(const BrowserSessionId &browserSessionId,
         }
     }
     retiredQueue.reset(); // Discard and account for queued jobs outside the session lock.
-    send_to(
-        browserSessionId,
-        inputRequest
-            ? input::makeRejection(*inputRequest, failure)
-            : json{{"type", kControlError}, {"code", failure.code}, {"error", failure.message}});
+    send_to(browserSessionId,
+            inputRequest ? input::makeRejection(*inputRequest, failure)
+                         : command_rejection(message, failure));
     if (failure.code == "enqueue-failed")
         report();
 }
@@ -915,14 +944,16 @@ void CtrlWebSocket::send_to_all(const std::string &text) {
             recipients.push_back(id);
     }
     for (const auto &id : recipients)
-        send_text(id, text);
+        send_text(id, text, true);
 }
 
 void CtrlWebSocket::send_to(const BrowserSessionId &browserSessionId, const json &message) {
     send_text(browserSessionId, message.dump());
 }
 
-void CtrlWebSocket::send_text(const BrowserSessionId &browserSessionId, const std::string &text) {
+void CtrlWebSocket::send_text(const BrowserSessionId &browserSessionId,
+                              const std::string &text,
+                              const bool inventory) {
     std::scoped_lock lock(browserSessionsMutex);
     const auto found = browserSessionIds.find(browserSessionId);
     if (!ws || found == browserSessionIds.end() || found->second->closing)
@@ -930,6 +961,40 @@ void CtrlWebSocket::send_text(const BrowserSessionId &browserSessionId, const st
     const auto session = found->second;
     const auto server = ws;
     const auto currentGeneration = generation;
+    if (inventory &&
+        (text.empty() || text.size() > kMaxSendBytes || session->sendBudget > kMaxSendBytes)) {
+        // Keep only the latest authoritative snapshot. A burst of worker completions must
+        // not fill a fast client's queues with copies of the same large model catalog.
+        std::scoped_lock reportLock(session->reportMutex);
+        if (!text.empty()) {
+            session->pendingReport = text;
+            session->sendBudget = std::max(session->sendBudget.load(), text.size() + kMaxSendBytes);
+        }
+        if (session->reportPosted || session->pendingReport.empty())
+            return;
+        session->reportPosted = true;
+        try {
+            server->get_io_service().post([server, session, browserSessionId] {
+                std::scoped_lock reportLock(session->reportMutex);
+                session->reportPosted = false;
+                if (session->closing || !session->connected)
+                    return;
+                websocketpp::lib::error_code error;
+                const auto connection = server->get_con_from_hdl(browserSessionId, error);
+                if (error || connection->get_buffered_amount() > kMaxSendBytes)
+                    return; // The existing report timer retries the latest snapshot.
+                server->send(browserSessionId,
+                             session->pendingReport,
+                             websocketpp::frame::opcode::text,
+                             error);
+                session->pendingReport.clear();
+            });
+        } catch (...) {
+            session->reportPosted = false;
+            throw;
+        }
+        return;
+    }
     if (text.size() > kMaxSendBytes || session->queuedSendBytes > kMaxSendBytes - text.size()) {
         if (session->closing.exchange(true))
             return;
@@ -956,7 +1021,7 @@ void CtrlWebSocket::send_text(const BrowserSessionId &browserSessionId, const st
             const auto connection = server->get_con_from_hdl(browserSessionId, error);
             if (error)
                 return;
-            if (connection->get_buffered_amount() > kMaxSendBytes - text.size()) {
+            if (connection->get_buffered_amount() > session->sendBudget - text.size()) {
                 if (session->closing.exchange(true))
                     return;
                 session->connected = false;
@@ -1217,6 +1282,8 @@ void CtrlWebSocket::report() try {
     if (encoded != last_report) {
         last_report = encoded;
         send_to_all(encoded);
+    } else {
+        send_to_all(""); // Flush deferred snapshots without resending unchanged reports.
     }
 } catch (...) {
     g_warning("Control report could not be delivered");

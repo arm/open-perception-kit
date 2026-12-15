@@ -193,4 +193,37 @@ TEST_F(InputRequestTest, ResetAcknowledgementIsCapturedBeforeConcurrentPropertyW
     writer.join();
     EXPECT_GT(writes.load(), 1U);
 }
+
+TEST_F(InputRequestTest, ActionNotifiesOnlyValueChangesAfterUnlocking) {
+    // Resetting an explicit full frame changes the property, not its effective geometry.
+    g_object_set(infer, "roi", R"({"x":0,"y":0,"width":1,"height":1})", nullptr);
+    guint notifications = 0;
+    const auto handler =
+        g_signal_connect(infer,
+                         "notify::roi",
+                         G_CALLBACK(+[](GObject *const object, GParamSpec *, gpointer data) {
+                             g_autofree gchar *value = nullptr;
+                             g_object_get(object, "roi", &value, nullptr);
+                             EXPECT_STREQ(value, "null");
+                             ++*static_cast<guint *>(data);
+                         }),
+                         &notifications);
+    g_autoptr(GstStructure) input = request();
+    g_autoptr(GstStructure) snapshot = emit(input);
+    ASSERT_NE(snapshot, nullptr);
+    EXPECT_EQ(notifications, 0U);
+    gst_structure_set(
+        input, "operation", G_TYPE_STRING, "set", "value-json", G_TYPE_STRING, Roi, nullptr);
+    rejected(input, "source-unavailable");
+    EXPECT_EQ(notifications, 0U);
+    gst_structure_set(input, "value-json", G_TYPE_STRING, "null", nullptr);
+    for (int index = 0; index < 2; ++index) {
+        g_autoptr(GstStructure) response = emit(input);
+        ASSERT_NE(response, nullptr);
+        EXPECT_STREQ(gst_structure_get_string(response, "status"), "accepted");
+        EXPECT_STREQ(gst_structure_get_string(response, "value-json"), "null");
+        EXPECT_EQ(notifications, 1U);
+    }
+    g_signal_handler_disconnect(infer, handler);
+}
 } // namespace

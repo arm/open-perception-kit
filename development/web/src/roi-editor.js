@@ -33,6 +33,14 @@ let models = [], pipeline = null, host = null, ticket = null, attemptedRevision 
 let error = '';
 let hoverMode = 'outside', queued = false, refreshNeeded = false, repainting = false;
 let pendingPointer = null, pointerTarget = null, pickerSnapshot = null;
+let animationFrame = null;
+// Unacknowledged writes survive editor/connection changes, but are never replayed.
+const unknownOutcomes = new Map();
+const requestKey = input => JSON.stringify([targetKey(input.target), input.configurationId]);
+
+function markOutcomeUnknown(input, message = 'Request no longer tracked. Read current state before making further changes.') {
+    unknownOutcomes.set(requestKey(input), `Outcome unknown for ${JSON.stringify(input.target.elementPath)} (configuration ${input.configurationId}). ${message}`);
+}
 
 function text(node, value) { if (node.textContent !== value) node.textContent = value; }
 
@@ -62,24 +70,32 @@ function updateUi() {
     text(element('roiStatus'), state.pending ? ticket?.operation === 'set' ? 'Updating…' : 'Loading…' : state.reason || '');
     text(element('roiReportNotice'), refreshNeeded && state.dirty
         ? 'Settings changed in another client.' : '');
-    text(element('roiError'), error);
-    element('roiError').hidden = !error;
+    const message = [...unknownOutcomes.values(), error].filter(Boolean).join(' ');
+    text(element('roiError'), message);
+    element('roiError').hidden = !message;
+}
+
+function refreshIfIdle() {
+    if (host?.open && refreshNeeded && !state.dirty && !gesture && !pendingPointer && !state.pending && state.canRead) void request('get');
 }
 
 function cancelGesture(restore = true) {
     const waiting = pendingPointer;
     pendingPointer = null;
     if (waiting && canvas.hasPointerCapture(waiting.pointerId)) canvas.releasePointerCapture(waiting.pointerId);
-    if (!gesture) return;
-    const previous = gesture;
-    gesture = null;
-    if (canvas.hasPointerCapture(previous.pointerId)) canvas.releasePointerCapture(previous.pointerId);
-    if (restore) { state.edit(previous.before); writeFields(); updateUi(); }
+    if (gesture) {
+        const previous = gesture;
+        gesture = null;
+        if (canvas.hasPointerCapture(previous.pointerId)) canvas.releasePointerCapture(previous.pointerId);
+        if (restore) { state.edit(previous.before); writeFields(); updateUi(); }
+    }
+    if (restore) refreshIfIdle();
 }
 
 function abandonRequest() {
     const previous = ticket;
     ticket = null;
+    if (previous?.operation === 'set') markOutcomeUnknown(previous.input);
     previous?.controller.abort();
 }
 
@@ -96,24 +112,25 @@ function observe() {
     } else if (previousValue !== roiKey(state.port?.value) && state.reportDiffers) refreshNeeded = true;
     updateUi();
     if (state.canRead && !state.known && !ticket && attemptedRevision !== state.revision) void request('get');
-    else if (refreshNeeded && !state.dirty && !gesture && !state.pending && state.canRead) void request('get');
+    else refreshIfIdle();
 }
 
 function commit() {
+    if (!state.dirty) { refreshIfIdle(); return; }
     // Detaching a focused number input during card repaint can emit change without a user commit.
-    if (!editToggle.checked || repainting || !state.editable || !state.dirty || Object.keys(state.errors).length) return;
+    if (!editToggle.checked || repainting || !state.editable || Object.keys(state.errors).length) return;
     queued = true;
     if (!state.pending) void request('set');
 }
 
 async function request(operation, keepError = false) {
     if (!state.canRead || state.pending || operation === 'set' && (!editToggle.checked || !state.canCommit)) return;
+    if (operation === 'get') refreshNeeded = false;
     cancelGesture(operation !== 'set');
     const input = state.request(operation);
-    const current = {controller: new AbortController(), operation, revision: state.revision, editRevision: state.editRevision};
+    const current = {controller: new AbortController(), input, operation, revision: state.revision, editRevision: state.editRevision};
     let recover = false;
     if (operation === 'set') queued = false;
-    else refreshNeeded = false;
     ticket = current;
     attemptedRevision = state.revision;
     state.pending = true;
@@ -129,10 +146,12 @@ async function request(operation, keepError = false) {
             writeFields();
             throw new Error('Source changed during readback. Retry after fresh state arrives.');
         }
+        if (operation === 'get') unknownOutcomes.delete(requestKey(input));
         if (!edited) writeFields();
     } catch (failure) {
         if (ticket !== current || !state.target) return;
-        error = `${failure.outcomeUnknown ? 'Outcome unknown. ' : ''}${failure.message}`;
+        if (failure.outcomeUnknown) markOutcomeUnknown(input, failure.message);
+        error = failure.outcomeUnknown ? '' : failure.message;
         cancelGesture(false);
         pointerTarget = null; hidePicker();
         queued = refreshNeeded = false;
@@ -146,7 +165,7 @@ async function request(operation, keepError = false) {
             armPendingGesture();
             if (recover && state.canRead) void request('get', true);
             else if (queued && state.canCommit) void request('set');
-            else if (refreshNeeded && !state.dirty && !gesture && state.canRead) void request('get');
+            else refreshIfIdle();
         }
     }
 }
@@ -204,7 +223,7 @@ window.addEventListener('pipeline-stopped', () => {
     hidePicker(); cancelGesture(false); pointerTarget = null;
     if (!state.target) return;
     queued = refreshNeeded = false;
-    state.invalidate(); cancelGesture(false); abandonRequest(); writeFields(); updateUi();
+    state.invalidate(); abandonRequest(); writeFields(); updateUi();
 });
 document.addEventListener('keydown', event => {
     if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing || document.querySelector('dialog[open]')) return;
@@ -235,6 +254,7 @@ for (const field of Object.values(fields)) {
         queued = false;
         error = '';
         updateUi();
+        refreshIfIdle();
     });
     field.addEventListener('change', commit);
     field.addEventListener('keydown', event => {
@@ -252,6 +272,8 @@ editToggle.addEventListener('change', () => {
     if (state.target) {
         abandonRequest(); state.invalidate(); writeFields(); observe();
     }
+    if (animationFrame !== null) window.cancelAnimationFrame(animationFrame);
+    drawEditor();
     window.dispatchEvent(new Event('roi-editor-visibility-change'));
 });
 // Support the native contain layout and horizontal reflection of the common video/OSD parent.
@@ -471,12 +493,14 @@ canvas.addEventListener('pointerup', event => {
     }
     if (!gesture || gesture.pointerId !== event.pointerId) return;
     const geometry = pointerGeometry();
-    if (!geometry || geometry.layoutKey !== gesture.layoutKey) { cancelGesture(); return; }
+    if (!geometry || gesture.revision !== state.revision || geometry.layoutKey !== gesture.layoutKey
+        || !regionsFor(geometry).some(region => region.key === targetKey(state.target))) { cancelGesture(); return; }
     cancelGesture(false);
     commit();
 });
-canvas.addEventListener('pointercancel', () => cancelGesture());
-canvas.addEventListener('lostpointercapture', () => cancelGesture());
+for (const type of ['pointercancel', 'lostpointercapture']) canvas.addEventListener(type, event => {
+    if (gesture && event.pointerId === gesture.pointerId || pendingPointer && event.pointerId === pendingPointer.pointerId) cancelGesture();
+});
 canvas.addEventListener('contextmenu', event => {
     const geometry = pointerGeometry();
     if (!geometry) return;
@@ -485,7 +509,14 @@ canvas.addEventListener('contextmenu', event => {
 });
 
 function drawEditor() {
-    canvas.hidden = !editToggle.checked;
+    animationFrame = null;
+    if (canvas.hidden !== !editToggle.checked) canvas.hidden = !editToggle.checked;
+    if (!editToggle.checked) {
+        canvas.style.visibility = 'hidden';
+        canvas.style.pointerEvents = 'none';
+        setInferenceRegionEditing(null);
+        return;
+    }
     const geometry = pointerGeometry(), regions = geometry ? regionsFor(geometry) : [];
     const visible = Boolean(geometry && regions.length);
     if (gesture && (!visible || geometry.layoutKey !== gesture.layoutKey
@@ -527,6 +558,6 @@ function drawEditor() {
             ctx.restore();
         }
     }
-    window.requestAnimationFrame(drawEditor);
+    animationFrame = window.requestAnimationFrame(drawEditor);
 }
-window.requestAnimationFrame(drawEditor);
+drawEditor();

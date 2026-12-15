@@ -30,7 +30,7 @@ export function displayedRegion(index, port) {
     const resolved = resolveOverlay(index, {featureId: 'inference-region', selection: {primary: source}, settings: {}}, {displayedFrameMatched: true});
     if (resolved.state !== 'ready' || resolved.items.length !== 1) return null;
     const region = resolved.items[0].data;
-    return region.frameWidth === port.source.width && region.frameHeight === port.source.height ? {source, region} : null;
+    return region.frameWidth === port.source.width && region.frameHeight === port.source.height ? region : null;
 }
 
 function portStatus(port, pipeline, connected) {
@@ -58,8 +58,8 @@ export function editableRegions(index, models, pipeline, connected) {
     return ports.flatMap(port => {
         if (targets.get(targetKey(port.target)) !== 1 || identities.get(identityKey(port)) !== 1
             || portStatus(port, pipeline, connected).reason) return [];
-        const displayed = displayedRegion(index, port);
-        return displayed ? [{port, region: displayed.region}] : [];
+        const region = displayedRegion(index, port);
+        return region ? [{port, region}] : [];
     });
 }
 

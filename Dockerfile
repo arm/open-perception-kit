@@ -802,6 +802,7 @@ COPY --from=opk-release-sources /work/tools/config_versions.py tools/config_vers
 
 COPY --from=opk-release-sources /work/tools/flowdata-sdk tools/flowdata-sdk
 COPY --from=opk-release-sources /work/schemas/perception/metadata schemas/perception/metadata
+COPY --from=opk-release-sources /work/schemas/control schemas/control
 COPY --from=opk-release-sources /work/development development
 COPY --from=opk-release-sources /work/generated generated
 COPY --from=opk-release-sources /work/LICENSE /work/NOTICE ./
@@ -1101,6 +1102,7 @@ WORKDIR /work
 COPY --from=opk-release-sources /work/development development
 COPY --from=opk-release-sources /work/generated generated
 COPY --from=opk-release-sources /work/config/schemas config/schemas
+COPY --from=opk-release-sources /work/schemas/control schemas/control
 COPY --from=opk-release-sources /work/requirements/build.json requirements/build.json
 COPY --from=opk-release-sources /work/LICENSE /work/NOTICE ./
 COPY --from=opk-release-sources /work/docs/third-party-licenses.md docs/third-party-licenses.md

@@ -227,9 +227,12 @@ detects dimension mismatch, not stream epochs or replacement at the same size.
 The result is named `opk-input-result`. Successful results contain string
 `status` (`snapshot` for GET, `accepted` for SET), canonical string `value-json`,
 boolean `source-known`, guint `source-width`/`source-height` (both zero when
-unknown), and string `producer-id`/`infer-id`. These are captured under the same
-object lock as the commit. `producer-id` is the actual local element name used
-by IREG, not a pipeline target path; `infer-id` is the effective inference ID.
+unknown), and string `producer-id`/`infer-id`. The value, source and inference ID
+are captured under the same object lock as the commit. `producer-id` matches
+IREG's concrete producer identity: the slash-separated, URI-escaped element names
+below the pipeline, including enclosing bins (for example, `right/shared`). This
+identity is computed before taking the object lock; `infer-id` is the effective
+inference ID. The producer string is distinct from the control target's raw-name array.
 No runtime Op is invoked, and no state-transition lock is acquired.
 
 Rejected results contain `status=rejected`, string `error-code`, and a diagnostic
@@ -239,6 +242,9 @@ Rejected results contain `status=rejected`, string `error-code`, and a diagnosti
 and `internal-error`. Rejection emits no bus error and leaves the accepted ROI,
 pending geometry reset and startup error untouched. A successful SET shares the
 property's validation/commit logic, including clearing a startup error.
+When the canonical property value changes, it emits `notify::roi` after releasing
+the object lock so observers can read the committed property. GET, rejected SET
+and canonical-equivalent SET do not emit this notification.
 `accepted` does not mean applied or executed: only a subsequent frame's IREG
 describes that frame's effective region.
 

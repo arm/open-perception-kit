@@ -131,7 +131,7 @@ test.describe('ROI editor', () => {
       const width = Math.min(bounds.width, bounds.height * 2), height = width / 2;
       return {x: bounds.x + (bounds.width - width) / 2 + x * width, y: bounds.y + (bounds.height - height) / 2 + y * height};
     };
-    let start = await position(.5, .5), end = await position(.6, .6);
+    let start = await position(.5, .5), end = await position(.61, .6);
     await page.mouse.move(start.x, start.y); await page.mouse.down(); await page.mouse.move(end.x, end.y, {steps: 4});
     await expect(panel.locator('#roiX')).toHaveValue('23');
     await expect(panel.locator('#roiY')).toHaveValue('17');
@@ -148,10 +148,25 @@ test.describe('ROI editor', () => {
     const bounds = await canvas.boundingBox();
     await page.mouse.move(bounds.x + bounds.width + 100, bounds.y + bounds.height + 100);
     expect(await canvas.evaluate(element => element.hasPointerCapture(1))).toBe(true);
+    for (const type of ['pointercancel', 'lostpointercapture']) await canvas.dispatchEvent(type, {pointerId: 2});
+    expect(await canvas.evaluate(element => element.hasPointerCapture(1))).toBe(true);
     await canvas.dispatchEvent('pointercancel', {pointerId: 1}); await page.mouse.up();
     await expect(panel.locator('#roiWidth')).toHaveValue(before);
+    await expect(panel.locator('#roiX')).toHaveValue('23');
     expect(await canvas.evaluate(element => element.hasPointerCapture(1))).toBe(false);
     expect(requests.filter(request => request.operation === 'set')).toHaveLength(1);
+
+    // Losing the displayed match immediately before release must cancel without waiting for RAF.
+    start = await position(.6, .6); end = await position(.65, .65);
+    await page.mouse.move(start.x, start.y); await page.mouse.down(); await page.mouse.move(end.x, end.y);
+    await canvas.evaluate(element => {
+      window.dispatchEvent(new CustomEvent('video-frame-results', {detail: null}));
+      element.dispatchEvent(new PointerEvent('pointerup', {pointerId: 1, button: 0, bubbles: true}));
+    });
+    await page.mouse.up();
+    await expect(panel.locator('#roiX')).toHaveValue('23');
+    expect(requests.filter(request => request.operation === 'set')).toHaveLength(1);
+    await emit();
 
     // A second client's same-revision report never overwrites an active draft or its input node.
     await panel.locator('#roiWidth').fill('10'); await panel.locator('#roiWidth').focus();
@@ -210,6 +225,18 @@ test.describe('ROI editor', () => {
     control.send(JSON.stringify(report()));
     await expect(panel.locator('#roiWidth')).toHaveValue('20');
     await expect(panel.locator('#roiHeight')).toHaveValue('10');
+
+    // Returning an unfinished edit to its old value must perform the deferred GET.
+    const setsBeforeRefresh = requests.filter(request => request.operation === 'set').length;
+    await panel.locator('#roiWidth').fill('18');
+    port.value = {...port.value, width: 19}; control.send(JSON.stringify(report()));
+    await expect(panel.locator('#roiReportNotice')).toContainText('another client');
+    await panel.locator('#roiWidth').fill('20');
+    await expect(panel.locator('#roiWidth')).toHaveValue('19');
+    await expect(panel.locator('#roiReportNotice')).toHaveText('');
+    expect(requests.filter(request => request.operation === 'set')).toHaveLength(setsBeforeRefresh);
+    port.value = {...port.value, width: 20}; control.send(JSON.stringify(report()));
+    await expect(panel.locator('#roiWidth')).toHaveValue('20');
 
     // New source dimensions/configuration invalidate even an actively captured gesture.
     start = await position(11/65, 7/47);
@@ -284,6 +311,21 @@ test.describe('ROI editor', () => {
     await expect(canvas).toBeVisible();
     await leftButton.click();
     await expect(panel.locator('#roiWidth')).toHaveValue('80');
+    await expect(panel.locator('#roiWidth')).toBeEnabled();
+    // The real control-client disconnect notification precedes the rejected SET promise.
+    holdSets = true; holdReads = true; held = null;
+    const writesBeforeDisconnect = requests.filter(request => request.operation === 'set').length;
+    await panel.locator('#roiWidth').fill('50'); await panel.locator('#roiWidth').press('Enter');
+    await expect.poll(() => requests.filter(request => request.operation === 'set').length).toBe(writesBeforeDisconnect + 1);
+    leftPort.value = heldSets.at(-1).value; // Applied, but its acknowledgement is lost.
+    await control.close({code: 1000, reason: 'test unacknowledged ROI'});
+    await expect(panel.locator('#roiError')).toContainText('Outcome unknown');
+    await expect.poll(() => held?.target.elementPath[0]).toBe('left');
+    await expect(panel.locator('#roiError')).toContainText('Outcome unknown');
+    holdSets = holdReads = false; control.send(JSON.stringify(reply(held)));
+    await expect(panel.locator('#roiWidth')).toHaveValue('50');
+    await expect(panel.locator('#roiError')).toBeHidden();
+    expect(requests.filter(request => request.operation === 'set')).toHaveLength(writesBeforeDisconnect + 1);
     const removed = report(); removed.models = [removed.models[1]];
     control.send(JSON.stringify(removed));
     await expect(page.locator('.model-roi')).toHaveCount(1);
@@ -490,32 +532,48 @@ test.describe('ROI editor', () => {
       }
     };
     const sets = () => page.evaluate(() => window.roiRequests.filter(request => request.operation === 'set').length);
-    const runtime = () => page.evaluate(() => new Promise((resolve, reject) => {
-      const port = window.roiReport.models.flatMap(model => model.inputPorts || []).find(port => port.supported && port.port === 'roi');
-      const socket = new window.roiNativeSocket(`ws://${window.location.hostname}:${window.OPK_CONFIG.ctrlPort}/ws`);
-      const timeout = setTimeout(() => { socket.close(); reject(new Error('Runtime GET timed out')); }, 10000);
-      socket.onopen = () => socket.send(JSON.stringify({type: 'pipeline_input', version: '1.0.0', requestId: 'browser-oracle',
-        operation: 'get', target: port.target, configurationId: port.configurationId}));
-      socket.onmessage = event => {
-        const result = JSON.parse(event.data);
-        if (result.type !== 'pipeline_input_result' || result.requestId !== 'browser-oracle') return;
-        clearTimeout(timeout); socket.close(); resolve(result);
-      };
-      socket.onerror = () => { clearTimeout(timeout); socket.close(); reject(new Error('Runtime oracle disconnected')); };
-    }));
+    const runtime = async () => {
+      await expect.poll(() => page.evaluate(() => Boolean(window.roiReport?.models?.some(model =>
+        model.inputPorts?.some(port => port.supported && port.port === 'roi'))))).toBe(true);
+      return page.evaluate(() => new Promise((resolve, reject) => {
+        const port = window.roiReport.models.flatMap(model => model.inputPorts || []).find(port => port.supported && port.port === 'roi');
+        const socket = new window.roiNativeSocket(`ws://${window.location.hostname}:${window.OPK_CONFIG.ctrlPort}/ws`);
+        const timeout = setTimeout(() => { socket.close(); reject(new Error('Runtime GET timed out')); }, 10000);
+        socket.onopen = () => socket.send(JSON.stringify({type: 'pipeline_input', version: '1.0.0', requestId: 'browser-oracle',
+          operation: 'get', target: port.target, configurationId: port.configurationId}));
+        socket.onmessage = event => {
+          const result = JSON.parse(event.data);
+          if (result.type !== 'pipeline_input_result' || result.requestId !== 'browser-oracle') return;
+          clearTimeout(timeout); socket.close(); resolve(result);
+        };
+        socket.onerror = () => { clearTimeout(timeout); socket.close(); reject(new Error('Runtime oracle disconnected')); };
+      }));
+    };
     const initial = await runtime();
     expect(initial.status).toBe('snapshot');
     // OPK_SMOKE_ROI supplies a real startup property, not a browser SET.
     const configured = JSON.parse(process.env.OPK_SMOKE_ROI || 'null');
-    expect(initial.value).toEqual(configured);
+    const canonical = value => {
+      if (value?.units !== 'normalized') return value;
+      const {units, ...rectangle} = value;
+      return rectangle;
+    };
+    expect(canonical(initial.value)).toEqual(canonical(configured));
+    const startupPixels = configured === null ? {x: 0, y: 0, width: initial.source.width, height: initial.source.height}
+      : configured.units === 'pixels' ? configured : {
+        x: Math.round(configured.x * initial.source.width), y: Math.round(configured.y * initial.source.height),
+        width: Math.round((configured.x + configured.width) * initial.source.width) - Math.round(configured.x * initial.source.width),
+        height: Math.round((configured.y + configured.height) * initial.source.height) - Math.round(configured.y * initial.source.height),
+      };
     await expect.poll(() => page.locator('#clientOsdCanvas').evaluate(canvas =>
       canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data.some((value, index) => index % 4 === 3 && value > 0))).toBe(true);
     await expect(page.locator('#roiEditCanvas')).toBeHidden();
     await page.locator('#roiEditEnabled').check();
     await open();
     await expect(panel.locator('#roiReset')).toBeEnabled();
-    await expect(panel.locator('#roiX')).toHaveValue(String(Math.round((configured?.x || 0) * 320)));
-    await expect(panel.locator('#roiWidth')).toHaveValue(String(Math.round((configured?.width || 1) * 320)));
+    for (const key of ['x', 'y', 'width', 'height']) {
+      await expect(panel.locator(`#roi${key[0].toUpperCase()}${key.slice(1)}`)).toHaveValue(String(startupPixels[key]));
+    }
     expect(await sets()).toBe(0);
     await panel.locator('#roiX').fill('319');
     await panel.locator('#roiX').press('Enter');

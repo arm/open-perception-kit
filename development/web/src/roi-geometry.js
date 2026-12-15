@@ -97,7 +97,9 @@ export function regionHandles(box) {
 
 export function hitRegion(point, box) {
     if (!box) return 'outside';
-    const handle = regionHandles(box).find(handle => Math.abs(handle.x - point.cssX) <= 8 && Math.abs(handle.y - point.cssY) <= 8);
+    const distance = handle => Math.hypot(handle.x - point.cssX, handle.y - point.cssY);
+    const handle = regionHandles(box).filter(handle => Math.abs(handle.x - point.cssX) <= 8 && Math.abs(handle.y - point.cssY) <= 8)
+        .sort((a, b) => distance(a) - distance(b))[0];
     if (handle) return handle.mode;
     return point.cssX >= box.x && point.cssX <= box.x + box.width && point.cssY >= box.y && point.cssY <= box.y + box.height ? 'move' : 'outside';
 }
