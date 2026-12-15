@@ -94,7 +94,7 @@ struct _GstOpkTracker::Members {
     };
     // Updated only by serialized invalidation/stream events and buffer processing.
     std::map<std::string, FilterDependency> filterDependencies{};
-    opk::FilterSourceMap filterSourceDeclarations;
+    opk::FilterSourceMap filterSourceDeclarations{};
 };
 
 G_DEFINE_TYPE(GstOpkTracker, gst_opktracker, GST_TYPE_BASE_TRANSFORM)

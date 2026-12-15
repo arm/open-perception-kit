@@ -422,6 +422,17 @@ TEST_F(PromptInference, FullFrameAdapterRejectsStartupAndLiveCropsBeforePrompt) 
     g_autofree gchar *roi = nullptr;
     g_object_get(infer, "roi", &roi, nullptr);
     EXPECT_STREQ(roi, "null");
+    g_autoptr(GstStructure) request = gst_structure_new(
+        "opk-input-request", "operation", G_TYPE_STRING, "set", "port", G_TYPE_STRING, "roi",
+        "value-json", G_TYPE_STRING, R"({"x":0,"y":0,"width":0.5,"height":1})", nullptr);
+    g_autoptr(GstStructure) response = nullptr;
+    g_signal_emit_by_name(infer, "input-request", request, &response);
+    ASSERT_NE(response, nullptr);
+    EXPECT_STREQ(gst_structure_get_string(response, "status"), "rejected");
+    EXPECT_STREQ(gst_structure_get_string(response, "error-code"), "invalid-value");
+    g_autofree gchar *requestRoi = nullptr;
+    g_object_get(infer, "roi", &requestRoi, nullptr);
+    EXPECT_STREQ(requestRoi, "null");
     ASSERT_TRUE(push(GST_SECOND, snapshot()));
     ASSERT_TRUE(pull());
     EXPECT_EQ(promptedCalls[0], 1U);

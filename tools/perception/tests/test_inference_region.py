@@ -56,6 +56,47 @@ def baseline_archive():
 
 
 class InferenceRegionTransportTest(unittest.TestCase):
+    def test_15_known_classification_relay_retains_coverage_but_repacking_loses_it(self):
+        from open_perception_kit.fb.open_perception_kit.metadata.Classification import ClassificationT
+        from open_perception_kit.fb.open_perception_kit.metadata.ClassificationKind import ClassificationKind
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            with tarfile.open(fileobj=io.BytesIO(baseline_archive())) as archive:
+                archive.extractall(root, filter="data")
+            env = Envelope()
+            env.add(FrameContextT(video=VideoFrameContextT(
+                object=ObjectMetaT(id=7), originalWidth=640, originalHeight=480)))
+            env.add(ClassificationsT(classifications=[ClassificationT(subjectId=7,
+                                                                      kind=ClassificationKind.Categorical, labelSet="test", candidates=[],
+                                                                      observedImage=ImageSpaceT(frameId=7, width=640, height=480,
+                                                                                                originX=20, originY=40, extentWidth=200, extentHeight=120))]))
+            incoming, relay, repacked = (root / name for name in ("new.bin", "relay.bin", "repacked.bin"))
+            incoming.write_bytes(env.serialize())
+            subprocess.run([sys.executable, "-c", '''
+import sys
+from pathlib import Path
+from open_perception_kit.packet import Envelope, decode, ProducerIdentityStatus
+from open_perception_kit.fb.open_perception_kit.metadata.Classifications import ClassificationsT
+from open_perception_kit.fb.open_perception_kit.metadata.FrameContext import FrameContextT
+env = decode(Path(sys.argv[1]).read_bytes())
+assert env.valid() and env.producer_identity() == ProducerIdentityStatus.COMPATIBLE_MATCH
+payload = next(env.for_each(ClassificationsT))
+assert payload.classifications[0].subjectId == 7
+assert not hasattr(payload.classifications[0], "observedImage")
+Path(sys.argv[2]).write_bytes(env.serialize())
+edited = Envelope()
+edited.add(next(env.for_each(FrameContextT)))
+edited.add(payload)
+Path(sys.argv[3]).write_bytes(edited.serialize())
+''', str(incoming), str(relay), str(repacked)], cwd=root,
+                env={**os.environ, "PYTHONPATH": str(root / "generated/open_perception_kit/python/src")}, check=True)
+            retained = next(decode(relay.read_bytes()).for_each(ClassificationsT)).classifications[0]
+            self.assertEqual((retained.observedImage.originX, retained.observedImage.originY,
+                              retained.observedImage.extentWidth, retained.observedImage.extentHeight), (20, 40, 200, 120))
+            edited = next(decode(repacked.read_bytes()).for_each(ClassificationsT)).classifications[0]
+            self.assertEqual(edited.subjectId, 7)
+            self.assertIsNone(edited.observedImage)  # Documented loss: unknown, never full-frame.
+
     def test_scoped_negative_is_unknown_to_15_and_old_items_have_unknown_coverage(self):
         from open_perception_kit.fb.open_perception_kit.metadata.ScopedPersonPresences import ScopedPersonPresencesT
         with tempfile.TemporaryDirectory() as directory:

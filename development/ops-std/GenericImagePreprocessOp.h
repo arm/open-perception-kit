@@ -53,6 +53,9 @@ class GenericImagePreprocessOp : public opk::op::Op,
      */
     GenericImagePreprocessOp();
     opk::op::InferenceInputBinding getImageInputBinding() const override;
+    bool usesInferenceOutputs() const override {
+        return false;
+    }
     /**
      * @brief Destroys the preprocessing operation and releases resources.
      */

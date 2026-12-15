@@ -854,6 +854,7 @@ test(
   'opkinfer_input_request_pipeline_tests',
   test_python,
   args : [files('opkinfer_input_request_pipeline_test.py'), qos_delay_op.full_path(),
+          python_ops_enabled ? 'enabled' : 'disabled',
           gstopkinfer.full_path(), gstopktracker.full_path(), opkcomm.full_path()],
   env : python_guest_script_test_env,
   depends : [qos_delay_op, gstopkinfer, gstopktracker, opkcomm, stdops] +

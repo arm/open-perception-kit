@@ -343,8 +343,10 @@ OpChain::invalidateImageState(std::vector<opk::OutputReference> affected,
             if (imageStage && index == first)
                 stageInvalidated = invalidated;
             const auto *const controller = op->as<OpInterfaceController>();
-            invalidated |=
-                tensorsInvalidated && (!controller || controller->usesInferenceOutputs());
+            const auto *const imageWriter = op->as<OpInterfaceImageInputPreprocessor>();
+            invalidated |= tensorsInvalidated &&
+                           (!controller || controller->usesInferenceOutputs()) &&
+                           (!imageWriter || imageWriter->usesInferenceOutputs());
             if (!invalidated)
                 continue;
             if (!op->as<OpInterfaceReadOnlyInferenceOutput>())
@@ -352,8 +354,8 @@ OpChain::invalidateImageState(std::vector<opk::OutputReference> affected,
             inputsInvalidatedPending[index] = true;
             if (const auto *const writer = op->as<OpInterfaceInferenceInputPreprocessor>())
                 invalidatedModels.emplace(writer->getInputBinding().inferenceInstance);
-            if (const auto *const writer = op->as<OpInterfaceImageInputPreprocessor>())
-                invalidatedModels.emplace(writer->getImageInputBinding().inferenceInstance);
+            if (imageWriter)
+                invalidatedModels.emplace(imageWriter->getImageInputBinding().inferenceInstance);
             if (inference &&
                 (imageStage || changedInputs || scope == ImageInvalidationScope::SourceBasis))
                 imageFeedbackResetPending[index] = true;

@@ -734,9 +734,10 @@ of 150. Omit that native replacement when testing browser backgrounds.
 The compositor uses the original video colors, not RVM's separate inferred
 foreground-color tensor. Its mask follows the shared [overlay timing](#overlay-timing),
 including retention during metadata gaps. Hiding/removing the overlay, expiry,
-fresh empty results and video resets reveal the original video. Decoded images and
-scratch canvases are cached per overlay and become collectible when it is removed;
-replacing/clearing an image drops its old decoded resource.
+fresh empty results and video resets reveal the original video. Those transitions
+release mask/composite canvases and frame-pixel references, while retaining the
+overlay's decoded user image and saved settings for re-enabling. Replacing/clearing
+an image drops its old decoded resource; removing its owner permits collection.
 
 ## Module responsibilities
 

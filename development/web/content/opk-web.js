@@ -13842,14 +13842,28 @@ function resolve(result) {
   }
   return { ...result, items: masks };
 }
+function release(overlay2) {
+  const cache = resources.get(overlay2);
+  if (!cache) return;
+  for (const key of ["mask", "composite"]) {
+    if (cache[key]) cache[key].width = cache[key].height = 0;
+    delete cache[key];
+  }
+  delete cache.pixels;
+}
 function render({ ctx, canvas: canvas3, mapper, overlay: overlay2 }, resolved, settings) {
-  if (!resolved.items.length) return;
+  if (!resolved.items.length) {
+    release(overlay2);
+    return;
+  }
   const mask = resolved.items[0].data;
   let cache = resources.get(overlay2);
   if (!cache) {
-    cache = { mask: document.createElement("canvas"), composite: document.createElement("canvas") };
+    cache = {};
     resources.set(overlay2, cache);
   }
+  cache.mask ?? (cache.mask = document.createElement("canvas"));
+  cache.composite ?? (cache.composite = document.createElement("canvas"));
   if (cache.pixels !== mask.pixels || cache.mask.width !== mask.width || cache.mask.height !== mask.height) {
     cache.mask.width = mask.width;
     cache.mask.height = mask.height;
@@ -13910,7 +13924,8 @@ var background_replacement_default = defineFeature({
   ],
   defaults: { color: "#00ffff" },
   resolve,
-  render
+  render,
+  release
 });
 
 // development/web/src/features/segmentation.js
@@ -14037,14 +14052,14 @@ function resolve2(result) {
   }
   return finish({ ...result, items, masks, present });
 }
-function release(overlay2) {
+function release2(overlay2) {
   for (const surface of surfaces.get(overlay2) || []) surface.canvas.width = surface.canvas.height = 0;
   surfaces.delete(overlay2);
 }
 function render2({ ctx, mapper, overlay: overlay2 }, resolved, settings = resolved.settings) {
   const masks = resolved.masks || [];
   if (!masks.length) {
-    release(overlay2);
+    release2(overlay2);
     return;
   }
   const signature = classRenderSignature(settings);
@@ -14080,7 +14095,7 @@ var semantic_segmentation_default = withClassSettings(defineFeature({
   classControls: CLASS_CONTROLS,
   resolve: resolve2,
   render: render2,
-  release,
+  release: release2,
   legend(resolved, settings = resolved.settings) {
     const message2 = !resolved.masks?.length ? resolved.message || "No class map in the displayed frame." : "";
     return {
@@ -14162,7 +14177,7 @@ function colorize2({ data, bounds }, style) {
   }
   return { rgba, coverage };
 }
-function release2(overlay2) {
+function release3(overlay2) {
   const surface = surfaces2.get(overlay2);
   if (!surface) return;
   surface.canvas.width = surface.canvas.height = 0;
@@ -14171,14 +14186,14 @@ function release2(overlay2) {
 }
 function render3({ ctx, mapper, overlay: overlay2 }, resolved, settings = resolved.settings) {
   if (!resolved.items?.length) {
-    release2(overlay2);
+    release3(overlay2);
     return;
   }
   const display = mapper.display;
   const dpr = ctx.getTransform().a;
   const pixelWidth = display.width * dpr, pixelHeight = display.height * dpr;
   if (![pixelWidth, pixelHeight].every((value) => Number.isFinite(value) && value > 0)) {
-    release2(overlay2);
+    release3(overlay2);
     return;
   }
   const requestedWidth = Math.max(1, Math.round(pixelWidth));
@@ -14260,7 +14275,7 @@ var instance_segmentation_default = withClassSettings(defineFeature({
   resolve: resolve3,
   render: render3,
   renderAnnotations,
-  release: release2,
+  release: release3,
   legend(resolved, settings = resolved.settings) {
     const present = new Set((resolved.items || []).map((item) => classKey(item.data.classId)));
     return classLegend(present, settings, resolved.message || (!present.size ? "No instances in the displayed frame." : ""));

@@ -114,6 +114,10 @@ struct InferenceInputBinding {
 struct OpInterfaceImageInputPreprocessor {
     virtual ~OpInterfaceImageInputPreprocessor() = default;
     virtual InferenceInputBinding getImageInputBinding() const = 0;
+    /// Custom writers may consume previous output tensors; media-only writers opt out.
+    virtual bool usesInferenceOutputs() const {
+        return true;
+    }
 };
 
 /// Cooperating input writer between primary image preparation and inference.
