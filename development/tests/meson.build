@@ -1092,6 +1092,15 @@ nemotron_feature_preprocess_tests = executable(
 )
 test('nemotron_feature_preprocess_tests', nemotron_feature_preprocess_tests)
 
+nemotron_speaker_cache_tests = executable(
+  'nemotron_speaker_cache_tests',
+  ['nemotron_speaker_cache_test.cpp', '../ops-std/preproc/NemotronSpeakerCache.cpp'],
+  include_directories: [common_include, include_directories('../ops-std')],
+  dependencies: [gtest_main_dep, gtest_dep, opk_deps],
+  link_with: [common],
+)
+test('nemotron_speaker_cache_tests', nemotron_speaker_cache_tests)
+
 nemotron_feature_buffer_tests = executable(
   'nemotron_feature_buffer_tests',
   ['nemotron_feature_buffer_test.cpp', '../ops-std/preproc/NemotronFeatureBuffer.cpp',

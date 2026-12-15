@@ -689,6 +689,70 @@ not retain cross-delivery feature lookahead or emit multiple inference windows.
 Tests use a resizable model-shaped consumer to verify exact input values and
 lifecycle behavior without requiring downloaded models.
 
+### Speaker cache helper
+
+`preproc::NemotronSpeakerCache` implements batch-one arrival-order speaker
+caching (AOSC), independently of inference. This model needs both recent
+embeddings and probability-ranked older embeddings; generic tensor feedback
+cannot express its FIFO eviction and speaker-cache compression.
+
+All cache lengths use **80 ms encoder frames**, unlike the feature buffer's
+10 ms frames. Configure `fifoLength`, `updatePeriod`, and `maxChunkFrames`
+explicitly. `maxChunkFrames` is the maximum number of current-chunk embeddings,
+excluding lookahead, typically `chunkFrames / 8`. For a partial final chunk,
+round the valid feature count up to a group of eight.
+
+Other configuration fields map to the exported `aosc` parameters:
+`speakerCacheLength` (264), `predictionThreshold` (0.25),
+`latestFramesBoost` (0.05), `strongBoostRate` (0.75), `weakBoostRate` (1.5),
+and `minPositiveRate` (0.5). This helper supports eight speakers, 512-value
+embeddings, and one silence frame per speaker. Supply the model's actual
+512-value `silence_embed` array during configuration; silence embeddings must
+not be replaced by zero rows.
+
+The intended call sequence around each step inference is:
+
+1. Query `cachedFrames()` and resize cache input to `[1, cachedFrames(), 512]`.
+2. Use `copyTo(destination)` to write speaker-cache rows followed by FIFO rows.
+3. Run inference, retaining the input cache length for later probability slicing.
+4. Call `update(chunkEmbeddings, pooledProbabilities)` with only the current
+   chunk's embedding rows and the complete `frame_probs` output. Extra pooled
+   lookahead rows are accepted but do not enter the cache.
+
+New embeddings enter the FIFO. When its capacity is exceeded, the helper moves
+`min(max(updatePeriod, excess), FIFO size)` oldest rows into the speaker cache.
+Before the first compression, stored probabilities are refreshed from the
+current inference. After compression, selected probability history is preserved.
+If the speaker cache exceeds its budget, compression scores frames per speaker,
+applies the configured boosts, and selects rows with silence fallbacks.
+Ties follow the spike's NumPy reference: lower speaker/frame indices first.
+This deterministic ordering does not promise PyTorch's implementation-dependent
+`topk` tie order.
+
+`configure()` reserves bounded state and scratch storage. Updates do not
+allocate within the configured limits. `copyTo()` copies the two retained
+blocks directly to caller storage without assembling another combined vector.
+Compression writes selected rows into scratch storage and swaps it into place.
+`reset()` clears both caches and compression history while retaining allocations;
+the next cache input is truly empty, `[1, 0, 512]`.
+
+Shape/capacity errors leave state unchanged. Finite embeddings and probabilities
+in `[0,1]` are caller preconditions; the helper does not scan all input values.
+
+`nemotron_speaker_cache_tests` checks FIFO boundaries, silence fallback, reset,
+invalid inputs, and repeated compression against checked-in expectations
+produced by the spike's NumPy `AoscState`. The fixture records the reference file
+hash. Regenerate it with NumPy installed using:
+
+```bash
+python development/tests/generate_nemotron_cache_fixture.py /path/to/diar_common.py
+```
+
+This checkpoint adds the cache algorithm only. The preparation Op does not yet
+call it, and there is no cache-update Op after inference. Connecting these calls
+and stream reset is the next integration step; the frontend-only descriptor is
+unchanged.
+
 ### Runtime input resizing
 
 The ONNX inference Op implements the optional `OpInterfaceResizableInput`
@@ -722,6 +786,7 @@ real GStreamer scheduling:
 
 ```bash
 meson test -C development/build-active \
+  nemotron_speaker_cache_tests \
   nemotron_feature_preprocess_tests nemotron_feature_buffer_tests \
   cpu_audio_feature_padding_tests \
   audio_frame_trim_tests nemotron_audio_preprocess_tests nemotron_audio_step_tests \

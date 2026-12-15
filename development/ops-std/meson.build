@@ -57,6 +57,7 @@ stdops = shared_module(
     'preproc/CpuAudioFeaturePadding.cpp',
     'preproc/NemotronAudioStep.cpp',
     'preproc/NemotronFeatureBuffer.cpp',
+    'preproc/NemotronSpeakerCache.cpp',
     'preproc/GenericAudioTensorBuilder.cpp',
     'preproc/GenericImageTensorBuilder.cpp',
     'preproc/CpuImageKernels.cpp',
