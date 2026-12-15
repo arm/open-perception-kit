@@ -78,7 +78,11 @@ export default defineFeature({
             const offset = labels.get(anchor) || 0;
             labels.set(anchor, offset + height);
             const start = Math.max(display.y, Math.min(box.y + 4, display.y + display.height - height));
-            const y = start + (start > display.y + display.height / 2 ? -offset : offset);
+            const direction = start > display.y + display.height / 2 ? -1 : 1;
+            const room = direction === 1 ? display.y + display.height - height - start : start - display.y;
+            const preferredOffset = Math.floor(room / height) * height;
+            const y = offset <= preferredOffset ? start + direction * offset
+                : start - direction * (offset - preferredOffset);
             if (y >= display.y && y + height <= display.y + display.height) drawTextChip(ctx, label,
                 Math.max(display.x, Math.min(box.x + 4, display.x + display.width - width)),
                 y,

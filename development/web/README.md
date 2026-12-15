@@ -337,7 +337,7 @@ request. Each model's ROI disclosure, the editing outline and the metadata outli
 share a color keyed by `(producerId, inferId)`, not by model name or list position.
 Assignments stay stable through card rebuilds, reordering and reconnects within
 the page session. Stage labels distinguish multiple producers; labels at the same origin
-are stacked.
+are stacked, using space on the other side of the anchor when the preferred direction fills.
 
 Each outline is its producer's effective IREG snapshot for the displayed
 frame, including frames where inference was inactive or skipped. It is not an
@@ -457,6 +457,12 @@ browser client tracks at most eight input requests,
 with a ten-second reply deadline, and ignores late or retired-connection replies.
 Uncorrelated legacy `control_error` messages never settle an arbitrary input request.
 Unsafe JavaScript configuration IDs are rejected rather than rounded.
+
+An unacknowledged update shows **Outcome unknown** only in the affected stage's
+editor for its current configuration. Disconnect does not clear that warning;
+a successful GET for the same target and configuration does. Switching stages
+does not show another stage's warning. A fresh connected inventory retires warnings
+for configurations or targets that are no longer current, without replaying a SET.
 
 Only presentation preferences are stored in `opk-overlays:v3`. Runtime ROI values,
 numeric drafts, gesture state and pending requests are never written to browser

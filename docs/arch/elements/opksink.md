@@ -380,8 +380,9 @@ mistake a unique control path for unambiguous frame metadata.
 
 ### Admission, backpressure and shutdown
 
-The playback/model/ROI worker admits at most 64 outstanding commands globally, including
-legacy commands and the executing command. Each connection may have at most 8
+The playback/model/ROI worker admits ordinary commands only while fewer than 64
+commands are outstanding globally, including the executing command and queued
+release barriers. Each connection may have at most 8
 outstanding pipeline-input requests. Overflow is rejected with `busy` before
 allocating a queue job. Completion, exceptions, disconnect-discard and shutdown
 release admission counts and pinned owner references. Each server generation
@@ -392,9 +393,16 @@ retaining an unserviceable queue. The worker is created eagerly at startup.
 Filter commands and model-edit acquisition retain their original command type in
 admission and execution error replies, allowing their dialogs to recover. These
 sender-only errors do not overwrite another client's shared pipeline error state.
-An owner can release its model-edit session even when the queue is full or the
-pipeline state lock is busy: release only clears session bookkeeping and does not
-mutate the graph. A non-owner cannot release that session.
+Model-edit release is admitted as a FIFO barrier even when ordinary admission is
+full. It runs after earlier admitted commands, including acquisition and graph
+edits, but skips the pipeline state lock because it only clears session bookkeeping.
+Repeated releases coalesce until another ordinary command is admitted on that
+socket; rejected commands do not reset coalescing. A non-owner with no pending
+work needs no release job, and every executing release rechecks ownership.
+These rules bound total outstanding jobs to 129, including the executing job:
+64 ordinary-budget jobs plus at most one extra release per pending session and
+the current owner. `pendingCommands` includes these barriers. Missing or nonboolean
+`active` values receive a typed `model_edit_session` error with `active: false`.
 
 The additive `control` report contains `pipelineInputVersion`, `connectedClients`,
 `pendingCommands`, `enqueueFailures`, and `backpressureCloses` for the current

@@ -14359,7 +14359,10 @@ var inference_region_default = defineFeature({
       const offset = labels.get(anchor) || 0;
       labels.set(anchor, offset + height);
       const start = Math.max(display.y, Math.min(box.y + 4, display.y + display.height - height));
-      const y = start + (start > display.y + display.height / 2 ? -offset : offset);
+      const direction = start > display.y + display.height / 2 ? -1 : 1;
+      const room = direction === 1 ? display.y + display.height - height - start : start - display.y;
+      const preferredOffset = Math.floor(room / height) * height;
+      const y = offset <= preferredOffset ? start + direction * offset : start - direction * (offset - preferredOffset);
       if (y >= display.y && y + height <= display.y + display.height) drawTextChip(
         ctx,
         label,
@@ -16132,8 +16135,14 @@ var pickerSnapshot = null;
 var animationFrame = null;
 var unknownOutcomes = /* @__PURE__ */ new Map();
 var requestKey = (input) => JSON.stringify([targetKey(input.target), input.configurationId]);
+function retireUnknownOutcomes() {
+  if (!pipeline || !roiInputsAvailable() || !unknownOutcomes.size) return;
+  const current = new Set(models.flatMap((model) => model.inputPorts || []).map(requestKey));
+  for (const key of unknownOutcomes.keys()) if (!current.has(key)) unknownOutcomes.delete(key);
+}
 function markOutcomeUnknown(input, message2 = "Request no longer tracked. Read current state before making further changes.") {
   unknownOutcomes.set(requestKey(input), `Outcome unknown for ${JSON.stringify(input.target.elementPath)} (configuration ${input.configurationId}). ${message2}`);
+  retireUnknownOutcomes();
 }
 function text2(node2, value) {
   if (node2.textContent !== value) node2.textContent = value;
@@ -16162,12 +16171,12 @@ function updateUi() {
   }
   text2(element("roiStatus"), state.pending ? ticket?.operation === "set" ? "Updating\u2026" : "Loading\u2026" : state.reason || "");
   text2(element("roiReportNotice"), refreshNeeded && state.dirty ? "Settings changed in another client." : "");
-  const message2 = [...unknownOutcomes.values(), error].filter(Boolean).join(" ");
+  const message2 = [state.port && unknownOutcomes.get(requestKey(state.port)), error].filter(Boolean).join(" ");
   text2(element("roiError"), message2);
   element("roiError").hidden = !message2;
 }
 function refreshIfIdle() {
-  if (host?.open && refreshNeeded && !state.dirty && !gesture && !pendingPointer && !state.pending && state.canRead) void request2("get");
+  if (host?.open && refreshNeeded && !state.dirty && !gesture && !pendingPointer && !pickerSnapshot && !state.pending && state.canRead) void request2("get");
 }
 function cancelGesture(restore = true) {
   const waiting = pendingPointer;
@@ -16183,7 +16192,7 @@ function cancelGesture(restore = true) {
       updateUi();
     }
   }
-  if (restore) refreshIfIdle();
+  queueMicrotask(refreshIfIdle);
 }
 function abandonRequest() {
   const previous = ticket;
@@ -16314,6 +16323,7 @@ window.addEventListener("pipeline-state-change", (event) => {
 });
 window.addEventListener("models-change", (event) => {
   models = event.detail || [];
+  retireUnknownOutcomes();
   observe();
 });
 window.addEventListener("pipeline-stopped", () => {
@@ -16497,9 +16507,17 @@ function selectRoi(region) {
   return host === nextHost;
 }
 function hidePicker() {
+  const previous = pickerSnapshot;
   pickerSnapshot = null;
   if (picker.matches(":popover-open")) picker.hidePopover();
+  if (previous) queueMicrotask(refreshIfIdle);
 }
+picker.addEventListener("toggle", () => {
+  if (!picker.matches(":popover-open")) {
+    pickerSnapshot = null;
+    refreshIfIdle();
+  }
+});
 document.addEventListener("pointerdown", (event) => {
   if (picker.matches(":popover-open") && !picker.contains(event.target)) hidePicker();
 });

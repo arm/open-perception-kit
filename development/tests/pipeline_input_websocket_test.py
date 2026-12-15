@@ -258,6 +258,53 @@ class PipelineInputWebSocketTest(unittest.TestCase):
         self.assertFalse(any(m.get("requestId") == left["requestId"] for m in self.messages))
         self.assertFalse(any(m.get("requestId") == right["requestId"] for m in others))
 
+    def test_malformed_edit_session_has_typed_error_and_socket_survives(self):
+        self.start(playing=False)
+        for active in (MISSING, "false", None, 0, [], {}):
+            with self.subTest(active=active):
+                command = {"type": "model_edit_session"}
+                if active is not MISSING:
+                    command["active"] = active
+                reply = self.command_reply(command)
+                self.assertFalse(reply["active"])
+                self.assertEqual(reply["code"], "invalid-request")
+                self.assertTrue(reply["error"])
+                self.assertEqual(self.exchange(self.request())["status"], "snapshot")
+        self.assertTrue(self.command_reply({"type": "model_edit_session", "active": True})["active"])
+        self.assertEqual(self.command_reply({"type": "model_edit_session", "active": None})[
+                         "code"], "invalid-request")
+        self.assertEqual(self.exchange(self.request())["error"]["code"], "editing",
+                         "Malformed release must not clear ownership")
+
+    def test_queued_acquire_release_cycles_preserve_same_socket_order(self):
+        self.start(playing=False)
+        release = self.block_worker()
+        requests = []
+        before = len(self.messages)
+        for _ in range(3):
+            self.client.send_text('{"type":"model_edit_session","active":true}')
+            owned = self.request()
+            self.client.send_text(json.dumps(owned))
+            self.client.send_text('{"type":"model_edit_session","active":false}')
+            unowned = self.request()
+            self.client.send_text(json.dumps(unowned))
+            requests.extend(((owned, "rejected"), (unowned, "snapshot")))
+        wait_for(lambda: self.reports(self.messages)[-1]["control"]["pendingCommands"] == 13,
+                 "all ordered acquisitions, releases and inputs admitted")
+        release.set()
+        wait_for(lambda: all(any(m.get("requestId") == r["requestId"] for m in self.messages)
+                             for r, _ in requests), "ordered cycle results")
+        for request, status in requests:
+            result = next(m for m in self.messages if m.get("requestId") == request["requestId"])
+            self.assertEqual(result["status"], status)
+            if status == "rejected":
+                self.assertEqual(result["error"]["code"], "editing")
+        grants = [m for m in self.messages[before:] if m.get("type") == "model_edit_session"]
+        self.assertEqual(len(grants), 3)
+        self.assertTrue(all(m["active"] for m in grants))
+        self.idle()
+        self.assertFalse(self.reports(self.messages)[-1]["model_editor"]["editing"])
+
     def test_replacement_rechecks_queued_revision_without_replaying_roi(self):
         self.start(playing=False)
         self.client.send_text('{"type":"refresh_available_opchains"}')
@@ -330,8 +377,10 @@ class PipelineInputWebSocketTest(unittest.TestCase):
         departing, departed = self.connect()
         for _ in range(8):
             departing.send_text(json.dumps(self.request(None)))
+        departing.send_text('{"type":"model_edit_session","active":true}')
+        departing.send_text('{"type":"model_edit_session","active":false}')
         wait_for(lambda: self.reports(self.messages)[-1]["control"]
-                 ["pendingCommands"] == 9, "queued disconnected inputs")
+                 ["pendingCommands"] == 11, "queued disconnected inputs and release barrier")
         departing.close(1000, "discard pending requests")
         wait_for(lambda: self.reports(self.messages)[-1]["control"]["connectedClients"] == 1,
                  "server observed disconnect")
@@ -349,7 +398,9 @@ class PipelineInputWebSocketTest(unittest.TestCase):
         release = self.block_worker(restart)
         for _ in range(8):
             self.client.send_text(json.dumps(self.request(None)))
-        wait_for(lambda: self.reports(self.messages)[-1]["control"]["pendingCommands"] == 9, "old generation jobs")
+        self.client.send_text('{"type":"model_edit_session","active":true}')
+        self.client.send_text('{"type":"model_edit_session","active":false}')
+        wait_for(lambda: self.reports(self.messages)[-1]["control"]["pendingCommands"] == 11, "old generation jobs")
         release.set()
         wait_for(restarted.is_set, "worker stop/restart", timeout=8)
         self.client, self.messages = self.connect()
@@ -403,7 +454,14 @@ class PipelineInputWebSocketTest(unittest.TestCase):
             "type": "model_edit", "action": "replace", "name": "infer", "path": str(self.descriptor),
             "modelGroup": editor["modelGroups"][0]["id"], "configurationId": editor["configurationId"],
         }, signal="notify::opchain-path")
-        for _ in range(63):
+        # A second valid replacement must execute before the later release, too.
+        self.client.send_text(json.dumps({
+            "type": "model_edit", "action": "replace", "name": "infer", "path": str(self.descriptor),
+            "modelGroup": editor["modelGroups"][0]["id"], "configurationId": editor["configurationId"] + 1,
+        }))
+        wait_for(lambda: self.reports(self.messages)[-1]["control"]["pendingCommands"] == 2,
+                 "replacement admitted behind running mutation")
+        for _ in range(62):
             other.send_text('{"type":"change_pipeline_state","state":"INVALID"}')
         wait_for(lambda: self.reports(others) and self.reports(others)[-1]["control"]["pendingCommands"] == 64,
                  "full queue during graph edit")
@@ -415,14 +473,35 @@ class PipelineInputWebSocketTest(unittest.TestCase):
         self.assertEqual(self.exchange(barrier, other, others)["error"]["code"], "busy")
         self.assertTrue(self.reports(others)[-1]["model_editor"]["editing"])
         self.client.send_text('{"type":"model_edit_session","active":false}')
-        wait_for(lambda: not self.reports(others)[-1]["model_editor"]["editing"], "owner release bypasses full queue")
+        wait_for(lambda: self.reports(others)[-1]["control"]["pendingCommands"] == 66,
+                 "both releases admitted beyond ordinary queue budget")
+        self.assertTrue(self.reports(others)[-1]["model_editor"]["editing"],
+                        "Release must not overtake either admitted replacement")
+        # Rejected ordinary commands must not split coalesced releases into more queue jobs.
+        before = len(self.messages)
+        for _ in range(128):
+            self.client.send_text('{"type":"model_edit_session","active":true}')
+            self.client.send_text('{"type":"model_edit_session","active":false}')
+        self.assertEqual(self.exchange(self.request())["error"]["code"], "busy")
+        self.assertEqual(sum(m.get("type") == "model_edit_session" and m.get("code") == "busy"
+                             for m in self.messages[before:]), 128)
+        self.assertEqual(self.reports(self.messages)[-1]["control"]["pendingCommands"], 66)
+        self.assertTrue(self.reports(self.messages)[-1]["model_editor"]["editing"])
+        before_drain = len(others)
         release.set()
         self.idle(others)
+        self.assertTrue(any(report["control"]["pendingCommands"] == 1 and report["model_editor"]["editing"]
+                            for report in self.reports(others[before_drain:])),
+                        "Executed non-owner release must leave ownership for the final owner release")
+        self.assertFalse(self.reports(others)[-1]["model_editor"]["editing"])
+        self.assertEqual(self.reports(others)[-1]["model_editor"]["configurationId"],
+                         editor["configurationId"] + 2)
         self.assertTrue(self.command_reply({"type": "model_edit_session", "active": True}, other, others)["active"])
 
     def test_typed_failures_and_owner_release_under_state_lock_contention(self):
         self.start(playing=False)
         self.assertTrue(self.command_reply({"type": "model_edit_session", "active": True})["active"])
+        other, others = self.connect()
         entered, release = threading.Event(), threading.Event()
 
         def hold_state_lock():
@@ -452,6 +531,9 @@ class PipelineInputWebSocketTest(unittest.TestCase):
         thread.join(2)
         self.assertFalse(thread.is_alive())
         self.assertTrue(self.command_reply({"type": "model_edit_session", "active": True})["active"])
+        # Also exercise a non-owner release with no pending work, after contention ends.
+        other.send_text('{"type":"model_edit_session","active":false}')
+        self.assertEqual(self.exchange(self.request(), other, others)["error"]["code"], "editing")
 
     def test_large_initial_inventory_reaches_fast_client_intact(self):
         self.start(playing=False, large_inventory=True)

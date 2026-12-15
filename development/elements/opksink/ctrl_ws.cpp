@@ -453,7 +453,9 @@ struct CtrlWebSocket::Generation {
 struct CtrlWebSocket::Session {
     std::atomic_bool connected{true};
     std::atomic_bool closing{false};
+    std::atomic_uint pendingCommands{0};
     std::atomic_uint pendingInputs{0};
+    bool lastAdmittedWasRelease = false; // Protected by browserSessionsMutex.
     std::atomic_size_t queuedSendBytes{0};
     std::atomic_size_t sendBudget{kMaxSendBytes};
     std::mutex reportMutex;
@@ -468,13 +470,15 @@ struct CtrlWebSocket::ControlRequest {
     BrowserSessionId browserSessionId;
     json message;
     std::optional<input::InputRequest> input;
+    bool editRelease = false;
     std::atomic_bool counted{false};
 
     void complete() {
         if (counted.exchange(false)) {
-            --generation->pending;
             if (input)
                 --session->pendingInputs;
+            --session->pendingCommands;
+            --generation->pending;
         }
     }
     ~ControlRequest() {
@@ -503,9 +507,11 @@ void CtrlWebSocket::process_command(gpointer data, gpointer) try {
             recordError(error.message);
     };
     try {
-        // Serialize all mutations with stop/restart as well as the existing graph-edit worker.
-        const PipelineStateLock stateLock(request->sink.get());
-        if (!stateLock.acquired()) {
+        // Releases share FIFO ordering, but only change session bookkeeping, not the graph.
+        std::optional<PipelineStateLock> stateLock;
+        if (!request->editRelease)
+            stateLock.emplace(request->sink.get());
+        if (stateLock && !stateLock->acquired()) {
             if (request->input)
                 control->send_to(
                     request->browserSessionId,
@@ -518,7 +524,9 @@ void CtrlWebSocket::process_command(gpointer data, gpointer) try {
                 rejectCommand(error);
             }
         } else if (request->generation->active && request->session->connected) {
-            if (request->input) {
+            if (request->editRelease) {
+                control->handle_edit_session(request->browserSessionId, false);
+            } else if (request->input) {
                 const auto rejection =
                     control->edit_rejection(request->browserSessionId, "pipeline_input");
                 control->send_to(request->browserSessionId,
@@ -559,13 +567,13 @@ void CtrlWebSocket::process_command(gpointer data, gpointer) try {
 void CtrlWebSocket::enqueue_command(const BrowserSessionId &browserSessionId,
                                     const json &message,
                                     const std::optional<input::InputRequest> &inputRequest) {
-    // Releasing ownership only changes session bookkeeping. It must remain possible while
-    // the mutation queue is full or a pipeline state transition holds the state lock.
-    if (!inputRequest && message.value("type", "") == kModelEditSession &&
-        !message.at("active").get<bool>()) {
-        handle_edit_session(browserSessionId, false);
+    const bool editSession = !inputRequest && message.value("type", "") == kModelEditSession;
+    if (editSession && (!message.contains("active") || !message.at("active").is_boolean())) {
+        send_to(browserSessionId,
+                command_rejection(message, {"invalid-request", "active must be a boolean"}));
         return;
     }
+    const bool editRelease = editSession && !message.at("active").get<bool>();
     input::InputError failure{"busy", "Control command queue is full"};
     std::shared_ptr<GThreadPool> retiredQueue;
     {
@@ -573,11 +581,21 @@ void CtrlWebSocket::enqueue_command(const BrowserSessionId &browserSessionId,
         const auto session = browserSessionIds.find(browserSessionId);
         if (session == browserSessionIds.end() || !session->second->connected)
             return;
+        const bool ownsEdit = !edit_owner.owner_before(browserSessionId) &&
+                              !browserSessionId.owner_before(edit_owner);
+        // Coalesce releases until another command is admitted on this socket. Rejected
+        // commands must not reset this flag. A non-owner with no pending work needs no job.
+        // Ordinary admission still requires total pending < 64. After its last admission,
+        // at most one extra release per pending session plus the owner can be added:
+        // total outstanding jobs (including the running job) <= 2 * 64 + 1 = 129.
+        if (editRelease && (session->second->lastAdmittedWasRelease ||
+                            (!ownsEdit && session->second->pendingCommands == 0)))
+            return;
         if (!accepting_commands || !command_queue || !generation->active) {
             failure = {"unavailable", "Control command service is unavailable"};
-        } else if (generation->pending < kMaxPendingCommands &&
-                   (!inputRequest ||
-                    session->second->pendingInputs < kMaxPendingInputsPerSession)) {
+        } else if (editRelease || (generation->pending < kMaxPendingCommands &&
+                                   (!inputRequest || session->second->pendingInputs <
+                                                         kMaxPendingInputsPerSession))) {
             auto request = std::make_shared<ControlRequest>();
             request->sink = {GST_ELEMENT(gst_object_ref(self_)), gst_object_unref};
             request->generation = generation;
@@ -585,15 +603,19 @@ void CtrlWebSocket::enqueue_command(const BrowserSessionId &browserSessionId,
             request->browserSessionId = browserSessionId;
             request->message = message;
             request->input = inputRequest;
+            request->editRelease = editRelease;
             auto queued = std::make_unique<std::shared_ptr<ControlRequest>>(request);
             ++generation->pending;
+            ++request->session->pendingCommands;
             if (inputRequest)
                 ++request->session->pendingInputs;
             request->counted = true;
             g_autoptr(GError) error = nullptr;
             // GLib owns the queued item even when worker creation fails. Do not delete it twice.
-            if (g_thread_pool_push(command_queue.get(), queued.release(), &error))
+            if (g_thread_pool_push(command_queue.get(), queued.release(), &error)) {
+                request->session->lastAdmittedWasRelease = editRelease;
                 return;
+            }
             ++generation->enqueueFailures;
             generation->active = false;
             accepting_commands = false;

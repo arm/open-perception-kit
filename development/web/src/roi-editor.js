@@ -34,12 +34,19 @@ let error = '';
 let hoverMode = 'outside', queued = false, refreshNeeded = false, repainting = false;
 let pendingPointer = null, pointerTarget = null, pickerSnapshot = null;
 let animationFrame = null;
-// Unacknowledged writes survive editor/connection changes, but are never replayed.
+// Unacknowledged writes survive editor/disconnect changes, not retired configurations.
 const unknownOutcomes = new Map();
 const requestKey = input => JSON.stringify([targetKey(input.target), input.configurationId]);
 
+function retireUnknownOutcomes() {
+    if (!pipeline || !roiInputsAvailable() || !unknownOutcomes.size) return;
+    const current = new Set(models.flatMap(model => model.inputPorts || []).map(requestKey));
+    for (const key of unknownOutcomes.keys()) if (!current.has(key)) unknownOutcomes.delete(key);
+}
+
 function markOutcomeUnknown(input, message = 'Request no longer tracked. Read current state before making further changes.') {
     unknownOutcomes.set(requestKey(input), `Outcome unknown for ${JSON.stringify(input.target.elementPath)} (configuration ${input.configurationId}). ${message}`);
+    retireUnknownOutcomes();
 }
 
 function text(node, value) { if (node.textContent !== value) node.textContent = value; }
@@ -70,13 +77,14 @@ function updateUi() {
     text(element('roiStatus'), state.pending ? ticket?.operation === 'set' ? 'Updating…' : 'Loading…' : state.reason || '');
     text(element('roiReportNotice'), refreshNeeded && state.dirty
         ? 'Settings changed in another client.' : '');
-    const message = [...unknownOutcomes.values(), error].filter(Boolean).join(' ');
+    const message = [state.port && unknownOutcomes.get(requestKey(state.port)), error].filter(Boolean).join(' ');
     text(element('roiError'), message);
     element('roiError').hidden = !message;
 }
 
 function refreshIfIdle() {
-    if (host?.open && refreshNeeded && !state.dirty && !gesture && !pendingPointer && !state.pending && state.canRead) void request('get');
+    if (host?.open && refreshNeeded && !state.dirty && !gesture && !pendingPointer && !pickerSnapshot
+        && !state.pending && state.canRead) void request('get');
 }
 
 function cancelGesture(restore = true) {
@@ -89,7 +97,8 @@ function cancelGesture(restore = true) {
         if (canvas.hasPointerCapture(previous.pointerId)) canvas.releasePointerCapture(previous.pointerId);
         if (restore) { state.edit(previous.before); writeFields(); updateUi(); }
     }
-    if (restore) refreshIfIdle();
+    // Finish the synchronous pointer/picker/target transition before deciding whether it is idle.
+    queueMicrotask(refreshIfIdle);
 }
 
 function abandonRequest() {
@@ -218,7 +227,11 @@ window.addEventListener('pipeline-state-change', event => {
     pipeline = event.detail;
     if (!pipeline) observe(); // Non-null reports dispatch models-change immediately afterwards.
 });
-window.addEventListener('models-change', event => { models = event.detail || []; observe(); });
+window.addEventListener('models-change', event => {
+    models = event.detail || [];
+    retireUnknownOutcomes();
+    observe();
+});
 window.addEventListener('pipeline-stopped', () => {
     hidePicker(); cancelGesture(false); pointerTarget = null;
     if (!state.target) return;
@@ -353,9 +366,18 @@ function selectRoi(region) {
 }
 
 function hidePicker() {
+    const previous = pickerSnapshot;
     pickerSnapshot = null;
     if (picker.matches(':popover-open')) picker.hidePopover();
+    if (previous) queueMicrotask(refreshIfIdle);
 }
+
+picker.addEventListener('toggle', () => {
+    if (!picker.matches(':popover-open')) {
+        pickerSnapshot = null;
+        refreshIfIdle();
+    }
+});
 
 // Automatic popover dismissal can consume the pointer-up that opens a captured-pointer menu.
 document.addEventListener('pointerdown', event => {

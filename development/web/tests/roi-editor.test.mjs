@@ -194,7 +194,8 @@ test('pointer source selection uses explicit output identity and validated IREG,
 class Element {
     constructor() {
         this.listeners = new Map();
-        this.style = {};
+        this.style = {setProperty(name, value) { this[name] = value; }};
+        this.children = [];
         this.classList = {contains: () => false};
         this.isConnected = true;
         this.captures = new Set();
@@ -210,10 +211,14 @@ class Element {
     dispatchEvent(event) { this.fire(event.type, event); }
     setAttribute(name, value) { this[name] = value; }
     setCustomValidity(value) { this.validityMessage = value; }
-    append(node) { node.parentElement = this; }
-    querySelector() { return this.summary; }
+    append(...nodes) { for (const node of nodes) { node.parentElement = this; this.children.push(node); } }
+    replaceChildren(...nodes) { this.children = []; this.append(...nodes); }
+    querySelector(tag) { return tag === 'summary' ? this.summary : this.querySelectorAll(tag)[0]; }
+    querySelectorAll(tag) { return this.children.filter(node => node.tag === tag); }
+    contains(node) { return this === node || this.children.some(child => child.contains(node)); }
     matches() { return Boolean(this.popoverOpen); }
-    hidePopover() { this.popoverOpen = false; }
+    showPopover() { this.popoverOpen = true; queueMicrotask(() => this.fire('toggle', {newState: 'open'})); }
+    hidePopover() { this.popoverOpen = false; queueMicrotask(() => this.fire('toggle', {newState: 'closed'})); }
     focus() {}
     getBoundingClientRect() { return this.bounds || {left: 0, top: 0, width: 65, height: 47}; }
     hasPointerCapture(id) { return this.captures.has(id); }
@@ -250,6 +255,7 @@ async function editorHarness(t) {
     window.roiTest = {requestPipelineInput: (...args) => client.request(...args), roiInputsAvailable: () => client.available(),
         getDisplayedFrameIndex: () => displayed, setInferenceRegionEditing: identity => { edited = identity; }};
     document.getElementById = get;
+    document.createElement = tag => Object.assign(new Element(), {tag});
     document.body = new Element();
     document.querySelector = () => null;
     document.querySelectorAll = () => ports.map(capability => hostFor(capability).summary);
@@ -259,7 +265,7 @@ async function editorHarness(t) {
     Object.assign(get('video'), {videoWidth: 65, videoHeight: 47, readyState: 2});
     get('roiEditEnabled').checked = false;
     Object.assign(globalThis, {window, document, getComputedStyle: () => ({display: 'block', visibility: 'visible', opacity: '1',
-        transform: 'none', objectFit: 'contain', objectPosition: '50% 50%'})});
+        transform: 'none', objectFit: 'contain', objectPosition: '50% 50%', paddingLeft: '4px'})});
     const flush = () => new Promise(resolve => setImmediate(resolve));
     t.after(async () => {
         client.disconnect(client.socket);
@@ -301,7 +307,7 @@ async function editorHarness(t) {
     const input = (key, value) => { get(`roi${key}`).value = value; get(`roi${key}`).fire('input'); };
     const pointer = (type, x = 32, y = 23, pointerId = 1) => get('roiEditCanvas').fire(type, {button: 0, pointerId, clientX: x, clientY: y});
     report(); match();
-    return {get, window, ports, requests, client, connect, report, match, open, reply, enable, input, pointer, flush, frames,
+    return {get, window, document, ports, requests, client, connect, report, match, open, reply, enable, input, pointer, flush, frames,
         get edited() { return edited; },
         tick() { for (const [id, callback] of [...frames]) { frames.delete(id); callback(); } },
         async ready() { enable(true); open(); await reply(); }};
@@ -319,6 +325,38 @@ test('pointer release rechecks the displayed match before any RAF; numeric commi
     env.input('X', 18); env.get('roiX').fire('change');
     assert.equal(env.requests.at(-1).operation, 'set');
     assert.equal(env.requests.at(-1).value.x, 18);
+});
+
+for (const startup of [
+    {x: 319, y: 319, width: 1, height: 1, units: 'pixels'},
+    {x: 250, y: 250, width: 60, height: 60, units: 'pixels'},
+    {x: .0015, y: .2, width: .301, height: .6, units: 'normalized'},
+]) test(`startup ${JSON.stringify(startup)} stays read-only until explicit reset and fixed pixel edits`, async t => {
+    const env = await editorHarness(t);
+    const capability = env.ports[0];
+    capability.source = {available: true, width: 320, height: 320};
+    capability.value = startup;
+    env.report(); env.match(); await env.ready();
+    const pixels = roiPixels(startup, capability.source);
+    for (const key of ['x', 'y', 'width', 'height']) assert.equal(env.get(`roi${key[0].toUpperCase()}${key.slice(1)}`).value, String(pixels[key]));
+    env.input('X', capability.source.width); env.get('roiX').fire('change');
+    assert.match(env.get('roiXError').textContent, /Coordinate must be inside/);
+    env.document.fire('keydown', {key: 'Escape'}); env.open(); await env.reply();
+    assert.equal(env.requests.filter(request => request.operation === 'set').length, 0);
+    assert.equal(env.get('roiX').value, String(pixels.x));
+    env.get('roiReset').fire('click');
+    assert.equal(env.requests.at(-1).value, null);
+    assert.equal(env.requests.at(-1).expectedSource, undefined);
+    capability.value = null; await env.reply();
+    for (const [field, value] of [['Width', 128], ['Height', 96], ['X', 32], ['Y', 16]]) {
+        env.input(field, value); env.get(`roi${field}`).fire('change');
+        const write = env.requests.at(-1);
+        assert.equal(write.operation, 'set');
+        assert.equal(write.value[field.toLowerCase()], value);
+        assert.deepEqual(write.expectedSource, {width: 320, height: 320});
+        capability.value = write.value; await env.reply();
+    }
+    assert.deepEqual(capability.value, {x: 32, y: 16, width: 128, height: 96, units: 'pixels'});
 });
 
 test('external reports deferred by a draft are read when the draft becomes clean or its gesture is cancelled', async t => {
@@ -339,12 +377,54 @@ test('external reports deferred by a draft are read when the draft becomes clean
     env.ports[0].value = null; env.report();
     assert.equal(env.requests.length, 2);
     env.pointer('pointercancel');
+    await env.flush();
     assert.equal(env.requests.length, 3);
     assert.equal(env.requests.at(-1).operation, 'get');
     await env.reply();
     assert.equal(env.get('roiWidth').value, '65');
     assert.equal(env.get('roiReportNotice').textContent, '');
 });
+
+for (const finish of ['Escape', 'outside click', 'native dismissal', 'select current', 'select other', 'cancel pointer', 'stale release', 'stale selection']) {
+    test(`deferred read resumes after overlap ${finish}, without accepting stale choices`, async t => {
+        const env = await editorHarness(t);
+        await env.ready();
+        const other = {...structuredClone(env.ports[0]), target: {port: 'roi', elementPath: ['other']},
+            outputIdentity: {producerId: 'other', inferId: 'other'}};
+        env.ports.push(other); env.report(); env.match();
+        env.pointer('pointerdown'); // Overlap is pending, not yet a menu or a drag.
+        env.ports[0].value = {x: 16, y: 12, width: 30, height: 23, units: 'pixels'};
+        env.report(); await env.flush();
+        assert.equal(env.requests.length, 1, 'the unfinished pointer interaction defers the external read');
+        const picker = env.get('roiPicker');
+        if (finish === 'cancel pointer') env.pointer('pointercancel');
+        else {
+            if (finish === 'stale release') env.match(false);
+            env.pointer('pointerup');
+            if (finish !== 'stale release') {
+                await env.flush();
+                assert.equal(picker.matches(':popover-open'), true);
+                assert.equal(env.requests.length, 1, 'the open menu defers the read until selection or dismissal');
+                if (finish === 'Escape') env.document.fire('keydown', {key: 'Escape'});
+                else if (finish === 'outside click') env.document.fire('pointerdown', {target: env.get('roiSource')});
+                else if (finish === 'native dismissal') picker.hidePopover();
+                else {
+                    if (finish === 'stale selection') env.match(false);
+                    picker.children[finish === 'select current' ? 0 : 1].fire('click');
+                }
+            }
+        }
+        await env.flush();
+        assert.equal(picker.matches(':popover-open'), false);
+        assert.equal(env.requests.length, 2);
+        const read = env.requests.at(-1);
+        assert.equal(read.operation, 'get');
+        assert.deepEqual(read.target, finish === 'select other' ? other.target : port.target);
+        await env.reply();
+        assert.equal(env.get('roiWidth').value, finish === 'select other' ? '33' : '30');
+        assert.equal(env.requests.filter(request => request.operation === 'set').length, 0);
+    });
+}
 
 test('release cancels a missing selected region even with another match, and rejects changed layout/configuration', async t => {
     const env = await editorHarness(t);
@@ -418,15 +498,50 @@ for (const notificationFirst of [true, false]) test(`disconnect uncertainty surv
     const other = {...structuredClone(env.ports[0]), target: {port: 'roi', elementPath: ['other']},
         outputIdentity: {producerId: 'other', inferId: 'other'}};
     env.ports.push(other); env.report(); env.open(other); await env.reply();
-    assert.match(env.get('roiError').textContent, /Outcome unknown/);
-    env.ports[0].configurationId = 2; env.report(); env.open(); await env.reply();
-    assert.match(env.get('roiError').textContent, /Outcome unknown/);
-    env.ports[0].configurationId = 1; env.report();
+    assert.equal(env.get('roiError').hidden, true, 'another stage never inherits the readback warning');
+    env.open();
     assert.match(env.get('roiError').textContent, /Outcome unknown/);
     env.ports[0].value = oldWrite.value; await env.reply();
     assert.equal(env.get('roiError').hidden, true);
     assert.equal(env.get('roiWidth').value, '20');
     assert.equal(env.requests.filter(request => request.operation === 'set').length, 1, 'reconnect and GET never replay a write');
+});
+
+test('multi-stage lost acknowledgements are scoped, and connected inventories retire obsolete configurations even off-stage', async t => {
+    const env = await editorHarness(t);
+    const other = {...structuredClone(env.ports[0]), target: {port: 'roi', elementPath: ['other']},
+        outputIdentity: {producerId: 'other', inferId: 'other'}};
+    env.ports.push(other); env.report();
+    await env.ready();
+    env.input('Width', 20); env.get('roiWidth').fire('change');
+    const firstWrite = env.requests.at(-1);
+    env.open(other); await env.reply(); // Retires tracking, not the first stage's uncertain outcome.
+    assert.equal(env.get('roiError').hidden, true);
+    env.input('Width', 21); env.get('roiWidth').fire('change');
+    env.client.disconnect(env.client.socket);
+    env.window.fire('pipeline-state-change', {detail: null}); await env.flush();
+    assert.match(env.get('roiError').textContent, /Outcome unknown for \["other"\]/);
+    assert.doesNotMatch(env.get('roiError').textContent, /nested/);
+    env.connect(); env.report(); await env.reply();
+    assert.equal(env.get('roiError').hidden, true);
+    env.open();
+    assert.match(env.get('roiError').textContent, /Outcome unknown for \["nested","infer"\]/);
+    // Disconnect while that GET is pending must not retire its warning either.
+    env.client.disconnect(env.client.socket);
+    env.window.fire('pipeline-state-change', {detail: null}); await env.flush();
+    assert.match(env.get('roiError').textContent, /Outcome unknown/);
+    env.connect(); env.report(); env.open(other); await env.reply();
+    env.ports[0].configurationId = 2; env.report(); // Authoritative change while a different stage is selected.
+    env.open();
+    assert.equal(env.get('roiError').hidden, true, 'obsolete configuration needs no impossible readback');
+    // Reusing the old fixture ID exposes whether the warning was deleted rather than merely hidden.
+    env.ports[0].configurationId = 1; env.report();
+    assert.equal(env.get('roiError').hidden, true);
+    await env.reply(firstWrite); // A late SET result cannot revive its retired warning or replace the GET.
+    assert.equal(env.get('roiWidth').value, '');
+    await env.reply();
+    assert.equal(env.get('roiError').hidden, true);
+    assert.equal(env.requests.filter(request => request.operation === 'set').length, 2);
 });
 
 test('editor animation is dormant when disabled and restores read-only outlines when disabled mid-gesture', async t => {

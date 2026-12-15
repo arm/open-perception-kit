@@ -76,6 +76,18 @@ test('coincident bottom-edge labels stack upward without overlapping or leaving 
     assert.ok(labels.every(label => label.y >= 0 && label.y + 13 <= 480));
 });
 
+test('three coincident middle labels use both sides when the preferred side fills', () => {
+    const index = indexFrame({layers: ['a', 'b', 'c'].map(producer => region({
+        x: 40, y: 40, width: 40, height: 10, frameWidth: 160, frameHeight: 90,
+    }, producer))});
+    const labels = render(index.frame, inferenceRegionOverlays(index), 160, 90, 160, 90, fresh).calls.filter(call => call.text);
+    assert.equal(labels.length, 3, 'all three labels fit in the image');
+    const positions = labels.map(label => label.y).sort((a, b) => a - b);
+    assert.ok(positions.every(y => y >= 2 && y + 15 <= 90));
+    assert.ok(positions.slice(1).every((y, i) => y - positions[i] >= 17), 'chips do not overlap');
+    assert.ok(labels[2].y < labels[0].y, 'the third chip uses the free space above the anchor');
+});
+
 test('default full-frame and independent crop extents draw only in the contained video image', () => {
     const full = region({x: 0, y: 0, width: 640, height: 480, explicitlyConfigured: false});
     const overlay = select(feature.id, full);

@@ -309,15 +309,31 @@ test.describe('ROI editor', () => {
     await leftButton.click();
     await expect(leftSection).toHaveJSProperty('open', false);
     await expect(canvas).toBeVisible();
+    await expect(panel).toBeHidden();
+    // Reproduce delayed native-details delivery: enabled/value checks can still see the old fields.
+    await page.evaluate(() => {
+      const dispatch = window.dispatchEvent.bind(window);
+      window.roiDelayedToggles = 0;
+      window.dispatchEvent = event => {
+        if (event.type !== 'roi-editor-toggle') return dispatch(event);
+        window.roiDelayedToggles++;
+        setTimeout(() => dispatch(event), 120);
+        return true;
+      };
+    });
+    const readsBeforeReopen = requests.filter(request => request.operation === 'get').length;
     await leftButton.click();
     await expect(panel.locator('#roiWidth')).toHaveValue('80');
     await expect(panel.locator('#roiWidth')).toBeEnabled();
     // The real control-client disconnect notification precedes the rejected SET promise.
-    holdSets = true; holdReads = true; held = null;
+    holdSets = true;
     const writesBeforeDisconnect = requests.filter(request => request.operation === 'set').length;
     await panel.locator('#roiWidth').fill('50'); await panel.locator('#roiWidth').press('Enter');
     await expect.poll(() => requests.filter(request => request.operation === 'set').length).toBe(writesBeforeDisconnect + 1);
+    expect(requests.filter(request => request.operation === 'get')).toHaveLength(readsBeforeReopen + 1);
+    expect(await page.evaluate(() => window.roiDelayedToggles)).toBeGreaterThan(0);
     leftPort.value = heldSets.at(-1).value; // Applied, but its acknowledgement is lost.
+    holdReads = true; held = null;
     await control.close({code: 1000, reason: 'test unacknowledged ROI'});
     await expect(panel.locator('#roiError')).toContainText('Outcome unknown');
     await expect.poll(() => held?.target.elementPath[0]).toBe('left');
@@ -575,10 +591,10 @@ test.describe('ROI editor', () => {
       await expect(panel.locator(`#roi${key[0].toUpperCase()}${key.slice(1)}`)).toHaveValue(String(startupPixels[key]));
     }
     expect(await sets()).toBe(0);
-    await panel.locator('#roiX').fill('319');
+    await panel.locator('#roiX').fill(String(initial.source.width));
     await panel.locator('#roiX').press('Enter');
-    await expect(panel.locator('#roiWidthError')).toContainText('fit');
-    await expect(panel.locator('#roiWidth')).toHaveAttribute('aria-invalid', 'true');
+    await expect(panel.locator('#roiXError')).toContainText('Coordinate must be inside');
+    await expect(panel.locator('#roiX')).toHaveAttribute('aria-invalid', 'true');
     expect((await runtime()).value).toEqual(initial.value);
     await summary.click();
     await expect(section).toHaveJSProperty('open', false);
@@ -591,6 +607,13 @@ test.describe('ROI editor', () => {
     // Only one rectangle is drawn while editing, without changing the saved overlay.
     await expect.poll(() => page.locator('#clientOsdCanvas').evaluate(canvas =>
       canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data.every((value, index) => index % 4 !== 3 || value === 0))).toBe(true);
+    // The edit sequence below starts from full frame, independently of the startup crop's origin/size.
+    await panel.locator('#roiReset').click();
+    await expect.poll(async () => (await runtime()).value).toBeNull();
+    await expect(panel.locator('#roiX')).toHaveValue('0');
+    await expect(panel.locator('#roiY')).toHaveValue('0');
+    await expect(panel.locator('#roiWidth')).toHaveValue(String(initial.source.width));
+    await expect(panel.locator('#roiHeight')).toHaveValue(String(initial.source.height));
     for (const [key, value] of [['Width', 128], ['Height', 96], ['X', 32], ['Y', 16]]) {
       await panel.locator(`#roi${key}`).fill(String(value));
       await panel.locator(`#roi${key}`).press('Enter');
@@ -606,7 +629,7 @@ test.describe('ROI editor', () => {
       .toEqual([32, 16, 128, 96]);
     const numericSets = await sets();
     expect(numericSets).toBeGreaterThan(0);
-    expect(await page.evaluate(() => window.roiRequests.find(request => request.operation === 'set').expectedSource))
+    expect(await page.evaluate(() => window.roiRequests.find(request => request.operation === 'set' && request.value !== null).expectedSource))
       .toEqual({width: 320, height: 320});
 
     // Pausing keeps the actual last decoded image, not a hidden video behind an older screenshot.
@@ -876,6 +899,14 @@ test('a tracker input filter can be installed, replaced and disabled during play
     await expect(page.locator('#filterStatus')).toContainText(
       script ? `Loaded ${script} on opktracker0 (input)` : 'Disabled filter on opktracker0 (input)');
   }
+  // Establish playback before changing a filter, so startup/frame-loss failures are
+  // distinguished from filter behavior instead of being hidden by cleanup assertions.
+  await expect.poll(() => page.locator('#video').evaluate(video =>
+    video.readyState >= 2 && video.videoWidth > 0 && video.currentTime > 0
+  ), {message: 'Video is flowing before filter changes'}).toBe(true);
+  await expect.poll(() => page.evaluate(() => window.trackerSelection?.noneExcluded),
+    {message: 'Unfiltered detections arrive before filter changes'}).toBe(true);
+  let cleared = false;
   try {
     await setFilter('select_faces.py', 'limit', '0');
     await expect.poll(() => page.evaluate(() => window.trackerSelection?.allExcluded)).toBe(true);
@@ -883,10 +914,14 @@ test('a tracker input filter can be installed, replaced and disabled during play
     await expect.poll(() => page.evaluate(() => window.trackerSelection?.noneExcluded)).toBe(true);
     await setFilter('select_faces.py', 'limit', '0');
     await expect.poll(() => page.evaluate(() => window.trackerSelection?.allExcluded)).toBe(true);
-  } finally {
-    if (await dialog.isVisible()) await dialog.getByRole('button', {name: 'Cancel'}).click();
     await setFilter('');
+    cleared = true;
     await expect.poll(() => page.evaluate(() => window.trackerSelection?.noneExcluded)).toBe(true);
+  } finally {
+    if (!cleared) {
+      if (await dialog.isVisible()) await dialog.getByRole('button', {name: 'Cancel'}).click();
+      await setFilter('');
+    }
   }
 });
 
