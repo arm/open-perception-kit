@@ -203,6 +203,14 @@ observation; skipped buffers do not need their pixels mapped for publication.
 Its `ImageSpace` always describes actual source pixels; property units add no wire field.
 Metadata attachment/publication failure stops the flow.
 
+Prompt consumers declare full-frame-only geometry through their native capability,
+not their model name. MobileSAM and YOLO-E currently require it: unsupported startup
+ROIs fail before processing, and unsupported live writes retain the accepted ROI.
+Default and explicit full-frame selections remain supported. Pixel selections are
+checked against negotiated dimensions. Rejected audio negotiation leaves the video
+ROI, format and audio scheduling state unchanged; admission rechecks ROI under the
+configuration lock before committing audio state.
+
 ### Native input action
 
 `input-request` is a GObject ACTION with one borrowed `GstStructure` argument

@@ -24,6 +24,7 @@
 #include <gst/allocators/gstdmabuf.h>
 #include <gst/app/gstappsink.h>
 #include <gst/app/gstappsrc.h>
+#include <gst/base/gstbasetransform.h>
 #include <gtest/gtest.h>
 #include <nlohmann/json.hpp>
 #include <unistd.h>
@@ -412,6 +413,48 @@ class TestPayload final : public opk::PromptPayload {
   private:
     const opk::PromptFormat value;
 };
+
+TEST_F(PromptInference, FullFrameAdapterRejectsStartupAndLiveCropsBeforePrompt) {
+    ASSERT_TRUE(start());
+    ASSERT_TRUE(push());
+    ASSERT_TRUE(pull());
+    g_object_set(infer, "roi", R"({"x":0,"y":0,"width":0.5,"height":1})", nullptr);
+    g_autofree gchar *roi = nullptr;
+    g_object_get(infer, "roi", &roi, nullptr);
+    EXPECT_STREQ(roi, "null");
+    ASSERT_TRUE(push(GST_SECOND, snapshot()));
+    ASSERT_TRUE(pull());
+    EXPECT_EQ(promptedCalls[0], 1U);
+    g_object_set(infer, "roi", R"({"x":0,"y":0,"width":1,"height":1})", nullptr);
+    ASSERT_TRUE(push(2 * GST_SECOND, snapshot()));
+    ASSERT_TRUE(pull());
+    g_object_set(infer, "roi", "null", nullptr);
+    ASSERT_TRUE(push(3 * GST_SECOND, snapshot()));
+    ASSERT_TRUE(pull());
+    EXPECT_EQ(promptedCalls[0], 3U);
+    ASSERT_NE(gst_element_set_state(pipeline, GST_STATE_READY), GST_STATE_CHANGE_FAILURE);
+    g_object_set(infer, "roi", R"({"x":0,"y":0,"width":0.5,"height":1})", nullptr);
+    EXPECT_EQ(gst_element_set_state(pipeline, GST_STATE_PLAYING), GST_STATE_CHANGE_FAILURE);
+}
+
+TEST_F(PromptInference, RejectedAudioCapsDoNotPoisonVideoRoi) {
+    ASSERT_TRUE(start(false));
+    ASSERT_TRUE(push());
+    ASSERT_TRUE(pull());
+    auto *const base = GST_BASE_TRANSFORM(infer);
+    auto *const klass = GST_BASE_TRANSFORM_GET_CLASS(base);
+    g_autoptr(GstCaps) audio =
+        gst_caps_from_string("audio/x-raw,format=F32LE,rate=16000,channels=1,layout=interleaved");
+    EXPECT_FALSE(klass->set_caps(base, audio, audio)); // This chain has no PCM model.
+    const auto *const selection = R"({"x":0.5,"y":0,"width":0.5,"height":1})";
+    g_object_set(infer, "roi", selection, nullptr);
+    g_autofree gchar *roi = nullptr;
+    g_object_get(infer, "roi", &roi, nullptr);
+    EXPECT_EQ(nlohmann::json::parse(roi), nlohmann::json::parse(selection));
+    EXPECT_FALSE(klass->set_caps(base, audio, audio));
+    ASSERT_TRUE(push(GST_SECOND));
+    ASSERT_TRUE(pull());
+}
 
 TEST_F(PromptInference, AssignsFinalFrameIdBeforeExhaustion) {
     ASSERT_TRUE(start(false, false, false, false));

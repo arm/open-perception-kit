@@ -20,6 +20,7 @@
 #include "op/Op.h"
 #include "op/OpChainDescriptor.h"
 #include "op/OpRef.h"
+#include "opk/InferenceRegion.h"
 #include "opk/Result.h"
 
 #include <string_view>
@@ -104,6 +105,9 @@ class OpChain {
     std::vector<PromptConsumerCapability>
     promptCapabilities(const std::string_view instanceId, const std::string_view sourceName) const;
     Result<void> validatePromptEdit(const PromptSnapshot &snapshot) const;
+    Result<void> validateInferenceRegion(const opk::InferenceRegion &region,
+                                         const uint32_t width = 0,
+                                         const uint32_t height = 0) const;
     bool acceptsPrompt(const opk::PromptFormat format,
                        const std::string_view instanceId,
                        const std::string_view sourceName) const;

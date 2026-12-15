@@ -22,6 +22,9 @@ namespace opk::stdop {
 /// Qualified MobileSAM box input, using the shared prompt invocation lifecycle.
 class MobileSamBoxInputOp final : public op::PromptInputOp {
   public:
+    bool requiresFullFrameImage() const override {
+        return true;
+    }
     op::InferenceInputBinding getInputBinding() const override;
     Result<void> configure(const AttributeMap &attributes) override;
     Result<void> bind(const size_t index, const std::vector<op::Op *> &ops) override;

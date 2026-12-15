@@ -189,15 +189,12 @@ TEST(OutputCapabilities,
     const auto boxes = outputCapability<BoxDetectionsT>().payloadType;
     const auto embeddings = outputCapability<ObjectEmbeddingsT>().payloadType;
     const auto filtered = outputCapability<FilteredDetectionsT>().payloadType;
-    // Controllers can observe preceding tensors before a fresh inference boundary.
-    // Their filter decisions are declared outputs too; the independent inference's
-    // own boxes must still remain outside this invalidation set.
+    // The standard controller reads metadata, not preceding inference tensors.
     const std::vector<opk::OutputReference> expected{{boxes, "upstream/boxes"},
                                                      {filtered, "infer/first-crop"},
                                                      {boxes, "infer/first"},
                                                      {filtered, "infer/derived-crop"},
-                                                     {embeddings, "infer/derived"},
-                                                     {filtered, "infer/independent-crop"}};
+                                                     {embeddings, "infer/derived"}};
     EXPECT_EQ(chain.invalidateImageState({{boxes, "upstream/boxes"}}, "infer", {}), expected);
     EXPECT_EQ(chain.invalidateImageState({{embeddings, "upstream/boxes"}}, "infer", {}).size(), 1U);
     EXPECT_EQ(
@@ -206,12 +203,11 @@ TEST(OutputCapabilities,
         (std::vector<opk::OutputReference>{{filtered, "infer/first-crop"},
                                            {boxes, "infer/first"},
                                            {filtered, "infer/derived-crop"},
-                                           {embeddings, "infer/derived"},
-                                           {filtered, "infer/independent-crop"}}));
+                                           {embeddings, "infer/derived"}}));
     const std::vector<opk::InputBinding> bindings{{"first-crop", "input", boxes, "rebound/boxes"}};
     EXPECT_EQ(chain.invalidateImageState({{boxes, "upstream/boxes"}}, "infer", bindings).size(),
               1U);
-    EXPECT_EQ(chain.invalidateImageState({{boxes, "rebound/boxes"}}, "infer", bindings).size(), 6U);
+    EXPECT_EQ(chain.invalidateImageState({{boxes, "rebound/boxes"}}, "infer", bindings).size(), 5U);
     EXPECT_EQ(
         chain.invalidateImageState({}, "infer", bindings, opk::op::ImageInvalidationScope::LocalRoi)
             .size(),

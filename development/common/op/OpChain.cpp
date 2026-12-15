@@ -29,6 +29,7 @@
 #include "perf/PerformanceMetrics.h"
 
 #include <algorithm>
+#include <set>
 #include <string>
 #include <unordered_map>
 #include <utility>
@@ -96,6 +97,31 @@ OpChain::promptCapabilities(const std::string_view instanceId,
         }
     }
     return result;
+}
+
+opk::Result<void> OpChain::validateInferenceRegion(const opk::InferenceRegion &region,
+                                                   const uint32_t width,
+                                                   const uint32_t height) const {
+    if (!region.explicitlyConfigured)
+        return {};
+    bool fullFrame = region.x == 0 && region.y == 0;
+    if (width && height) {
+        const auto pixels = region.resolve(width, height);
+        fullFrame = pixels && pixels->x == 0 && pixels->y == 0 && pixels->width == width &&
+                    pixels->height == height;
+    } else if (region.units == opk::InferenceRegion::Units::Normalized) {
+        fullFrame &= region.width == 1 && region.height == 1;
+    }
+    if (!fullFrame) {
+        for (const auto *const op : opPtrs) {
+            const auto *const consumer = op->as<OpInterfacePromptConsumer>();
+            if (consumer && consumer->requiresFullFrameImage())
+                return tl::unexpected(OPK_ERROR(opk::ErrorFlag::InvalidData,
+                                                "roi: prompt adapter " + op->instanceId +
+                                                    " requires a full-frame image"));
+        }
+    }
+    return {};
 }
 
 opk::Result<void> OpChain::validatePromptEdit(const opk::PromptSnapshot &snapshot) const {
@@ -249,6 +275,7 @@ OpChain::invalidateImageState(std::vector<opk::OutputReference> affected,
                (!roles[index] && opPtrs[index]->as<OpInterfaceController>());
     };
     bool tensorsInvalidated = false;
+    std::set<std::string> invalidatedModels;
     for (size_t first = 0; first < opPtrs.size();) {
         size_t end = first + 1;
         const bool imageStage = isController(first);
@@ -261,10 +288,12 @@ OpChain::invalidateImageState(std::vector<opk::OutputReference> affected,
             const auto *const op = opPtrs[index];
             // A real inference replaces outputs independently. A controller alone
             // does not: a custom consumer before that inference can still read them.
-            if (op->as<OpInterfaceInference>())
+            const bool inference = op->as<OpInterfaceInference>() != nullptr;
+            const bool changedInputs = inference && invalidatedModels.contains(op->instanceId);
+            if (inference)
                 tensorsInvalidated = false;
             bool invalidated =
-                stageInvalidated ||
+                stageInvalidated || changedInputs ||
                 std::ranges::find(changedConsumers, op->instanceId) != changedConsumers.end();
             if (const auto *const consumer = op->as<OpInterfaceResultConsumer>()) {
                 for (const auto &input : consumer->getRequiredInputs()) {
@@ -280,13 +309,20 @@ OpChain::invalidateImageState(std::vector<opk::OutputReference> affected,
             // inference or sibling postprocessors sharing read-only tensors.
             if (imageStage && index == first)
                 stageInvalidated = invalidated;
-            invalidated |= tensorsInvalidated;
+            const auto *const controller = op->as<OpInterfaceController>();
+            invalidated |=
+                tensorsInvalidated && (!controller || controller->usesInferenceOutputs());
             if (!invalidated)
                 continue;
             if (!op->as<OpInterfaceReadOnlyInferenceOutput>())
                 tensorsInvalidated = true;
             inputsInvalidatedPending[index] = true;
-            if (imageStage && op->as<OpInterfaceInference>())
+            if (const auto *const writer = op->as<OpInterfaceInferenceInputPreprocessor>())
+                invalidatedModels.emplace(writer->getInputBinding().inferenceInstance);
+            if (const auto *const writer = op->as<OpInterfaceImageInputPreprocessor>())
+                invalidatedModels.emplace(writer->getImageInputBinding().inferenceInstance);
+            if (inference &&
+                (imageStage || changedInputs || scope == ImageInvalidationScope::SourceBasis))
                 imageFeedbackResetPending[index] = true;
             if (const auto *const producer = op->as<OpInterfaceResultProducer>())
                 for (const auto &output : producer->getProvidedOutputs()) {

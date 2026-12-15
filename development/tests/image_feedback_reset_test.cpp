@@ -244,6 +244,38 @@ TEST(ImageStateInvalidation, CustomTensorWriterInvalidatesFollowingParserUntilNe
     ASSERT_TRUE(chain.execute(context));
 }
 
+TEST(ImageFeedbackReset, BoundInputWriterAndControllerFreeSourceResetReachModel) {
+    opk::op::OpRef writer, model;
+    ASSERT_TRUE(writer.bind(OPK_DELAY_PATH, "InputWriter"));
+    ASSERT_TRUE(model.bind(OPK_DELAY_PATH, "Inference"));
+    writer->instanceId = "writer";
+    model->instanceId = "model";
+    opk::AttributeMap input, expected;
+    const auto boxes =
+        opk::outputCapability<open_perception_kit::metadata::BoxDetectionsT>().payloadType;
+    ASSERT_TRUE(writer->configure(
+        input.set("required-payload-type", boxes).set("required-producer", "detector")));
+    ASSERT_TRUE(model->configure(expected.set("expect-feedback-reset", true)));
+    auto *const backend = model.get();
+    opk::op::OpChain chain;
+    chain.add(writer);
+    chain.add(model);
+    ASSERT_TRUE(chain.bind());
+    open_perception_kit::FrameResults results;
+    opk::op::OpChainContext context;
+    context.frameResults = &results;
+    chain.invalidateImageState({{boxes, "detector"}}, "infer", {});
+    ASSERT_TRUE(backend->configure(expected.set("expect-feedback-reset", false)));
+    EXPECT_FALSE(chain.execute(context)); // Failed model invocation must not acknowledge the reset.
+    ASSERT_TRUE(backend->configure(expected.set("expect-feedback-reset", true)));
+    ASSERT_TRUE(chain.execute(context));
+    ASSERT_TRUE(backend->configure(expected.set("expect-feedback-reset", false)));
+    ASSERT_TRUE(chain.execute(context));
+    chain.invalidateImageState({}, "infer", {}, opk::op::ImageInvalidationScope::SourceBasis);
+    ASSERT_TRUE(backend->configure(expected.set("expect-feedback-reset", true)));
+    ASSERT_TRUE(chain.execute(context));
+}
+
 TEST(ImageFeedbackReset, EmptyCropLoopsRetainPendingResetUntilActualOnnxExecution) {
     // Use the available recurrent ONNX fixture to exercise the real feedback
     // storage/reset path. This tests scheduling, not image-model accuracy.

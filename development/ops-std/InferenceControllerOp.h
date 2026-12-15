@@ -47,6 +47,9 @@ class InferenceControllerOp : public opk::op::Op,
                               public opk::op::OpInterfaceController,
                               public opk::op::OpInterfaceDetectionFilter {
   public:
+    bool usesInferenceOutputs() const override {
+        return false;
+    }
     /**
      * @brief Constructs an inference controller operation.
      */

@@ -528,6 +528,12 @@ static gboolean gst_opkinfer_start(GstBaseTransform *selfInParentType) {
             self, RESOURCE, SETTINGS, ("Invalid startup ROI: %s", error.c_str()), (nullptr));
         return FALSE;
     }
+    if (const auto valid = members->opChain.validateInferenceRegion(self->region.accepted);
+        !valid) {
+        GST_OBJECT_UNLOCK(self);
+        GST_ELEMENT_ERROR(self, RESOURCE, SETTINGS, ("%s", valid.error().info.c_str()), (nullptr));
+        return FALSE;
+    }
     if (const auto valid =
             members->opChain.validateInputBindings(opk::inputBindingValues(self->inputBindings));
         !valid) {
@@ -622,12 +628,8 @@ gst_opkinfer_set_caps(GstBaseTransform *selfInParentType, GstCaps *inCaps, GstCa
     auto *self = reinterpret_cast<GstOpkInfer *>(selfInParentType);
     (void)outCaps;
 
-    if (self->runtimeMembers)
-        self->runtimeMembers->resetAudio();
     if (gst_structure_has_name(gst_caps_get_structure(inCaps, 0), "audio/x-raw")) {
         GST_OBJECT_LOCK(self);
-        self->region.audio = true;
-        self->region.width = self->region.height = 0;
         const bool hasRegion = self->region.accepted.explicitlyConfigured;
         GST_OBJECT_UNLOCK(self);
         if (hasRegion) {
@@ -635,8 +637,9 @@ gst_opkinfer_set_caps(GstBaseTransform *selfInParentType, GstCaps *inCaps, GstCa
                 self, RESOURCE, SETTINGS, ("roi is not supported for audio"), (nullptr));
             return FALSE;
         }
-        if (!gst_audio_info_from_caps(&self->audioInfo, inCaps) ||
-            !opk::mediaio::gst::GstAudioFrame::supports(self->audioInfo)) {
+        GstAudioInfo audioInfo;
+        if (!gst_audio_info_from_caps(&audioInfo, inCaps) ||
+            !opk::mediaio::gst::GstAudioFrame::supports(audioInfo)) {
             GST_ERROR_OBJECT(self, "Unsupported raw audio caps");
             return FALSE;
         }
@@ -654,8 +657,20 @@ gst_opkinfer_set_caps(GstBaseTransform *selfInParentType, GstCaps *inCaps, GstCa
                              "Audio requires a PCM window within ring capacity and hop <= window");
             return FALSE;
         }
+        GST_OBJECT_LOCK(self);
+        if (self->region.accepted.explicitlyConfigured) {
+            GST_OBJECT_UNLOCK(self);
+            GST_ELEMENT_ERROR(
+                self, RESOURCE, SETTINGS, ("roi is not supported for audio"), (nullptr));
+            return FALSE;
+        }
+        self->runtimeMembers->resetAudio();
+        self->audioInfo = audioInfo;
+        self->region.audio = true;
+        self->region.width = self->region.height = 0;
         self->runtimeMembers->audioWindowSamples = window;
         self->runtimeMembers->audioHopSamples = hopSamples;
+        GST_OBJECT_UNLOCK(self);
         gst_opkinfer_set_audio_mode(self, true);
         gst_opkinfer_push_model_registration(self);
         return TRUE;
@@ -690,7 +705,13 @@ gst_opkinfer_set_caps(GstBaseTransform *selfInParentType, GstCaps *inCaps, GstCa
     auto &region = self->region;
     const auto width = GST_VIDEO_INFO_WIDTH(&videoInfo);
     const auto height = GST_VIDEO_INFO_HEIGHT(&videoInfo);
-    const auto resolved = region.accepted.resolve(width, height);
+    auto resolved = region.accepted.resolve(width, height);
+    if (resolved && self->runtimeMembers) {
+        const auto valid =
+            self->runtimeMembers->opChain.validateInferenceRegion(region.accepted, width, height);
+        if (!valid)
+            resolved = tl::unexpected(valid.error());
+    }
     if (resolved) {
         // Compare the accepted interpretation, not just its dimensions: PAR,
         // colorimetry, chroma site and timing can also change model inputs/basis.
@@ -700,6 +721,8 @@ gst_opkinfer_set_caps(GstBaseTransform *selfInParentType, GstCaps *inCaps, GstCa
         region.width = width;
         region.height = height;
         region.audio = false;
+        if (self->runtimeMembers)
+            self->runtimeMembers->resetAudio();
     }
     GST_OBJECT_UNLOCK(self);
     if (!resolved) {
@@ -1677,7 +1700,13 @@ gst_opkinfer_configure_region_unlocked(GstOpkInfer *const self,
         const auto previous = control.accepted.resolve(control.width, control.height);
         if (previous)
             changed = pixels->x != previous->x || pixels->y != previous->y ||
-                      pixels->width != previous->width || pixels->height != previous->height;
+                       pixels->width != previous->width || pixels->height != previous->height;
+    }
+    if (self->runtimeMembers) {
+        const auto valid = self->runtimeMembers->opChain.validateInferenceRegion(
+            requested, control.width, control.height);
+        if (!valid)
+            return tl::unexpected(valid.error());
     }
     control.regionSnapshotChanged |=
         changed || control.accepted.explicitlyConfigured != requested.explicitlyConfigured;
@@ -1701,7 +1730,7 @@ static GstStructure *gst_opkinfer_input_error(const char *const code, const char
                              nullptr);
 }
 
-// Borrowed request; caller owns the returned structure. No state lock or runtime/Op access.
+// Borrowed request; caller owns the returned structure. No state-transition lock or Op execution.
 static GstStructure *gst_opkinfer_input_request(GstOpkInfer *const self,
                                                 const GstStructure *const request) {
     try {
@@ -1793,7 +1822,7 @@ static GstStructure *gst_opkinfer_input_request(GstOpkInfer *const self,
             const auto configured = gst_opkinfer_configure_region_unlocked(self, *requested);
             if (!configured)
                 return gst_opkinfer_input_error("invalid-value",
-                                                "ROI does not fit the negotiated source");
+                                                configured.error().info.c_str());
         }
         g_clear_pointer(&objectLock, g_mutex_locker_free);
         if (valueChanged)

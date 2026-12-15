@@ -76,6 +76,10 @@ struct OpInterfaceDescriptorFiles {
 /// Marks an operation that selects work and controls execution of an inference stage.
 struct OpInterfaceController {
     virtual ~OpInterfaceController() = default;
+    /// Custom controllers conservatively retain the preceding tensor dependency.
+    virtual bool usesInferenceOutputs() const {
+        return true;
+    }
 };
 
 /// Optional backend capability for graph-declared dynamic input dimensions.
@@ -150,7 +154,12 @@ struct PromptFormatSupport {
 };
 
 /// Only a destination consuming the prompt can advertise a complete input route.
-struct OpInterfacePromptConsumer : PromptFormatSupport {};
+struct OpInterfacePromptConsumer : PromptFormatSupport {
+    /// True when the adapter cannot map prompts into a cropped source image.
+    virtual bool requiresFullFrameImage() const {
+        return false;
+    }
+};
 
 /** @brief Identifies a preprocessing Op that has only a CPU implementation. */
 struct OpInterfaceCpuPreprocessor {
