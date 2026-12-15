@@ -13979,6 +13979,7 @@ function maskPlacement(space, display) {
 // development/web/src/features/semantic-segmentation.js
 var presentClasses = /* @__PURE__ */ new WeakMap();
 var surfaces = /* @__PURE__ */ new WeakMap();
+var resolvedFrames = /* @__PURE__ */ new WeakMap();
 function classesIn(mask) {
   if (!mask) return /* @__PURE__ */ new Set();
   if (!presentClasses.has(mask)) {
@@ -14014,8 +14015,13 @@ function colorize(mask, settings) {
   return rgba;
 }
 function resolve2(result) {
+  if (resolvedFrames.has(result.output)) return resolvedFrames.get(result.output);
+  const finish = (value) => {
+    resolvedFrames.set(result.output, value);
+    return value;
+  };
   const items = result.items.filter((item) => item.type === "SemanticSegmentationMask");
-  const invalid = (state2, message2) => ({ ...result, items: [], masks: [], present: /* @__PURE__ */ new Set(), state: state2, message: message2 });
+  const invalid = (state2, message2) => finish({ ...result, items: [], masks: [], present: /* @__PURE__ */ new Set(), state: state2, message: message2 });
   const masks = items.map((item) => item.data);
   if (masks.length > 512 || masks.reduce((sum, mask) => sum + (mask?.width || 0) * (mask?.height || 0), 0) > MAX_MASK_PIXELS)
     return invalid("unsupported", "Too many mask samples for this source.");
@@ -14029,12 +14035,22 @@ function resolve2(result) {
     classesIn(mask).forEach((id) => present.add(id));
     if (present.size > MAX_CLASSES) return invalid("unsupported", `Too many classes (maximum ${MAX_CLASSES}).`);
   }
-  return { ...result, items, masks, present };
+  return finish({ ...result, items, masks, present });
+}
+function release(overlay2) {
+  for (const surface of surfaces.get(overlay2) || []) surface.canvas.width = surface.canvas.height = 0;
+  surfaces.delete(overlay2);
 }
 function render2({ ctx, mapper, overlay: overlay2 }, resolved, settings = resolved.settings) {
   const masks = resolved.masks || [];
+  if (!masks.length) {
+    release(overlay2);
+    return;
+  }
   const signature = classRenderSignature(settings);
   const current = surfaces.get(overlay2) || [];
+  for (let index = masks.length; index < current.length; index++)
+    current[index].canvas.width = current[index].canvas.height = 0;
   current.length = masks.length;
   for (const [index, mask] of masks.entries()) {
     if (!current[index]) {
@@ -14064,6 +14080,7 @@ var semantic_segmentation_default = withClassSettings(defineFeature({
   classControls: CLASS_CONTROLS,
   resolve: resolve2,
   render: render2,
+  release,
   legend(resolved, settings = resolved.settings) {
     const message2 = !resolved.masks?.length ? resolved.message || "No class map in the displayed frame." : "";
     return {
@@ -14074,13 +14091,13 @@ var semantic_segmentation_default = withClassSettings(defineFeature({
 }));
 
 // development/web/src/features/instance-segmentation.js
-var resolvedFrames = /* @__PURE__ */ new WeakMap();
+var resolvedFrames2 = /* @__PURE__ */ new WeakMap();
 var surfaces2 = /* @__PURE__ */ new WeakMap();
 var MAX_TOTAL_MASK_PIXELS = 64 * 1024 * 1024;
 function resolve3(result) {
-  if (resolvedFrames.has(result.output)) return resolvedFrames.get(result.output);
+  if (resolvedFrames2.has(result.output)) return resolvedFrames2.get(result.output);
   const finish = (value) => {
-    resolvedFrames.set(result.output, value);
+    resolvedFrames2.set(result.output, value);
     return value;
   };
   const invalid = (state2, message2) => finish({ ...result, items: [], state: state2, message: message2 });
@@ -14145,12 +14162,25 @@ function colorize2({ data, bounds }, style) {
   }
   return { rgba, coverage };
 }
+function release2(overlay2) {
+  const surface = surfaces2.get(overlay2);
+  if (!surface) return;
+  surface.canvas.width = surface.canvas.height = 0;
+  surface.raster.width = surface.raster.height = 0;
+  surfaces2.delete(overlay2);
+}
 function render3({ ctx, mapper, overlay: overlay2 }, resolved, settings = resolved.settings) {
-  if (!resolved.items?.length) return;
+  if (!resolved.items?.length) {
+    release2(overlay2);
+    return;
+  }
   const display = mapper.display;
   const dpr = ctx.getTransform().a;
   const pixelWidth = display.width * dpr, pixelHeight = display.height * dpr;
-  if (![pixelWidth, pixelHeight].every((value) => Number.isFinite(value) && value > 0)) return;
+  if (![pixelWidth, pixelHeight].every((value) => Number.isFinite(value) && value > 0)) {
+    release2(overlay2);
+    return;
+  }
   const requestedWidth = Math.max(1, Math.round(pixelWidth));
   const requestedHeight = Math.max(1, Math.round(pixelHeight));
   const scale = Math.min(
@@ -14230,6 +14260,7 @@ var instance_segmentation_default = withClassSettings(defineFeature({
   resolve: resolve3,
   render: render3,
   renderAnnotations,
+  release: release2,
   legend(resolved, settings = resolved.settings) {
     const present = new Set((resolved.items || []).map((item) => classKey(item.data.classId)));
     return classLegend(present, settings, resolved.message || (!present.size ? "No instances in the displayed frame." : ""));
@@ -14237,7 +14268,7 @@ var instance_segmentation_default = withClassSettings(defineFeature({
 }), -1, 4294967295);
 
 // development/web/src/features/ocr.js
-var resolvedFrames2 = /* @__PURE__ */ new WeakMap();
+var resolvedFrames3 = /* @__PURE__ */ new WeakMap();
 var labelLayouts = /* @__PURE__ */ new WeakMap();
 var validScore = (value) => Number.isFinite(value) && value >= 0 && value <= 1;
 function displayText(text3) {
@@ -14253,7 +14284,7 @@ function displayText(text3) {
   return result.replace(/\s+/gu, " ").trim();
 }
 function resolve4(result, index) {
-  if (resolvedFrames2.has(result.output)) return resolvedFrames2.get(result.output);
+  if (resolvedFrames3.has(result.output)) return resolvedFrames3.get(result.output);
   const regions = [];
   let missing = false;
   let ambiguous = false;
@@ -14278,7 +14309,7 @@ function resolve4(result, index) {
   const items = result.items.filter((item) => item.type === (isRecognition ? "Classification" : "Rect"));
   if (items.length > 4096) {
     const failed = { ...result, items: [], regions: [], state: "unsupported", message: "Too many OCR results (maximum 4096)." };
-    resolvedFrames2.set(result.output, failed);
+    resolvedFrames3.set(result.output, failed);
     return failed;
   }
   if (isRecognition) {
@@ -14349,7 +14380,7 @@ function resolve4(result, index) {
   if (ambiguous) Object.assign(resolved, { state: "ambiguous", message: "Ambiguous OCR relationships or candidates; unambiguous regions only, conflicting text omitted." });
   else if (invalid) Object.assign(resolved, { state: regions.length ? "partial" : "unsupported", message: "Invalid OCR geometry, text, or confidence; affected content omitted." });
   else if (missing) Object.assign(resolved, { state: "partial", message: "Waiting for declared subjects and observed image coverage." });
-  resolvedFrames2.set(result.output, resolved);
+  resolvedFrames3.set(result.output, resolved);
   return resolved;
 }
 function fitLabel(ctx, text3, width) {
@@ -14564,6 +14595,7 @@ function overlayStatus(index, overlay2, catalog, resolved = resolveOverlay(index
 }
 
 // development/web/src/osd-renderer.js
+var rasterOwners = /* @__PURE__ */ new WeakMap();
 function renderOsd(canvas3, video6, index, overlays2 = [], { now = Date.now(), displayedFrameMatched: displayedFrameMatched2 = false } = {}) {
   const dpr = window.devicePixelRatio || 1;
   const pixelWidth = Math.max(1, Math.round(canvas3.clientWidth * dpr));
@@ -14577,7 +14609,12 @@ function renderOsd(canvas3, video6, index, overlays2 = [], { now = Date.now(), d
   const height = canvas3.height / dpr;
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.clearRect(0, 0, width, height);
-  if (!index.frame) return;
+  const previous = rasterOwners.get(canvas3);
+  if (!index.frame) {
+    previous?.forEach((feature2, overlay2) => feature2.release(overlay2));
+    rasterOwners.delete(canvas3);
+    return;
+  }
   const mapper = createCoordinateMapper({
     canvasWidth: width,
     canvasHeight: height,
@@ -14587,13 +14624,20 @@ function renderOsd(canvas3, video6, index, overlays2 = [], { now = Date.now(), d
   });
   const target2 = { ctx, canvas: canvas3, video: video6, mapper, layout: { left: 0, right: 0, performanceY: 10 }, now, displayedFrameMatched: displayedFrameMatched2 };
   const passes = [];
+  let current;
   for (const overlay2 of overlays2) {
     if (!overlay2.enabled) continue;
     const resolved = resolveOverlay(index, overlay2, { displayedFrameMatched: displayedFrameMatched2 });
     if (["waiting", "unsupported"].includes(resolved.state) || resolved.settings.opacity <= 0) continue;
+    if (resolved.feature.release) (current ?? (current = /* @__PURE__ */ new Map())).set(overlay2, resolved.feature);
     passes.push({ overlay: overlay2, resolved, method: "render", order: resolved.feature.renderOrder ?? 0 });
     if (resolved.feature.renderAnnotations) passes.push({ overlay: overlay2, resolved, method: "renderAnnotations", order: 0 });
   }
+  previous?.forEach((feature2, overlay2) => {
+    if (current?.get(overlay2) !== feature2) feature2.release(overlay2);
+  });
+  if (current) rasterOwners.set(canvas3, current);
+  else rasterOwners.delete(canvas3);
   for (const { overlay: overlay2, resolved, method } of passes.sort((a, b) => a.order - b.order)) {
     ctx.save();
     try {
@@ -14931,6 +14975,7 @@ function renderList(editedOverlay = null) {
     checkbox.checked = overlay2.enabled;
     checkbox.addEventListener("change", () => {
       overlay2.enabled = checkbox.checked;
+      if (!overlay2.enabled) featureFor(overlay2.featureId)?.release?.(overlay2);
       persist();
       updateStatuses();
       updateLegends();
@@ -14993,6 +15038,7 @@ function renderList(editedOverlay = null) {
     removeIcon.setAttribute("aria-hidden", "true");
     remove.append(removeIcon);
     remove.addEventListener("click", () => {
+      featureFor(overlay2.featureId)?.release?.(overlay2);
       expandedOverlays.delete(overlay2);
       overlays.splice(overlays.indexOf(overlay2), 1);
       persist();
@@ -15252,8 +15298,11 @@ form.addEventListener("submit", (event) => {
   if (!draft || submitButton.disabled) return;
   const index = featureFor(draft.featureId)?.requiresFreshMatch ? displayedFrameIndex : frameIndex;
   if (resolveOverlay(index, draft, { displayedFrameMatched }).state === "unsupported") return;
-  if (editing) Object.assign(editing, draft);
-  else overlays.push(draft);
+  if (editing) {
+    if (editing.featureId !== draft.featureId || selectionKey(editing) !== selectionKey(draft))
+      featureFor(editing.featureId)?.release?.(editing);
+    Object.assign(editing, draft);
+  } else overlays.push(draft);
   persist();
   renderList(editing);
   dialog2.close();

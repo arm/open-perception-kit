@@ -489,6 +489,7 @@ semantic resolution, rendering, and optional default overrides.
 | `resolve(index, selection, settings)` | Resolve inputs and relationships within the supplied frame, which may be retained during a metadata gap. Return `state`, `message`, `items`, and feature-specific resolved data. |
 | `render(target, resolved, settings)` | Draw resolved data. Target supplies canvas/context, video, mapper, shared layout state, time, `displayedFrameMatched`, and the owning overlay for resource caching. |
 | `renderAnnotations(target, resolved, settings)` | Optional annotation pass for raster features, drawn at priority `0` after backgrounds. The resolved inputs and opacity are shared with `render`; stable overlay order applies within each priority. |
+| `release(overlay)` | Optional, idempotent cleanup of frame-owned resources. Called when hidden, removed, rebound, disconnected, or unavailable, even when `render` is skipped. Do not remove saved styles or user-owned images. |
 | `legend(resolved, settings)` | Optional `{entries: [{id, label, color, present}], message}` for the expanded row. Uses displayed-frame results; controls retain their DOM nodes across frames. |
 | `classControls` | Optional native control descriptors for legend entries that also supply `enabled` and `opacity`. The feature validates per-ID overrides in `settings.classes`; presence and mask data are never saved. |
 
@@ -572,6 +573,13 @@ presence are transient. Existing opacity-only preferences load with default
 class styles. Instance masks and background-replacement masks remain separate
 features and cannot bind to a semantic overlay.
 
+Semantic validation and class discovery reuse the immutable indexed output, so
+paused redraws, legends and style changes do not rescan its masks. A new output
+is validated again. Both semantic and instance overlays zero and discard their
+frame-owned canvases on hide, removal, missing sources and disconnect; re-enabling
+or reconnecting rebuilds from available metadata. Valid paused frames keep their
+rasters. Empty collections still release resources without computing color styles.
+
 ## Instance segmentation
 
 Choose **Instance segmentation** to show separate objects from an
@@ -617,7 +625,7 @@ limits validation.
 
 Drawing uses nearest-neighbor scaling inside the contained video rectangle.
 Raster and annotations share the [overlay hold and clearing rules](#overlay-timing).
-Mask validation is cached per indexed output, and one composite
+Mask validation is cached per immutable indexed output, and one composite
 canvas and reusable scratch raster are cached per overlay. Native canvas
 destination-out/source-over composition makes later membership replace earlier
 pixels without accumulating opacity, including for differently sized crop grids.

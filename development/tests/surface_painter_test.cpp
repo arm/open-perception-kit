@@ -1121,7 +1121,7 @@ TEST(DebugOverlayRendererTest, PersonPresenceUsesExplicitCoverageNotRegionProven
 TEST(DebugOverlayRendererTest, CascadePersonPresenceKeepsActualObservedImageIndependentOfSubject) {
     using namespace open_perception_kit::metadata;
     const auto base = makePersonClassificationFrameResults(.1f, .9f);
-    for (int variant = 0; variant < 17; ++variant) {
+    for (int variant = 0; variant < 18; ++variant) {
         SCOPED_TRACE(variant);
         ScopedPersonPresencesT presences;
         FrameContextT frame;
@@ -1140,6 +1140,11 @@ TEST(DebugOverlayRendererTest, CascadePersonPresenceKeepsActualObservedImageInde
         region.space->extent_height = 200;
         auto &observed = presences.presences[0]->observed_image;
         observed = std::make_unique<ImageSpaceT>(*region.space);
+        if (variant == 17) {
+            observed->origin_x = observed->origin_y = 100.25;
+            observed->extent_width = 99.5;
+            observed->extent_height = 199.5;
+        }
         BoxDetectionsT boxes;
         auto person = std::make_unique<BoxDetectionT>();
         person->object = open_perception_kit::makeObjectMeta(88);
@@ -1585,6 +1590,80 @@ TEST(DebugOverlayRendererTest, MaskMeaningAndCropOverridePresentationAndDerivati
         {.format = expected.format, .width = 8, .height = 8, .planes = planeSpan(expected)},
         {.data = expectedMask.data(), .size = expectedMask.size(), .width = 8, .height = 8}));
     EXPECT_EQ(actual.storage[0].bytes, expected.storage[0].bytes);
+}
+
+TEST(DebugOverlayRendererTest, BoundedCropSamplingMatchesFullPlaneOracleAtFractionalEdges) {
+    using namespace open_perception_kit::metadata;
+    constexpr std::array formats{RawImagePixelFormat::Bgra,
+                                 RawImagePixelFormat::Rgb,
+                                 RawImagePixelFormat::I420,
+                                 RawImagePixelFormat::Nv12,
+                                 RawImagePixelFormat::Yuy2};
+    constexpr std::array<std::array<double, 4>, 4> crops{
+        {{0, 0, .5, .5}, {1, 1, 1, 1}, {2, 3, 9, 5}, {15, 15, 1, 1}}};
+    const auto background = makeBackgroundImage();
+    const std::array<uint8_t, 4> samples{255, 64, 128, 32};
+    for (const auto format : formats) {
+        for (const bool replace : {false, true}) {
+            for (const auto &crop : crops) {
+                SCOPED_TRACE(static_cast<int>(format));
+                SCOPED_TRACE(replace);
+                SCOPED_TRACE(crop[0]);
+                auto actual = makeSurface(format, 8, 8);
+                auto expected = makeSurface(format, 8, 8);
+                SegmentationMasksT payload;
+                auto mask = std::make_unique<SegmentationMaskT>();
+                mask->meaning =
+                    replace ? OpacityMeaning::BackgroundOpacity : OpacityMeaning::RegionOpacity;
+                opk::Bitmap bitmap(opk::Bitmap::Type::Uint8, 2, 2);
+                for (size_t i = 0; i < samples.size(); ++i)
+                    bitmap.set8(i % 2, i / 2, samples[i]);
+                mask->bitmap = open_perception_kit::makeBitmapData(
+                    bitmap,
+                    {.width = 16, .height = 16, .frameId = 7, .frameWidth = 16, .frameHeight = 16});
+                auto &space = *mask->bitmap->space;
+                space.origin_x = crop[0];
+                space.origin_y = crop[1];
+                space.extent_width = crop[2];
+                space.extent_height = crop[3];
+                payload.masks.push_back(std::move(mask));
+                open_perception_kit::FrameResults results;
+                results.add(std::move(payload));
+                opk::osd::DebugOverlayRequest request;
+                request.surface = {
+                    .format = format, .width = 8, .height = 8, .planes = planeSpan(actual)};
+                request.frameResults = &results;
+                request.options.backgroundImage = &background;
+                ASSERT_EQ(opk::osd::drawDebugOverlay(request), opk::osd::DebugOverlayStatus::Drawn);
+                // Independent full-plane oracle: transform each target pixel center
+                // into source coordinates before testing the half-open crop.
+                std::array<uint8_t, 64> plane{};
+                for (size_t y = 0; y < 8; ++y) {
+                    for (size_t x = 0; x < 8; ++x) {
+                        const double sx = 2 * x + 1, sy = 2 * y + 1;
+                        if (sx < crop[0] || sx >= crop[0] + crop[2] || sy < crop[1] ||
+                            sy >= crop[1] + crop[3])
+                            continue;
+                        const auto mx = static_cast<size_t>((sx - crop[0]) * 2 / crop[2]);
+                        const auto my = static_cast<size_t>((sy - crop[1]) * 2 / crop[3]);
+                        plane[y * 8 + x] = samples[my * 2 + mx];
+                    }
+                }
+                const opk::raster::ImageSurfaceView surface{
+                    .format = format, .width = 8, .height = 8, .planes = planeSpan(expected)};
+                const opk::raster::MaskView view{
+                    .data = plane.data(), .size = plane.size(), .width = 8, .height = 8};
+                if (replace)
+                    ASSERT_TRUE(opk::raster::replaceBackgroundFromMask(
+                        surface, view, {.backgroundImage = &background}));
+                else
+                    ASSERT_TRUE(opk::raster::blendSegmentationMask(surface, view));
+                for (size_t i = 0; i < actual.storage.size(); ++i)
+                    EXPECT_EQ(actual.storage[i].bytes, expected.storage[i].bytes);
+                expectPaddingUnchanged(actual);
+            }
+        }
+    }
 }
 
 TEST(DebugOverlayRendererTest, InvalidPresenceScoresDoNotDrawANegativeOrPositiveBadge) {

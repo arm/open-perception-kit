@@ -304,3 +304,33 @@ test('wide class discovery is bounded before building a legend or raster', () =>
     assert.match(result.message, /Too many classes/);
     assert.deepEqual(semantic.legend(result).entries, []);
 });
+
+test('unchanged 512-mask output reuses validation and class discovery across style changes', () => {
+    let reads = 0;
+    const first = fixture([1, 1, 1, 1, 1, 1]);
+    const layers = Array.from({length: 512}, () => {
+        const layer = fixture([1, 1, 1, 1, 1, 1]);
+        const pixels = layer.detections[0].data.pixels;
+        Object.defineProperty(layer.detections[0].data, 'pixels', {get() { reads++; return pixels; }});
+        return layer;
+    });
+    const index = indexFrame({layers});
+    const overlay = createOverlay(semantic.id, outputSource(first));
+    const initial = resolveOverlay(index, overlay);
+    assert.equal(initial.masks.length, 512);
+    const firstReads = reads;
+    assert.ok(firstReads > 0);
+    for (let i = 0; i < 10; i++) {
+        overlay.settings.classes[1] = {enabled: true, color: '#123456', opacity: i / 10};
+        const again = resolveOverlay(index, overlay);
+        assert.equal(again.masks, initial.masks);
+        assert.equal(again.present, initial.present);
+        semantic.legend(again);
+    }
+    assert.equal(reads, firstReads, 'redraw/style/legend resolution performs no repeated mask reads');
+    const next = resolveOverlay(indexFrame({layers}), overlay);
+    assert.notEqual(next.masks, initial.masks);
+    assert.ok(reads > firstReads, 'a new output identity revalidates metadata');
+    const changed = fixture([2, 2, 2, 2, 2, 2]);
+    assert.deepEqual([...resolveOverlay(indexFrame({layers: [changed]}), overlay).present], [2]);
+});

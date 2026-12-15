@@ -94,12 +94,20 @@ function colorize({data, bounds}, style) {
     return {rgba, coverage};
 }
 
+function release(overlay) {
+    const surface = surfaces.get(overlay);
+    if (!surface) return;
+    surface.canvas.width = surface.canvas.height = 0;
+    surface.raster.width = surface.raster.height = 0;
+    surfaces.delete(overlay);
+}
+
 function render({ctx, mapper, overlay}, resolved, settings = resolved.settings) {
-    if (!resolved.items?.length) return;
+    if (!resolved.items?.length) { release(overlay); return; }
     const display = mapper.display;
     const dpr = ctx.getTransform().a;
     const pixelWidth = display.width * dpr, pixelHeight = display.height * dpr;
-    if (![pixelWidth, pixelHeight].every(value => Number.isFinite(value) && value > 0)) return;
+    if (![pixelWidth, pixelHeight].every(value => Number.isFinite(value) && value > 0)) { release(overlay); return; }
     const requestedWidth = Math.max(1, Math.round(pixelWidth));
     const requestedHeight = Math.max(1, Math.round(pixelHeight));
     // Compose at display-pixel resolution: a crop grid may be finer than its source-image region.
@@ -170,7 +178,7 @@ export default withClassSettings(defineFeature({
     controls: [...MASK_CONTROLS, {key: 'boxes', label: 'Boxes and labels', type: 'checkbox', value: true}],
     defaults: () => ({classes: {}}),
     classControls: CLASS_CONTROLS,
-    resolve, render, renderAnnotations,
+    resolve, render, renderAnnotations, release,
     legend(resolved, settings = resolved.settings) {
         const present = new Set((resolved.items || []).map(item => classKey(item.data.classId)));
         return classLegend(present, settings, resolved.message || (!present.size ? 'No instances in the displayed frame.' : ''));

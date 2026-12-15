@@ -249,24 +249,26 @@ int clampRasterEdge(double value, std::uint32_t upper) noexcept {
 }
 
 bool makePixelBox(const DebugOverlaySurface &surface,
-                  const open_perception_kit::metadata::BoundingBoxT &box,
+                  const std::array<double, 4> &projected,
                   PixelBox &out) noexcept {
-    const auto projected =
-        open_perception_kit::projectBoundingBox(box, surface.width, surface.height);
-    if (!projected) {
-        return false;
-    }
-
-    const int x0 = clampRasterEdge((*projected)[0], surface.width);
-    const int y0 = clampRasterEdge((*projected)[1], surface.height);
-    const int x1 = clampRasterEdge((*projected)[0] + (*projected)[2], surface.width);
-    const int y1 = clampRasterEdge((*projected)[1] + (*projected)[3], surface.height);
+    const int x0 = clampRasterEdge(projected[0], surface.width);
+    const int y0 = clampRasterEdge(projected[1], surface.height);
+    const int x1 = clampRasterEdge(projected[0] + projected[2], surface.width);
+    const int y1 = clampRasterEdge(projected[1] + projected[3], surface.height);
     if (x1 <= x0 || y1 <= y0) {
         return false;
     }
 
     out = {x0, y0, x1 - x0, y1 - y0};
     return true;
+}
+
+bool makePixelBox(const DebugOverlaySurface &surface,
+                  const open_perception_kit::metadata::BoundingBoxT &box,
+                  PixelBox &out) noexcept {
+    const auto projected =
+        open_perception_kit::projectBoundingBox(box, surface.width, surface.height);
+    return projected && makePixelBox(surface, *projected, out);
 }
 
 void gazeEndpoint(float eyeX,
@@ -352,16 +354,25 @@ void drawSegmentationMasks(const opk::raster::ImageSurfaceView &surface,
                     space.extent_width != space.width || space.extent_height != space.height) {
                     // The existing raster operations consume a full-surface opacity plane.
                     // Outside this mask's declared extent opacity is zero, never stretched.
-                    // ponytail: one surface-sized scratch plane for crops; use ROI sampling if
-                    // profiling warrants it.
+                    // ponytail: raster APIs still require a surface-sized scratch plane;
+                    // add region-aware blending if allocation/full-surface blending dominates.
                     projected.resize(static_cast<size_t>(surface.width) * surface.height, 0);
-                    for (uint32_t y = 0; y < surface.height; ++y) {
+                    // Only pixel centers inside the projected crop can sample it.
+                    const auto edge = [](const double value, const uint32_t limit) {
+                        return static_cast<uint32_t>(
+                            std::clamp(std::ceil(value - .5), 0.0, static_cast<double>(limit)));
+                    };
+                    const auto xBegin = edge(left, surface.width),
+                               xEnd = edge(left + width, surface.width);
+                    const auto yBegin = edge(top, surface.height),
+                               yEnd = edge(top + height, surface.height);
+                    for (uint32_t y = yBegin; y < yEnd; ++y) {
                         const double v = (y + .5 - top) / height;
                         if (v < 0 || v >= 1)
                             continue;
                         const auto sy =
                             std::min(static_cast<size_t>(v * maskView.height), maskView.height - 1);
-                        for (uint32_t x = 0; x < surface.width; ++x) {
+                        for (uint32_t x = xBegin; x < xEnd; ++x) {
                             const double u = (x + .5 - left) / width;
                             if (u < 0 || u >= 1)
                                 continue;
@@ -753,10 +764,14 @@ bool observedImageBox(const DebugOverlaySurface &surface,
             frame->original_height != observed->height)
             return false;
     }
-    auto coverage = open_perception_kit::makeBoundingBox(0, 0, 1, 1);
-    coverage->space = std::make_unique<open_perception_kit::metadata::ImageSpaceT>(*observed);
-    coverage->units = open_perception_kit::metadata::CoordinateUnits::Normalized;
-    return makePixelBox(surface, *coverage, box);
+    const double scaleX = static_cast<double>(surface.width) / observed->width;
+    const double scaleY = static_cast<double>(surface.height) / observed->height;
+    return makePixelBox(surface,
+                        std::array<double, 4>{observed->origin_x * scaleX,
+                                              observed->origin_y * scaleY,
+                                              observed->extent_width * scaleX,
+                                              observed->extent_height * scaleY},
+                        box);
 }
 
 void drawPersonPresence(opk::raster::SurfacePainter &painter,

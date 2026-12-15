@@ -261,6 +261,66 @@ TEST(ImageGeometry, SubjectLookupCountsBoxAndTrackIdentitiesBeforeGeometryValida
     EXPECT_EQ(open_perception_kit::findSubjectBox(tracked, 99), nullptr);
 }
 
+TEST(ImageGeometry, SingleSubjectLookupMatchesIndexWithoutRescuingMalformedDuplicates) {
+    using namespace open_perception_kit;
+    using namespace open_perception_kit::metadata;
+    AudioWindowsT windows;
+    auto window = std::make_unique<AudioWindowT>();
+    window->object = makeObjectMeta(7);
+    window->source_id = "mic";
+    window->session_id = "run";
+    window->segment_index = 1;
+    window->sample_rate_hz = 16000;
+    window->window_end_sample = 512;
+    windows.windows.push_back(std::move(window));
+    FrameContextT video;
+    video.video = std::make_unique<VideoFrameContextT>();
+    video.video->object = makeObjectMeta(8);
+    video.video->original_width = video.video->original_height = 16;
+    FrameResults clean;
+    clean.add(windows);
+    clean.add(video);
+    const auto index = indexClassificationSubjects(clean);
+    ASSERT_TRUE(findClassificationSubject(clean, 7));
+    for (const auto id : {7U, 8U})
+        EXPECT_EQ(findClassificationSubject(clean, id), index.at(id));
+    EXPECT_FALSE(findClassificationSubject(clean, 0));
+    EXPECT_FALSE(findClassificationSubject(clean, 999));
+    const auto duplicate = [&](const auto &payload) {
+        for (const bool first : {false, true}) {
+            FrameResults results;
+            if (first)
+                results.add(payload);
+            results.add(windows);
+            if (!first)
+                results.add(payload);
+            EXPECT_FALSE(findClassificationSubject(results, 7));
+            EXPECT_FALSE(indexClassificationSubjects(results).at(7));
+        }
+    };
+    duplicate(windows);
+    auto malformed = windows;
+    malformed.windows[0]->source_id.clear();
+    duplicate(malformed);
+    video.video->object->id = 7;
+    video.video->original_width = 0;
+    duplicate(video);
+    FrameContextT audio;
+    audio.audio = std::make_unique<AudioFrameContextT>();
+    audio.audio->object = makeObjectMeta(7);
+    duplicate(audio);
+    BoxDetectionsT boxes;
+    auto box = std::make_unique<BoxDetectionT>();
+    box->object = makeObjectMeta(7); // Missing geometry still participates in identity checks.
+    boxes.detections.push_back(std::move(box));
+    duplicate(boxes);
+    ObjectTracksT tracks;
+    auto track = std::make_unique<ObjectTrackT>();
+    track->object = makeObjectMeta(7);
+    tracks.tracks.push_back(std::move(track));
+    duplicate(tracks);
+}
+
 TEST(ImageGeometry, TrackerUsesPixelCopiesAndRetainsDetectorCoordinates) {
     open_perception_kit::metadata::BoxDetectionsT payload;
     payload.layer = open_perception_kit::makeLayerInfo({});
