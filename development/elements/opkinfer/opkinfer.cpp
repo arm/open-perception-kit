@@ -29,6 +29,7 @@
 #include <nlohmann/json.hpp>
 #include <stdexcept>
 #include <string_view>
+#include <utility>
 #include <variant>
 #include <vector>
 
@@ -1797,7 +1798,7 @@ static GstStructure *gst_opkinfer_input_request(GstOpkInfer *const self,
         g_clear_pointer(&objectLock, g_mutex_locker_free);
         if (valueChanged)
             g_object_notify(G_OBJECT(self), "roi");
-        return g_steal_pointer(&response);
+        return std::exchange(response, nullptr);
     } catch (...) {
         return gst_opkinfer_input_error("internal-error", "Input request failed");
     }
