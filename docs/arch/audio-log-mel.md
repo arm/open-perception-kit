@@ -597,6 +597,40 @@ remains separate for trimming probabilities. Apply this helper to an assembled
 diarization chunk including its lookahead, rather than inserting padding between
 frontend windows. Feature buffering is not wired up yet.
 
+### Diarization feature buffering
+
+`preproc::NemotronFeatureBuffer` collects the trimmed frontend output into
+diarization chunks. Its configuration uses 10 ms LogMel frames: `chunkFrames`,
+`rightContextFrames`, and `capacityFrames`. Chunk size must be positive; chunk
+and right-context counts must be multiples of eight. Capacity must hold their
+sum. Mode values in `diar_config.json` use 80 ms subsampled frames, so multiply
+`chunk_len` and `right_context` by eight when configuring this helper.
+
+The caller appends only new, contiguous, unpadded Float32 features, with 128
+values per frame. `availableInputFrames()` reports free capacity; split input
+or drain ready windows before appending more than fits. The buffer never
+overwrites features that are still needed.
+
+`nextWindow()` waits for a full chunk plus lookahead and reports the relative
+start frame, valid chunk length, available lookahead, and padded input length.
+The caller can use that metadata to resize the inference input, then call
+`prepare(destination)`. Preparation copies the chunk and lookahead into the
+destination, zero-fills padding to a multiple of eight, and advances only past
+the valid chunk. The lookahead remains in the buffer for the following window.
+
+`finish()` enables draining with less lookahead and a final partial chunk, down
+to one frame. It prevents further appends until `reset()`. Reset discards all
+pending features and restarts relative frame positions at zero while retaining
+the allocation; call it on stream discontinuities. Both operations are idempotent.
+
+Each arriving feature value is copied once into the private ring. Preparation
+copies the selected frames directly into caller storage, including across ring
+wraparound, using the split-source `CpuAudioFeaturePadding` overload. There is
+no intermediate packed array and no allocation during append or preparation.
+Lookahead values are deliberately copied again when used by the next window.
+The helper does not execute inference or manage the speaker cache; OpChain
+wiring and EOS/discontinuity propagation to it remain separate integration work.
+
 ### Runtime input resizing
 
 The ONNX inference Op implements the optional `OpInterfaceResizableInput`
@@ -630,6 +664,7 @@ real GStreamer scheduling:
 
 ```bash
 meson test -C development/build-active \
+  nemotron_feature_buffer_tests \
   cpu_audio_feature_padding_tests \
   audio_frame_trim_tests nemotron_audio_preprocess_tests nemotron_audio_step_tests \
   audio_window_pipeline_tests audio_metadata_pipeline_tests \

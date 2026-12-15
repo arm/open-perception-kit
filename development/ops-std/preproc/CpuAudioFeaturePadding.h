@@ -38,6 +38,12 @@ class CpuAudioFeaturePadding {
     opk::Result<size_t> process(const std::span<const float> source,
                                const std::span<float> destination) const;
 
+    /// Same operation for a ring-buffer window split at a frame boundary.
+    /// Each source span contains complete frames; either may be empty, but not both.
+    opk::Result<size_t> process(const std::span<const float> first,
+                               const std::span<const float> second,
+                               const std::span<float> destination) const;
+
   private:
     const size_t featuresPerFrame_;
     const size_t frameMultiple_;

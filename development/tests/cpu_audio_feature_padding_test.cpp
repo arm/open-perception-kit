@@ -87,4 +87,20 @@ TEST(CpuAudioFeaturePadding, RejectsInvalidDimensionsAndIncompleteFrames) {
                      .process(source, destination));
     EXPECT_EQ(destination, original);
 }
+TEST(CpuAudioFeaturePadding, CopiesSplitFramesBeforeAddingPadding) {
+    const CpuAudioFeaturePadding padding(2, 4);
+    const std::array<float, 4> first{1, 2, 3, 4};
+    const std::array<float, 2> second{5, 6};
+    std::array<float, 8> output{};
+    const auto result = padding.process(first, second, output);
+    ASSERT_TRUE(result);
+    EXPECT_EQ(*result, 4);
+    EXPECT_EQ(output, (std::array<float, 8>{1, 2, 3, 4, 5, 6, 0, 0}));
+    const auto original = output;
+    EXPECT_FALSE(padding.process(std::span(first).first(3), second, output));
+    EXPECT_EQ(output, original);
+    ASSERT_TRUE(padding.process({}, second, output));
+    EXPECT_EQ(output, (std::array<float, 8>{5, 6, 0, 0, 0, 0, 0, 0}));
+}
+
 } // namespace

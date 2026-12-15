@@ -1066,6 +1066,16 @@ nemotron_audio_preprocess_tests = executable(
 )
 test('nemotron_audio_preprocess_tests', nemotron_audio_preprocess_tests)
 
+nemotron_feature_buffer_tests = executable(
+  'nemotron_feature_buffer_tests',
+  ['nemotron_feature_buffer_test.cpp', '../ops-std/preproc/NemotronFeatureBuffer.cpp',
+   '../ops-std/preproc/CpuAudioFeaturePadding.cpp'],
+  include_directories: [common_include, include_directories('../ops-std')],
+  dependencies: [gtest_main_dep, gtest_dep, opk_deps],
+  link_with: [common],
+)
+test('nemotron_feature_buffer_tests', nemotron_feature_buffer_tests)
+
 nemotron_audio_step_tests = executable(
   'nemotron_audio_step_tests',
   [

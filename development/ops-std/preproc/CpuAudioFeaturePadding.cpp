@@ -23,12 +23,22 @@ namespace opk::stdop::preproc {
 
 opk::Result<size_t> CpuAudioFeaturePadding::process(const std::span<const float> source,
                                                    const std::span<float> destination) const {
-    if (featuresPerFrame_ == 0 || frameMultiple_ == 0 || source.empty() ||
-        source.size() % featuresPerFrame_ != 0)
+    return process(source, {}, destination);
+}
+
+opk::Result<size_t> CpuAudioFeaturePadding::process(const std::span<const float> first,
+                                                   const std::span<const float> second,
+                                                   const std::span<float> destination) const {
+    if (featuresPerFrame_ == 0 || frameMultiple_ == 0 || (first.empty() && second.empty()) ||
+        first.size() % featuresPerFrame_ != 0 || second.size() % featuresPerFrame_ != 0)
         return tl::unexpected(OPK_ERROR(opk::ErrorFlag::InvalidData,
                                         "Feature padding requires complete frames and positive dimensions"));
 
-    const size_t frames = source.size() / featuresPerFrame_;
+    if (first.size() > destination.size() || second.size() > destination.size() - first.size())
+        return tl::unexpected(OPK_ERROR(opk::ErrorFlag::InvalidData,
+                                        "Features exceed destination size"));
+    const size_t sourceSize = first.size() + second.size();
+    const size_t frames = sourceSize / featuresPerFrame_;
     const size_t remainder = frames % frameMultiple_;
     const size_t paddingFrames = remainder == 0 ? 0 : frameMultiple_ - remainder;
     const size_t capacityFrames = destination.size() / featuresPerFrame_;
@@ -40,9 +50,10 @@ opk::Result<size_t> CpuAudioFeaturePadding::process(const std::span<const float>
 
     const size_t paddedFrames = frames + paddingFrames;
     const auto output = destination.first(paddedFrames * featuresPerFrame_);
-    std::copy(source.begin(), source.end(), output.begin());
+    const auto middle = std::copy(first.begin(), first.end(), output.begin());
+    std::copy(second.begin(), second.end(), middle);
 
-    const auto padding = output.subspan(source.size());
+    const auto padding = output.subspan(sourceSize);
     std::fill(padding.begin(), padding.end(), 0.0f);
 
     return paddedFrames;
