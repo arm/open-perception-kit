@@ -75,6 +75,7 @@ opk::Result<void> Inference::setup(const opk::ModelDescriptor &modelDesc_,
     this->api = ApiTensorGlue();
     this->dynamicOutputData.clear();
     this->model = {};
+    this->originalInputShapes.clear();
     std::fill_n(this->outputTensorPointers, opk::MaxTensorCount, nullptr);
     std::fill_n(this->outputTensorFinalShapes, opk::MaxTensorCount, opk::Shape{});
     this->session.reset();
@@ -151,6 +152,8 @@ opk::Result<void> Inference::setup(const opk::ModelDescriptor &modelDesc_,
             return tl::unexpected{modelResult.error()};
         }
         this->model = *modelResult;
+        for (const auto &input : model.inputs)
+            originalInputShapes.push_back(input.shape);
 
         // --- build up model
 
@@ -180,7 +183,7 @@ opk::Result<void> Inference::setup(const opk::ModelDescriptor &modelDesc_,
 
 opk::Result<void>
 Inference::recreateInputTensor(size_t index, const opk::Shape &shape, opk::Dtype valueType) {
-    if (index >= opk::MaxTensorCount) {
+    if (index >= model.inputs.size() || index >= opk::MaxTensorCount) {
         opk::log::error(
             "Input tensor index {} exceeds max supported {}\n", index, opk::MaxTensorCount);
         return tl::unexpected(
@@ -193,13 +196,57 @@ Inference::recreateInputTensor(size_t index, const opk::Shape &shape, opk::Dtype
                    this->model.inputs[index].shape.toString(),
                    shape.toString());
 
-    api.inputTensors[index] = std::make_unique<onnx::Tensor>(shape, valueType);
-    auto tensorResult = api.inputTensors[index]->createOnnxTensor(*this->memoryInfo);
+    auto tensor = std::make_unique<onnx::Tensor>(shape, valueType);
+    auto tensorResult = tensor->createOnnxTensor(*this->memoryInfo);
     if (!tensorResult) {
         return tl::unexpected(tensorResult.error());
     }
     api.inputTensorVector[index] = std::move(*tensorResult);
+    api.inputTensors[index] = std::move(tensor);
+    model.inputs[index].shape = shape;
     return {};
+}
+
+opk::Result<void> Inference::resizeInputTensor(const size_t index, const opk::Shape &shape) {
+    if (!setupReady || index >= model.inputs.size() || index >= opk::MaxTensorCount)
+        return tl::unexpected(OPK_ERROR(opk::ErrorFlag::InvalidData, "Invalid ONNX resize input index or state"));
+    const auto &input = model.inputs[index];
+    if (input.dataKind != opk::DataKind::RawTensorData || !model.useDynamicOutput)
+        return tl::unexpected(OPK_ERROR(opk::ErrorFlag::InvalidData,
+                                        "ONNX resizing requires a raw input and dynamic outputs"));
+    if (input.matchShapeOutputIndex != opk::InvalidTensorIndex ||
+        std::any_of(model.tensorFeedbacks.begin(), model.tensorFeedbacks.end(),
+                    [index](const auto &feedback) { return feedback.toInputTensorIndex == index; }))
+        return tl::unexpected(OPK_ERROR(opk::ErrorFlag::InvalidData,
+                                        "Cannot manually resize an automatically managed feedback input"));
+
+    const auto &original = originalInputShapes[index];
+    if (shape.rank == 0 || shape.rank > 8 || shape.rank != original.rank)
+        return tl::unexpected(OPK_ERROR(opk::ErrorFlag::InvalidData, "ONNX input rank must remain unchanged"));
+    bool empty = false;
+    for (size_t axis = 0; axis < shape.rank; ++axis) {
+        const int dimension = shape.dims[axis];
+        if (dimension < 0 || (original.dims[axis] >= 0 && dimension != original.dims[axis]))
+            return tl::unexpected(OPK_ERROR(opk::ErrorFlag::InvalidData,
+                                            "ONNX resize needs concrete dimensions matching the graph's fixed axes"));
+        empty = empty || dimension == 0;
+    }
+    size_t bytes = opk::getValueTypeByteSize(input.valueType);
+    if (!empty) {
+        for (size_t axis = 0; axis < shape.rank; ++axis) {
+            const auto dimension = static_cast<size_t>(shape.dims[axis]);
+            if (bytes > std::numeric_limits<size_t>::max() / dimension)
+                return tl::unexpected(OPK_ERROR(opk::ErrorFlag::InvalidData, "ONNX input byte count overflows"));
+            bytes *= dimension;
+        }
+    }
+    if (input.shape == shape)
+        return {};
+    try {
+        return recreateInputTensor(index, shape, input.valueType);
+    } catch (const std::exception &error) {
+        return tl::unexpected(OPK_ERROR(opk::ErrorFlag::TensorError, error.what()));
+    }
 }
 
 opk::Result<void> Inference::setSharedInputStorage(const size_t index,

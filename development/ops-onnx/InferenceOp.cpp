@@ -130,3 +130,10 @@ opk::Result<void> InferenceOp::setSharedInputStorage(const size_t index,
 opk::Result<void> InferenceOp::setOwnedInputStorage(const size_t index) {
     return inference->setOwnedInputStorage(index);
 }
+
+opk::Result<void> InferenceOp::resizeInputTensor(const size_t index, const opk::Shape &shape) {
+    if (!inference)
+        return tl::unexpected(OPK_ERROR(opk::ErrorFlag::InvalidData, "ONNX inference is not configured"));
+
+    return inference->resizeInputTensor(index, shape);
+}

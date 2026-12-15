@@ -63,6 +63,17 @@ struct OpInterfaceInference {
     virtual uint8_t *getTensorDataAddress(size_t index) const = 0;
 };
 
+/// Optional CPU input resizing capability. Call only between synchronous inference calls.
+struct OpInterfaceResizableInput {
+    virtual ~OpInterfaceResizableInput() = default;
+
+    /// Changes a concrete raw input shape within the backend's model constraints.
+    /// A changed shape replaces storage with zero-initialized owned memory; previous contents
+    /// are discarded and borrowed pointers must be reacquired. The same shape is a no-op,
+    /// including for shared storage. Failure leaves shape and storage unchanged.
+    virtual Result<void> resizeInputTensor(const size_t index, const opk::Shape &shape) = 0;
+};
+
 /// Exposes the scheduled PCM window required by the immediately following inference Op.
 struct OpInterfaceAudioPreprocessor {
     virtual ~OpInterfaceAudioPreprocessor() = default;

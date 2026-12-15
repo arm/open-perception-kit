@@ -197,6 +197,8 @@ struct Inference {
                                             std::shared_ptr<void> owner);
     opk::Result<void> setOwnedInputStorage(const size_t index);
 
+    opk::Result<void> resizeInputTensor(const size_t index, const opk::Shape &shape);
+
     const opk::Model &getModel() const {
         return this->model;
     }
@@ -233,6 +235,7 @@ struct Inference {
 
     opk::ModelDescriptor modelDescriptor;
     opk::Model model;
+    std::vector<opk::Shape> originalInputShapes;
 
     std::vector<Ort::Value> dynamicOutputData;
 

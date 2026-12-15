@@ -595,7 +595,34 @@ must determine the inference input shape: having room for 104 frames does not
 make a 40-frame input into a 104-frame input. The original valid frame count
 remains separate for trimming probabilities. Apply this helper to an assembled
 diarization chunk including its lookahead, rather than inserting padding between
-frontend windows. Buffering and runtime input resizing are not wired up yet.
+frontend windows. Feature buffering is not wired up yet.
+
+### Runtime input resizing
+
+The ONNX inference Op implements the optional `OpInterfaceResizableInput`
+interface. A step-preparation Op can call
+`resizeInputTensor(index, shape)` before obtaining the input data pointer and
+filling it. `getModel().inputs[index].shape` then reports the current shape.
+For example, features can change from `[1, 104, 128]` to `[1, 40, 128]`, and the
+cache can grow from `[1, 0, 512]` to `[1, 13, 512]` or return to empty on reset.
+
+Only dimensions declared dynamic in the original ONNX graph may change. The
+rank, fixed dimensions, and element type remain unchanged. Shapes must be
+concrete; zero dimensions are supported for empty raw inputs. This capability
+requires `RawTensorData` inputs and `dynamicOutput: true`, so ONNX determines
+the output sizes for each call. Inputs controlled by tensor feedback or a pending
+`matchShapeOutputIndex` cannot also be resized manually.
+
+A changed shape replaces the input with zero-initialized, backend-owned storage
+and discards the old contents. The caller must reacquire the data pointer and
+fill the new input, including any cache it maintains. Shared storage ownership is
+released when replaced. An identical shape is a no-op and preserves both data
+and shared ownership; a rejected resize leaves the input unchanged. Calls must
+be serialized with inference. Resizing does not perform cache updates itself.
+
+The `onnx_input_resize_tests` suite exercises inference after growing, shrinking,
+and clearing inputs, as well as fixed-axis rejection and storage ownership,
+using a small embedded ONNX fixture with no model download requirement.
 
 Tests exercise binding, tensor selection and storage ownership, buffering,
 multiple-window draining, short tails, delayed timestamps, reset behavior and

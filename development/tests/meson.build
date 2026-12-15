@@ -422,6 +422,15 @@ gaze_detection_parser_tests = executable(
   link_with : [common],
 )
 
+onnx_input_resize_tests = executable(
+  'onnx_input_resize_tests',
+  ['onnx_input_resize_test.cpp', '../ops-onnx/Inference.cpp', '../ops-onnx/InferenceOp.cpp'],
+  include_directories: [common_include, include_directories('../ops-onnx')],
+  dependencies: [gtest_main_dep, gtest_dep, opk_deps, onnx_dep],
+  link_with: [common],
+)
+test('onnx_input_resize_tests', onnx_input_resize_tests)
+
 onnx_tensor_tests = executable(
   'onnx_tensor_tests',
   ['onnx_tensor_test.cpp'],
