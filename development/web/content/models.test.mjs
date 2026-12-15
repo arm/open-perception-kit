@@ -536,11 +536,12 @@ test("successive edits send both current input selections before a server update
 });
 
 test("duplicate descriptor names retain unique element identities", () => {
+  for (const [firstId, secondId] of [["opkinfer-onnx", "opkinfer-executorch"], ["left/infer", "right/infer"]]) {
   modelsManager.render([
     {
       active: false,
       displayName: "MobileNetV2",
-      element_name: "opkinfer-onnx",
+      element_name: firstId,
       name: "ImageNet",
       runtime: "ONNX",
       task: "Image classification",
@@ -548,7 +549,7 @@ test("duplicate descriptor names retain unique element identities", () => {
     {
       active: false,
       displayName: "MobileNetV2",
-      element_name: "opkinfer-executorch",
+      element_name: secondId,
       name: "ImageNet",
       runtime: "ExecuTorch",
       task: "Image classification",
@@ -558,8 +559,8 @@ test("duplicate descriptor names retain unique element identities", () => {
   assert.equal(modelsContainer.children.length, 2);
   assert.equal(modelsContainer.children[0].getAttribute("data-model-name"), "ImageNet");
   assert.equal(modelsContainer.children[1].getAttribute("data-model-name"), "ImageNet");
-  assert.equal(modelsContainer.children[0].getAttribute("data-model-element-name"), "opkinfer-onnx");
-  assert.equal(modelsContainer.children[1].getAttribute("data-model-element-name"), "opkinfer-executorch");
+  assert.equal(modelsContainer.children[0].getAttribute("data-model-element-name"), firstId);
+  assert.equal(modelsContainer.children[1].getAttribute("data-model-element-name"), secondId);
   assert.equal(modelsContainer.children[0].querySelector(".model-details").textContent,
     "MobileNetV2 (ONNX)");
   assert.equal(modelsContainer.children[1].querySelector(".model-details").textContent,
@@ -571,8 +572,9 @@ test("duplicate descriptor names retain unique element identities", () => {
 
   assert.deepEqual(sentMessages.at(-1), {
     type: "model_toggle",
-    name: "opkinfer-executorch",
+    name: secondId,
   });
+  }
 });
 
 test("duplicate output addresses remain visibly ambiguous instead of selecting a provider", () => {

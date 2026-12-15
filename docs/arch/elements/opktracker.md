@@ -29,8 +29,10 @@ observations: tracks predict, age and eventually expire. ROI snapshots, performa
 measurements, unrelated outputs and other trackers do not control this scheduling.
 The tracker never fabricates detector output.
 
-With `max-missed-frames=5`, a track survives five unmatched buffers and expires on
-the sixth. Disabling an upstream detector does not freeze tracking while video
+With `max-missed-frames=5`, an active track survives five unmatched buffers and
+expires on the sixth. If configured embedding reassociation retains a dormant
+track, a later match can restore its identity during the dormant retention window.
+Disabling an upstream detector does not freeze tracking while video
 continues. Pausing the pipeline stops progress when buffers stop; preroll and
 in-flight buffers still count. There is no independent timer. Missing or invalid
 media timestamps use the existing per-buffer fallback time step. Prediction and

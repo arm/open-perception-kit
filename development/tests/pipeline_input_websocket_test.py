@@ -194,7 +194,7 @@ class PipelineInputWebSocketTest(unittest.TestCase):
             self.assertEqual(result["status"], "accepted")
             self.assertEqual(result["value"], value)
             self.assertEqual(result["source"], {"available": True, "width": 64, "height": 48})
-            self.assertEqual(result["outputIdentity"], {"producerId": "infer", "inferId": "infer"})
+            self.assertEqual(result["outputIdentity"], {"producerId": "infer/@region", "inferId": "infer"})
             self.assertEqual(json.loads(infer.get_property("roi")), value)
             wait_for(lambda: self.reports(observed) and self.reports(observed)[-1]["models"][0]["inputPorts"][0]["value"] == value,
                      "other client authoritative capability snapshot")

@@ -229,6 +229,10 @@ struct OpInterfaceDetectionFilter {
     virtual ~OpInterfaceDetectionFilter() = default;
     /// Returns true when this instance can apply a filter in its current input configuration.
     virtual bool supportsDetectionFilter() const = 0;
+    /// Unknown for custom implementations that cannot declare their current input scope.
+    virtual std::optional<bool> detectionFilterActive(const opk::FiltersSnapshot &) const {
+        return std::nullopt;
+    }
 };
 
 /**

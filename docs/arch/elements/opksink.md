@@ -201,7 +201,7 @@ are rejected during editing, and rejected requests are reported only to their se
 
 `model_edit` requests carry `action` (`add`, `replace`, `remove`, `move`), `modelGroup`
 and the current `configurationId` from `model_editor`. Existing stages use their `name`
-(element name); Add/Replace use a `path` from `model_editor.availableOpChains`,
+(the reported `element_name` identifier); Add/Replace use a `path` from `model_editor.availableOpChains`,
 and Move uses a zero-based `position` within its model group. Add optionally accepts
 a zero-based `position` from zero through the group size; omitting it appends the
 model. The serialized worker holds pipeline state locks,
@@ -213,6 +213,14 @@ identity and activation. Every Replace rereads the descriptor and clears that
 stage's input bindings, including selection of the same path. The next start
 builds a fresh runtime. Reordering and other stages' bindings are untouched.
 Add creates a fresh stage.
+
+Model identifiers are URI-escaped pipeline-relative element paths, for example
+`left/infer` and `right/infer`. Ordinary top-level names are unchanged. Reports,
+model edits, toggles and input-binding commands preserve these opaque identifiers;
+they do not select by a shared display name or inference alias. Toggle/input lookup
+also accepts a legacy bare element name only when it resolves uniquely, and fails
+closed on an unstable topology. Resolved prompt reports use the same qualified model
+identifier for the card join; existing prompt-route restrictions still apply.
 
 The browser receives serialized FrameResults records on the metadata WebSocket.
 Its committed `opk-web.js` bundle contains the generated TypeScript Open Perception Kit

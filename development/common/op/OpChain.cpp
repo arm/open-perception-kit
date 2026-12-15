@@ -52,6 +52,10 @@ OpChain::~OpChain() {
 }
 
 void OpChain::clear() {
+    filterSources.clear();
+    declaredFilters.clear();
+    pendingFilters.clear();
+    hasExecuted = false;
     executionSelection.reset();
     for (auto &reference : opRefs) {
         reference.releaseInstance();
@@ -269,7 +273,37 @@ OpChain::invalidateImageState(std::vector<opk::OutputReference> affected,
                               const std::string_view inferId,
                               const std::vector<opk::InputBinding> &bindings,
                               const ImageInvalidationScope scope,
-                              const std::vector<std::string> &changedConsumers) {
+                              const std::vector<std::string> &changedConsumers,
+                              const opk::FilterSourceMap &declarations) {
+    auto consumers = changedConsumers;
+    if (scope == ImageInvalidationScope::SourceBasis) {
+        pendingFilters.clear();
+        hasExecuted = false;
+    }
+    for (const auto &output : affected) {
+        if (output.payloadType !=
+            opk::outputCapability<open_perception_kit::metadata::FilteredDetectionsT>().payloadType)
+            continue;
+        if (!filterSources.contains(output.producerId) &&
+            filterSources.size() >= opk::MaxInvalidationAddresses)
+            throw std::length_error("Filter dependency limit exceeded");
+        auto &sources = filterSources[output.producerId];
+        const auto previous = filterConsumers(sources, inferId, bindings);
+        consumers.insert(consumers.end(), previous.begin(), previous.end());
+        const auto declared = declarations.find(output.producerId);
+        sources.clear();
+        pendingFilters.erase(output.producerId);
+        declaredFilters.erase(output.producerId);
+        if (declared != declarations.end()) {
+            sources = declared->second;
+            declaredFilters.insert(output.producerId);
+            const auto next = filterConsumers(sources, inferId, bindings);
+            consumers.insert(consumers.end(), next.begin(), next.end());
+        } else if (hasExecuted) {
+            pendingFilters[output.producerId] =
+                std::set<std::string>(previous.begin(), previous.end());
+        }
+    }
     const auto isController = [&](const size_t index) {
         return roles[index] == StageRole::Controller ||
                (!roles[index] && opPtrs[index]->as<OpInterfaceController>());
@@ -292,9 +326,8 @@ OpChain::invalidateImageState(std::vector<opk::OutputReference> affected,
             const bool changedInputs = inference && invalidatedModels.contains(op->instanceId);
             if (inference)
                 tensorsInvalidated = false;
-            bool invalidated =
-                stageInvalidated || changedInputs ||
-                std::ranges::find(changedConsumers, op->instanceId) != changedConsumers.end();
+            bool invalidated = stageInvalidated || changedInputs ||
+                               std::ranges::find(consumers, op->instanceId) != consumers.end();
             if (const auto *const consumer = op->as<OpInterfaceResultConsumer>()) {
                 for (const auto &input : consumer->getRequiredInputs()) {
                     const opk::OutputReference source{
@@ -335,6 +368,84 @@ OpChain::invalidateImageState(std::vector<opk::OutputReference> affected,
         first = end;
     }
     return affected;
+}
+
+std::vector<std::string>
+OpChain::filterConsumers(const std::vector<opk::OutputReference> &sources,
+                         const std::string_view inferId,
+                         const std::vector<opk::InputBinding> &bindings) const {
+    std::vector<std::string> result;
+    for (const auto *const op : opPtrs) {
+        const auto *const filter = op->as<OpInterfaceDetectionFilter>();
+        const auto *const consumer = op->as<OpInterfaceResultConsumer>();
+        if (!filter || !filter->supportsDetectionFilter() || !consumer)
+            continue;
+        for (const auto &input : consumer->getRequiredInputs()) {
+            const opk::OutputReference source{
+                input.payloadType,
+                opk::resolveInputProducerId(input, op->instanceId, inferId, bindings)};
+            if (std::ranges::find(sources, source) != sources.end()) {
+                result.push_back(op->instanceId);
+                break;
+            }
+        }
+    }
+    return result;
+}
+
+opk::FilterSourceMap OpChain::currentFilterSources(const std::string_view inferId,
+                                                   const std::vector<opk::InputBinding> &bindings,
+                                                   const opk::FiltersSnapshot &updates) const {
+    opk::FilterSourceMap result;
+    for (const auto *const op : opPtrs) {
+        const auto *const filter = op->as<OpInterfaceDetectionFilter>();
+        const auto *const consumer = op->as<OpInterfaceResultConsumer>();
+        if (!filter || !filter->supportsDetectionFilter() || !consumer)
+            continue;
+        const auto active = filter->detectionFilterActive(updates);
+        if (!active)
+            continue;
+        auto &sources = result[opk::producerInstanceId(inferId, op->instanceId)];
+        if (*active)
+            for (const auto &input : consumer->getRequiredInputs()) {
+                const auto producer =
+                    opk::resolveInputProducerId(input, op->instanceId, inferId, bindings);
+                if (!producer.empty())
+                    sources.push_back({input.payloadType, producer});
+            }
+    }
+    return result;
+}
+
+std::vector<opk::OutputReference>
+OpChain::observeInputFilters(const open_perception_kit::FrameResults &results,
+                             const std::string_view inferId,
+                             const std::vector<opk::InputBinding> &bindings) {
+    std::vector<std::string> consumers;
+    results.for_each<open_perception_kit::metadata::FilteredDetectionsT>([&](const auto &record) {
+        if (!record.layer || !record.layer->producer || record.layer->producer->instance_id.empty())
+            return;
+        const auto &producer = record.layer->producer->instance_id;
+        if (declaredFilters.contains(producer))
+            return;
+        if (!filterSources.contains(producer) &&
+            filterSources.size() >= opk::MaxInvalidationAddresses)
+            throw std::length_error("Filter dependency limit exceeded");
+        auto &sources = filterSources[producer];
+        const opk::OutputReference source{record.source_payload_type, record.source_producer};
+        if (std::ranges::find(sources, source) == sources.end()) {
+            if (sources.size() >= opk::MaxInvalidationAddresses)
+                throw std::length_error("Filter source limit exceeded");
+            sources.push_back(source);
+        }
+        const auto pending = pendingFilters.find(producer);
+        if (pending != pendingFilters.end())
+            for (const auto &consumer : filterConsumers({source}, inferId, bindings))
+                if (pending->second.insert(consumer).second)
+                    consumers.push_back(consumer);
+    });
+    return invalidateImageState(
+        {}, inferId, bindings, ImageInvalidationScope::DependenciesOnly, consumers);
 }
 
 opk::Result<size_t> OpChain::getRequiredAudioSamples() const {
@@ -482,6 +593,10 @@ OpChain::validateWritersBeforeInference(const size_t index,
 }
 
 opk::Result<void> OpChain::bind() {
+    filterSources.clear();
+    declaredFilters.clear();
+    pendingFilters.clear();
+    hasExecuted = false;
     promptCaches.clear();
     opPtrs.resize(opRefs.size());
     imageFeedbackResetPending.assign(opRefs.size(), false);
@@ -659,6 +774,7 @@ opk::Result<void> OpChain::execute(opk::op::OpChainContext &opChainContext,
             return tl::unexpected(result.error());
         }
         inputsInvalidatedPending[currentIndex] = false;
+        hasExecuted = true;
 
         switch (*result) {
         case OpSignal::SkipStage:

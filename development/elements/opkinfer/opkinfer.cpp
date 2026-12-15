@@ -59,6 +59,7 @@
 #include "mediaio/GstVideoFrame.h"
 
 struct GstOpkInferMembers {
+    std::string elementPath;
     std::shared_ptr<const opk::log::StageContext> logStage;
     static constexpr size_t audioBufferCapacity = size_t{16000} * 60;
     std::unique_ptr<opk::PcmRingBuffer> pcmAudioBuffer;
@@ -87,6 +88,7 @@ struct GstOpkInferMembers {
     std::optional<bool> inputIsLive;
     opk::InputBindingSnapshot appliedInputBindings;
     std::vector<opk::OutputReference> pendingInvalidation;
+    opk::FilterSourceMap forwardedFilterSources;
 
     opk::Result<void> executeOpChain(opk::op::OpChainContext &opChainContext,
                                      GstPad *const inputPad) {
@@ -129,6 +131,7 @@ struct GstOpkInferRegionSnapshot {
     bool explicitlyConfigured;
     bool active;
     opk::InputBindingSnapshot bindings;
+    opk::FiltersSnapshot filters;
 };
 
 #ifndef PACKAGE
@@ -270,24 +273,13 @@ static opk::InputBindingSnapshot gst_opkinfer_input_bindings(GstOpkInfer *const 
 
 // Concrete element identity, independent of infer-id aliases and auto-named pipelines.
 static std::string gst_opkinfer_producer_id(GstOpkInfer *const self) {
-    std::string path;
-    g_autoptr(GstObject) current = GST_OBJECT(gst_object_ref(self));
-    while (current && !GST_IS_PIPELINE(current)) {
-        g_autofree gchar *name = gst_object_get_name(current);
-        g_autofree gchar *escaped = g_uri_escape_string(name, nullptr, FALSE);
-        if (!path.empty())
-            path.insert(0, 1, '/');
-        path.insert(0, escaped);
-        GstObject *const parent = gst_object_get_parent(current);
-        gst_object_unref(current);
-        current = parent;
-    }
-    return path;
+    const auto members = gst_opkinfer_get_members(self);
+    return members ? members->elementPath : gst::Tools::elementPath(GST_ELEMENT(self));
 }
 
 static opk::OutputReference gst_opkinfer_region_output(GstOpkInfer *const self) {
     return {opk::outputCapability<open_perception_kit::metadata::InferenceRegionT>().payloadType,
-            gst_opkinfer_producer_id(self)};
+            gst_opkinfer_producer_id(self) + "/@region"};
 }
 
 static std::vector<opk::OutputReference> gst_opkinfer_outputs(GstOpkInfer *const self,
@@ -484,6 +476,7 @@ static gboolean gst_opkinfer_start(GstBaseTransform *selfInParentType) {
     }
 
     auto members = std::make_unique<GstOpkInferMembers>();
+    members->elementPath = gst::Tools::elementPath(GST_ELEMENT(self));
     members->logStage = std::make_shared<const opk::log::StageContext>(
         gst::Tools::logPipelineId(GST_ELEMENT(self)), gst_opkinfer_get_effective_inferId(self));
     const opk::log::ScopedStageLog stageLog(members->logStage);
@@ -874,6 +867,15 @@ static gboolean gst_opkinfer_sink_event(GstBaseTransform *selfInParentType, GstE
         const auto members = gst_opkinfer_get_members(infer);
         auto affected =
             opk::result_requirement_event::readOutputs(gst_event_get_structure(event), "outputs");
+        opk::FilterSourceMap declarations;
+        try {
+            declarations =
+                opk::result_invalidation_event::readFilterSources(gst_event_get_structure(event));
+        } catch (const std::exception &error) {
+            gst_event_unref(event);
+            GST_ELEMENT_ERROR(infer, STREAM, FAILED, ("%s", error.what()), (nullptr));
+            return FALSE;
+        }
         gst_event_unref(event);
         if (affected.empty()) {
             GST_ELEMENT_ERROR(
@@ -881,19 +883,36 @@ static gboolean gst_opkinfer_sink_event(GstBaseTransform *selfInParentType, GstE
             return FALSE;
         }
         if (members) {
-            affected = members->opChain.invalidateImageState(
-                std::move(affected),
-                gst_opkinfer_get_effective_inferId(infer),
-                opk::inputBindingValues(members->appliedInputBindings));
+            try {
+                for (const auto &output : affected) {
+                    if (output.payloadType !=
+                        opk::outputCapability<open_perception_kit::metadata::FilteredDetectionsT>()
+                            .payloadType)
+                        continue;
+                    members->forwardedFilterSources.erase(output.producerId);
+                    if (declarations.contains(output.producerId))
+                        members->forwardedFilterSources.emplace(output.producerId,
+                                                                declarations.at(output.producerId));
+                }
+                affected = members->opChain.invalidateImageState(
+                    std::move(affected),
+                    gst_opkinfer_get_effective_inferId(infer),
+                    opk::inputBindingValues(members->appliedInputBindings),
+                    opk::op::ImageInvalidationScope::DependenciesOnly,
+                    {},
+                    declarations);
+            } catch (const std::exception &error) {
+                GST_ELEMENT_ERROR(infer, STREAM, FAILED, ("%s", error.what()), (nullptr));
+                return FALSE;
+            }
             for (const auto &output : affected)
                 opk::result_invalidation_event::append(members->pendingInvalidation, output);
-            if (!opk::result_invalidation_event::publish(GST_BASE_TRANSFORM_SRC_PAD(infer),
-                                                         members->pendingInvalidation))
-                return FALSE;
-            members->pendingInvalidation.clear();
+            // Bindings and active filter policy are snapshotted with the next buffer.
+            // Publish the complete expansion there, before any following buffer.
             return TRUE;
         }
-        return opk::result_invalidation_event::publish(GST_BASE_TRANSFORM_SRC_PAD(infer), affected);
+        return opk::result_invalidation_event::publish(
+            GST_BASE_TRANSFORM_SRC_PAD(infer), affected, declarations);
     }
     if (eventType == GST_EVENT_CUSTOM_DOWNSTREAM_OOB) {
         const auto *const structure = gst_event_get_structure(event);
@@ -1137,7 +1156,7 @@ static GstFlowReturn gst_opkinfer_publish_region(GstOpkInfer *const self,
                                                  const GstOpkInferRegionSnapshot &snapshot,
                                                  opk::op::OpChainContext *const context = nullptr) {
     const auto producer = open_perception_kit::makeProducerInfo(
-        gst_opkinfer_producer_id(self), "gstreamer/opkinfer", "inference-region");
+        gst_opkinfer_region_output(self).producerId, "gstreamer/opkinfer", "inference-region");
     const auto inferId = std::string(gst_opkinfer_get_effective_inferId(self));
     const auto width = GST_VIDEO_INFO_WIDTH(&self->videoInfo);
     const auto height = GST_VIDEO_INFO_HEIGHT(&self->videoInfo);
@@ -1186,10 +1205,7 @@ gst_opkinfer_process_video_frame(GstOpkInfer *self,
     // Execute the op-chain with the provided context. The chain can read and mutate the
     // frame results and read the video frame, but not mutate the frame.
     opk::op::OpChainContext opChainContext;
-    {
-        g_autoptr(GMutexLocker) lock = g_mutex_locker_new(GST_OBJECT_GET_LOCK(self));
-        opChainContext.runtimeFilterUpdates = self->runtimeMembers->runtimeFilterUpdates;
-    }
+    opChainContext.runtimeFilterUpdates = snapshot.filters;
     opChainContext.inputBindings = snapshot.bindings;
     opChainContext.inferenceRegion = snapshot.rect;
     opChainContext.inferenceInfo.inferElementId =
@@ -1221,6 +1237,20 @@ gst_opkinfer_process_video_frame(GstOpkInfer *self,
 static GstFlowReturn gst_opkinfer_process_audio_buffer(GstOpkInfer *self, GstBuffer *buffer) {
     if (!self->runtimeMembers)
         return GST_FLOW_OK;
+    auto &pending = self->runtimeMembers->pendingInvalidation;
+    if (!pending.empty()) {
+        if (!opk::result_invalidation_event::publish(
+                GST_BASE_TRANSFORM_SRC_PAD(self),
+                pending,
+                self->runtimeMembers->forwardedFilterSources)) {
+            if (gst::Tools::padIsFlushing(GST_BASE_TRANSFORM_SRC_PAD(self)))
+                return GST_FLOW_FLUSHING;
+            GST_ELEMENT_ERROR(
+                self, STREAM, FAILED, ("Failed to deliver result invalidation"), (nullptr));
+            return GST_FLOW_ERROR;
+        }
+        pending.clear();
+    }
     if (!gst_opkinfer_is_active(self)) {
         self->runtimeMembers->resetAudio();
         return GST_FLOW_OK;
@@ -1299,7 +1329,7 @@ static GstFlowReturn gst_opkinfer_process_audio_buffer(GstOpkInfer *self, GstBuf
         opk::FrameResultsMeta::mutate<GstFlowReturn>(buffer, [&](auto &results) {
             open_perception_kit::metadata::FrameContextT payload;
             const auto producer = open_perception_kit::makeProducerInfo(
-                GST_OBJECT_NAME(self), "gstreamer/opkinfer", "audio-source");
+                gst_opkinfer_producer_id(self) + "/@source", "gstreamer/opkinfer", "audio-source");
             payload.layer = open_perception_kit::makeLayerInfo(
                 {.inferElementId = gst_opkinfer_get_effective_inferId(self),
                  .producer = producer.get()});
@@ -1428,6 +1458,8 @@ static GstFlowReturn gst_opkinfer_process_video_buffer(GstOpkInfer *self, GstBuf
     const auto resolved = self->region.accepted.resolve(self->region.width, self->region.height);
     const auto configured = self->region.accepted.explicitlyConfigured;
     const auto bindings = self->inputBindings;
+    const auto filters =
+        self->runtimeMembers ? self->runtimeMembers->runtimeFilterUpdates : nullptr;
     const auto roiGeometryChanged = std::exchange(self->region.roiGeometryChanged, false);
     const auto regionSnapshotChanged = std::exchange(self->region.regionSnapshotChanged, false);
     const auto sourceBasisChanged = std::exchange(self->region.sourceBasisChanged, false);
@@ -1480,7 +1512,8 @@ static GstFlowReturn gst_opkinfer_process_video_buffer(GstOpkInfer *self, GstBuf
                           (nullptr));
         return GST_FLOW_ERROR;
     }
-    const GstOpkInferRegionSnapshot snapshot{*resolved, configured, framePolicy.active, bindings};
+    const GstOpkInferRegionSnapshot snapshot{
+        *resolved, configured, framePolicy.active, bindings, filters};
     auto &members = *self->runtimeMembers;
     members.appliedInputBindings = snapshot.bindings;
     const auto scope = sourceBasisChanged   ? opk::op::ImageInvalidationScope::SourceBasis
@@ -1497,9 +1530,20 @@ static GstFlowReturn gst_opkinfer_process_video_buffer(GstOpkInfer *self, GstBuf
                                                  opk::inputBindingValues(snapshot.bindings),
                                                  scope,
                                                  changedConsumers);
+    for (const auto &output :
+         members.opChain.observeInputFilters(*opk::FrameResultsMeta::read(buffer),
+                                             gst_opkinfer_get_effective_inferId(self),
+                                             opk::inputBindingValues(snapshot.bindings)))
+        opk::result_invalidation_event::append(members.pendingInvalidation, output);
     if (!members.pendingInvalidation.empty()) {
-        if (!opk::result_invalidation_event::publish(GST_BASE_TRANSFORM_SRC_PAD(self),
-                                                     members.pendingInvalidation)) {
+        auto declarations = members.forwardedFilterSources;
+        for (auto &[producer, sources] :
+             members.opChain.currentFilterSources(gst_opkinfer_get_effective_inferId(self),
+                                                  opk::inputBindingValues(snapshot.bindings),
+                                                  snapshot.filters))
+            declarations.insert_or_assign(producer, std::move(sources));
+        if (!opk::result_invalidation_event::publish(
+                GST_BASE_TRANSFORM_SRC_PAD(self), members.pendingInvalidation, declarations)) {
             if (gst::Tools::padIsFlushing(GST_BASE_TRANSFORM_SRC_PAD(self)) ||
                 gst::Tools::padIsFlushing(GST_BASE_TRANSFORM_SINK_PAD(self)))
                 return GST_FLOW_FLUSHING;
@@ -1508,10 +1552,6 @@ static GstFlowReturn gst_opkinfer_process_video_buffer(GstOpkInfer *self, GstBuf
             return GST_FLOW_ERROR;
         }
         members.pendingInvalidation.clear(); // GstPad now owns replay and the buffer barrier.
-    }
-    if (!opk::FrameResultsMeta::has(buffer) && !opk::FrameResultsMeta::add(buffer)) {
-        GST_ELEMENT_ERROR(self, RESOURCE, FAILED, ("Failed to attach FrameResultsMeta"), (nullptr));
-        return GST_FLOW_ERROR;
     }
     if (!snapshot.active)
         return gst_opkinfer_publish_skipped_region(self, buffer, snapshot);
@@ -1775,7 +1815,7 @@ static GstStructure *gst_opkinfer_input_request(GstOpkInfer *const self,
                                             "Pixel SET requires expected source dimensions");
 
         // Resolving the hierarchy takes object locks itself, including this element's.
-        const auto producerId = gst_opkinfer_producer_id(self);
+        const auto producerId = gst_opkinfer_region_output(self).producerId;
         g_autoptr(GMutexLocker) objectLock = g_mutex_locker_new(GST_OBJECT_GET_LOCK(self));
         const auto &control = self->region;
         const bool sourceKnown = !control.audio && control.width && control.height;

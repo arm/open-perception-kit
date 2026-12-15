@@ -238,7 +238,8 @@ boolean `source-known`, guint `source-width`/`source-height` (both zero when
 unknown), and string `producer-id`/`infer-id`. The value, source and inference ID
 are captured under the same object lock as the commit. `producer-id` matches
 IREG's concrete producer identity: the slash-separated, URI-escaped element names
-below the pipeline, including enclosing bins (for example, `right/shared`). This
+below the pipeline, including enclosing bins and the reserved `/@region` suffix
+(for example, `right/shared/@region`). This
 identity is computed before taking the object lock; `infer-id` is the effective
 inference ID. The producer string is distinct from the control target's raw-name array.
 No runtime Op is invoked, and no state-transition lock is acquired.

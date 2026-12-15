@@ -50,6 +50,7 @@ class InferenceControllerOp : public opk::op::Op,
     bool usesInferenceOutputs() const override {
         return false;
     }
+    std::optional<bool> detectionFilterActive(const opk::FiltersSnapshot &updates) const override;
     /**
      * @brief Constructs an inference controller operation.
      */
@@ -91,6 +92,7 @@ class InferenceControllerOp : public opk::op::Op,
     bool supportsDetectionFilter() const override;
 
   private:
+    const opk::DetectionFilter &effectiveFilter(const opk::FiltersSnapshot &updates) const;
     bool requirePrompt = false;
     /**
      * Applies the active filter to pending crops before the inference loop.

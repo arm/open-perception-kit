@@ -184,6 +184,9 @@ class Tracker {
      * @brief Resets tracker runtime state.
      */
     void reset();
+    bool hasHistory() const {
+        return !activeTracks.empty() || !inactiveTracks.empty();
+    }
 
     /// Borrowed from config's immutable runtime snapshot or this tracker's startup policy.
     const opk::DetectionFilter &effectiveFilter(const Config &config) const;

@@ -323,15 +323,18 @@ std::optional<nlohmann::json> PromptControl::inventory() const {
     }
     json discovered = json::array();
     for (const auto &[name, target] : *targets) {
-        discovered.push_back({{"target", name},
-                              {"destination_element", target.destinationName},
-                              {"inference_instance", target.inferenceInstance},
-                              {"source_name", target.sourceName},
-                              {"formats", target.formats},
-                              {"infer_id", target.inferId},
-                              {"target_binding", target.binding},
-                              {"route_supported", target.routeSupported},
-                              {"reason", target.reason}});
+        discovered.push_back(
+            {{"target", name},
+             {"destination_element",
+              target.destination ? gst::Tools::elementPath(target.destination.get())
+                                 : target.destinationName},
+             {"inference_instance", target.inferenceInstance},
+             {"source_name", target.sourceName},
+             {"formats", target.formats},
+             {"infer_id", target.inferId},
+             {"target_binding", target.binding},
+             {"route_supported", target.routeSupported},
+             {"reason", target.reason}});
     }
     return discovered;
 }

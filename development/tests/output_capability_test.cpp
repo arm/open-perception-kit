@@ -212,5 +212,26 @@ TEST(OutputCapabilities,
         chain.invalidateImageState({}, "infer", bindings, opk::op::ImageInvalidationScope::LocalRoi)
             .size(),
         6U);
+    const opk::OutputReference filter{filtered, "middle/filter"};
+    const auto fromFilter =
+        chain.invalidateImageState({filter},
+                                   "infer",
+                                   {},
+                                   opk::op::ImageInvalidationScope::DependenciesOnly,
+                                   {},
+                                   {{filter.producerId, {{boxes, "upstream/boxes"}}}});
+    EXPECT_NE(std::ranges::find(fromFilter, opk::OutputReference{boxes, "infer/first"}),
+              fromFilter.end());
+    EXPECT_EQ(std::ranges::find(fromFilter, opk::OutputReference{boxes, "infer/independent"}),
+              fromFilter.end());
+    const opk::FilterSourceMap rebind{{filter.producerId, {{boxes, "other/boxes"}}}};
+    chain.invalidateImageState(
+        {filter}, "infer", {}, opk::op::ImageInvalidationScope::DependenciesOnly, {}, rebind);
+    const auto afterRebind = chain.invalidateImageState(
+        {filter}, "infer", {}, opk::op::ImageInvalidationScope::DependenciesOnly, {}, rebind);
+    EXPECT_EQ(std::ranges::find(afterRebind, opk::OutputReference{boxes, "infer/first"}),
+              afterRebind.end());
+    EXPECT_NE(std::ranges::find(afterRebind, opk::OutputReference{boxes, "infer/independent"}),
+              afterRebind.end());
 }
 } // namespace
