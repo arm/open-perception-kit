@@ -1,0 +1,33 @@
+include "common.fbs";
+
+namespace open_perception_kit.metadata;
+
+table SpeakerInterval {
+  // Slot scoped to producer instance, source_id, session_id and segment_index.
+  // Zero is valid; this is not a persistent person identity.
+  speaker_id:uint;
+  // Half-open interval within the referenced AudioWindow's valid sample bounds.
+  // Positions use its segment timeline and sample rate, not window-local offsets.
+  start_sample:ulong;
+  end_sample:ulong;
+}
+
+// One assessment of an AudioWindow, including successful silence assessments.
+table SpeakerDiarization {
+  object:open_perception_kit.metadata.ObjectMeta;
+  // Must resolve a unique AudioWindow object in the same FrameResults packet.
+  subject_id:ulong = null;
+  // Empty means no detected speech. Different speakers may overlap.
+  // Intervals are clipped to the window; adjacent windows may split speech.
+  intervals:[open_perception_kit.metadata.SpeakerInterval];
+}
+
+table SpeakerDiarizations {
+  schema_major:ushort = 1;
+  schema_minor:ushort = 0;
+  layer:open_perception_kit.metadata.LayerInfo;
+  diarizations:[open_perception_kit.metadata.SpeakerDiarization];
+}
+
+root_type SpeakerDiarizations;
+file_identifier "SDIA";

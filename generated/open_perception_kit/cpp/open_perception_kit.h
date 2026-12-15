@@ -49,6 +49,7 @@
 #include "fb/pitch_estimates_generated.h"
 #include "fb/segmentation_masks_generated.h"
 #include "fb/semantic_segmentation_masks_generated.h"
+#include "fb/speaker_diarizations_generated.h"
 #include "fb/track_traces_generated.h"
 #include "fb/turn_detections_generated.h"
 #include "fb/voice_activity_detections_generated.h"
@@ -56,10 +57,10 @@
 
 namespace open_perception_kit {
 
-inline constexpr std::string_view OPEN_PERCEPTION_KIT_VERSION = "1.2.0";
+inline constexpr std::string_view OPEN_PERCEPTION_KIT_VERSION = "1.3.0";
 inline constexpr std::string_view OPEN_PERCEPTION_KIT_NAME = "open_perception_kit";
 inline constexpr std::string_view OPEN_PERCEPTION_KIT_SCHEMA_SET_SHA256 =
-    "1e57f74e21d07ac09615e74d4ac24fc7c36d9efd0c3a272b06d96844c1625b87";
+    "f61c31bb10889adbc641a208730c05be8541f1ebd675f1b58757c34986b122e4";
 inline constexpr std::string_view OPEN_PERCEPTION_KIT_FLATBUFFERS_VERSION_REQUIREMENT =
     "==25.12.19";
 
@@ -307,6 +308,23 @@ template <> struct native_traits<open_perception_kit::metadata::SemanticSegmenta
     }
 };
 
+template <> struct native_traits<open_perception_kit::metadata::SpeakerDiarizationsT> {
+    using table_type = open_perception_kit::metadata::SpeakerDiarizations;
+    using native_type = open_perception_kit::metadata::SpeakerDiarizationsT;
+
+    static constexpr id_t id = 602169754095642659ULL;
+    static constexpr std::string_view qualified_root_type =
+        "open_perception_kit.metadata.SpeakerDiarizations";
+
+    static constexpr const char *file_identifier() {
+        return "SDIA";
+    }
+
+    static auto pack(flatbuffers::FlatBufferBuilder &builder, const native_type *obj) {
+        return open_perception_kit::metadata::CreateSpeakerDiarizations(builder, obj);
+    }
+};
+
 template <> struct native_traits<open_perception_kit::metadata::TrackTracesT> {
     using table_type = open_perception_kit::metadata::TrackTraces;
     using native_type = open_perception_kit::metadata::TrackTracesT;
@@ -377,6 +395,7 @@ using payload_data = std::variant<encoded_payload,
                                   open_perception_kit::metadata::PitchEstimatesT,
                                   open_perception_kit::metadata::SegmentationMasksT,
                                   open_perception_kit::metadata::SemanticSegmentationMasksT,
+                                  open_perception_kit::metadata::SpeakerDiarizationsT,
                                   open_perception_kit::metadata::TrackTracesT,
                                   open_perception_kit::metadata::TurnDetectionsT,
                                   open_perception_kit::metadata::VoiceActivityDetectionsT>;

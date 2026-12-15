@@ -815,7 +815,8 @@ these Ops.
 ### Probability selection and combined chain
 
 `opk-std-ops/NemotronProbabilityTrim` immediately follows `NemotronCacheUpdate`
-and takes no attributes. It checks that the preceding step was updated, then
+and accepts an optional boolean `log` attribute (default false). It checks that
+the preceding step was updated, then
 replaces output index 1 (`probs`) with a zero-copy Float32 view of shape
 `[1, validFeatureFrames, 8]`. It skips `cachedFrames * 8` leading probability
 frames using the **input** cache length saved before inference. The view excludes
@@ -823,6 +824,15 @@ lookahead and zero padding. Output indices 0 and 2 remain unchanged, preserving
 model output indices and names for downstream consumers. The selected view is
 borrowed and must be consumed before the next inference overwrites its storage.
 Sample bounds and timestamps describe the selected chunk and remain unchanged.
+
+With `log: true`, the Op emits info-level `Speaker [model]: start end speaker_N`
+messages for each contiguous interval with probability strictly above 0.5.
+Times use seconds on the normalized audio stream. Speakers are evaluated
+independently, including overlap; intervals end at chunk boundaries and are not
+merged across calls. Only the trimmed probabilities are logged, so cache history,
+lookahead, and padding cannot create duplicate diagnostics. The combined Nemotron
+OpChain enables this flag. Use `opk-menu --log-level info --log-targets stdout`
+to display messages in the terminal, as with audio-event and pitch logging.
 
 `config/models/nemotron-3-diarization/opchain.json` combines the complete native
 path: streaming PCM preparation, frontend inference, feature trimming/buffering,

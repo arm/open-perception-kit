@@ -32,6 +32,8 @@ class NemotronProbabilityTrimOp : public opk::op::Op {
     opk::Result<opk::op::OpSignal> process(opk::op::OpChainContext &context) override;
 
   private:
+    void logSpeakers(const opk::op::OpChainContext &context) const;
+    bool log_ = false;
     const NemotronCacheUpdateOp *cacheUpdate_ = nullptr;
 };
 

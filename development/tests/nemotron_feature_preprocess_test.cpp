@@ -369,6 +369,13 @@ TEST_F(CacheCycle, ProbabilityTrimRejectsInvalidBindingMetadataAndTensorWithoutC
     opk::AttributeMap attrs;
     attrs.set("unexpected", true);
     EXPECT_FALSE(invalid.configure(attrs));
+    opk::AttributeMap logging;
+    logging.set("log", int64_t{1});
+    EXPECT_FALSE(invalid.configure(logging));
+    logging.set("log", true);
+    EXPECT_TRUE(invalid.configure(logging));
+    logging.set("log", false);
+    EXPECT_TRUE(invalid.configure(logging));
     feed(0, 32, true);
     ASSERT_TRUE(op.process(context));
     ASSERT_TRUE(op.drainOutput(context));

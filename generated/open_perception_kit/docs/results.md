@@ -156,7 +156,7 @@ and nonzero norm. `subject_id` names the described observation. Unusable vectors
 are unavailable, not zero similarity. Cosine comparison does not assume unit length.
 
 ## Audio observations
-<!-- SDK payloads: AudioWindows VoiceActivityDetections TurnDetections PitchEstimates -->
+<!-- SDK payloads: AudioWindows VoiceActivityDetections TurnDetections PitchEstimates SpeakerDiarizations -->
 
 Audio results describe processing windows, not automatically utterances, keywords'
 true boundaries, or wall-clock intervals. Sample ranges are half-open. Optional
@@ -165,14 +165,15 @@ is valid. Iterate every payload because one input buffer can yield several windo
 
 | Payload | Consumer contract |
 | --- | --- |
-| `AudioWindows` | Explicit PCM observations referenced by `Classification.subject_id`. Retain each assessment and its referenced window together in the same packet. |
+| `AudioWindows` | Explicit PCM observations referenced by classification and diarization assessments through `subject_id`. Retain each assessment and its referenced window together in the same packet. |
+| `SpeakerDiarizations` | Speaker intervals within a referenced audio window. Speakers may overlap; empty intervals mean no detected speech. |
 | `VoiceActivityDetections` | Optional finite `[0,1]` speech probability and optional speech-active decision after hysteresis. A window is not an utterance. |
 | `TurnDetections` | Optional finite `[0,1]` completion probability and optional decision. The application owns confirmation, deduplication, timeout, and STT submission. |
 | `PitchEstimates` | `voiced` must be present; voiced frequency is finite and positive, unvoiced frequency is absent. Optional periodicity is finite in `[0,1]`, not a calibrated correctness probability. |
 
 `AudioWindow` identity uses logical `source_id`, opaque `session_id`, one-based
 `segment_index`, sample rate, and sample bounds. Rate and segment must be positive;
-end must exceed start. Its nonzero object ID resolves classifications locally.
+end must exceed start. Its nonzero object ID resolves assessments locally.
 The window is scheduled real PCM: model-only history and padding are excluded.
 An original `AudioFrameContext` describes an input buffer, not necessarily the
 analyzed window. The current OPK processing rate is 16 kHz.
@@ -186,6 +187,30 @@ VAD, turn, and pitch roots carry their own window bounds. Their sample positions
 use the mono 16 kHz processing timeline. A turn-context history gap can mark a
 discontinuity without restarting the source sample counter. Do not infer a shared
 reset group from missing producer provenance.
+
+Each `SpeakerDiarization.subject_id` must be present and resolve exactly one
+`AudioWindow` in the same packet. Missing or ambiguous references are invalid.
+Publish an assessment with empty `intervals` for successfully analyzed silence;
+an absent assessment does not report silence.
+
+Speaker intervals satisfy `window_start_sample <= start_sample < end_sample <= window_end_sample`.
+Positions use the window's continuity-segment timeline and sample rate, not offsets
+into the window. Model padding and lookahead are excluded. At 16 kHz,
+`[16000, 24000)` describes 1.00–1.50 seconds within the segment. Another speaker's
+`[20000, 32000)` interval overlaps it for 0.25 seconds. Consumers must not assume
+intervals are mutually exclusive or rely on list order.
+
+Speaker identity is the tuple `(producer.instance_id, source_id, session_id, segment_index, speaker_id)`.
+The producer must supply its instance identity; source/session/segment come from
+the referenced window. Speaker zero is valid. Slots remain consistent across
+windows in that scope, but are not person identities and cannot be matched across
+resets or producers. A reset of speaker state must start a new session or continuity
+segment. Missing provenance cannot establish speaker continuity.
+
+Intervals are clipped to each emitted window and do not claim complete utterance
+boundaries. Consumers may merge touching intervals for the same scoped speaker
+across adjacent windows. The payload carries no interval confidence; a model's
+frame activity probability is not automatically a confidence for the whole interval.
 
 ## Performance and validation boundaries
 <!-- SDK payloads: PerformanceMeasurements -->

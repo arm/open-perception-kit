@@ -8985,6 +8985,274 @@ var SemanticSegmentationMasksT = class {
   }
 };
 
+// generated/open_perception_kit/ts/dist/open_perception_kit/fb/open-perception-kit/metadata/speaker-interval.js
+var SpeakerInterval = class _SpeakerInterval {
+  constructor() {
+    this.bb = null;
+    this.bb_pos = 0;
+  }
+  __init(i, bb) {
+    this.bb_pos = i;
+    this.bb = bb;
+    return this;
+  }
+  static getRootAsSpeakerInterval(bb, obj) {
+    return (obj || new _SpeakerInterval()).__init(bb.readInt32(bb.position()) + bb.position(), bb);
+  }
+  static getSizePrefixedRootAsSpeakerInterval(bb, obj) {
+    bb.setPosition(bb.position() + SIZE_PREFIX_LENGTH);
+    return (obj || new _SpeakerInterval()).__init(bb.readInt32(bb.position()) + bb.position(), bb);
+  }
+  speakerId() {
+    const offset = this.bb.__offset(this.bb_pos, 4);
+    return offset ? this.bb.readUint32(this.bb_pos + offset) : 0;
+  }
+  startSample() {
+    const offset = this.bb.__offset(this.bb_pos, 6);
+    return offset ? this.bb.readUint64(this.bb_pos + offset) : BigInt("0");
+  }
+  endSample() {
+    const offset = this.bb.__offset(this.bb_pos, 8);
+    return offset ? this.bb.readUint64(this.bb_pos + offset) : BigInt("0");
+  }
+  static startSpeakerInterval(builder) {
+    builder.startObject(3);
+  }
+  static addSpeakerId(builder, speakerId) {
+    builder.addFieldInt32(0, speakerId, 0);
+  }
+  static addStartSample(builder, startSample) {
+    builder.addFieldInt64(1, startSample, BigInt("0"));
+  }
+  static addEndSample(builder, endSample) {
+    builder.addFieldInt64(2, endSample, BigInt("0"));
+  }
+  static endSpeakerInterval(builder) {
+    const offset = builder.endObject();
+    return offset;
+  }
+  static createSpeakerInterval(builder, speakerId, startSample, endSample) {
+    _SpeakerInterval.startSpeakerInterval(builder);
+    _SpeakerInterval.addSpeakerId(builder, speakerId);
+    _SpeakerInterval.addStartSample(builder, startSample);
+    _SpeakerInterval.addEndSample(builder, endSample);
+    return _SpeakerInterval.endSpeakerInterval(builder);
+  }
+  unpack() {
+    return new SpeakerIntervalT(this.speakerId(), this.startSample(), this.endSample());
+  }
+  unpackTo(_o) {
+    _o.speakerId = this.speakerId();
+    _o.startSample = this.startSample();
+    _o.endSample = this.endSample();
+  }
+};
+var SpeakerIntervalT = class {
+  constructor(speakerId = 0, startSample = BigInt("0"), endSample = BigInt("0")) {
+    this.speakerId = speakerId;
+    this.startSample = startSample;
+    this.endSample = endSample;
+  }
+  pack(builder) {
+    return SpeakerInterval.createSpeakerInterval(builder, this.speakerId, this.startSample, this.endSample);
+  }
+};
+
+// generated/open_perception_kit/ts/dist/open_perception_kit/fb/open-perception-kit/metadata/speaker-diarization.js
+var SpeakerDiarization = class _SpeakerDiarization {
+  constructor() {
+    this.bb = null;
+    this.bb_pos = 0;
+  }
+  __init(i, bb) {
+    this.bb_pos = i;
+    this.bb = bb;
+    return this;
+  }
+  static getRootAsSpeakerDiarization(bb, obj) {
+    return (obj || new _SpeakerDiarization()).__init(bb.readInt32(bb.position()) + bb.position(), bb);
+  }
+  static getSizePrefixedRootAsSpeakerDiarization(bb, obj) {
+    bb.setPosition(bb.position() + SIZE_PREFIX_LENGTH);
+    return (obj || new _SpeakerDiarization()).__init(bb.readInt32(bb.position()) + bb.position(), bb);
+  }
+  object(obj) {
+    const offset = this.bb.__offset(this.bb_pos, 4);
+    return offset ? (obj || new ObjectMeta()).__init(this.bb.__indirect(this.bb_pos + offset), this.bb) : null;
+  }
+  subjectId() {
+    const offset = this.bb.__offset(this.bb_pos, 6);
+    return offset ? this.bb.readUint64(this.bb_pos + offset) : null;
+  }
+  intervals(index, obj) {
+    const offset = this.bb.__offset(this.bb_pos, 8);
+    return offset ? (obj || new SpeakerInterval()).__init(this.bb.__indirect(this.bb.__vector(this.bb_pos + offset) + index * 4), this.bb) : null;
+  }
+  intervalsLength() {
+    const offset = this.bb.__offset(this.bb_pos, 8);
+    return offset ? this.bb.__vector_len(this.bb_pos + offset) : 0;
+  }
+  static startSpeakerDiarization(builder) {
+    builder.startObject(3);
+  }
+  static addObject(builder, objectOffset) {
+    builder.addFieldOffset(0, objectOffset, 0);
+  }
+  static addSubjectId(builder, subjectId) {
+    builder.addFieldInt64(1, subjectId, null);
+  }
+  static addIntervals(builder, intervalsOffset) {
+    builder.addFieldOffset(2, intervalsOffset, 0);
+  }
+  static createIntervalsVector(builder, data) {
+    builder.startVector(4, data.length, 4);
+    for (let i = data.length - 1; i >= 0; i--) {
+      builder.addOffset(data[i]);
+    }
+    return builder.endVector();
+  }
+  static startIntervalsVector(builder, numElems) {
+    builder.startVector(4, numElems, 4);
+  }
+  static endSpeakerDiarization(builder) {
+    const offset = builder.endObject();
+    return offset;
+  }
+  static createSpeakerDiarization(builder, objectOffset, subjectId, intervalsOffset) {
+    _SpeakerDiarization.startSpeakerDiarization(builder);
+    _SpeakerDiarization.addObject(builder, objectOffset);
+    if (subjectId !== null)
+      _SpeakerDiarization.addSubjectId(builder, subjectId);
+    _SpeakerDiarization.addIntervals(builder, intervalsOffset);
+    return _SpeakerDiarization.endSpeakerDiarization(builder);
+  }
+  unpack() {
+    return new SpeakerDiarizationT(this.object() !== null ? this.object().unpack() : null, this.subjectId(), this.bb.createObjList(this.intervals.bind(this), this.intervalsLength()));
+  }
+  unpackTo(_o) {
+    _o.object = this.object() !== null ? this.object().unpack() : null;
+    _o.subjectId = this.subjectId();
+    _o.intervals = this.bb.createObjList(this.intervals.bind(this), this.intervalsLength());
+  }
+};
+var SpeakerDiarizationT = class {
+  constructor(object = null, subjectId = null, intervals = []) {
+    this.object = object;
+    this.subjectId = subjectId;
+    this.intervals = intervals;
+  }
+  pack(builder) {
+    const object = this.object !== null ? this.object.pack(builder) : 0;
+    const intervals = SpeakerDiarization.createIntervalsVector(builder, builder.createObjectOffsetList(this.intervals));
+    return SpeakerDiarization.createSpeakerDiarization(builder, object, this.subjectId, intervals);
+  }
+};
+
+// generated/open_perception_kit/ts/dist/open_perception_kit/fb/open-perception-kit/metadata/speaker-diarizations.js
+var SpeakerDiarizations = class _SpeakerDiarizations {
+  constructor() {
+    this.bb = null;
+    this.bb_pos = 0;
+  }
+  __init(i, bb) {
+    this.bb_pos = i;
+    this.bb = bb;
+    return this;
+  }
+  static getRootAsSpeakerDiarizations(bb, obj) {
+    return (obj || new _SpeakerDiarizations()).__init(bb.readInt32(bb.position()) + bb.position(), bb);
+  }
+  static getSizePrefixedRootAsSpeakerDiarizations(bb, obj) {
+    bb.setPosition(bb.position() + SIZE_PREFIX_LENGTH);
+    return (obj || new _SpeakerDiarizations()).__init(bb.readInt32(bb.position()) + bb.position(), bb);
+  }
+  static bufferHasIdentifier(bb) {
+    return bb.__has_identifier("SDIA");
+  }
+  schemaMajor() {
+    const offset = this.bb.__offset(this.bb_pos, 4);
+    return offset ? this.bb.readUint16(this.bb_pos + offset) : 1;
+  }
+  schemaMinor() {
+    const offset = this.bb.__offset(this.bb_pos, 6);
+    return offset ? this.bb.readUint16(this.bb_pos + offset) : 0;
+  }
+  layer(obj) {
+    const offset = this.bb.__offset(this.bb_pos, 8);
+    return offset ? (obj || new LayerInfo()).__init(this.bb.__indirect(this.bb_pos + offset), this.bb) : null;
+  }
+  diarizations(index, obj) {
+    const offset = this.bb.__offset(this.bb_pos, 10);
+    return offset ? (obj || new SpeakerDiarization()).__init(this.bb.__indirect(this.bb.__vector(this.bb_pos + offset) + index * 4), this.bb) : null;
+  }
+  diarizationsLength() {
+    const offset = this.bb.__offset(this.bb_pos, 10);
+    return offset ? this.bb.__vector_len(this.bb_pos + offset) : 0;
+  }
+  static startSpeakerDiarizations(builder) {
+    builder.startObject(4);
+  }
+  static addSchemaMajor(builder, schemaMajor) {
+    builder.addFieldInt16(0, schemaMajor, 1);
+  }
+  static addSchemaMinor(builder, schemaMinor) {
+    builder.addFieldInt16(1, schemaMinor, 0);
+  }
+  static addLayer(builder, layerOffset) {
+    builder.addFieldOffset(2, layerOffset, 0);
+  }
+  static addDiarizations(builder, diarizationsOffset) {
+    builder.addFieldOffset(3, diarizationsOffset, 0);
+  }
+  static createDiarizationsVector(builder, data) {
+    builder.startVector(4, data.length, 4);
+    for (let i = data.length - 1; i >= 0; i--) {
+      builder.addOffset(data[i]);
+    }
+    return builder.endVector();
+  }
+  static startDiarizationsVector(builder, numElems) {
+    builder.startVector(4, numElems, 4);
+  }
+  static endSpeakerDiarizations(builder) {
+    const offset = builder.endObject();
+    return offset;
+  }
+  static finishSpeakerDiarizationsBuffer(builder, offset) {
+    builder.finish(offset, "SDIA");
+  }
+  static finishSizePrefixedSpeakerDiarizationsBuffer(builder, offset) {
+    builder.finish(offset, "SDIA", true);
+  }
+  unpack() {
+    return new SpeakerDiarizationsT(this.schemaMajor(), this.schemaMinor(), this.layer() !== null ? this.layer().unpack() : null, this.bb.createObjList(this.diarizations.bind(this), this.diarizationsLength()));
+  }
+  unpackTo(_o) {
+    _o.schemaMajor = this.schemaMajor();
+    _o.schemaMinor = this.schemaMinor();
+    _o.layer = this.layer() !== null ? this.layer().unpack() : null;
+    _o.diarizations = this.bb.createObjList(this.diarizations.bind(this), this.diarizationsLength());
+  }
+};
+var SpeakerDiarizationsT = class {
+  constructor(schemaMajor = 1, schemaMinor = 0, layer2 = null, diarizations = []) {
+    this.schemaMajor = schemaMajor;
+    this.schemaMinor = schemaMinor;
+    this.layer = layer2;
+    this.diarizations = diarizations;
+  }
+  pack(builder) {
+    const layer2 = this.layer !== null ? this.layer.pack(builder) : 0;
+    const diarizations = SpeakerDiarizations.createDiarizationsVector(builder, builder.createObjectOffsetList(this.diarizations));
+    SpeakerDiarizations.startSpeakerDiarizations(builder);
+    SpeakerDiarizations.addSchemaMajor(builder, this.schemaMajor);
+    SpeakerDiarizations.addSchemaMinor(builder, this.schemaMinor);
+    SpeakerDiarizations.addLayer(builder, layer2);
+    SpeakerDiarizations.addDiarizations(builder, diarizations);
+    return SpeakerDiarizations.endSpeakerDiarizations(builder);
+  }
+};
+
 // generated/open_perception_kit/ts/dist/open_perception_kit/fb/open-perception-kit/metadata/track-trace-point.js
 var TrackTracePoint = class _TrackTracePoint {
   constructor() {
@@ -9754,6 +10022,8 @@ var decode_3128408959875976772 = (blob) => SegmentationMasks.getRootAsSegmentati
 var verify_3128408959875976772 = (blob) => SegmentationMasks.bufferHasIdentifier(new ByteBuffer(blob));
 var decode_133049182594848948 = (blob) => SemanticSegmentationMasks.getRootAsSemanticSegmentationMasks(new ByteBuffer(blob)).unpack();
 var verify_133049182594848948 = (blob) => SemanticSegmentationMasks.bufferHasIdentifier(new ByteBuffer(blob));
+var decode_602169754095642659 = (blob) => SpeakerDiarizations.getRootAsSpeakerDiarizations(new ByteBuffer(blob)).unpack();
+var verify_602169754095642659 = (blob) => SpeakerDiarizations.bufferHasIdentifier(new ByteBuffer(blob));
 var decode_7618457940451616939 = (blob) => TrackTraces.getRootAsTrackTraces(new ByteBuffer(blob)).unpack();
 var verify_7618457940451616939 = (blob) => TrackTraces.bufferHasIdentifier(new ByteBuffer(blob));
 var decode_7194963704333257544 = (blob) => TurnDetections.getRootAsTurnDetections(new ByteBuffer(blob)).unpack();
@@ -9873,6 +10143,14 @@ var _TYPE_REGISTRY = /* @__PURE__ */ new Map([
     decode: decode_133049182594848948,
     verify: verify_133049182594848948
   }],
+  [602169754095642659n, {
+    name: "open_perception_kit::metadata::SpeakerDiarizations",
+    root_type: "SpeakerDiarizations",
+    qualified_root_type: "open_perception_kit.metadata.SpeakerDiarizations",
+    file_identifier: "SDIA",
+    decode: decode_602169754095642659,
+    verify: verify_602169754095642659
+  }],
   [7618457940451616939n, {
     name: "open_perception_kit::metadata::TrackTraces",
     root_type: "TrackTraces",
@@ -9913,6 +10191,7 @@ var _CLASS_TO_ID = /* @__PURE__ */ new Map([
   [PitchEstimatesT, 4206868447697726802n],
   [SegmentationMasksT, 3128408959875976772n],
   [SemanticSegmentationMasksT, 133049182594848948n],
+  [SpeakerDiarizationsT, 602169754095642659n],
   [TrackTracesT, 7618457940451616939n],
   [TurnDetectionsT, 7194963704333257544n],
   [VoiceActivityDetectionsT, 4750671262425495264n]
@@ -9932,8 +10211,8 @@ var __classPrivateFieldGet = function(receiver, state, kind, f) {
 };
 var _ExternalKey_value;
 var SDK_NAME = "open_perception_kit";
-var SDK_VERSION = "1.2.0";
-var SCHEMA_SET_SHA256 = "1e57f74e21d07ac09615e74d4ac24fc7c36d9efd0c3a272b06d96844c1625b87";
+var SDK_VERSION = "1.3.0";
+var SCHEMA_SET_SHA256 = "f61c31bb10889adbc641a208730c05be8541f1ebd675f1b58757c34986b122e4";
 var EXTERNAL_KEY_MIN = BigInt("9223372036854775808");
 var EXTERNAL_KEY_MASK = EXTERNAL_KEY_MIN - BigInt(1);
 var EXTERNAL_HASH_OFFSET = BigInt("14695981039346656037");

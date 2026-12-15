@@ -119,6 +119,10 @@ the existing `subject_id` field; no audio-specific member is added to the
 published `Classification` table. Windows and their assessments travel in the
 same packet. The PR-only embedded-window proposal was not a published contract.
 
+SDK 1.3.0 adds `SpeakerDiarizations`, referencing existing `AudioWindows` in the
+same packet. Existing payload layouts and identities are unchanged. Readers need
+the updated SDK to interpret this new payload family.
+
 Apply the schema compatibility impact to the SDK version:
 
 - Increment **MAJOR** for an incompatible generated API or semantic contract,

@@ -31,6 +31,7 @@ import { PersonPresences as PersonPresences_7550522492754457054, PersonPresences
 import { PitchEstimates as PitchEstimates_4206868447697726802, PitchEstimatesT as PitchEstimatesT_4206868447697726802 } from './fb/open-perception-kit/metadata/pitch-estimates.js';
 import { SegmentationMasks as SegmentationMasks_3128408959875976772, SegmentationMasksT as SegmentationMasksT_3128408959875976772 } from './fb/open-perception-kit/metadata/segmentation-masks.js';
 import { SemanticSegmentationMasks as SemanticSegmentationMasks_133049182594848948, SemanticSegmentationMasksT as SemanticSegmentationMasksT_133049182594848948 } from './fb/open-perception-kit/metadata/semantic-segmentation-masks.js';
+import { SpeakerDiarizations as SpeakerDiarizations_602169754095642659, SpeakerDiarizationsT as SpeakerDiarizationsT_602169754095642659 } from './fb/open-perception-kit/metadata/speaker-diarizations.js';
 import { TrackTraces as TrackTraces_7618457940451616939, TrackTracesT as TrackTracesT_7618457940451616939 } from './fb/open-perception-kit/metadata/track-traces.js';
 import { TurnDetections as TurnDetections_7194963704333257544, TurnDetectionsT as TurnDetectionsT_7194963704333257544 } from './fb/open-perception-kit/metadata/turn-detections.js';
 import { VoiceActivityDetections as VoiceActivityDetections_4750671262425495264, VoiceActivityDetectionsT as VoiceActivityDetectionsT_4750671262425495264 } from './fb/open-perception-kit/metadata/voice-activity-detections.js';
@@ -62,6 +63,8 @@ const decode_3128408959875976772 = (blob) => SegmentationMasks_31284089598759767
 const verify_3128408959875976772 = (blob) => SegmentationMasks_3128408959875976772.bufferHasIdentifier(new ByteBuffer(blob));
 const decode_133049182594848948 = (blob) => SemanticSegmentationMasks_133049182594848948.getRootAsSemanticSegmentationMasks(new ByteBuffer(blob)).unpack();
 const verify_133049182594848948 = (blob) => SemanticSegmentationMasks_133049182594848948.bufferHasIdentifier(new ByteBuffer(blob));
+const decode_602169754095642659 = (blob) => SpeakerDiarizations_602169754095642659.getRootAsSpeakerDiarizations(new ByteBuffer(blob)).unpack();
+const verify_602169754095642659 = (blob) => SpeakerDiarizations_602169754095642659.bufferHasIdentifier(new ByteBuffer(blob));
 const decode_7618457940451616939 = (blob) => TrackTraces_7618457940451616939.getRootAsTrackTraces(new ByteBuffer(blob)).unpack();
 const verify_7618457940451616939 = (blob) => TrackTraces_7618457940451616939.bufferHasIdentifier(new ByteBuffer(blob));
 const decode_7194963704333257544 = (blob) => TurnDetections_7194963704333257544.getRootAsTurnDetections(new ByteBuffer(blob)).unpack();
@@ -181,6 +184,14 @@ export const _TYPE_REGISTRY = new Map([
             decode: decode_133049182594848948,
             verify: verify_133049182594848948,
         }],
+    [602169754095642659n, {
+            name: 'open_perception_kit::metadata::SpeakerDiarizations',
+            root_type: 'SpeakerDiarizations',
+            qualified_root_type: 'open_perception_kit.metadata.SpeakerDiarizations',
+            file_identifier: 'SDIA',
+            decode: decode_602169754095642659,
+            verify: verify_602169754095642659,
+        }],
     [7618457940451616939n, {
             name: 'open_perception_kit::metadata::TrackTraces',
             root_type: 'TrackTraces',
@@ -221,6 +232,7 @@ export const _CLASS_TO_ID = new Map([
     [PitchEstimatesT_4206868447697726802, 4206868447697726802n],
     [SegmentationMasksT_3128408959875976772, 3128408959875976772n],
     [SemanticSegmentationMasksT_133049182594848948, 133049182594848948n],
+    [SpeakerDiarizationsT_602169754095642659, 602169754095642659n],
     [TrackTracesT_7618457940451616939, 7618457940451616939n],
     [TurnDetectionsT_7194963704333257544, 7194963704333257544n],
     [VoiceActivityDetectionsT_4750671262425495264, 4750671262425495264n],

@@ -1,16 +1,16 @@
 {
   "artifact": {
     "name": "open-perception-kit",
-    "version": "1.2.0"
+    "version": "1.3.0"
   },
   "descriptor": {
     "path": "tools/perception/sdk.json",
-    "sha256": "fc25ca3a170b1041559c65d6e5087c8ea836a02a5b80f79223a9bf1bd350214e"
+    "sha256": "ac5a9ce9393b8c3901b0774d8c3c776cd5002dc807edb98352910696360aa14b"
   },
   "files": [
     {
       "path": "README.md",
-      "sha256": "58092ee59039d76aa088f0483e161cce935b343ae321134f64d7a25a4e834349",
+      "sha256": "33816f6bf20bab5e94c1c184fb7c438aa93e20c49d8c713ba8c13e7153c4cb09",
       "size": 916
     },
     {
@@ -25,18 +25,18 @@
     },
     {
       "path": "cpp/README.md",
-      "sha256": "2b46b31ec940830b6cfcaf666e38efffe87d18bf780667c852b0525263c8db8a",
+      "sha256": "b4e7ae3fe0ad5ee332613eb6b521952e25b519ac3d8a44a175e1ff6a596bb079",
       "size": 6234
     },
     {
       "path": "cpp/cmake/open_perception_kit.cmake",
-      "sha256": "a03d60c0efa2814e1dbdb21e2dfb92a82d5574a66166bf0470821263fb8b1bdc",
+      "sha256": "6c31396a7100c1329fd5a2d4ab46083dfb5bf589c23a2451400cb586510541b8",
       "size": 4271
     },
     {
       "path": "cpp/docs/compatibility.md",
-      "sha256": "d2354eb06b31446b432bb4777080d5e31190c813db7cd2bb77af7a05812a2546",
-      "size": 4850
+      "sha256": "a45f577be0bee1c99b7ace74c7f86fcc3f0979f2236e4bd301b194766d4ac2e9",
+      "size": 4899
     },
     {
       "path": "cpp/docs/cpp.md",
@@ -45,7 +45,7 @@
     },
     {
       "path": "cpp/docs/example.packet",
-      "sha256": "59e31dd73a122b5a5b490d535cfae4ffd5ad98ae90bda12af6e2910c76e5d160",
+      "sha256": "4f100a92c9c3085c43392dd81be37780ef3584a3333f11ca8b6e817aa86cf69d",
       "size": 568
     },
     {
@@ -60,13 +60,13 @@
     },
     {
       "path": "cpp/docs/reference.md",
-      "sha256": "45642b8b9845ab3e6760249ab6c3040b3563df6e0feb59eb7cc9156b52229ba9",
-      "size": 4363
+      "sha256": "533ef05e96567feccab9e1fb4881247a822226101907e6faadf5b205b1835d00",
+      "size": 4489
     },
     {
       "path": "cpp/docs/results.md",
-      "sha256": "9700416da855cc2cd8d68ca44a41ca5958a616a2720b8866cdbe379ceca7c8b6",
-      "size": 11754
+      "sha256": "39748ec4c86afb73beeda97f66601bc2873ac1acd5f12830774b2cf0f184a924",
+      "size": 13531
     },
     {
       "path": "cpp/docs/rust.md",
@@ -159,6 +159,11 @@
       "size": 22944
     },
     {
+      "path": "cpp/fb/speaker_diarizations_generated.h",
+      "sha256": "b391e30f8139ea8b05a08c39d80025e7aa83a55e1842907782feaa002c598f00",
+      "size": 27602
+    },
+    {
       "path": "cpp/fb/track_traces_generated.h",
       "sha256": "0eaa74db17a725aca2df5cfa26059ef10aedfc2130ff64c5285350e36c4e4803",
       "size": 22744
@@ -180,7 +185,7 @@
     },
     {
       "path": "cpp/meson/open_perception_kit/meson.build",
-      "sha256": "a173041222cc4961d7c238e476bc91a1c2eaf936809d523cda628633786bc88c",
+      "sha256": "c11012ada8a6742e257603a36fb50f2b7eb24e74872977e44e2bf0e2b6ccc631",
       "size": 4142
     },
     {
@@ -190,13 +195,13 @@
     },
     {
       "path": "cpp/open_perception_kit.h",
-      "sha256": "253787bd84f410a21c2b229e14b61be20fd22c2d3b9f744b1c5954cb9218b80f",
-      "size": 38692
+      "sha256": "f58305950d012d90dadab5a68402d206f74e5e2d458d3b8ba57bb0b42faaf219",
+      "size": 39510
     },
     {
       "path": "cpp/python_bridge/open_perception_kit_python_bridge.cpp",
-      "sha256": "7ddf5c9d7edbe3f5c525a07ab87f65dddc9b468e5239b65abfb306e813ad6d1c",
-      "size": 494035
+      "sha256": "c7574d42f3e03c5545f9bfa5bcc50f046fd86995a1fd0ca311da0127cafd8614",
+      "size": 522211
     },
     {
       "path": "cpp/python_bridge/open_perception_kit_python_bridge.h",
@@ -205,8 +210,8 @@
     },
     {
       "path": "docs/compatibility.md",
-      "sha256": "89a1982eeb2420769251ebc1d78f8d9982fb215ab16fadb5b8c551be6109fcb2",
-      "size": 4992
+      "sha256": "2d0152f47f7485432d8706ae0db2ef770a30fb7dd4095dcad4f2259449eff587",
+      "size": 5041
     },
     {
       "path": "docs/cpp.md",
@@ -215,7 +220,7 @@
     },
     {
       "path": "docs/example.packet",
-      "sha256": "59e31dd73a122b5a5b490d535cfae4ffd5ad98ae90bda12af6e2910c76e5d160",
+      "sha256": "4f100a92c9c3085c43392dd81be37780ef3584a3333f11ca8b6e817aa86cf69d",
       "size": 568
     },
     {
@@ -230,13 +235,13 @@
     },
     {
       "path": "docs/reference.md",
-      "sha256": "f056b1063bbc5d91776554ab329d27ae0a7a8ad1ec2b0e2fb894e2273158a69c",
-      "size": 4515
+      "sha256": "0c0b2895f8d810937f469dd9ad77f35f5d71954cdb4647ff72d7afc64197280c",
+      "size": 4641
     },
     {
       "path": "docs/results.md",
-      "sha256": "9d072853850ab2f0cde3e13fb32812d547cded736586c11d64f81205ddfc3097",
-      "size": 11911
+      "sha256": "b8697667ffeaeb7e6e3cb0c82cfc39763017ce50102116fc1786e7cbde7f67d7",
+      "size": 13688
     },
     {
       "path": "docs/rust.md",
@@ -260,23 +265,23 @@
     },
     {
       "path": "python/README.md",
-      "sha256": "af4c9c86f443dc1b321be3dd27131b567a73657a5b8521d60acbf9b80813b6fe",
+      "sha256": "1c6f98d09afd3e332fe93a145c1e097dd772598b292ae4218ddc293f9e10b729",
       "size": 5911
     },
     {
       "path": "python/pyproject.toml",
-      "sha256": "2182391fefa45fca1fbd546b071e39acf83cf3a1ac40a1cd45a43c2170b765c0",
+      "sha256": "650dbf3bb0cb6400b7255f605c597ce7c7a0c71a7b43d6632aa7505823812ac1",
       "size": 1316
     },
     {
       "path": "python/src/open_perception_kit/__init__.py",
-      "sha256": "3f2adba12d6efabce6e3068cebe9eca5414d65336fc679da1bfa40f0f0ec28bf",
+      "sha256": "74359fba5d193ded7b4cc271f9698bd5497975c1a26dbd96ed5e7552bdf51433",
       "size": 1166
     },
     {
       "path": "python/src/open_perception_kit/docs/compatibility.md",
-      "sha256": "d2354eb06b31446b432bb4777080d5e31190c813db7cd2bb77af7a05812a2546",
-      "size": 4850
+      "sha256": "a45f577be0bee1c99b7ace74c7f86fcc3f0979f2236e4bd301b194766d4ac2e9",
+      "size": 4899
     },
     {
       "path": "python/src/open_perception_kit/docs/cpp.md",
@@ -285,7 +290,7 @@
     },
     {
       "path": "python/src/open_perception_kit/docs/example.packet",
-      "sha256": "59e31dd73a122b5a5b490d535cfae4ffd5ad98ae90bda12af6e2910c76e5d160",
+      "sha256": "4f100a92c9c3085c43392dd81be37780ef3584a3333f11ca8b6e817aa86cf69d",
       "size": 568
     },
     {
@@ -300,13 +305,13 @@
     },
     {
       "path": "python/src/open_perception_kit/docs/reference.md",
-      "sha256": "45642b8b9845ab3e6760249ab6c3040b3563df6e0feb59eb7cc9156b52229ba9",
-      "size": 4363
+      "sha256": "533ef05e96567feccab9e1fb4881247a822226101907e6faadf5b205b1835d00",
+      "size": 4489
     },
     {
       "path": "python/src/open_perception_kit/docs/results.md",
-      "sha256": "9700416da855cc2cd8d68ca44a41ca5958a616a2720b8866cdbe379ceca7c8b6",
-      "size": 11754
+      "sha256": "39748ec4c86afb73beeda97f66601bc2873ac1acd5f12830774b2cf0f184a924",
+      "size": 13531
     },
     {
       "path": "python/src/open_perception_kit/docs/rust.md",
@@ -554,6 +559,21 @@
       "size": 8409
     },
     {
+      "path": "python/src/open_perception_kit/fb/open_perception_kit/metadata/SpeakerDiarization.py",
+      "sha256": "6db6aabaa2a147bcc96157e212431b7b2ff27bb97251655ff097d884325c3bbe",
+      "size": 7431
+    },
+    {
+      "path": "python/src/open_perception_kit/fb/open_perception_kit/metadata/SpeakerDiarizations.py",
+      "sha256": "8dd0c565cfd0d97989d6fdf914d9f2dc3cfac96f250e52221b8d4ff34de0a39b",
+      "size": 8277
+    },
+    {
+      "path": "python/src/open_perception_kit/fb/open_perception_kit/metadata/SpeakerInterval.py",
+      "sha256": "81d561d63ba79477008a58ca5c01ed5a5608c1e3ddcdcc3f6d40d7056bc5634b",
+      "size": 4680
+    },
+    {
       "path": "python/src/open_perception_kit/fb/open_perception_kit/metadata/TrackAssociation.py",
       "sha256": "f4abe4ff67e9ba0a8fcb1193e3522862d5bd5707abf6bd428f2fcbe9b1022b3f",
       "size": 3752
@@ -665,17 +685,17 @@
     },
     {
       "path": "python/src/open_perception_kit/registry.py",
-      "sha256": "19768ffc6c30f53cffb0ca80b64873c0ec81480278715088317bbe978c2d29a6",
-      "size": 7460
+      "sha256": "4771764009bbff74fca3d17ed46ad7b2503acaa15e734ce5c6a0a24cce5a8c9c",
+      "size": 7865
     },
     {
       "path": "python/src/open_perception_kit/sdk.py",
-      "sha256": "d6a14e1956db1a06f2e4d41484283f503d112d59b428d45369deb773d39524a5",
+      "sha256": "6ea60ad36a5df505e8751cb9f1229d7200a200d1fd4624f9e458527ec80428b8",
       "size": 15484
     },
     {
       "path": "rust/Cargo.toml",
-      "sha256": "e5b9d45f73f8695c285559c761dfce19d6707e214ed55607f104b2fd8dacfe6e",
+      "sha256": "b92ff2ad146f6191af59a505ee79a6ef1a836fbf91072420e470297e5a81ed27",
       "size": 881
     },
     {
@@ -690,13 +710,13 @@
     },
     {
       "path": "rust/README.md",
-      "sha256": "4f8177c925727c256f6cbef7ebcf49ec1c6cbb2cb8b1b2c3482864d24f123ec3",
+      "sha256": "cc20c8ef0a86ebcae86c150ccaacdeb6b0521765b241b363cf316e77d380195e",
       "size": 6592
     },
     {
       "path": "rust/docs/compatibility.md",
-      "sha256": "d2354eb06b31446b432bb4777080d5e31190c813db7cd2bb77af7a05812a2546",
-      "size": 4850
+      "sha256": "a45f577be0bee1c99b7ace74c7f86fcc3f0979f2236e4bd301b194766d4ac2e9",
+      "size": 4899
     },
     {
       "path": "rust/docs/cpp.md",
@@ -705,7 +725,7 @@
     },
     {
       "path": "rust/docs/example.packet",
-      "sha256": "59e31dd73a122b5a5b490d535cfae4ffd5ad98ae90bda12af6e2910c76e5d160",
+      "sha256": "4f100a92c9c3085c43392dd81be37780ef3584a3333f11ca8b6e817aa86cf69d",
       "size": 568
     },
     {
@@ -720,13 +740,13 @@
     },
     {
       "path": "rust/docs/reference.md",
-      "sha256": "45642b8b9845ab3e6760249ab6c3040b3563df6e0feb59eb7cc9156b52229ba9",
-      "size": 4363
+      "sha256": "533ef05e96567feccab9e1fb4881247a822226101907e6faadf5b205b1835d00",
+      "size": 4489
     },
     {
       "path": "rust/docs/results.md",
-      "sha256": "9700416da855cc2cd8d68ca44a41ca5958a616a2720b8866cdbe379ceca7c8b6",
-      "size": 11754
+      "sha256": "39748ec4c86afb73beeda97f66601bc2873ac1acd5f12830774b2cf0f184a924",
+      "size": 13531
     },
     {
       "path": "rust/docs/rust.md",
@@ -880,8 +900,8 @@
     },
     {
       "path": "rust/src/fb/open_perception_kit/metadata/mod.rs",
-      "sha256": "38294d4874695d7d70f36fc7059c568d065c32dc5f2877ac1f5ad328c19de65d",
-      "size": 5290
+      "sha256": "12b3fa853be56835df86b9be9bdfec239b56108b0664afda90754b10ec259598",
+      "size": 5535
     },
     {
       "path": "rust/src/fb/open_perception_kit/metadata/object_embedding_generated.rs",
@@ -972,6 +992,21 @@
       "path": "rust/src/fb/open_perception_kit/metadata/semantic_segmentation_masks_generated.rs",
       "sha256": "48ac473e7e08acf2f03f83d37de166062bcfe38105869a536cc2c887b3a0d87b",
       "size": 13891
+    },
+    {
+      "path": "rust/src/fb/open_perception_kit/metadata/speaker_diarization_generated.rs",
+      "sha256": "899329defc4b0b3c5818f544822c80cf62cec6d991564ad82402f49f9080ec2c",
+      "size": 8309
+    },
+    {
+      "path": "rust/src/fb/open_perception_kit/metadata/speaker_diarizations_generated.rs",
+      "sha256": "d8548b2eef62b47fb8e7b48f0fe19be1db84581057034662efa1d19899dd5e2b",
+      "size": 13543
+    },
+    {
+      "path": "rust/src/fb/open_perception_kit/metadata/speaker_interval_generated.rs",
+      "sha256": "438a59dd78f1ef518bfe46a336993ad2162eddcdb0a3df436f2cf421e42cb45d",
+      "size": 6843
     },
     {
       "path": "rust/src/fb/open_perception_kit/metadata/track_association_generated.rs",
@@ -1070,12 +1105,12 @@
     },
     {
       "path": "rust/src/lib.rs",
-      "sha256": "8c9c395bb9963cc571a19d64981b976db47bc3f919525dcaccc59631943b5dbb",
-      "size": 62818
+      "sha256": "22948638c09620570089b1c6d12ebaed88e3a605cd9e2b936e85ea9acd0838d5",
+      "size": 64979
     },
     {
       "path": "rust/tests/fixtures/opk-box-detections.hex",
-      "sha256": "3396dd1509984e2b2f5a8884c514d265784b6f8ba5da51f5f3eee12b54346766",
+      "sha256": "050358479182c0cf524bccb1fa2f464528bec48d65580502fcace46c678fe73f",
       "size": 1137
     },
     {
@@ -1095,17 +1130,17 @@
     },
     {
       "path": "ts/README.md",
-      "sha256": "c8d50ca429bc237718cdf7a1213b7ada8496d5573bb3503a44d7d7401dc9cbab",
+      "sha256": "7a0f5b87f0232d03d0523b3fe6e73b810a8c226e99f36ccbe2fd93b888d12316",
       "size": 4907
     },
     {
       "path": "ts/dist/open_perception_kit/envelope.d.ts",
-      "sha256": "d196c6287f8d14d1d9233fff42deb67be5c945e13883fe158dfa716c64db50c7",
+      "sha256": "4721ad291af27c94abe38c4e95b01f0898eb92597934ea24628d4f0d11e8cba8",
       "size": 2868
     },
     {
       "path": "ts/dist/open_perception_kit/envelope.js",
-      "sha256": "a25cd4823b8d100dd7829236cd4f32540ffe21e5b0ca1c14d22fb6b1f2a8ff89",
+      "sha256": "66bf2562c649326b39b1875fe44a389d97491c00c21054fd54cc74b6ce2c93f8",
       "size": 14047
     },
     {
@@ -1589,6 +1624,36 @@
       "size": 5389
     },
     {
+      "path": "ts/dist/open_perception_kit/fb/open-perception-kit/metadata/speaker-diarization.d.ts",
+      "sha256": "d0d46625973a38ca9210f20f98c8476df7c8610d2247c272a4e3cb2d9ca2de50",
+      "size": 2940
+    },
+    {
+      "path": "ts/dist/open_perception_kit/fb/open-perception-kit/metadata/speaker-diarization.js",
+      "sha256": "b53bd8174fa4e2401e0be3d5be3fde095cd040fdddc06dc7a1cae723e0189e2c",
+      "size": 4776
+    },
+    {
+      "path": "ts/dist/open_perception_kit/fb/open-perception-kit/metadata/speaker-diarizations.d.ts",
+      "sha256": "c34022c2347f6db7d8f4c4e1296da264d2d6ec8bcfeaa769fc100e77efd3de9c",
+      "size": 3247
+    },
+    {
+      "path": "ts/dist/open_perception_kit/fb/open-perception-kit/metadata/speaker-diarizations.js",
+      "sha256": "b750c27ef188011e1fd959500119b0a0370bbe0b03008f55d90c6b7af183c4dd",
+      "size": 5390
+    },
+    {
+      "path": "ts/dist/open_perception_kit/fb/open-perception-kit/metadata/speaker-interval.d.ts",
+      "sha256": "713b3417a7b7bdcea8414e903deb35c4ea4df5eef61651f082ec2289ab8ff899",
+      "size": 2263
+    },
+    {
+      "path": "ts/dist/open_perception_kit/fb/open-perception-kit/metadata/speaker-interval.js",
+      "sha256": "e39e9088f1a9484ece590f85fd5f4604aa7a20cb698f83041c7a32ace56fdc37",
+      "size": 3542
+    },
+    {
       "path": "ts/dist/open_perception_kit/fb/open-perception-kit/metadata/track-association-kind.d.ts",
       "sha256": "b950bf731cd05236202d5260cc507451e4be4fb214343bb1f897f11a1f5cbae3",
       "size": 927
@@ -1740,12 +1805,12 @@
     },
     {
       "path": "ts/dist/open_perception_kit/index.d.ts",
-      "sha256": "ee8ba7149a39f41c4fcad99aea8e01104693591fc9d190aa736d5a69e15c2206",
+      "sha256": "b4d8c2f4fa0b5dcb36e8a49ec1e047baf62c24e249e56159d6e803ad5a48586f",
       "size": 1235
     },
     {
       "path": "ts/dist/open_perception_kit/index.js",
-      "sha256": "9c0e1fe3e798c5ec5ffeefba41ea366288160078577e3c9816ce008bfcdf55ad",
+      "sha256": "fd671af1c4c111680d857fd5d1ce49c0650bca3592c0ab057f64613fbfc72863",
       "size": 1203
     },
     {
@@ -1755,13 +1820,13 @@
     },
     {
       "path": "ts/dist/open_perception_kit/registry.js",
-      "sha256": "8f0e5db0b2f1eaf930015552d1d37de65ed8f5e3b5bf25012c2f0b7259d39762",
-      "size": 16116
+      "sha256": "981923512114578bb088264e039aaaf206f627c15c452876c93cc6a99e46cbdf",
+      "size": 17032
     },
     {
       "path": "ts/docs/compatibility.md",
-      "sha256": "d2354eb06b31446b432bb4777080d5e31190c813db7cd2bb77af7a05812a2546",
-      "size": 4850
+      "sha256": "a45f577be0bee1c99b7ace74c7f86fcc3f0979f2236e4bd301b194766d4ac2e9",
+      "size": 4899
     },
     {
       "path": "ts/docs/cpp.md",
@@ -1770,7 +1835,7 @@
     },
     {
       "path": "ts/docs/example.packet",
-      "sha256": "59e31dd73a122b5a5b490d535cfae4ffd5ad98ae90bda12af6e2910c76e5d160",
+      "sha256": "4f100a92c9c3085c43392dd81be37780ef3584a3333f11ca8b6e817aa86cf69d",
       "size": 568
     },
     {
@@ -1785,13 +1850,13 @@
     },
     {
       "path": "ts/docs/reference.md",
-      "sha256": "45642b8b9845ab3e6760249ab6c3040b3563df6e0feb59eb7cc9156b52229ba9",
-      "size": 4363
+      "sha256": "533ef05e96567feccab9e1fb4881247a822226101907e6faadf5b205b1835d00",
+      "size": 4489
     },
     {
       "path": "ts/docs/results.md",
-      "sha256": "9700416da855cc2cd8d68ca44a41ca5958a616a2720b8866cdbe379ceca7c8b6",
-      "size": 11754
+      "sha256": "39748ec4c86afb73beeda97f66601bc2873ac1acd5f12830774b2cf0f184a924",
+      "size": 13531
     },
     {
       "path": "ts/docs/rust.md",
@@ -1805,12 +1870,12 @@
     },
     {
       "path": "ts/package.json",
-      "sha256": "920ab89fbd17e484f20128bae3af586870d8ed47e277d74403bb57417018c3db",
+      "sha256": "b1137c212eabe7268f99e69410513cd3b0b726e1959a852e40fc946ec409f23d",
       "size": 909
     },
     {
       "path": "ts/src/open_perception_kit/envelope.ts",
-      "sha256": "34b2ee56c45b1cb05b59da456340f1ab03810fcc799e479d0f1afce6268485db",
+      "sha256": "408c37643ad4ed4d261e27dde17aab59b6af5177e1c608c9bd0cd526d0d4896c",
       "size": 12726
     },
     {
@@ -2054,6 +2119,21 @@
       "size": 6013
     },
     {
+      "path": "ts/src/open_perception_kit/fb/open-perception-kit/metadata/speaker-diarization.ts",
+      "sha256": "bb432a30297a34053002c09ada68eb10e2f43b2286ac8f0972c2f417d1377e14",
+      "size": 5318
+    },
+    {
+      "path": "ts/src/open_perception_kit/fb/open-perception-kit/metadata/speaker-diarizations.ts",
+      "sha256": "eca377c680957af65e299ecd1f7ba71da62eb7dacd6946f6a28462be1e6421b0",
+      "size": 5904
+    },
+    {
+      "path": "ts/src/open_perception_kit/fb/open-perception-kit/metadata/speaker-interval.ts",
+      "sha256": "86e5be20d3bf82d975453055fb33db9d26389bbc906a39ab61fddc0600840894",
+      "size": 3787
+    },
+    {
       "path": "ts/src/open_perception_kit/fb/open-perception-kit/metadata/track-association-kind.ts",
       "sha256": "a7b148d94781bfd9f7fe7241c389ba9895b480f376c00a8e95549e7bd0cb4abe",
       "size": 1005
@@ -2130,13 +2210,13 @@
     },
     {
       "path": "ts/src/open_perception_kit/index.ts",
-      "sha256": "dfe2e7c42483a5941c490780a69a09f5023951f856ab277f9ead769aa4f43efb",
+      "sha256": "c40ddadec47757a13596b00514527bb53dc21b136b44138a62af85c0ea8dfe37",
       "size": 1216
     },
     {
       "path": "ts/src/open_perception_kit/registry.ts",
-      "sha256": "c70fb31723c4e6b92aa32900618a786af08000192174887c040d2e49a7095ce5",
-      "size": 16162
+      "sha256": "15a077c27d09ac53920576ae6e90d3695df40e36cf85cf81f2fbdaba98174a5c",
+      "size": 17062
     },
     {
       "path": "ts/tsconfig.json",
@@ -2426,8 +2506,8 @@
       },
       {
         "path": "docs/public/sdk/compatibility.md",
-        "sha256": "271d23629164f7c181cee4185b09419bd5afb71279d8f34d05d38908852db1be",
-        "size": 4872
+        "sha256": "d4a21c4954058b0a9ea51cebab8cb8cf93b62fe312b2d0c34087243ca4907551",
+        "size": 4921
       },
       {
         "path": "docs/public/sdk/cpp.md",
@@ -2446,8 +2526,8 @@
       },
       {
         "path": "docs/public/sdk/results.md",
-        "sha256": "93a0409e11f8148e162efabcbebc42b1c74f7ddfd7ce4ab431cab4292d6bef2c",
-        "size": 11748
+        "sha256": "7b0ac27c9129126ca9d373912ccf0b239f28d7f79ec8b92a597d8387fc8b758a",
+        "size": 13525
       },
       {
         "path": "docs/public/sdk/rust.md",
@@ -2492,7 +2572,7 @@
   "project_files": [
     {
       "path": "development/perception/meson.build",
-      "sha256": "0e20166b022deb929371548e2a3fb8f5466aae42289577710979edabeb81e8b5",
+      "sha256": "5a76a664588bcd078f736eb4a352a44582e0a90e8fad42d9cc7334ee6765be48",
       "size": 1977
     }
   ],
@@ -2501,7 +2581,7 @@
       "files": [
         {
           "path": "cmake/open_perception_kit.cmake",
-          "sha256": "416166466593250f20188d378443f86df88211fdd12691344a5bfb2c9220fa42",
+          "sha256": "d50bc289e3950e17c3e0ddcaf7b0ea19d76e9dc9be92f5221f562f5c85caf03e",
           "size": 3541
         },
         {
@@ -2585,6 +2665,11 @@
           "size": 20396
         },
         {
+          "path": "fb/speaker_diarizations_generated.h",
+          "sha256": "c9b5ddd40ef9c8cdec969c2d3931752e2d6ea89f53279a61640e7a5e74177b98",
+          "size": 24275
+        },
+        {
           "path": "fb/track_traces_generated.h",
           "sha256": "828acc9a54f8908d68894de63a173fa26f4f6d139486bdc8e70d0ec97b12e91a",
           "size": 19762
@@ -2606,7 +2691,7 @@
         },
         {
           "path": "meson/open_perception_kit/meson.build",
-          "sha256": "1761afceb44a0319436ac433624d961393444adefecde8fdbd9a5395824879e0",
+          "sha256": "f3e7828fa8e9fb4f9f2346f5a13173299b40b21f3e91c4a169ed742fad5a042f",
           "size": 3483
         },
         {
@@ -2616,13 +2701,13 @@
         },
         {
           "path": "open_perception_kit.h",
-          "sha256": "1fd5a0e36b90ac512d4e98009a3793b1cdbc9b16567c723ffc1fb6cf62b493c7",
-          "size": 37233
+          "sha256": "6dbfc396cbc271b6825653de5dceef8bc24b2412d5be95ea13f3a5edf9437f62",
+          "size": 38017
         },
         {
           "path": "python_bridge/open_perception_kit_python_bridge.cpp",
-          "sha256": "5123b458afd3637cf32100de2140c294d0d91ebf0e78a7d13a021b6e4cc6ca2c",
-          "size": 469392
+          "sha256": "7c25fd9a1be60ee91aae99eeb3460ae346ad067198a37c89d72066ee2bb3200e",
+          "size": 496006
         },
         {
           "path": "python_bridge/open_perception_kit_python_bridge.h",
@@ -2745,6 +2830,12 @@
           "schema": "semantic_segmentation_masks.fbs"
         },
         {
+          "file_identifier": "SDIA",
+          "payload_id": "0x085b56336f5ae823",
+          "qualified_root_type": "open_perception_kit.metadata.SpeakerDiarizations",
+          "schema": "speaker_diarizations.fbs"
+        },
+        {
           "file_identifier": "TRCE",
           "payload_id": "0x69ba3321ecdf68ab",
           "qualified_root_type": "open_perception_kit.metadata.TrackTraces",
@@ -2849,6 +2940,11 @@
           "size": 759
         },
         {
+          "path": "speaker_diarizations.fbs",
+          "sha256": "e6c3b8c4901bae2a283efea727e652497a43fed96a05a5be7fed342c88e4faa7",
+          "size": 1183
+        },
+        {
           "path": "track_traces.fbs",
           "sha256": "5cd59ab13515b69368c1b80cc6641fe8780e7de4b6b84f47336d343b98762845",
           "size": 714
@@ -2869,22 +2965,22 @@
           "size": 1082
         }
       ],
-      "schema_set_sha256": "1e57f74e21d07ac09615e74d4ac24fc7c36d9efd0c3a272b06d96844c1625b87",
+      "schema_set_sha256": "f61c31bb10889adbc641a208730c05be8541f1ebd675f1b58757c34986b122e4",
       "sdk": {
         "name": "open_perception_kit",
-        "version": "1.2.0"
+        "version": "1.3.0"
       }
     },
     "python": {
       "files": [
         {
           "path": "pyproject.toml",
-          "sha256": "960ba6385165f4e7f06f7d6b203d10bef0b193722ff4141c3b4d9b005dbf8566",
+          "sha256": "9f87cee5f3eeb8bb4a66aa4a84004d94113ed1bb9fe703779a821ac00a8c6da8",
           "size": 488
         },
         {
           "path": "src/open_perception_kit/__init__.py",
-          "sha256": "9e61b46a8b5bf6d1502af1d348d5321c6943d6ac07f83e5625c2c2916e3ced11",
+          "sha256": "5df83f6a44eeeb9ee97edd81711f6bc381a184072a10c4aa6dbdda2b4263570d",
           "size": 506
         },
         {
@@ -3123,6 +3219,21 @@
           "size": 7800
         },
         {
+          "path": "src/open_perception_kit/fb/open_perception_kit/metadata/SpeakerDiarization.py",
+          "sha256": "73dc413db1c756f4ba690b401cb3650dff1ea8f56e0f2fa3b8ea7d2062054af9",
+          "size": 6807
+        },
+        {
+          "path": "src/open_perception_kit/fb/open_perception_kit/metadata/SpeakerDiarizations.py",
+          "sha256": "da8fecaaf932fadd40654b34e2003bd322ba873861460141f958310419d2b4e1",
+          "size": 7662
+        },
+        {
+          "path": "src/open_perception_kit/fb/open_perception_kit/metadata/SpeakerInterval.py",
+          "sha256": "d7d995f84e1e0ea8eca2a735728361e623b8219de0a5f21d14afd0ec1192fb4f",
+          "size": 4013
+        },
+        {
           "path": "src/open_perception_kit/fb/open_perception_kit/metadata/TrackAssociation.py",
           "sha256": "79efd3c60ce90279de983b54e8d10e7834b074824e0b8cd3962fde5d123358e5",
           "size": 3111
@@ -3234,12 +3345,12 @@
         },
         {
           "path": "src/open_perception_kit/registry.py",
-          "sha256": "c5c517e364254ff788db4f448e6e067c45e801eab02019df0a8b81aa86ee73b2",
-          "size": 6799
+          "sha256": "d57063a0ba2acbba1ab42d7ea8fd34e541268770ca7e6417b24d6ec958ca8bd2",
+          "size": 7204
         },
         {
           "path": "src/open_perception_kit/sdk.py",
-          "sha256": "ef812a3ad625ab0ed17b830dd6eb5bc7de52df3ef95960c6715640214b52006d",
+          "sha256": "0d14d8a84bc5e12e7760dbdf7b4b67e75cdf632a0c4e6aeebfef893b51518395",
           "size": 14823
         }
       ],
@@ -3350,6 +3461,12 @@
           "schema": "semantic_segmentation_masks.fbs"
         },
         {
+          "file_identifier": "SDIA",
+          "payload_id": "0x085b56336f5ae823",
+          "qualified_root_type": "open_perception_kit.metadata.SpeakerDiarizations",
+          "schema": "speaker_diarizations.fbs"
+        },
+        {
           "file_identifier": "TRCE",
           "payload_id": "0x69ba3321ecdf68ab",
           "qualified_root_type": "open_perception_kit.metadata.TrackTraces",
@@ -3380,7 +3497,7 @@
             "src/open_perception_kit/guest.pyi"
           ]
         },
-        "version": "1.2.0",
+        "version": "1.3.0",
         "wheel_tag": "py3-none-any"
       },
       "schema_files": [
@@ -3460,6 +3577,11 @@
           "size": 759
         },
         {
+          "path": "speaker_diarizations.fbs",
+          "sha256": "e6c3b8c4901bae2a283efea727e652497a43fed96a05a5be7fed342c88e4faa7",
+          "size": 1183
+        },
+        {
           "path": "track_traces.fbs",
           "sha256": "5cd59ab13515b69368c1b80cc6641fe8780e7de4b6b84f47336d343b98762845",
           "size": 714
@@ -3480,17 +3602,17 @@
           "size": 1082
         }
       ],
-      "schema_set_sha256": "1e57f74e21d07ac09615e74d4ac24fc7c36d9efd0c3a272b06d96844c1625b87",
+      "schema_set_sha256": "f61c31bb10889adbc641a208730c05be8541f1ebd675f1b58757c34986b122e4",
       "sdk": {
         "name": "open_perception_kit",
-        "version": "1.2.0"
+        "version": "1.3.0"
       }
     },
     "rust": {
       "files": [
         {
           "path": "Cargo.toml",
-          "sha256": "46a182bf57f4ff8996516e8db9ae0160098f892d48943560bff3b6a9d097b398",
+          "sha256": "1104cb590f1c2d8d540f06fc4212252ba2da6cb4b51551375c99e716096ddb1e",
           "size": 171
         },
         {
@@ -3635,8 +3757,8 @@
         },
         {
           "path": "src/fb/open_perception_kit/metadata/mod.rs",
-          "sha256": "52d918ef0a29b414830a1800476aa3a7c14646c2f75a65850445ea7b43b90fd0",
-          "size": 4609
+          "sha256": "1275e170caec47ab28b3c6ec4d474e75cd61bff0a5dc62e445d38d087c20900f",
+          "size": 4854
         },
         {
           "path": "src/fb/open_perception_kit/metadata/object_embedding_generated.rs",
@@ -3727,6 +3849,21 @@
           "path": "src/fb/open_perception_kit/metadata/semantic_segmentation_masks_generated.rs",
           "sha256": "85e8e9ff75cd21ff0ff29f0548c41d56afb061bcf21dd6201cc81ad493e64dc1",
           "size": 13210
+        },
+        {
+          "path": "src/fb/open_perception_kit/metadata/speaker_diarization_generated.rs",
+          "sha256": "aabdef28a0347b813fe4a911f799e819fbf375fbd9b3ce6f5275414c112d6581",
+          "size": 7628
+        },
+        {
+          "path": "src/fb/open_perception_kit/metadata/speaker_diarizations_generated.rs",
+          "sha256": "9b0e7e241d6baf83f3f81b4cbf6bcc57093958ae33f986328630583ee30fd093",
+          "size": 12862
+        },
+        {
+          "path": "src/fb/open_perception_kit/metadata/speaker_interval_generated.rs",
+          "sha256": "c11c6e62b2492855f8461e23ce0aae48263eb3531454b248cde1a1b1e21299c2",
+          "size": 6162
         },
         {
           "path": "src/fb/open_perception_kit/metadata/track_association_generated.rs",
@@ -3825,8 +3962,8 @@
         },
         {
           "path": "src/lib.rs",
-          "sha256": "b95752aee31570637cb0bd662529348714a621f8c947c66f2ef4bdc68149c39f",
-          "size": 62137
+          "sha256": "b1686ba1a172b4145c8e9f556363e6b1648be80e2885ef5a81a477a22c7931c1",
+          "size": 64298
         }
       ],
       "flatbuffers_runtimes": [
@@ -3936,6 +4073,12 @@
           "schema": "semantic_segmentation_masks.fbs"
         },
         {
+          "file_identifier": "SDIA",
+          "payload_id": "0x085b56336f5ae823",
+          "qualified_root_type": "open_perception_kit.metadata.SpeakerDiarizations",
+          "schema": "speaker_diarizations.fbs"
+        },
+        {
           "file_identifier": "TRCE",
           "payload_id": "0x69ba3321ecdf68ab",
           "qualified_root_type": "open_perception_kit.metadata.TrackTraces",
@@ -4031,6 +4174,11 @@
           "size": 759
         },
         {
+          "path": "speaker_diarizations.fbs",
+          "sha256": "e6c3b8c4901bae2a283efea727e652497a43fed96a05a5be7fed342c88e4faa7",
+          "size": 1183
+        },
+        {
           "path": "track_traces.fbs",
           "sha256": "5cd59ab13515b69368c1b80cc6641fe8780e7de4b6b84f47336d343b98762845",
           "size": 714
@@ -4051,22 +4199,22 @@
           "size": 1082
         }
       ],
-      "schema_set_sha256": "1e57f74e21d07ac09615e74d4ac24fc7c36d9efd0c3a272b06d96844c1625b87",
+      "schema_set_sha256": "f61c31bb10889adbc641a208730c05be8541f1ebd675f1b58757c34986b122e4",
       "sdk": {
         "name": "open_perception_kit",
-        "version": "1.2.0"
+        "version": "1.3.0"
       }
     },
     "ts": {
       "files": [
         {
           "path": "package.json",
-          "sha256": "9e0ca0981a3bd7daea891fa8ba6a873c48776fa3ea0e41a24f9fba99e69a3437",
+          "sha256": "34fb3ddaccb089afc890476b94b240bec565ecb24ce2e932a9cb1d6122121360",
           "size": 750
         },
         {
           "path": "src/open_perception_kit/envelope.ts",
-          "sha256": "d1c30b6dc67e7e1bdab03939a9f31536845ce0a6e96a6636b265b4026ecc5f60",
+          "sha256": "b950c2a32cb4d88c15fe318bcc0b02e718cb5403fc4780eac033d68278f37541",
           "size": 12045
         },
         {
@@ -4315,6 +4463,21 @@
           "size": 5332
         },
         {
+          "path": "src/open_perception_kit/fb/open-perception-kit/metadata/speaker-diarization.ts",
+          "sha256": "0282f50fa54ec709435a06371a55e3377886b0e6e8ee4f3823d723264f43d422",
+          "size": 4637
+        },
+        {
+          "path": "src/open_perception_kit/fb/open-perception-kit/metadata/speaker-diarizations.ts",
+          "sha256": "b5e1ee5e8a8fd5248bb8b2fe3edd3fec58c64fa9a790375440a582e92d60fdb4",
+          "size": 5223
+        },
+        {
+          "path": "src/open_perception_kit/fb/open-perception-kit/metadata/speaker-interval.ts",
+          "sha256": "4b24e1e6b1c588c55241db801eb66633b8fb73c776b4980ee7084fa7e1c4e063",
+          "size": 3106
+        },
+        {
           "path": "src/open_perception_kit/fb/open-perception-kit/metadata/track-association-kind.ts",
           "sha256": "5f54f0e699ebc6ff80e96c1a7da202917b3a6ee8cc8bb04722f1372c133e00fa",
           "size": 324
@@ -4386,13 +4549,13 @@
         },
         {
           "path": "src/open_perception_kit/index.ts",
-          "sha256": "db04927fc8cb61803e9f7afb7de671615e6d74da07cc2e927b6d084769680aff",
+          "sha256": "f5c779a4f2b167ea448f4e0c764b12eb5c20cd3cb0e8dc7daca37fd2d98feed5",
           "size": 535
         },
         {
           "path": "src/open_perception_kit/registry.ts",
-          "sha256": "7a9e05d9b19769b65892008727695f31f9183c525ef69d6de35a8780bb6c9211",
-          "size": 15481
+          "sha256": "2e1e827a60be1de02f21e053eb6f33e3dd5f009298ebcef7e35395278dc023c4",
+          "size": 16381
         },
         {
           "path": "tsconfig.json",
@@ -4507,6 +4670,12 @@
           "schema": "semantic_segmentation_masks.fbs"
         },
         {
+          "file_identifier": "SDIA",
+          "payload_id": "0x085b56336f5ae823",
+          "qualified_root_type": "open_perception_kit.metadata.SpeakerDiarizations",
+          "schema": "speaker_diarizations.fbs"
+        },
+        {
           "file_identifier": "TRCE",
           "payload_id": "0x69ba3321ecdf68ab",
           "qualified_root_type": "open_perception_kit.metadata.TrackTraces",
@@ -4602,6 +4771,11 @@
           "size": 759
         },
         {
+          "path": "speaker_diarizations.fbs",
+          "sha256": "e6c3b8c4901bae2a283efea727e652497a43fed96a05a5be7fed342c88e4faa7",
+          "size": 1183
+        },
+        {
           "path": "track_traces.fbs",
           "sha256": "5cd59ab13515b69368c1b80cc6641fe8780e7de4b6b84f47336d343b98762845",
           "size": 714
@@ -4622,10 +4796,10 @@
           "size": 1082
         }
       ],
-      "schema_set_sha256": "1e57f74e21d07ac09615e74d4ac24fc7c36d9efd0c3a272b06d96844c1625b87",
+      "schema_set_sha256": "f61c31bb10889adbc641a208730c05be8541f1ebd675f1b58757c34986b122e4",
       "sdk": {
         "name": "open_perception_kit",
-        "version": "1.2.0"
+        "version": "1.3.0"
       }
     }
   }

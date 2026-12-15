@@ -48,10 +48,10 @@ use crate::flowdata_internal::internalfb as wire;
 /// Generated SDK name written into serialized producer identity metadata.
 pub const OPEN_PERCEPTION_KIT_NAME: &str = "open_perception_kit";
 /// Generated SDK version written into serialized producer identity metadata.
-pub const OPEN_PERCEPTION_KIT_VERSION: &str = "1.2.0";
+pub const OPEN_PERCEPTION_KIT_VERSION: &str = "1.3.0";
 /// SHA-256 identity of the complete schema set used for generation.
 pub const SCHEMA_SET_SHA256: &str =
-    "1e57f74e21d07ac09615e74d4ac24fc7c36d9efd0c3a272b06d96844c1625b87"; // pragma: allowlist secret
+    "f61c31bb10889adbc641a208730c05be8541f1ebd675f1b58757c34986b122e4"; // pragma: allowlist secret
 /// Exact FlatBuffers runtime version required by this crate.
 pub const FLATBUFFERS_VERSION_REQUIREMENT: &str = "==25.12.19";
 /// Lowest numeric key reserved for application-defined external payloads.
@@ -207,9 +207,10 @@ pub enum PayloadData {
     Payload11(crate::fb::open_perception_kit::metadata::PitchEstimatesT),
     Payload12(crate::fb::open_perception_kit::metadata::SegmentationMasksT),
     Payload13(crate::fb::open_perception_kit::metadata::SemanticSegmentationMasksT),
-    Payload14(crate::fb::open_perception_kit::metadata::TrackTracesT),
-    Payload15(crate::fb::open_perception_kit::metadata::TurnDetectionsT),
-    Payload16(crate::fb::open_perception_kit::metadata::VoiceActivityDetectionsT),
+    Payload14(crate::fb::open_perception_kit::metadata::SpeakerDiarizationsT),
+    Payload15(crate::fb::open_perception_kit::metadata::TrackTracesT),
+    Payload16(crate::fb::open_perception_kit::metadata::TurnDetectionsT),
+    Payload17(crate::fb::open_perception_kit::metadata::VoiceActivityDetectionsT),
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -1041,10 +1042,10 @@ impl EnvelopeValue for crate::fb::open_perception_kit::metadata::SemanticSegment
     }
 }
 
-impl private::SealedPayload for crate::fb::open_perception_kit::metadata::TrackTracesT {}
+impl private::SealedPayload for crate::fb::open_perception_kit::metadata::SpeakerDiarizationsT {}
 
-impl NativePayload for crate::fb::open_perception_kit::metadata::TrackTracesT {
-    const NAME: &'static str = "open_perception_kit.metadata.TrackTraces";
+impl NativePayload for crate::fb::open_perception_kit::metadata::SpeakerDiarizationsT {
+    const NAME: &'static str = "open_perception_kit.metadata.SpeakerDiarizations";
 
     fn into_payload_data(self) -> PayloadData {
         PayloadData::Payload14(self)
@@ -1053,6 +1054,54 @@ impl NativePayload for crate::fb::open_perception_kit::metadata::TrackTracesT {
     fn from_payload_data(data: &PayloadData) -> Option<&Self> {
         match data {
             PayloadData::Payload14(value) => Some(value),
+            _ => None,
+        }
+    }
+
+    fn decode_payload(bytes: &[u8]) -> Result<Self, PayloadDecodeError> {
+        use crate::fb::open_perception_kit::metadata as generated;
+        if bytes.len() < 8 || !generated::speaker_diarizations_buffer_has_identifier(bytes) {
+            return Err(PayloadDecodeError::InvalidIdentifier { expected: "SDIA" });
+        }
+        generated::root_as_speaker_diarizations(bytes)
+            .map(|value| value.unpack())
+            .map_err(|error| PayloadDecodeError::InvalidFlatbuffer(error.to_string()))
+    }
+
+    fn encode_payload(&self) -> Vec<u8> {
+        use crate::fb::open_perception_kit::metadata as generated;
+        let mut builder = flatbuffers::FlatBufferBuilder::new();
+        let root = self.pack(&mut builder);
+        generated::finish_speaker_diarizations_buffer(&mut builder, root);
+        builder.finished_data().to_vec()
+    }
+}
+
+impl private::SealedEnvelopeValue
+    for crate::fb::open_perception_kit::metadata::SpeakerDiarizationsT
+{
+}
+
+impl EnvelopeValue for crate::fb::open_perception_kit::metadata::SpeakerDiarizationsT {
+    fn append_to(self, envelope: &mut Envelope) {
+        envelope
+            .entries
+            .push(Entry::Known(self.into_payload_data()));
+    }
+}
+
+impl private::SealedPayload for crate::fb::open_perception_kit::metadata::TrackTracesT {}
+
+impl NativePayload for crate::fb::open_perception_kit::metadata::TrackTracesT {
+    const NAME: &'static str = "open_perception_kit.metadata.TrackTraces";
+
+    fn into_payload_data(self) -> PayloadData {
+        PayloadData::Payload15(self)
+    }
+
+    fn from_payload_data(data: &PayloadData) -> Option<&Self> {
+        match data {
+            PayloadData::Payload15(value) => Some(value),
             _ => None,
         }
     }
@@ -1092,12 +1141,12 @@ impl NativePayload for crate::fb::open_perception_kit::metadata::TurnDetectionsT
     const NAME: &'static str = "open_perception_kit.metadata.TurnDetections";
 
     fn into_payload_data(self) -> PayloadData {
-        PayloadData::Payload15(self)
+        PayloadData::Payload16(self)
     }
 
     fn from_payload_data(data: &PayloadData) -> Option<&Self> {
         match data {
-            PayloadData::Payload15(value) => Some(value),
+            PayloadData::Payload16(value) => Some(value),
             _ => None,
         }
     }
@@ -1137,12 +1186,12 @@ impl NativePayload for crate::fb::open_perception_kit::metadata::VoiceActivityDe
     const NAME: &'static str = "open_perception_kit.metadata.VoiceActivityDetections";
 
     fn into_payload_data(self) -> PayloadData {
-        PayloadData::Payload16(self)
+        PayloadData::Payload17(self)
     }
 
     fn from_payload_data(data: &PayloadData) -> Option<&Self> {
         match data {
-            PayloadData::Payload16(value) => Some(value),
+            PayloadData::Payload17(value) => Some(value),
             _ => None,
         }
     }
@@ -1235,6 +1284,9 @@ fn decode_known(id: u64, bytes: Vec<u8>) -> Entry {
         133049182594848948 => decode_entry::<
             crate::fb::open_perception_kit::metadata::SemanticSegmentationMasksT,
         >(id, bytes),
+        602169754095642659 => decode_entry::<
+            crate::fb::open_perception_kit::metadata::SpeakerDiarizationsT,
+        >(id, bytes),
         7618457940451616939 => {
             decode_entry::<crate::fb::open_perception_kit::metadata::TrackTracesT>(id, bytes)
         }
@@ -1265,9 +1317,10 @@ fn known_type_name(data: &PayloadData) -> &'static str {
         PayloadData::Payload11(_) => "open_perception_kit.metadata.PitchEstimates",
         PayloadData::Payload12(_) => "open_perception_kit.metadata.SegmentationMasks",
         PayloadData::Payload13(_) => "open_perception_kit.metadata.SemanticSegmentationMasks",
-        PayloadData::Payload14(_) => "open_perception_kit.metadata.TrackTraces",
-        PayloadData::Payload15(_) => "open_perception_kit.metadata.TurnDetections",
-        PayloadData::Payload16(_) => "open_perception_kit.metadata.VoiceActivityDetections",
+        PayloadData::Payload14(_) => "open_perception_kit.metadata.SpeakerDiarizations",
+        PayloadData::Payload15(_) => "open_perception_kit.metadata.TrackTraces",
+        PayloadData::Payload16(_) => "open_perception_kit.metadata.TurnDetections",
+        PayloadData::Payload17(_) => "open_perception_kit.metadata.VoiceActivityDetections",
     }
 }
 
@@ -1506,9 +1559,10 @@ fn encode_known(data: &PayloadData) -> (u64, Vec<u8>) {
         PayloadData::Payload11(value) => (4206868447697726802, value.encode_payload()),
         PayloadData::Payload12(value) => (3128408959875976772, value.encode_payload()),
         PayloadData::Payload13(value) => (133049182594848948, value.encode_payload()),
-        PayloadData::Payload14(value) => (7618457940451616939, value.encode_payload()),
-        PayloadData::Payload15(value) => (7194963704333257544, value.encode_payload()),
-        PayloadData::Payload16(value) => (4750671262425495264, value.encode_payload()),
+        PayloadData::Payload14(value) => (602169754095642659, value.encode_payload()),
+        PayloadData::Payload15(value) => (7618457940451616939, value.encode_payload()),
+        PayloadData::Payload16(value) => (7194963704333257544, value.encode_payload()),
+        PayloadData::Payload17(value) => (4750671262425495264, value.encode_payload()),
     }
 }
 

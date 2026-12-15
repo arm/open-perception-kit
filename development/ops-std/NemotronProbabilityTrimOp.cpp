@@ -16,13 +16,17 @@
  */
 
 #include "NemotronProbabilityTrimOp.h"
+#include "Log.h"
 
 namespace opk::stdop {
 
 opk::Result<void> NemotronProbabilityTrimOp::configure(const opk::AttributeMap &attributes) {
     cacheUpdate_ = nullptr;
-    if (!attributes.raw().empty())
-        return tl::unexpected(OPK_ERROR(opk::ErrorFlag::InvalidOpChain, "NemotronProbabilityTrim has no attributes"));
+    log_ = false;
+    for (const auto &[key, value] : attributes.raw())
+        if (key != "log" || !value.isBool())
+            return tl::unexpected(OPK_ERROR(opk::ErrorFlag::InvalidOpChain, "NemotronProbabilityTrim accepts only boolean log"));
+    log_ = attributes.getBoolOrDefault("log", false);
     return {};
 }
 
@@ -53,7 +57,30 @@ opk::Result<opk::op::OpSignal> NemotronProbabilityTrimOp::process(opk::op::OpCha
         tensor.getData() + offsetBytes, validBytes,
         opk::Shape(1, static_cast<int>(step.validFeatureFrames), 8),
         tensor.getValueType(), tensor.getScale(), tensor.getZeroPoint());
+    if (log_)
+        logSpeakers(context);
     return opk::op::OpSignal::Continue;
+}
+
+void NemotronProbabilityTrimOp::logSpeakers(const opk::op::OpChainContext &context) const {
+    const auto &probabilities = context.inferenceOutputTensors[1];
+    const size_t frames = static_cast<size_t>(probabilities.getShape().dims[1]);
+    // Bounds use the normalized 16 kHz stream, not wall-clock processing time.
+    const double origin = static_cast<double>(context.inferenceInfo.audio.windowStartSample) / 16000.0;
+    for (size_t speaker = 0; speaker < 8; ++speaker) {
+        std::optional<size_t> start;
+        for (size_t frame = 0; frame <= frames; ++frame) {
+            const bool active = frame < frames && probabilities.get(frame * 8 + speaker) > 0.5f;
+            if (active && !start)
+                start = frame;
+            if (!active && start) {
+                opk::log::info("Speaker [{}]: {:.3f} {:.3f} speaker_{}\n",
+                               context.inferenceInfo.modelName, origin + *start * 0.01,
+                               origin + frame * 0.01, speaker);
+                start.reset();
+            }
+        }
+    }
 }
 
 } // namespace opk::stdop

@@ -1747,6 +1747,9 @@ from open_perception_kit.fb.open_perception_kit.metadata.AudioWindows import Aud
 from open_perception_kit.fb.open_perception_kit.metadata.ObjectMeta import ObjectMetaT
 from open_perception_kit.fb.open_perception_kit.metadata.LayerInfo import LayerInfoT
 from open_perception_kit.fb.open_perception_kit.metadata.ProducerInfo import ProducerInfoT
+from open_perception_kit.fb.open_perception_kit.metadata.SpeakerInterval import SpeakerIntervalT
+from open_perception_kit.fb.open_perception_kit.metadata.SpeakerDiarization import SpeakerDiarizationT
+from open_perception_kit.fb.open_perception_kit.metadata.SpeakerDiarizations import SpeakerDiarizationsT
 env = Envelope()
 env.add(AudioWindowsT(layer=LayerInfoT(producer=ProducerInfoT(instanceId="test/windows")),
                      windows=[AudioWindowT(object=ObjectMetaT(id=42), sourceId="pcm", sessionId="run",
@@ -1755,6 +1758,26 @@ result = next(iter(decode(env.serialize()).for_each(AudioWindowsT)))
 assert result.windows[0].object.id == 42
 assert result.windows[0].windowEndSample == 512
 assert result.layer.producer.instanceId == b"test/windows"
+env.add(SpeakerDiarizationsT(
+    layer=LayerInfoT(producer=ProducerInfoT(instanceId="test/diarization")),
+    diarizations=[SpeakerDiarizationT(object=ObjectMetaT(id=43), subjectId=42,
+        intervals=[SpeakerIntervalT(speakerId=0, startSample=0, endSample=320),
+                   SpeakerIntervalT(speakerId=1, startSample=160, endSample=512)])]))
+packet = decode(env.serialize())
+diarization = next(iter(packet.for_each(SpeakerDiarizationsT))).diarizations[0]
+window = next(iter(packet.for_each(AudioWindowsT))).windows[0]
+assert diarization.subjectId == window.object.id
+assert [(i.speakerId, i.startSample, i.endSample) for i in diarization.intervals] == [
+    (0, 0, 320), (1, 160, 512)]
+# Silence remains a present assessment with no intervals. Optional references
+# retain absence on the wire; semantic validation belongs to consumers.
+for subject in (42, None):
+    empty = Envelope()
+    empty.add(SpeakerDiarizationsT(diarizations=[
+        SpeakerDiarizationT(subjectId=subject, intervals=[])]))
+    assessment = next(iter(decode(empty.serialize()).for_each(SpeakerDiarizationsT))).diarizations[0]
+    assert assessment.subjectId == subject
+    assert not assessment.intervals
 """], check=True)
 
     @unittest.skipUnless(shutil.which("c++"), "C++ compiler is unavailable")

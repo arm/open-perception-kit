@@ -128,6 +128,14 @@ _TYPE_REGISTRY = {
         'qualified_root_type': 'open_perception_kit.metadata.SemanticSegmentationMasks',
         'file_identifier': 'SSGM',
     },
+    602169754095642659: {
+        'name': 'open_perception_kit::metadata::SpeakerDiarizations',
+        'module': 'open_perception_kit.fb.open_perception_kit.metadata.SpeakerDiarizations',
+        'root_type': 'SpeakerDiarizations',
+        'native_type': 'SpeakerDiarizationsT',
+        'qualified_root_type': 'open_perception_kit.metadata.SpeakerDiarizations',
+        'file_identifier': 'SDIA',
+    },
     7618457940451616939: {
         'name': 'open_perception_kit::metadata::TrackTraces',
         'module': 'open_perception_kit.fb.open_perception_kit.metadata.TrackTraces',
