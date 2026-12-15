@@ -200,6 +200,30 @@ class ByomBlazeFaceExampleTest(unittest.TestCase):
                 postprocess.process(FakeEnvelope(), (FakeTensor("regressors", boxes),
                                     FakeTensor("classificators", scores)), types.SimpleNamespace(image=image))
 
+    def test_unpadded_border_boxes_keep_pre_clipping_suppression(self):
+        for geometry, expected in (({}, (0, .25, .25, .5)),
+                                   ({"width": 320, "height": 240, "crop_x": 100, "crop_y": 50},
+                                    (100 / 640, 110 / 480, 80 / 640, 120 / 480))):
+            with self.subTest(geometry=geometry):
+                boxes = numpy.zeros(postprocess.BOX_SHAPE, dtype=numpy.float32)
+                scores = numpy.full(postprocess.SCORE_SHAPE, -100.0, dtype=numpy.float32)
+                # Raw IoU is 9/32 < .30; both clip to the same visible rectangle.
+                # Direct resize historically suppresses raw boxes, not their intersections.
+                for index, (left, right) in enumerate(((-.75, .25), (-.03125, .25))):
+                    boxes[0, index, :4] = (((left + right) / 2 - postprocess.ANCHORS[index, 0]) * 128,
+                                           (.5 - postprocess.ANCHORS[index, 1]) * 128,
+                                           (right - left) * 128, .5 * 128)
+                    scores[0, index, 0] = 10 - index
+                envelope = FakeEnvelope()
+                postprocess.process(envelope, (FakeTensor("regressors", boxes),
+                                    FakeTensor("classificators", scores)), image_context(**geometry))
+                faces = json.loads(envelope.payloads[0][1])["faces"]
+                self.assertEqual(len(faces), 2)
+                for index, face in enumerate(faces):
+                    for name, value in zip(("x", "y", "width", "height"), expected):
+                        self.assertAlmostEqual(face[name], value)
+                    self.assertAlmostEqual(face["confidence"], 1 / (1 + numpy.exp(-(10 - index))))
+
     def test_padding_candidates_do_not_exhaust_face_limit(self):
         for side in ("top", "bottom", "left", "right"):
             for partial in (False, True):
@@ -216,7 +240,8 @@ class ByomBlazeFaceExampleTest(unittest.TestCase):
                         if index < 10:
                             along, across, size = .04 + index * .09, .1 if side in ("top", "left") else .9, .03
                         else:
-                            along, across, size = .5, .375 if partial else .5, .1
+                            boundary = .375 if side in ("top", "left") else .625
+                            along, across, size = .5, boundary if partial else .5, .1
                         cx, cy = (along, across) if vertical else (across, along)
                         boxes[0, index, :4] = ((cx - postprocess.ANCHORS[index, 0]) * 128,
                                                (cy - postprocess.ANCHORS[index, 1]) * 128,
@@ -230,6 +255,11 @@ class ByomBlazeFaceExampleTest(unittest.TestCase):
                     self.assertAlmostEqual(faces[0]["confidence"], 1 / (1 + numpy.exp(-5)))
                     self.assertAlmostEqual(faces[0]["height" if vertical else "width"],
                                            (0.2 if partial else 0.4) * 120 / (480 if vertical else 640))
+                    across_origin = (0 if side in ("top", "left") else .8) if partial else .3
+                    self.assertAlmostEqual(faces[0]["x"] * 640,
+                                           context.image["crop_x"] + (.45 if vertical else across_origin) * context.image["width"], places=4)
+                    self.assertAlmostEqual(faces[0]["y"] * 480,
+                                           context.image["crop_y"] + (across_origin if vertical else .45) * context.image["height"], places=4)
 
     def test_partially_padded_duplicates_merge_before_consuming_face_budget(self):
         context = image_context(width=480, height=120, crop_x=80, crop_y=60,

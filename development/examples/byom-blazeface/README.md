@@ -80,8 +80,12 @@ BlazeFace expects a float32 RGB NHWC tensor with shape `[1, 128, 128, 3]`.
 OPK resizes the frame and applies mean `0.5` and standard deviation `0.5`,
 mapping values from `[0, 1]` to `[-1, 1]`.
 
-This example uses direct resize rather than letterboxing, so normalized output
-coordinates apply directly to the complete source frame.
+The checked-in descriptor defaults to direct resize rather than letterboxing.
+The postprocessor uses the actual `context.image` geometry, including an inference
+ROI or cascade crop. It removes any model-space letterbox padding, undoes resize,
+and adds the crop origin before normalizing against the complete source frame.
+The `faces.v1` coordinates always describe that full source, not the model canvas
+or crop. Missing or inconsistent preprocessing geometry is rejected, not guessed.
 
 ## 2. Build the OpChain
 
@@ -108,6 +112,13 @@ the model integration defines how raw outputs become useful results.
 the tensor names, shapes, and types before decoding the 896 anchor candidates,
 converting logits to confidence values, and applying weighted non-maximum
 suppression.
+
+For unpadded/direct-resize input, weighted suppression uses the original decoded
+boxes and clips merged results afterward, preserving border detections. With
+letterboxing, proposals are first intersected with the active image rectangle;
+empty intersections are discarded before suppression and the face limit. This
+prevents padding-only proposals from displacing faces and merges partially padded
+duplicates according to their visible overlap.
 
 The result is compact UTF-8 JSON stored under an external FrameResults key:
 
