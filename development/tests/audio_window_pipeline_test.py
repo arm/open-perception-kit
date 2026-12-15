@@ -49,7 +49,7 @@ class AudioWindowTest(unittest.TestCase):
         self.pts_base = 0
 
     def create(self, hop=0, window=512, rate=16000, extra=None, second_window=None, copy_input=False,
-               loop_id=None, preprocess=None, nemotron=False, feature_step=False, cache_step=False):
+               loop_id=None, preprocess=None, nemotron=False, feature_step=False, cache_step=False, trim_probabilities=False):
         attributes = {"trace": str(self.trace), "window": window, **(extra or {})}
         ops = [{"id": "opk-test-audio-window/Window", "attributes": attributes}]
         if preprocess is not None or nemotron:
@@ -68,6 +68,10 @@ class AudioWindowTest(unittest.TestCase):
             ops.append({"id": "opk-std-ops/NemotronCacheUpdate", "attributes": {
                 "fifoLength": 4, "updatePeriod": 3, "speakerCacheLength": 24,
                 "silenceEmbedding": [-1.0] * 512}})
+        if trim_probabilities:
+            self.probability_trace = Path(self.directory.name) / "probabilities.txt"
+            ops.extend([{"id": "opk-std-ops/NemotronProbabilityTrim"},
+                        {"id": "opk-test-audio-window/ProbabilitySink", "attributes": {"trace": str(self.probability_trace)}}])
         if second_window is not None:
             ops.append({"id": "opk-test-audio-window/Window", "attributes": {
                 **attributes, "window": second_window}})
@@ -226,6 +230,15 @@ class AudioWindowTest(unittest.TestCase):
         rows = self.feature_rows()
         self.assertEqual([row[-1] for row in rows], [0, 0])
         self.assertEqual(rows[-1][:3], [0, 480, 1])
+
+    def test_probability_selection_covers_stream_once_including_eos_tail(self):
+        self.create(window=3712, nemotron=True, feature_step=True, cache_step=True, trim_probabilities=True)
+        self.push(6733)
+        self.finish_audio()
+        rows = [[int(float(v)) for v in line.split()] for line in self.probability_trace.read_text().splitlines()]
+        self.assertEqual(rows, [[0, 1280, 8, 0, 63], [1280, 2560, 8, 64, 127],
+            [2560, 3840, 8, 128, 191], [3840, 5120, 8, 192, 255],
+            [5120, 6400, 8, 256, 319], [6400, 6720, 2, 320, 335]])
 
     def test_nemotron_rejects_overlapping_input_schedule(self):
         self.create(window=832, hop=160, nemotron=True)

@@ -42,6 +42,7 @@ class NemotronCacheUpdateOp : public opk::op::Op {
     void resetCache();
     /// Input metadata survives update, for later probability slicing using the OLD cache length.
     const std::optional<Step> &preparedStep() const { return step_; }
+    bool hasCompletedStep() const { return step_.has_value() && !pending_; }
     size_t cachedFrames() const { return cache_.cachedFrames(); }
 
   private:

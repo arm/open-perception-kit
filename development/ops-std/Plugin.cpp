@@ -23,6 +23,7 @@
 #include "AudioFrameTrimOp.h"
 #include "NemotronFeaturePreprocessOp.h"
 #include "NemotronCacheUpdateOp.h"
+#include "NemotronProbabilityTrimOp.h"
 #include "NemotronAudioPreprocessOp.h"
 #include "GenericImagePreprocessOp.h"
 #include "GenericPostprocessOp.h"
@@ -31,6 +32,8 @@
 #include "TurnDetectorOp.h"
 
 opk::op::Op *createOp(const std::string &opName) {
+    if (opName == "NemotronProbabilityTrim")
+        return new opk::stdop::NemotronProbabilityTrimOp();
     if (opName == "NemotronCacheUpdate")
         return new opk::stdop::NemotronCacheUpdateOp();
     if (opName == "NemotronFeaturePreprocess")

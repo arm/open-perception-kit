@@ -174,6 +174,7 @@ class FeatureStepOp final : public opk::op::Op, public opk::op::OpInterfaceInfer
     mutable std::vector<float> cache_;
     std::vector<float> embeddings_;
     std::vector<float> probabilities_;
+    std::vector<float> frameProbabilities_;
   public:
     opk::Result<void> configure(const opk::AttributeMap &attributes) override {
         trace_ = attributes.getString("trace");
@@ -215,7 +216,13 @@ class FeatureStepOp final : public opk::op::Op, public opk::op::OpInterfaceInfer
             for (size_t row = 0; row < current; ++row)
                 std::fill_n(embeddings_.begin() + row * 512, 512, static_cast<float>(audio.windowStartSample / 1280 + row));
             probabilities_.assign((rows + current) * 8, 0.01f);
+            frameProbabilities_.resize((rows + current) * 64);
+            for (size_t i = 0; i < frameProbabilities_.size(); ++i)
+                frameProbabilities_[i] = static_cast<float>(audio.windowStartSample / 160 * 8) +
+                                         static_cast<float>(i) - static_cast<float>(rows * 64);
             context.inferenceOutputTensorCount = 3;
+            context.inferenceOutputTensors[1] = opk::TensorView(frameProbabilities_.data(), frameProbabilities_.size() * sizeof(float),
+                opk::Shape(1, static_cast<int>((rows + current) * 8), 8), opk::Dtype::Float32, 1, 0);
             context.inferenceOutputTensors[0] = opk::TensorView(embeddings_.data(), embeddings_.size() * sizeof(float),
                 opk::Shape(1, static_cast<int>(current), 512), opk::Dtype::Float32, 1, 0);
             context.inferenceOutputTensors[2] = opk::TensorView(probabilities_.data(), probabilities_.size() * sizeof(float),
@@ -228,8 +235,31 @@ class FeatureStepOp final : public opk::op::Op, public opk::op::OpInterfaceInfer
         return opk::op::OpSignal::Continue;
     }
 };
+class ProbabilitySink final : public opk::op::Op {
+    std::string trace_;
+  public:
+    opk::Result<void> configure(const opk::AttributeMap &attributes) override {
+        trace_ = attributes.getString("trace"); return {};
+    }
+    opk::Result<void> bind(size_t, const std::vector<opk::op::Op *> &) override { return {}; }
+    opk::Result<opk::op::OpSignal> process(opk::op::OpChainContext &context) override {
+        const auto &view = context.inferenceOutputTensors[1];
+        const auto shape = view.getShape();
+        if (context.inferenceOutputTensorCount != 3 || shape.rank != 3 || shape.dims[2] != 8 ||
+            context.audioFrontendFrameCount != static_cast<size_t>(shape.dims[1]) || !view.isValid())
+            return tl::unexpected(OPK_ERROR(opk::ErrorFlag::InvalidData, "Invalid selected probabilities"));
+        std::ofstream trace(trace_, std::ios::app);
+        const auto &audio = context.inferenceInfo.audio;
+        trace << audio.windowStartSample << ' ' << audio.windowEndSample << ' ' << shape.dims[1] << ' '
+              << view.get(0) << ' ' << view.get(view.getCount() - 1) << '\n';
+        if (!trace) return tl::unexpected(OPK_ERROR(opk::ErrorFlag::InvalidData, "Cannot write selected probabilities"));
+        return opk::op::OpSignal::Continue;
+    }
+};
 } // namespace
 extern "C" void *opk_create_op_instance(const char *name) {
+    if (name && std::strcmp(name, "ProbabilitySink") == 0)
+        return std::make_unique<ProbabilitySink>().release();
     if (name && std::strcmp(name, "FeatureStep") == 0)
         return std::make_unique<FeatureStepOp>().release();
     if (!name || std::strcmp(name, "Window") != 0)

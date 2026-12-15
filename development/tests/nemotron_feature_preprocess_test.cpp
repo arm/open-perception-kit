@@ -17,6 +17,7 @@
 
 #include "NemotronFeaturePreprocessOp.h"
 #include "NemotronCacheUpdateOp.h"
+#include "NemotronProbabilityTrimOp.h"
 #include <gtest/gtest.h>
 #include <algorithm>
 
@@ -214,6 +215,8 @@ class CacheCycle : public FeaturePreprocess {
     opk::stdop::NemotronCacheUpdateOp update;
     std::vector<float> outputEmbeddings;
     std::vector<float> outputProbabilities;
+    std::vector<float> frameProbabilities;
+    opk::stdop::NemotronProbabilityTrimOp trim;
     opk::AttributeMap cacheAttributes;
     void SetUp() override {
         FeaturePreprocess::SetUp();
@@ -227,6 +230,8 @@ class CacheCycle : public FeaturePreprocess {
         ASSERT_TRUE(update.configure(cacheAttributes));
         ASSERT_TRUE(op.bind(0, {&op, &step, &update}));
         ASSERT_TRUE(update.bind(2, {&op, &step, &update}));
+        ASSERT_TRUE(trim.configure({}));
+        ASSERT_TRUE(trim.bind(3, {&op, &step, &update, &trim}));
     }
     void outputs() {
         const auto info = *update.preparedStep();
@@ -235,7 +240,11 @@ class CacheCycle : public FeaturePreprocess {
         for (size_t i = 0; i < info.inputEmbeddingFrames; ++i)
             std::fill_n(outputEmbeddings.begin() + i * 512, 512, static_cast<float>(start + i));
         outputProbabilities.assign((info.cachedFrames + info.inputEmbeddingFrames) * 8, 0.01f);
+        frameProbabilities.resize((info.cachedFrames + info.inputEmbeddingFrames) * 8 * 8);
+        for (size_t i = 0; i < frameProbabilities.size(); ++i) frameProbabilities[i] = static_cast<float>(i);
         context.inferenceOutputTensorCount = 3;
+        context.inferenceOutputTensors[1] = opk::TensorView(frameProbabilities.data(), frameProbabilities.size() * sizeof(float),
+            opk::Shape(1, static_cast<int>((info.cachedFrames + info.inputEmbeddingFrames) * 8), 8), opk::Dtype::Float32, 1, 0);
         context.inferenceOutputTensors[0] = opk::TensorView(outputEmbeddings.data(), outputEmbeddings.size() * sizeof(float),
             opk::Shape(1, static_cast<int>(info.inputEmbeddingFrames), 512), opk::Dtype::Float32, 1, 0);
         context.inferenceOutputTensors[2] = opk::TensorView(outputProbabilities.data(), outputProbabilities.size() * sizeof(float),
@@ -324,5 +333,56 @@ TEST_F(CacheCycle, RejectsInvalidConfigurationAndMissingOrConflictingWiring) {
     step.model.tensorFeedbacks.clear();
     step.model.inputs[1].shape = opk::Shape(1, 0, 128);
     EXPECT_FALSE(update.bind(2, {&op, &step, &update}));
+}
+TEST_F(CacheCycle, ProbabilityTrimUsesOldCacheLengthAndRemovesLookaheadAndPaddingWithoutCopy) {
+    feed(0, 52, true);
+    ASSERT_TRUE(op.process(context));
+    op.finishInput();
+    for (const size_t valid : {24, 24, 4}) {
+        ASSERT_TRUE(op.drainOutput(context));
+        outputs();
+        const size_t oldCache = update.preparedStep()->cachedFrames;
+        const auto original = context.inferenceOutputTensors;
+        EXPECT_FALSE(trim.process(context)); // Update must precede trimming.
+        ASSERT_TRUE(update.process(context));
+        ASSERT_NE(oldCache, update.cachedFrames());
+        ASSERT_TRUE(trim.process(context));
+        const auto &selected = context.inferenceOutputTensors[1];
+        EXPECT_EQ(selected.getShape(), opk::Shape(1, static_cast<int>(valid), 8));
+        EXPECT_EQ(selected.getData(), original[1].getData() + oldCache * 64 * sizeof(float));
+        EXPECT_EQ(selected.getByteCount(), valid * 8 * sizeof(float));
+        EXPECT_EQ(selected.get(0), oldCache * 64);
+        EXPECT_EQ(selected.get(valid * 8 - 1), oldCache * 64 + valid * 8 - 1);
+        EXPECT_EQ(context.inferenceOutputTensorCount, 3u);
+        EXPECT_EQ(context.inferenceOutputTensors[0].getData(), original[0].getData());
+        EXPECT_EQ(context.inferenceOutputTensors[2].getData(), original[2].getData());
+        EXPECT_EQ(context.audioFrontendFrameCount, valid);
+    }
+    op.resetStream();
+    EXPECT_FALSE(trim.process(context));
+}
+
+TEST_F(CacheCycle, ProbabilityTrimRejectsInvalidBindingMetadataAndTensorWithoutChangingView) {
+    opk::stdop::NemotronProbabilityTrimOp invalid;
+    EXPECT_FALSE(invalid.bind(0, {&invalid}));
+    EXPECT_FALSE(invalid.bind(1, {&op, &invalid}));
+    opk::AttributeMap attrs;
+    attrs.set("unexpected", true);
+    EXPECT_FALSE(invalid.configure(attrs));
+    feed(0, 32, true);
+    ASSERT_TRUE(op.process(context));
+    ASSERT_TRUE(op.drainOutput(context));
+    outputs();
+    ASSERT_TRUE(update.process(context));
+    const auto original = context.inferenceOutputTensors[1];
+    context.audioFrontendFrameCount = 23;
+    EXPECT_FALSE(trim.process(context));
+    EXPECT_EQ(context.inferenceOutputTensors[1].getData(), original.getData());
+    context.audioFrontendFrameCount = 24;
+    context.inferenceOutputTensors[1] = opk::TensorView(frameProbabilities.data(), sizeof(float),
+        original.getShape(), opk::Dtype::Float32, 1, 0);
+    EXPECT_FALSE(trim.process(context));
+    context.inferenceOutputTensors[1] = original;
+    ASSERT_TRUE(trim.process(context));
 }
 } // namespace

@@ -560,7 +560,8 @@ element count, and byte count. It allocates no tensor storage and copies no data
 The inference backend still owns the original buffer; downstream consumers must
 use the view before the next inference overwrites that storage. The model's
 output descriptor remains `[1, 101, 128]` so the next inference still has room
-for the complete output. No diarization inference is included in this chain yet.
+for the complete output. This frontend-only chain does not include diarization
+inference; the combined chain below does.
 
 ### Diarization step bootstrap
 
@@ -578,11 +579,12 @@ report their actual shapes. The first 100 probability frames correspond to the
 valid frontend features; the remaining four arise from feature padding.
 
 This descriptor requires Model format 2.1, which permits zero dimensions for
-`RawTensorData` inputs. It establishes the initial inference contract only.
-The frontend-only chain does not yet invoke it. The feature preparation and cache-update Ops below
-provide buffering, lookahead, and recurrent speaker/FIFO cache updates. Probability
-selection and speaker-result publication remain separate integration steps. In particular, running every frontend window
-with an empty cache would discard speaker identity between windows.
+`RawTensorData` inputs. The initial shape is resized for each assembled window.
+The combined `opchain.json` invokes this descriptor using feature buffering,
+lookahead, and recurrent speaker/FIFO cache updates, followed by probability
+selection. The frontend-only descriptor remains available for feature diagnostics.
+Running every frontend window with an empty cache would discard speaker identity
+between windows.
 
 `preproc::CpuAudioFeaturePadding(128, 8)` prepares contiguous time-major features
 for a step call. Its `process(source, destination)` copies the valid Float32
@@ -686,8 +688,9 @@ follow inference. Feature preparation asks that Op to fill cache input 1 before
 each inference and resets its state with the feature stream. A missing cache
 update is rejected at bind, preventing consecutive calls with an empty cache.
 A single-input feature consumer can still run without a cache-update Op.
-Neither Op trims probabilities or publishes speaker results, so the checked-in
-frontend-only chain remains unchanged until those steps are ready.
+Neither Op trims probabilities or publishes speaker results; the combined chain
+uses `NemotronProbabilityTrim` below for the former. The frontend-only chain
+remains available independently.
 Model-specific preparation is needed because the generic tensor builder does
 not retain cross-delivery feature lookahead or emit multiple inference windows.
 Tests use a resizable model-shaped consumer to verify exact input values and
@@ -808,6 +811,55 @@ final groups, reset, failed resizing, malformed outputs, and invalid wiring.
 GStreamer tests exercise cache updates between EOS-drained chunks and an empty
 cache after a discontinuity. Full speaker segmentation is not implemented by
 these Ops.
+
+### Probability selection and combined chain
+
+`opk-std-ops/NemotronProbabilityTrim` immediately follows `NemotronCacheUpdate`
+and takes no attributes. It checks that the preceding step was updated, then
+replaces output index 1 (`probs`) with a zero-copy Float32 view of shape
+`[1, validFeatureFrames, 8]`. It skips `cachedFrames * 8` leading probability
+frames using the **input** cache length saved before inference. The view excludes
+lookahead and zero padding. Output indices 0 and 2 remain unchanged, preserving
+model output indices and names for downstream consumers. The selected view is
+borrowed and must be consumed before the next inference overwrites its storage.
+Sample bounds and timestamps describe the selected chunk and remain unchanged.
+
+`config/models/nemotron-3-diarization/opchain.json` combines the complete native
+path: streaming PCM preparation, frontend inference, feature trimming/buffering,
+step inference, cache updates, and probability selection. It uses the export's
+offline configuration: 2720 valid feature frames per full step, 320 lookahead
+frames, a 40-frame FIFO, and a 300-frame update period. These cache lengths are
+encoder frames; feature lengths are 10 ms frames. The descriptor stores the
+silence embedding and cache parameters from the downloaded `diar_config.json`.
+The frontend still receives one-second PCM deliveries. Offline chunking needs
+roughly 30.4 seconds of features before its first full step; EOS drains shorter
+recordings and final chunks.
+
+Run from the repository root inside the development container after downloading
+the model assets:
+
+```bash
+gst-launch-1.0 -e filesrc location=data/test.wav \
+  ! wavparse ! audioconvert \
+  ! audio/x-raw,format=F32LE,rate=16000,channels=1,layout=interleaved \
+  ! opkinfer opchain-path=config/models/nemotron-3-diarization/opchain.json \
+  ! fakesink sync=false
+```
+
+This executes inference through EOS. Raw tensor views are available to subsequent
+Ops, but `fakesink` does not save them and no structured speaker segments are
+published yet. To inspect results, append a tensor consumer after probability
+trimming and read output index 1. A diagnostic `PythonScript` callback can save
+`tensors[1].array` synchronously before its borrowed lifetime ends.
+
+An end-to-end check on the development `test.wav` produced `[1, 6000, 8]`
+probabilities from 960000 samples, in chunks of 2720, 2720, and 560 frames.
+A shortened 949993-sample case produced `[1, 5937, 8]`, ending in 497 frames.
+Both matched the independent whole-waveform Python frontend and ONNX/AOSC runner
+with zero maximum absolute probability error. These measurements describe those
+inputs and the tested INT8 artifacts, not a guarantee for all audio or runtimes.
+Native tests also cover zero-copy selection, old versus updated cache lengths,
+invalid outputs, and uninterrupted EOS frame coverage through GStreamer.
 
 ### Runtime input resizing
 
