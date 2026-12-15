@@ -20,10 +20,11 @@ const { defineConfig } = require('@playwright/test');
 const { execFileSync } = require('node:child_process');
 const { resolve } = require('node:path');
 const root = resolve(__dirname, '../../..');
-const container = execFileSync('bash', ['-c',
+const native = process.env.OPK_SMOKE_NATIVE === '1';
+const container = native ? null : execFileSync('bash', ['-c',
   'eval "$(scripts/quick-start/detect-environment.sh --shell)" && printf %s "$OPK_CONTAINER_NAME"'],
   {cwd: root, encoding: 'utf8'}).trim();
-const port = execFileSync('docker', ['exec', container, 'printenv', 'OPK_PUBLISHED_PORT_9999'],
+const port = native ? '9999' : execFileSync('docker', ['exec', container, 'printenv', 'OPK_PUBLISHED_PORT_9999'],
   {encoding: 'utf8'}).trim();
 const baseURL = `http://127.0.0.1:${port}`;
 
@@ -45,7 +46,7 @@ module.exports = defineConfig({
     command: 'python3 server.py',
     cwd: __dirname,
     gracefulShutdown: {signal: 'SIGTERM', timeout: 10000},
-    env: {OPK_CONTAINER_NAME: container},
+    env: native ? {} : {OPK_CONTAINER_NAME: container},
     url: `${baseURL}/opk-config.js`,
     timeout: 60000,
     reuseExistingServer: false,

@@ -27,6 +27,7 @@ import backgroundReplacement from './features/background-replacement.js';
 import semanticSegmentation from './features/semantic-segmentation.js';
 import instanceSegmentation from './features/instance-segmentation.js';
 import ocr from './features/ocr.js';
+import inferenceRegion from './features/inference-region.js';
 
 export const OVERLAY_FEATURES = [
     boundingBoxes,
@@ -41,6 +42,7 @@ export const OVERLAY_FEATURES = [
     semanticSegmentation,
     instanceSegmentation,
     ocr,
+    inferenceRegion,
 ];
 
 export function featureFor(id) {
@@ -52,9 +54,12 @@ export function defaultSettings(id, source) {
     return typeof defaults === 'function' ? defaults(source || {}) : {...defaults};
 }
 
-export function resolveOverlay(index, overlay) {
+export function resolveOverlay(index, overlay, {displayedFrameMatched = false} = {}) {
     const feature = featureFor(overlay.featureId);
     if (!feature) return {state: 'unsupported', message: 'Unknown rendering feature.'};
+    if (feature.requiresFreshMatch && (displayedFrameMatched !== true || !index.frame)) {
+        return {state: 'waiting', message: 'Waiting for matching video metadata', items: []};
+    }
     if (overlay.selection.primary === null && feature.render) return {state: 'waiting', message: 'Waiting for source'};
     const settings = {...defaultSettings(feature.id, overlay.selection.primary), ...overlay.settings};
     return {...feature.resolve(index, overlay.selection, settings), feature, settings};
@@ -62,12 +67,13 @@ export function resolveOverlay(index, overlay) {
 
 export function overlayStatus(index, overlay, catalog, resolved = resolveOverlay(index, overlay)) {
     const feature = featureFor(overlay.featureId);
+    if (feature?.requiresFreshMatch && !overlay.enabled) return 'Hidden';
     if (overlay.selection.primary === null && catalog
         && feature?.discover(catalog).length > (feature?.requiresExplicitSource ? 0 : 1)) {
         return 'Choose a source';
     }
     if (resolved.state === 'unsupported') return `Unsupported · ${resolved.message}`;
-    if (resolved.state === 'waiting') return 'Waiting for source';
+    if (resolved.state === 'waiting') return feature?.requiresFreshMatch ? resolved.message : 'Waiting for source';
     if (!overlay.enabled) return 'Hidden';
     if (resolved.state === 'partial') return `Partial · ${resolved.message}`;
     if (resolved.state === 'ambiguous') return `Ambiguous · ${resolved.message}`;

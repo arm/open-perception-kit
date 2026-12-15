@@ -31,7 +31,7 @@ GstElement *get_element_by_name(GstElement *top_level, const std::string &elemen
     }
 
     // Fast path: direct name match
-    const gchar *name = gst_element_get_name(top_level);
+    g_autofree gchar *name = gst_element_get_name(top_level);
     if (name && element_name == name) {
         return GST_ELEMENT(gst_object_ref(top_level));
     }

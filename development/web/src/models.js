@@ -21,6 +21,8 @@
  */
 
 import { ctrlSend, MODEL_EDIT_SESSION } from "./ctrlws.js"
+import {targetKey, validTarget} from './pipeline-input-client.js';
+import {roiColor, roiStageLabel} from './roi-presentation.js';
 
 const MODEL_EDIT_ACK_TIMEOUT_MS = 15000;
 
@@ -105,14 +107,17 @@ class ModelsManager {
             this.dialog.close();
         });
         this._lastModelsSignature = '';
+        this.roiPanels = new Map();
+        this.renderedRoiKeys = new Set();
     }
 
-    render(models, editor = null, pipelineState = null, inputFilterTargets = []) {
+    render(models, editor = null, pipelineState = null, control = null, inputFilterTargets = []) {
         if (!this.container) return;
         this.inputFilterTargets = inputFilterTargets;
         this.serverModels = models;
         this.editor = editor;
         this.pipelineState = pipelineState;
+        this.control = control;
         if (!pipelineState) this.editRequested = false;
         if (this.saveInProgress) {
             this.acceptSaveReport(models, editor, pipelineState);
@@ -132,37 +137,54 @@ class ModelsManager {
         this.updatePicker();
         this.updateEditorControls();
         const nextSignature = JSON.stringify([
-            this.models, this.editor?.modelGroups, this.editDisabledReason(), this.editMode,
-            this.liveControlsDisabledReason(), this.promptPanels?.generation, this.inputFilterTargets
+            this.models.map(model => ({...model, inputPorts: model.inputPorts?.map(({value, source, ...port}) => port)})),
+            this.editor?.modelGroups, this.editDisabledReason(), this.editMode,
+            this.liveControlsDisabledReason(), this.control?.pipelineInputVersion, this.promptPanels?.generation, this.inputFilterTargets
         ]);
         if (nextSignature === this._lastModelsSignature) return;
         this._lastModelsSignature = nextSignature;
+        const focusedRoiControl = document.activeElement?.closest?.('.model-roi') ? document.activeElement : null;
+        this.renderedRoiKeys = new Set();
         this.clearDragPreview();
         this.clearDropTarget();
         this.draggedModel = null;
-        this.container.innerHTML = '';
-        this.editControls = [];
-        this.insertionButtons = [];
-        this.insertionTargets = new Map();
-        if (!this.models.length && !this.inputFilterTargets.length && !this.editMode) {
-            this.container.innerHTML = '<div class="models-empty">No models in this pipeline.</div>';
+        window.dispatchEvent(new CustomEvent('roi-panels-change', {detail: {repainting: true}}));
+        try {
+            this.container.innerHTML = '';
+            this.editControls = [];
+            this.insertionButtons = [];
+            this.insertionTargets = new Map();
+            if (!this.models.length && !this.inputFilterTargets.length && !this.editMode) {
+                this.container.innerHTML = '<div class="models-empty">No models in this pipeline.</div>';
+            }
+            this.appendModelGroups();
+            for (const [key, entry] of this.roiPanels) {
+                if (!this.renderedRoiKeys.has(key)) {
+                    entry.node.open = false;
+                    entry.node.remove();
+                    this.roiPanels.delete(key);
+                }
+            }
+            if (focusedRoiControl?.closest?.('.model-roi')?.isConnected) focusedRoiControl.focus({preventScroll: true});
+            else if (focusedRoiControl) document.getElementById('clientOsdControlsBtn')?.focus();
+            this.promptPanels?.refresh();
+            for (const target of this.inputFilterTargets) {
+                if (this.editMode || this.models.some(model => model.elementPath === target.path)) continue;
+                // Trackers can accept detection filters without registering as models.
+                const item = document.createElement('div');
+                item.className = 'model-item';
+                item.setAttribute('data-model-element-name', target.element);
+                const title = document.createElement('span');
+                const sameName = this.inputFilterTargets.filter(other => other.element === target.element);
+                title.textContent = sameName.length > 1 ? target.path : target.element;
+                this.appendInputFilterButton(item, target);
+                item.appendChild(title);
+                this.container.appendChild(item);
+            }
+            this.updateEditorControls();
+        } finally {
+            window.dispatchEvent(new CustomEvent('roi-panels-change', {detail: {repainting: false}}));
         }
-        this.appendModelGroups();
-        this.promptPanels?.refresh();
-        for (const target of this.inputFilterTargets) {
-            if (this.editMode || this.models.some(model => model.elementPath === target.path)) continue;
-            // Trackers can accept detection filters without registering as models.
-            const item = document.createElement('div');
-            item.className = 'model-item';
-            item.setAttribute('data-model-element-name', target.element);
-            const title = document.createElement('span');
-            const sameName = this.inputFilterTargets.filter(other => other.element === target.element);
-            title.textContent = sameName.length > 1 ? target.path : target.element;
-            this.appendInputFilterButton(item, target);
-            item.appendChild(title);
-            this.container.appendChild(item);
-        }
-        this.updateEditorControls();
     }
 
     appendModelGroups() {
@@ -626,6 +648,7 @@ class ModelsManager {
         const preview = item.cloneNode(true);
         preview.classList.add('model-drag-preview');
         preview.setAttribute('aria-hidden', 'true');
+        for (const node of preview.querySelectorAll('[id]')) node.removeAttribute('id');
         preview.style.width = `${bounds.width}px`;
         preview.style.height = `${bounds.height}px`;
         const originalSelects = item.querySelectorAll('select');
@@ -663,7 +686,7 @@ class ModelsManager {
             return position + (event.clientY >= midpoint ? 1 : 0);
         });
         item.addEventListener('pointerdown', event => {
-            const control = event.target.closest('button, input, select, textarea, a');
+            const control = event.target.closest('button, input, select, textarea, a, summary');
             item.draggable = handle.getAttribute('aria-disabled') === 'false' && !control;
         });
         item.addEventListener('dragstart', event => {
@@ -747,8 +770,46 @@ class ModelsManager {
         modelActions.appendChild(this.createModelToggle(model, item));
         item.append(modelInfo, modelActions);
         this.appendEditControls(item, model, models);
+        this.mountRoi(item, model);
         this.promptPanels?.mount(item, model, this.liveControlsDisabledReason());
         return item;
+    }
+
+    mountRoi(item, model) {
+        const port = model.inputPorts?.find(port => port.port === 'roi');
+        if (!validTarget(port?.target)) return;
+        const key = targetKey(port.target);
+        this.renderedRoiKeys.add(key);
+        let entry = this.roiPanels.get(key);
+        if (!entry) {
+            const node = document.createElement('details');
+            node.className = 'model-roi';
+            const summary = document.createElement('summary');
+            summary.className = 'model-roi-summary wfr-txt-body--sm';
+            const swatch = document.createElement('span');
+            swatch.className = 'roi-swatch';
+            swatch.setAttribute('aria-hidden', 'true');
+            const label = document.createElement('span');
+            label.textContent = 'Region of interest';
+            const stage = document.createElement('span');
+            stage.className = 'roi-stage wfr-txt-caption';
+            summary.append(swatch, label, stage);
+            node.append(summary);
+            entry = {node, summary, stage};
+            node.addEventListener('toggle', () => window.dispatchEvent(new CustomEvent('roi-editor-toggle', {
+                detail: {host: node, target: entry.port.target, label: entry.label},
+            })));
+            this.roiPanels.set(key, entry);
+        }
+        entry.port = port;
+        entry.label = resolveModelLabels(model).fullLabel;
+        const path = JSON.stringify(port.target.elementPath);
+        entry.summary.setAttribute('data-roi-target', path);
+        entry.summary.setAttribute('aria-label', `Region of interest for ${entry.label} ${path}`);
+        entry.summary.title = path;
+        entry.stage.textContent = roiStageLabel(port.outputIdentity);
+        entry.node.style.setProperty('--roi-color', roiColor(port.outputIdentity));
+        item.append(entry.node);
     }
 
     createModelInfo(model) {
