@@ -4231,6 +4231,13 @@ function append(index, key, value) {
 function indexFrame(frame, showExcluded2 = false) {
   const outputs2 = collectOutputs(frame);
   const index = { frame, outputs: outputs2, byPayload: /* @__PURE__ */ new Map(), byProducer: /* @__PURE__ */ new Map(), objects: /* @__PURE__ */ new Map(), byTrack: /* @__PURE__ */ new Map() };
+  for (const layer2 of frame?.layers || []) {
+    if (layer2.payloadType !== "FrameContext") continue;
+    const source = outputSource(layer2);
+    for (const item of layer2.detections || []) {
+      if (item?.data) append(index.objects, objectId(item.data.uuid), { ...item, layer: layer2, source });
+    }
+  }
   for (const output of outputs2.values()) {
     append(index.byPayload, output.source.payloadType, output);
     append(index.byProducer, producerKey(output.source), output);
@@ -13631,9 +13638,9 @@ function resolveBoxSubjects(result, index, type, available2) {
       unavailable = true;
       continue;
     }
-    const candidates = (index.objects.get(objectId(item.data.subjectUuid)) || []).filter((subject) => ["BoxDetections", "ObjectTracks"].includes(subject.source.payloadType) && subject.type === "Rect");
+    const candidates = index.objects.get(objectId(item.data.subjectUuid)) || [];
     if (candidates.length > 1) ambiguous = true;
-    else if (candidates.length === 1 && candidates[0].data.spatialValid !== false)
+    else if (candidates.length === 1 && candidates[0].type === "Rect" && ["BoxDetections", "ObjectTracks"].includes(candidates[0].source.payloadType) && candidates[0].data.spatialValid !== false)
       resolved.attached.push({ data: item.data, parent: candidates[0].data });
     else missing = true;
   }

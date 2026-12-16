@@ -224,6 +224,35 @@ class ByomBlazeFaceExampleTest(unittest.TestCase):
                         self.assertAlmostEqual(face[name], value)
                     self.assertAlmostEqual(face["confidence"], 1 / (1 + numpy.exp(-(10 - index))))
 
+    def test_unpadded_invisible_boxes_do_not_distort_or_displace_visible_faces(self):
+        def decode(rectangles):
+            boxes = numpy.zeros(postprocess.BOX_SHAPE, dtype=numpy.float32)
+            scores = numpy.full(postprocess.SCORE_SHAPE, -100.0, dtype=numpy.float32)
+            for index, (left, top, width, height, score) in enumerate(rectangles):
+                boxes[0, index, :4] = (
+                    (left + width / 2 - postprocess.ANCHORS[index, 0]) * 128,
+                    (top + height / 2 - postprocess.ANCHORS[index, 1]) * 128,
+                    width * 128, height * 128)
+                scores[0, index, 0] = score
+            envelope = FakeEnvelope()
+            postprocess.process(envelope, (FakeTensor("regressors", boxes),
+                                FakeTensor("classificators", scores)), image_context())
+            return json.loads(envelope.payloads[0][1])["faces"]
+
+        visible = (-.375, .25, .5, .25, 9)
+        outside = (-.5, .25, .5, .25, 10)
+        expected = decode([visible])
+        self.assertEqual(len(expected), 1)
+        self.assertAlmostEqual(expected[0]["width"], .125)
+        self.assertEqual(decode([outside, visible]), expected,
+                         "a boundary-touching box must not change the visible face")
+
+        visible = (.375, .375, .125, .125, 5)
+        outside = [(index / 16, -.25, .03125, .03125, 10)
+                   for index in range(postprocess.MAX_FACES)]
+        self.assertEqual(decode([*outside, visible]), decode([visible]),
+                         "off-image candidates must not exhaust the face budget")
+
     def test_padding_candidates_do_not_exhaust_face_limit(self):
         for side in ("top", "bottom", "left", "right"):
             for partial in (False, True):

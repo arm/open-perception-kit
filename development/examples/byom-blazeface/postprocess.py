@@ -246,14 +246,15 @@ def _decode_faces(boxes: numpy.ndarray, scores: numpy.ndarray, image) -> list[di
         )
         if not (numpy.isfinite(box).all() and box[2] > 0.0 and box[3] > 0.0):
             continue
-        # Direct resize keeps raw-box NMS, then clips the merged result below.
-        # With padding, only visible intersections may consume clusters/budget.
+        # Invisible boxes must not affect suppression or consume the face budget.
+        x, y = max(box[0], left), max(box[1], top)
+        visible_width = min(box[0] + box[2], right) - x
+        visible_height = min(box[1] + box[3], bottom) - y
+        if visible_width <= 0.0 or visible_height <= 0.0:
+            continue
+        # Direct resize keeps raw coordinates for partially visible boxes.
         if padded:
-            x, y = max(box[0], left), max(box[1], top)
-            box = numpy.asarray((x, y, min(box[0] + box[2], right) - x,
-                                 min(box[1] + box[3], bottom) - y))
-            if box[2] <= 0.0 or box[3] <= 0.0:
-                continue
+            box = numpy.asarray((x, y, visible_width, visible_height))
         candidates.append((box, float(probabilities[index])))
 
     faces = []
