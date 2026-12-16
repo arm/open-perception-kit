@@ -170,7 +170,7 @@ class InferenceRegionPipelineTest(unittest.TestCase):
         self.assertEqual(snapshot.get_value("status"), "snapshot")
         self.assertTrue(snapshot.get_value("source-known"))
         self.assertEqual((snapshot.get_value("source-width"), snapshot.get_value("source-height")), (65, 47))
-        self.assertEqual(snapshot.get_value("producer-id"), "infer")
+        self.assertEqual(snapshot.get_value("producer-id"), "infer/@region")
         # Commit then reject before a buffer: rejection must not consume the pending reset.
         response = self.input_request(infer, ROI, (65, 47))
         self.assertEqual(response.get_value("status"), "accepted")
@@ -1023,8 +1023,12 @@ def process(env, tensors, context):
                 self.assertIsNotNone(message)
                 self.assertIn("roi is not supported for audio", message.parse_error()[0].message)
                 infer = pipeline.get_by_name("infer")
-                self.assertFalse(self.input_request(infer).get_value("source-known"))
-                self.assertEqual(self.input_request(infer, FULL).get_value("error-code"), "unsupported-media")
+                snapshot = self.input_request(infer)
+                self.assertFalse(snapshot.get_value("source-known"))
+                self.assertEqual((snapshot.get_value("source-width"), snapshot.get_value("source-height")), (0, 0))
+                # Rejected caps commit no media state; there is no negotiated source yet.
+                self.assertEqual(self.input_request(infer, FULL).get_value("error-code"), "source-unavailable")
+                self.assertEqual(json.loads(infer.get_property("roi")), json.loads(requested))
                 self.assertEqual(self.input_request(infer, "null").get_value("status"), "accepted")
                 release_pipeline(pipeline, self.Gst)
 

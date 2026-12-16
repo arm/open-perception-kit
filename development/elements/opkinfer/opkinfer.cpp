@@ -1738,7 +1738,7 @@ gst_opkinfer_configure_region_unlocked(GstOpkInfer *const self,
         const auto previous = control.accepted.resolve(control.width, control.height);
         if (previous)
             changed = pixels->x != previous->x || pixels->y != previous->y ||
-                       pixels->width != previous->width || pixels->height != previous->height;
+                      pixels->width != previous->width || pixels->height != previous->height;
     }
     if (self->runtimeMembers) {
         const auto valid = self->runtimeMembers->opChain.validateInferenceRegion(
@@ -1859,8 +1859,7 @@ static GstStructure *gst_opkinfer_input_request(GstOpkInfer *const self,
         if (set) {
             const auto configured = gst_opkinfer_configure_region_unlocked(self, *requested);
             if (!configured)
-                return gst_opkinfer_input_error("invalid-value",
-                                                configured.error().info.c_str());
+                return gst_opkinfer_input_error("invalid-value", configured.error().info.c_str());
         }
         g_clear_pointer(&objectLock, g_mutex_locker_free);
         if (valueChanged)
