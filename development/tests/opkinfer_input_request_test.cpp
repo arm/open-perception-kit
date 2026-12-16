@@ -89,7 +89,7 @@ TEST_F(InputRequestTest, OwnedSnapshotInNullAndReadyPreservesConfiguredProperty)
         ASSERT_NE(response, nullptr);
         EXPECT_STREQ(gst_structure_get_string(response, "status"), "snapshot");
         EXPECT_STREQ(gst_structure_get_string(response, "value-json"), before);
-        EXPECT_STREQ(gst_structure_get_string(response, "producer-id"), "local-name");
+        EXPECT_STREQ(gst_structure_get_string(response, "producer-id"), "local-name/@region");
         EXPECT_STREQ(gst_structure_get_string(response, "infer-id"), "result-stage");
         gboolean known = TRUE;
         guint width = 1, height = 1;

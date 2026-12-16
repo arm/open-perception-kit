@@ -75,7 +75,8 @@ def _format_payload_key(key: PayloadKey) -> str:
 
 def _item_context(item: dict) -> dict | None:
     if item.get("item_type") == "InferenceRegion":
-        return item if item["data"].get("spatialValid") else None
+        data = item["data"]
+        return item if data.get("spatialValid") and data.get("source") is not None and data.get("presentationTsNs") is not None else None
     if item.get("item_type") == "ObjectTrack":
         return item if valid_track(item["data"]) else None
     if item.get("item_type") == "TrackTrace":
@@ -88,6 +89,8 @@ def _item_context(item: dict) -> dict | None:
         return item if valid_audio_window(item["data"]) else None
     if dc.is_subjectless_categorical(item):
         # Keyword classifications are scoped by their payload producer, not image geometry.
+        return item
+    if dc.is_subjectless_image_assessment(item):
         return item
     if item.get("item_type") in ("Classification", "CameraContact", "PersonPresence", "GazeMeasurement", "ObjectEmbedding"):
         return item.get("subject")

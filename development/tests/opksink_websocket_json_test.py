@@ -579,11 +579,23 @@ def check_model_edit_lifecycle(gst, port_properties):
             stage_ids = {model["stageId"] for model in reports[0][-1]["models"]}
             assert stage_ids == ({"edit-canonical-stage"} if stop_on_removal
                                  else {"shared-model", "edit-canonical-stage"})
+            target_name = "shared-model" if stop_on_removal else "second-group/shared-model"
+            if not stop_on_removal:
+                assert {item["element_name"] for item in reports[0][-1]["models"]} == {
+                    "first-group/shared-model", "second-group/shared-model"}
+                first = pipeline.get_by_name("first-group").get_by_name("shared-model")
+                sockets[0].send_text(json.dumps({"type": "model_toggle", "name": target_name}))
+                wait_for(lambda: not model.props.active, "qualified second model toggle")
+                assert first.props.active
+                sockets[0].send_text(json.dumps({"type": "model_toggle", "name": "shared-model"}))
+                sockets[0].send_text(json.dumps({"type": "model_toggle", "name": "first-group/shared-model"}))
+                wait_for(lambda: not first.props.active, "qualified first model toggle")
+                assert not model.props.active, "ambiguous bare name toggled a sibling"
             editor = reports[0][-1]["model_editor"]
             group_ids = [group["id"] for group in editor["modelGroups"]]
             assert len(set(group_ids)) == len(group_ids), "Nested groups must have distinct IDs"
             request = {"type": "model_edit", "action": "remove", "modelGroup": group_ids[-1],
-                       "name": "shared-model", "configurationId": editor["configurationId"]}
+                       "name": target_name, "configurationId": editor["configurationId"]}
 
             def request_session(index, active=True):
                 replies[index].clear()

@@ -52,6 +52,26 @@ test('typed gaze uses the explicit subject independently of derivation and conte
     assert.equal(resolveOverlay(indexFrame({layers: [unsupported]}), select('gaze', unsupported)).state, 'unsupported');
 });
 
+test('gaze and contact reject frame/box ID collisions before restricting subject types', () => {
+    const face = faceFixture();
+    const frame = {payloadType: 'FrameContext', detections: [{type: 'VideoFrame', data: {
+        uuid: 'face', originalWidth: 640, originalHeight: 480,
+    }}]};
+    for (const [feature, payloadType, type, measurement] of [
+        ['gaze', 'GazeMeasurements', 'GazeMeasurement', {angles: {yawDegrees: 10, pitchDegrees: 2}}],
+        ['camera-contact', 'CameraContacts', 'CameraContact', {result: {inContact: true}}],
+    ]) {
+        const output = {payloadType, detections: [{type, data: {subjectUuid: 'face', ...measurement}}]};
+        const overlay = select(feature, output);
+        for (const layers of [[face, frame, output], [frame, face, output]]) {
+            assert.equal(resolveOverlay(indexFrame({layers}), overlay).state, 'ambiguous');
+            assert.equal(render({layers}, [overlay]).calls.length, 0);
+        }
+        assert.equal(resolveOverlay(indexFrame({layers: [frame, output]}), overlay).state, 'partial');
+        assert.equal(resolveOverlay(indexFrame({layers: [face, output]}), overlay).state, 'ready');
+    }
+});
+
 test('zero angles are measurements while absent and non-finite pairs are unavailable', () => {
     const face = faceFixture();
     const gaze = {payloadType: 'GazeMeasurements', detections: [{type: 'GazeMeasurement',

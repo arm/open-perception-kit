@@ -76,6 +76,10 @@ struct OpInterfaceDescriptorFiles {
 /// Marks an operation that selects work and controls execution of an inference stage.
 struct OpInterfaceController {
     virtual ~OpInterfaceController() = default;
+    /// Custom controllers conservatively retain the preceding tensor dependency.
+    virtual bool usesInferenceOutputs() const {
+        return true;
+    }
 };
 
 /// Optional backend capability for graph-declared dynamic input dimensions.
@@ -110,6 +114,10 @@ struct InferenceInputBinding {
 struct OpInterfaceImageInputPreprocessor {
     virtual ~OpInterfaceImageInputPreprocessor() = default;
     virtual InferenceInputBinding getImageInputBinding() const = 0;
+    /// Custom writers may consume previous output tensors; media-only writers opt out.
+    virtual bool usesInferenceOutputs() const {
+        return true;
+    }
 };
 
 /// Cooperating input writer between primary image preparation and inference.
@@ -150,7 +158,12 @@ struct PromptFormatSupport {
 };
 
 /// Only a destination consuming the prompt can advertise a complete input route.
-struct OpInterfacePromptConsumer : PromptFormatSupport {};
+struct OpInterfacePromptConsumer : PromptFormatSupport {
+    /// True when the adapter cannot map prompts into a cropped source image.
+    virtual bool requiresFullFrameImage() const {
+        return false;
+    }
+};
 
 /** @brief Identifies a preprocessing Op that has only a CPU implementation. */
 struct OpInterfaceCpuPreprocessor {
@@ -220,6 +233,10 @@ struct OpInterfaceDetectionFilter {
     virtual ~OpInterfaceDetectionFilter() = default;
     /// Returns true when this instance can apply a filter in its current input configuration.
     virtual bool supportsDetectionFilter() const = 0;
+    /// Unknown for custom implementations that cannot declare their current input scope.
+    virtual std::optional<bool> detectionFilterActive(const opk::FiltersSnapshot &) const {
+        return std::nullopt;
+    }
 };
 
 /**

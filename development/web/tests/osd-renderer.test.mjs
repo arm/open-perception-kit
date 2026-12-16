@@ -20,6 +20,9 @@ import test from 'node:test';
 import {calculateContainedRect, createCoordinateMapper, findVideoFrame} from '../src/overlay-drawing.js';
 import {defineFeature} from '../src/overlay-feature.js';
 import {OVERLAY_FEATURES} from '../src/overlay-features.js';
+import {renderOsd} from '../src/osd-renderer.js';
+import {indexFrame} from '../src/overlay-sources.js';
+import {OpacityMeaning} from '../src/mask-data.js';
 import {render, select} from './overlay-test-utils.mjs';
 
 test('source geometry is mapped into the contained video rectangle', () => {
@@ -101,4 +104,95 @@ test('raster annotations follow all backgrounds and retain source, opacity and o
         annotated.settings.opacity = 0;
         assert.deepEqual(render({layers: [first, second]}, [annotated, plain]).calls.map(call => call.phase), ['raster']);
     } finally { OVERLAY_FEATURES.splice(-2); }
+});
+
+test('mask rasters release on hide, missing source, removal and disconnect, independently per overlay', () => {
+    const original = {document: globalThis.document, window: globalThis.window, ImageData: globalThis.ImageData, Image: globalThis.Image};
+    const canvases = [];
+    const images = [], imageDraws = [];
+    let uploads = 0;
+    const context = {setTransform() {}, clearRect() {}, save() {}, restore() {}, fillRect() {},
+        drawImage(image) { if (images.includes(image)) imageDraws.push(image); },
+        createImageData: (width, height) => ({data: new Uint8ClampedArray(width * height * 4)}),
+        getTransform: () => ({a: 1}), putImageData() { uploads++; }};
+    globalThis.document = {createElement: () => {
+        const canvas = {width: 0, height: 0, getContext: () => context};
+        canvases.push(canvas);
+        return canvas;
+    }};
+    globalThis.window = {devicePixelRatio: 1};
+    globalThis.ImageData = class { constructor(data) { this.data = data; } };
+    globalThis.Image = class { constructor() { images.push(this); this.complete = true; this.naturalWidth = this.naturalHeight = 1; } };
+    try {
+        for (const [feature, payloadType, type, slots] of [
+            ['semantic-segmentation', 'SemanticSegmentationMasks', 'SemanticSegmentationMask', 1],
+            ['instance-segmentation', 'InstanceSegmentationMasks', 'InstanceSegmentationMask', 2],
+            ['background-replacement', 'SegmentationMasks', 'SegmentationMask', 2],
+        ]) {
+            canvases.length = 0;
+            images.length = imageDraws.length = 0;
+            const first = {payloadType, model: 'first', detections: [{type, data: {
+                width: 1, height: 1, encoding: 1, pixels: new Uint8Array([1]), classId: 1, labelSet: 'test',
+                meaning: OpacityMeaning.BackgroundOpacity,
+                space: {frameId: 1n, width: 4, height: 4, originX: 0, originY: 0, extentWidth: 4, extentHeight: 4},
+            }}]};
+            const second = {...first, model: 'second'};
+            const overlays = [select(feature, first, {boxes: false}), select(feature, second, {boxes: false})];
+            if (feature === 'background-replacement') {
+                for (const overlay of overlays) Object.assign(overlay.settings, {background: 'image', image: 'data:image/png;base64,AAAA'});
+            }
+            overlays[0].settings.classes = {1: {label: 'saved', enabled: true, color: '#123456', opacity: 1}};
+            const settings = structuredClone(overlays[0].settings);
+            const canvas = {clientWidth: 4, clientHeight: 4, width: 4, height: 4, getContext: () => context};
+            const video = {videoWidth: 4, videoHeight: 4};
+            const index = indexFrame({layers: [first, second]});
+            const draw = (frame = index, current = overlays) => renderOsd(canvas, video, frame, current);
+            draw();
+            assert.equal(canvases.length, slots * 2);
+            const initial = [...canvases], beforePause = uploads;
+            draw();
+            assert.equal(uploads, beforePause, 'paused valid metadata reuses rasters');
+            overlays[0].enabled = false;
+            draw();
+            assert.ok(initial.slice(0, slots).every(value => value.width === 0 && value.height === 0));
+            assert.ok(initial.slice(slots).every(value => value.width > 0 && value.height > 0));
+            assert.deepEqual(overlays[0].settings, settings);
+            overlays[0].enabled = true;
+            draw();
+            assert.equal(canvases.length, slots * 3, 're-enable redraws only the released overlay');
+            if (feature === 'background-replacement') {
+                assert.equal(images.length, 2, 'release preserves each overlay’s decoded user image');
+                assert.ok(imageDraws.includes(images[0]));
+            }
+            const restored = canvases.slice(-slots);
+            draw(indexFrame({layers: [second]}));
+            assert.ok(restored.every(value => value.width === 0 && value.height === 0));
+            draw();
+            const removed = canvases.slice(-slots);
+            draw(index, [overlays[1]]);
+            assert.ok(removed.every(value => value.width === 0 && value.height === 0));
+            draw(indexFrame(null));
+            assert.ok(canvases.every(value => value.width === 0 && value.height === 0));
+            draw(indexFrame({layers: [first, second]}));
+            assert.ok(canvases.slice(-2 * slots).every(value => value.width > 0 && value.height > 0));
+            for (const overlay of overlays) overlay.settings.classes = new Proxy({}, {
+                ownKeys() { throw new Error('empty masks must not compute a style signature'); },
+            });
+            draw(indexFrame({layers: [{...first, detections: []}, {...second, detections: []}]}));
+            assert.ok(canvases.every(value => value.width === 0 && value.height === 0));
+            for (const overlay of overlays) overlay.settings.classes = {};
+            const beforeFresh = uploads;
+            draw();
+            assert.ok(uploads > beforeFresh, 'empty results discard frame pixels; the next frame uploads afresh');
+            if (feature === 'background-replacement') {
+                assert.equal(images.length, 2);
+                assert.equal(overlays[0].settings.image, settings.image);
+                assert.equal(overlays[0].settings.background, 'image');
+            }
+        }
+    } finally {
+        for (const [key, value] of Object.entries(original)) {
+            if (value === undefined) delete globalThis[key]; else globalThis[key] = value;
+        }
+    }
 });

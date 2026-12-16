@@ -845,7 +845,9 @@ std::string optionalString(const GstStructure *const structure, const char *cons
 
 std::optional<ModelData> readModelRegistration(const GstStructure *const structure) {
     const auto *const name = gst_structure_get_string(structure, "model-name");
-    const auto *const elementName = gst_structure_get_string(structure, "element-name");
+    const auto *elementName = gst_structure_get_string(structure, "element-path");
+    if (!elementName)
+        elementName = gst_structure_get_string(structure, "element-name");
     if (!name || !elementName) {
         return std::nullopt;
     }

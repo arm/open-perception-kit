@@ -146,6 +146,7 @@ const classificationMappers = new Map([
         subjectUuid: item.subjectId == null ? null : identifier(item.subjectId),
     }}))],
 ]);
+classificationMappers.set('ScopedPersonPresences', classificationMappers.get('PersonPresences'));
 
 function observedImageData(space) {
     return space == null ? null : {frameId: identifier(space.frameId), frameWidth: space.width, frameHeight: space.height,
@@ -396,11 +397,16 @@ export function decodeFrameResultsMessage(message) {
 
     // Resolve packet-local observation references before retaining or displaying results.
     const subjects = new Map();
+    const videoFrames = new Map();
     for (const output of layers) for (const item of output.detections) {
         if (!['AudioWindow', 'AudioFrame', 'VideoFrame', 'Rect'].includes(item.type)) continue;
         if (!item.data.uuid || item.data.uuid === '0') continue;
         if (!subjects.has(item.data.uuid)) subjects.set(item.data.uuid, []);
         subjects.get(item.data.uuid).push(item);
+        if (item.type === 'VideoFrame') {
+            if (!videoFrames.has(item.data.uuid)) videoFrames.set(item.data.uuid, []);
+            videoFrames.get(item.data.uuid).push(item);
+        }
     }
     for (const candidates of subjects.values()) {
         if (candidates.length > 1) for (const item of candidates)
@@ -414,7 +420,7 @@ export function decodeFrameResultsMessage(message) {
     for (const output of layers) for (const item of output.detections) {
         if (item.type === 'InferenceRegion') {
             const data = item.data;
-            const candidates = subjects.get(data.frameId) || [];
+            const candidates = videoFrames.get(data.frameId) || [];
             const frame = candidates.length === 1 && candidates[0].type === 'VideoFrame' ? candidates[0].data : null;
             data.spatialValid = Boolean(data.spatialValid && typeof data.explicitlyConfigured === 'boolean'
                 && output.producer?.instanceId && output.producer?.component === 'gstreamer/opkinfer'
@@ -428,17 +434,15 @@ export function decodeFrameResultsMessage(message) {
         if (!['Classification', 'PersonClassification'].includes(item.type)) continue;
         const observed = item.data.observedImage;
         if (observed) {
-            const frames = subjects.get(observed.frameId) || [];
+            const frames = videoFrames.get(observed.frameId) || [];
             observed.spatialValid = Boolean(observed.spatialValid && (!frames.length || frames.length === 1
                 && frames[0].type === 'VideoFrame' && frames[0].data.originalWidth === observed.frameWidth
                 && frames[0].data.originalHeight === observed.frameHeight));
         }
         if (item.data.subjectUuid == null) continue;
-        let candidates = subjects.get(item.data.subjectUuid) || [];
-        if (item.type === 'PersonClassification')
-            candidates = candidates.filter(candidate => candidate.type === 'Rect' || candidate.type === 'VideoFrame');
+        const candidates = subjects.get(item.data.subjectUuid) || [];
         const subject = candidates.length === 1 ? candidates[0] : null;
-        const valid = subject?.type === 'AudioWindow' ? validAudioWindow(subject.data)
+        const valid = subject?.type === 'AudioWindow' ? item.type === 'Classification' && validAudioWindow(subject.data)
             : subject?.type === 'VideoFrame' ? subject.data.originalWidth > 0 && subject.data.originalHeight > 0
                 : subject?.type === 'Rect' && subject.data.spatialValid && subject.data.trackingValid !== false;
         item.data.subject = subject ? {type: subject.type, data: subject.data, valid: Boolean(valid)} : null;

@@ -19,6 +19,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {classificationHeading, classificationPanelHeight, classificationTextX} from '../../src/overlay-drawing.js';
 import {render, select} from '../overlay-test-utils.mjs';
+import {resolveOverlay} from '../../src/overlay-features.js';
+import {indexFrame} from '../../src/overlay-sources.js';
 import {ClassificationKind} from '../../../../generated/open_perception_kit/ts/dist/open_perception_kit/fb/open-perception-kit/metadata/classification-kind.js';
 
 test('classification labels retain producer headings and separate left/right columns', () => {
@@ -76,4 +78,15 @@ test('kind is explicit and invalid confidence is never rendered as zero', () => 
     assert.deepEqual(draw(), []);
     data.candidates[0].confidence = 0;
     assert.equal(draw()[0].text, '#1: text (0.0%)');
+});
+
+test('invalid image classification coverage suppresses drawing and reports partial', () => {
+    const data = {kind: ClassificationKind.Categorical, labelSet: 'test', candidates: [{classId: 1, text: 'label'}],
+        observedImage: {spatialValid: false}};
+    const layer = {payloadType: 'Classifications', detections: [{type: 'Classification', data}]};
+    const frame = {layers: [layer]}, overlay = select('classifications', layer);
+    assert.equal(resolveOverlay(indexFrame(frame), overlay).state, 'partial');
+    assert.deepEqual(render(frame, [overlay]).calls, []);
+    delete data.observedImage;
+    assert.equal(resolveOverlay(indexFrame(frame), overlay).state, 'ready', 'unknown coverage is not malformed coverage');
 });

@@ -489,6 +489,7 @@ semantic resolution, rendering, and optional default overrides.
 | `resolve(index, selection, settings)` | Resolve inputs and relationships within the supplied frame, which may be retained during a metadata gap. Return `state`, `message`, `items`, and feature-specific resolved data. |
 | `render(target, resolved, settings)` | Draw resolved data. Target supplies canvas/context, video, mapper, shared layout state, time, `displayedFrameMatched`, and the owning overlay for resource caching. |
 | `renderAnnotations(target, resolved, settings)` | Optional annotation pass for raster features, drawn at priority `0` after backgrounds. The resolved inputs and opacity are shared with `render`; stable overlay order applies within each priority. |
+| `release(overlay)` | Optional, idempotent cleanup of frame-owned resources. Called when hidden, removed, rebound, disconnected, or unavailable, even when `render` is skipped. Do not remove saved styles or user-owned images. |
 | `legend(resolved, settings)` | Optional `{entries: [{id, label, color, present}], message}` for the expanded row. Uses displayed-frame results; controls retain their DOM nodes across frames. |
 | `classControls` | Optional native control descriptors for legend entries that also supply `enabled` and `opacity`. The feature validates per-ID overrides in `settings.classes`; presence and mask data are never saved. |
 
@@ -572,6 +573,13 @@ presence are transient. Existing opacity-only preferences load with default
 class styles. Instance masks and background-replacement masks remain separate
 features and cannot bind to a semantic overlay.
 
+Semantic validation and class discovery reuse the immutable indexed output, so
+paused redraws, legends and style changes do not rescan its masks. A new output
+is validated again. Both semantic and instance overlays zero and discard their
+frame-owned canvases on hide, removal, missing sources and disconnect; re-enabling
+or reconnecting rebuilds from available metadata. Valid paused frames keep their
+rasters. Empty collections still release resources without computing color styles.
+
 ## Instance segmentation
 
 Choose **Instance segmentation** to show separate objects from an
@@ -617,7 +625,7 @@ limits validation.
 
 Drawing uses nearest-neighbor scaling inside the contained video rectangle.
 Raster and annotations share the [overlay hold and clearing rules](#overlay-timing).
-Mask validation is cached per indexed output, and one composite
+Mask validation is cached per immutable indexed output, and one composite
 canvas and reusable scratch raster are cached per overlay. Native canvas
 destination-out/source-over composition makes later membership replace earlier
 pixels without accumulating opacity, including for differently sized crop grids.
@@ -635,8 +643,11 @@ Choose **OCR**, then explicitly select **From**:
 
 - A `Classifications` source supplies `RecognizedText` records with no categorical
   namespace/ID. Each `subject_id` must uniquely identify a current-frame
-  `BoxDetections` object. Geometry comes from that subject's declared image space,
-  not derivation parents, candidate coordinates or array order.
+  `BoxDetections` object. Recognition geometry comes from the assessment's valid
+  `observed_image`, which can be smaller than the detector's box. The subject
+  establishes the relationship and region confidence, not replacement coverage.
+  Missing/invalid coverage is reported and omitted, never inferred from that box,
+  derivation parents, configured ROI, candidate coordinates or array order.
   Only the selected recognition source contributes text.
 - A `BoxDetections` source supplies regions directly. Its optional `text` field
   is displayed when populated; otherwise the view is region-only. This mode
@@ -680,7 +691,9 @@ axis-aligned envelopes, not its internal rotated quads; rotated/perspective
 regions are not inferred from axis-aligned boxes. Missing or duplicate subject
 objects omit the affected regions. Multiple recognition records/candidates for
 one region retain an unlabelled outline and report ambiguity rather than choosing
-arbitrary text. Malformed geometry/text/scores are omitted with status feedback;
+arbitrary text when their valid assessed areas agree. Coverage validation examines
+all records before selecting a representative, independently of record order.
+Malformed geometry/text/scores are omitted with status feedback;
 outputs exceeding 4096 records are rejected.
 
 OCR follows the shared [overlay hold and clearing rules](#overlay-timing).
@@ -721,9 +734,10 @@ of 150. Omit that native replacement when testing browser backgrounds.
 The compositor uses the original video colors, not RVM's separate inferred
 foreground-color tensor. Its mask follows the shared [overlay timing](#overlay-timing),
 including retention during metadata gaps. Hiding/removing the overlay, expiry,
-fresh empty results and video resets reveal the original video. Decoded images and
-scratch canvases are cached per overlay and become collectible when it is removed;
-replacing/clearing an image drops its old decoded resource.
+fresh empty results and video resets reveal the original video. Those transitions
+release mask/composite canvases and frame-pixel references, while retaining the
+overlay's decoded user image and saved settings for re-enabling. Replacing/clearing
+an image drops its old decoded resource; removing its owner permits collection.
 
 ## Module responsibilities
 

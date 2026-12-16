@@ -92,7 +92,7 @@ export class PersonPresenceT {
     pack(builder) {
         const object = (this.object !== null ? this.object.pack(builder) : 0);
         const result = (this.result !== null ? this.result.pack(builder) : 0);
-        const observedImage = (this.observedImage !== null ? this.observedImage.pack(builder) : 0);
+        const observedImage = (this.observedImage != null ? this.observedImage.pack(builder) : 0);
         PersonPresence.startPersonPresence(builder);
         PersonPresence.addObject(builder, object);
         PersonPresence.addResult(builder, result);

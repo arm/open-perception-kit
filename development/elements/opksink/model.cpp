@@ -17,6 +17,7 @@
 
 #include "model.h"
 
+#include "gst/Tools.h"
 #include "opk/InputBindings.h"
 
 #include <algorithm>
@@ -77,8 +78,8 @@ void Model::refreshRuntimeDataFrom(const Model &model) {
     m_interface = model.m_interface;
 }
 
-const std::string &Model::getElementName() const {
-    return m_elementName;
+std::string Model::getElementName() const {
+    return m_element ? gst::Tools::elementPath(m_element.get()) : m_elementName;
 }
 const OpChainMetadata &Model::getMetadata() const {
     return m_metadata;

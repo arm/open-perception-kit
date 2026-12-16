@@ -19,8 +19,8 @@
 #include "op/OpRef.h"
 #include "opk/InputBindings.h"
 #include <array>
-#include <filesystem>
 #include <gtest/gtest.h>
+#include <stdexcept>
 
 namespace {
 using namespace open_perception_kit::metadata;
@@ -64,6 +64,8 @@ TEST(OutputCapabilities, ParsersAdvertiseOnlySdkPayloadTypes) {
                                                    : std::vector<opk::OutputCapability>{output};
         if (std::string_view(parser) == "KeywordClassificationParser")
             expected.push_back(outputCapability<AudioWindowsT>());
+        if (std::string_view(parser) == "PersonClassificationParser")
+            expected.push_back(outputCapability<ScopedPersonPresencesT>());
         EXPECT_EQ(provider->getProvidedOutputs(), expected);
         if (!output.payloadType.empty())
             EXPECT_TRUE(opk::isKnownPayloadType(output.payloadType));
@@ -166,10 +168,7 @@ TEST(OutputCapabilities,
                     std::tuple{"independent", "other/boxes", "YoloParser"}}) {
         opk::op::OpRef controller, inference, output;
         ASSERT_TRUE(controller.bind(OPK_STDOPS_PATH, "InferenceController"));
-        ASSERT_TRUE(inference.bind(
-            (std::filesystem::path(OPK_STDOPS_PATH).parent_path() / "opk-test-qos-delay.so")
-                .string(),
-            "Inference"));
+        ASSERT_TRUE(inference.bind(OPK_DELAY_PATH, "Inference"));
         const opk::AttributeMap empty;
         ASSERT_TRUE(inference->configure(empty));
         ASSERT_TRUE(output.bind(OPK_STDOPS_PATH, "GenericPostprocess"));
@@ -189,15 +188,12 @@ TEST(OutputCapabilities,
     const auto boxes = outputCapability<BoxDetectionsT>().payloadType;
     const auto embeddings = outputCapability<ObjectEmbeddingsT>().payloadType;
     const auto filtered = outputCapability<FilteredDetectionsT>().payloadType;
-    // Controllers can observe preceding tensors before a fresh inference boundary.
-    // Their filter decisions are declared outputs too; the independent inference's
-    // own boxes must still remain outside this invalidation set.
+    // The standard controller reads metadata, not preceding inference tensors.
     const std::vector<opk::OutputReference> expected{{boxes, "upstream/boxes"},
                                                      {filtered, "infer/first-crop"},
                                                      {boxes, "infer/first"},
                                                      {filtered, "infer/derived-crop"},
-                                                     {embeddings, "infer/derived"},
-                                                     {filtered, "infer/independent-crop"}};
+                                                     {embeddings, "infer/derived"}};
     EXPECT_EQ(chain.invalidateImageState({{boxes, "upstream/boxes"}}, "infer", {}), expected);
     EXPECT_EQ(chain.invalidateImageState({{embeddings, "upstream/boxes"}}, "infer", {}).size(), 1U);
     EXPECT_EQ(
@@ -206,15 +202,124 @@ TEST(OutputCapabilities,
         (std::vector<opk::OutputReference>{{filtered, "infer/first-crop"},
                                            {boxes, "infer/first"},
                                            {filtered, "infer/derived-crop"},
-                                           {embeddings, "infer/derived"},
-                                           {filtered, "infer/independent-crop"}}));
+                                           {embeddings, "infer/derived"}}));
     const std::vector<opk::InputBinding> bindings{{"first-crop", "input", boxes, "rebound/boxes"}};
     EXPECT_EQ(chain.invalidateImageState({{boxes, "upstream/boxes"}}, "infer", bindings).size(),
               1U);
-    EXPECT_EQ(chain.invalidateImageState({{boxes, "rebound/boxes"}}, "infer", bindings).size(), 6U);
+    EXPECT_EQ(chain.invalidateImageState({{boxes, "rebound/boxes"}}, "infer", bindings).size(), 5U);
     EXPECT_EQ(
         chain.invalidateImageState({}, "infer", bindings, opk::op::ImageInvalidationScope::LocalRoi)
             .size(),
         6U);
+    const opk::OutputReference filter{filtered, "middle/filter"};
+    const auto fromFilter =
+        chain.invalidateImageState({filter},
+                                   "infer",
+                                   {},
+                                   opk::op::ImageInvalidationScope::DependenciesOnly,
+                                   {},
+                                   {{filter.producerId, {{boxes, "upstream/boxes"}}}});
+    EXPECT_NE(std::ranges::find(fromFilter, opk::OutputReference{boxes, "infer/first"}),
+              fromFilter.end());
+    EXPECT_EQ(std::ranges::find(fromFilter, opk::OutputReference{boxes, "infer/independent"}),
+              fromFilter.end());
+    const opk::FilterSourceMap rebind{{filter.producerId, {{boxes, "other/boxes"}}}};
+    chain.invalidateImageState(
+        {filter}, "infer", {}, opk::op::ImageInvalidationScope::DependenciesOnly, {}, rebind);
+    const auto afterRebind = chain.invalidateImageState(
+        {filter}, "infer", {}, opk::op::ImageInvalidationScope::DependenciesOnly, {}, rebind);
+    EXPECT_EQ(std::ranges::find(afterRebind, opk::OutputReference{boxes, "infer/first"}),
+              afterRebind.end());
+    EXPECT_NE(std::ranges::find(afterRebind, opk::OutputReference{boxes, "infer/independent"}),
+              afterRebind.end());
+}
+TEST(OutputCapabilities, NonFilteringChainsIgnoreFilterHistoryButKeepExplicitTypedDependencies) {
+    opk::op::OpRef observer;
+    ASSERT_TRUE(observer.bind(OPK_DELAY_PATH, "Delay"));
+    observer->instanceId = "observer";
+    const auto filtered = outputCapability<FilteredDetectionsT>().payloadType;
+    const auto boxes = outputCapability<BoxDetectionsT>().payloadType;
+    opk::AttributeMap attributes;
+    attributes.set("required-payload-type", filtered)
+        .set("required-producer", "selected/filter")
+        .set("provided-payload-type", boxes)
+        .set("expect-invalidated", false);
+    ASSERT_TRUE(observer->configure(attributes));
+    auto *const operation = observer.get();
+    opk::op::OpChain chain;
+    chain.add(observer);
+    ASSERT_TRUE(chain.bind());
+    open_perception_kit::FrameResults results;
+    opk::op::OpChainContext context;
+    context.frameResults = &results;
+    ASSERT_TRUE(chain.execute(context));
+    for (size_t index = 0; index <= opk::MaxInvalidationAddresses; ++index) {
+        const auto id = "unrelated/filter-" + std::to_string(index);
+        FilteredDetectionsT record;
+        const auto producer = open_perception_kit::makeProducerInfo(id, "fixture", "");
+        record.layer = open_perception_kit::makeLayerInfo({.producer = producer.get()});
+        record.source_payload_type = boxes;
+        record.source_producer = "unrelated/boxes";
+        open_perception_kit::FrameResults frame;
+        frame.add(std::move(record));
+        EXPECT_TRUE(chain.observeInputFilters(frame, "infer", {}).empty());
+        const std::vector<opk::OutputReference> event{{filtered, id}};
+        EXPECT_EQ(chain.invalidateImageState(event, "infer", {}), event);
+    }
+    ASSERT_TRUE(chain.execute(
+        context)); // Observations/unrelated events did not notify the explicit reader.
+    const auto affected = chain.invalidateImageState({{filtered, "selected/filter"}}, "infer", {});
+    EXPECT_NE(std::ranges::find(affected, opk::OutputReference{boxes, "infer/observer"}),
+              affected.end());
+    ASSERT_TRUE(operation->configure(attributes.set("expect-invalidated", true)));
+    ASSERT_TRUE(chain.execute(context));
+    ASSERT_TRUE(operation->configure(attributes.set("expect-invalidated", false)));
+    EXPECT_TRUE(chain.observeInputFilters(results, "infer", {}).empty());
+    ASSERT_TRUE(chain.execute(context));
+}
+
+TEST(OutputCapabilities, FilteringChainsRetainDependencyLimitsAndRebindTheirCapability) {
+    opk::op::OpRef controller;
+    ASSERT_TRUE(controller.bind(OPK_STDOPS_PATH, "InferenceController"));
+    controller->instanceId = "crop";
+    opk::AttributeMap attributes;
+    ASSERT_TRUE(controller->configure(attributes.set("sourceProducer", "detector")));
+    auto *const operation = controller.get();
+    opk::op::OpChain chain;
+    chain.add(controller);
+    ASSERT_TRUE(chain.bind());
+    const auto filtered = outputCapability<FilteredDetectionsT>().payloadType;
+    const auto boxes = outputCapability<BoxDetectionsT>().payloadType;
+    const opk::OutputReference event{filtered, "filter-0"};
+    const auto affected =
+        chain.invalidateImageState({event},
+                                   "infer",
+                                   {},
+                                   opk::op::ImageInvalidationScope::DependenciesOnly,
+                                   {},
+                                   {{event.producerId, {{boxes, "detector"}}}});
+    EXPECT_NE(std::ranges::find(affected, opk::OutputReference{filtered, "infer/crop"}),
+              affected.end());
+    const auto observe = [&](const size_t index) {
+        FilteredDetectionsT record;
+        const auto producer =
+            open_perception_kit::makeProducerInfo("filter-" + std::to_string(index), "fixture", "");
+        record.layer = open_perception_kit::makeLayerInfo({.producer = producer.get()});
+        record.source_payload_type = boxes;
+        record.source_producer = "detector";
+        open_perception_kit::FrameResults frame;
+        frame.add(std::move(record));
+        EXPECT_TRUE(chain.observeInputFilters(frame, "infer", {}).empty());
+    };
+    for (size_t index = 0; index < opk::MaxInvalidationAddresses; ++index)
+        observe(index);
+    EXPECT_THROW(observe(opk::MaxInvalidationAddresses), std::length_error);
+    EXPECT_THROW(chain.invalidateImageState({{filtered, "overflow"}}, "infer", {}),
+                 std::length_error);
+    attributes.clear();
+    ASSERT_TRUE(operation->configure(attributes));
+    ASSERT_TRUE(chain.bind());
+    for (size_t index = 0; index <= opk::MaxInvalidationAddresses; ++index)
+        observe(index);
 }
 } // namespace

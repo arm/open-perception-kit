@@ -72,7 +72,7 @@ choices and removing retired selector fields. The previous record remains a back
 ## Image state invalidation
 
 Video ROI, source-basis and adopted input-binding changes propagate through
-serialized sticky `opk-results-invalidated` downstream events. Their `outputs` list
+serialized sticky `opk-results-invalidated.slot.N` downstream events. Their `outputs` list
 contains deduplicated `payload-type` and `producer-id` addresses. Old queued
 buffers precede the event; it is not an out-of-band, flush or restart command.
 Downstream inference elements expand affected outputs through their stream-applied
@@ -95,15 +95,17 @@ values change, video adopts one snapshot at its buffer boundary, and callbacks
 retain it for their invocation lifetime. Audio windows in one buffer share one
 snapshot too; this does not add video-style input invalidation to audio.
 
-Each video element also declares its own `InferenceRegion` output, addressed by
-the element's pipeline-relative object path rather than an Op ID or `infer-id`
-alias. Each name segment is URI-escaped, segments are joined with `/`, and the top
-pipeline name is excluded. Thus a top-level `infer` keeps address `infer`, while
-sibling bins use distinct addresses such as `left/infer` and `right/infer`.
-Registration, invalidation and the element-owned video source `FrameContext` use
-the same concrete identity. Audio source `FrameContext` retains its existing local
-element-name producer ID. Names and ancestry must remain stable while running; reparent
-or rename only while stopped. The region is available even when
+Each video element also declares its own `InferenceRegion` output at
+`<element-path>/@region`, not an Op ID or `infer-id` alias. Each path segment is
+URI-escaped and the top pipeline name is excluded. A top-level `infer` therefore
+publishes `infer/@region`; nested elements use e.g. `left/infer/@region`.
+The reserved final segment cannot be an authored Op instance ID. Existing Op
+addresses remain unchanged. Registration, invalidation and element-owned video
+source observations use this identity; element-owned audio `FrameContext` uses
+`<element-path>/@source`. Coordinate-space frame IDs still reference observations,
+not the packet's separate `FrameIdentity`.
+The path is cached for the active runtime. Names and ancestry must remain stable
+while running; restart after reparenting or renaming. The region is available even when
 inference is inactive, so requiring that output does not activate inference. ROI,
 explicit/default configuration and source-basis changes invalidate this address
 and its declared downstream consumers. Negotiated audio does not publish it.
@@ -134,16 +136,24 @@ and `TrackTraces` addresses to the event. An effective startup or runtime filter
 also adds `FilteredDetections` at `<infer-id>/<element-name>/input`; an explicit
 runtime disable overrides the startup filter.
 
-Trackers learn relevant filter producers from `FilteredDetections` records whose
-typed source matches their configured box inputs. Their invalidations reset
-history even if a later decision keeps everything. Discovery's element-wide
-output and external-input inventories are not complete per-filter dependency edges
-(local inputs and custom filters need not appear there). An unknown filter address
-therefore stays pending until an identifiable matching record arrives. The tracker
-resets and publishes expanded output invalidations before processing/forwarding
-that buffer; unrelated sources and payload types do not reset it. Dependency state
-is bounded to 4096 filter producers per stream and fails closed at the limit, rather
-than evicting pending work. A stream start retires the old dependency state.
+Standard filters attach a `filter-inputs` list of typed source addresses to their
+`FilteredDetections` invalidation event. This list describes the bindings and
+effective policy snapshotted for the following buffer, including local Op edges.
+An empty list explicitly declares a disabled or unbound filter scope; absence means unknown.
+Receivers retire the previous association on each declaration and invalidate both
+old and new affected input scopes. A live rebind from A to B must not leave a
+permanent dependency on A. Cascade controllers consume these dependencies too,
+without invalidating independent readers of the original, unfiltered boxes.
+
+Element-wide discovery inventories are not authoritative per-filter dependencies.
+Custom filters without declarations are resolved from identifiable records. Unknown
+invalidations are deferred only when relevant processing/history predates the event;
+a startup event must not reset tracks created later on their first ordinary exclusion.
+Resolution and expanded output publication precede processing/forwarding the affected
+buffer. `opkinfer` queues expansion until that boundary so filter declarations and
+executed policy use the same snapshot, including inactive/cadence-skipped buffers.
+Filter dependency state is bounded by the shared 4096-address budget; exceeding it
+fails closed rather than evicting unresolved work.
 
 Unrelated trackers only forward the original event.
 GstPad owns sticky-event retention and retries before forwarding a buffer; a
@@ -151,13 +161,17 @@ successful event push means acceptance for retention, not downstream delivery.
 The actual buffer push distinguishes deep `GST_FLOW_FLUSHING` from permanent
 `GST_FLOW_ERROR`, even when a stock forwarding element separates the producer
 from the flushing pad. No post-change buffer passes the undelivered barrier.
-Each output address has its own collision-free sticky-multi structure name and
-one latest retained event. Independent deltas cannot replace each other, even
-before a buffer has observed flushing. GstPad's per-entry received state avoids
-replaying already delivered addresses on unrelated changes; a same-address change
-may coalesce because no intervening buffer passed its earlier barrier. The slot
-count is limited to 4096 addresses per pad activation. Exceeding it fails closed
-instead of evicting an undelivered reset; restart the stream to retire old slots.
+Each source pad assigns addresses to bounded sticky-multi names
+`opk-results-invalidated.slot.0` through `.4095`. The `outputs` list contains exactly
+one typed address; producer IDs are values and never interned structure names.
+Publishers traverse sticky events once to recover and validate their pad-local
+mapping. Receivers that expand an event reassign slots on their own source pad:
+an upstream slot number is never a downstream address. Colliding/malformed slots
+and budget exhaustion fail before publication, without eviction. Restart/deactivate
+the pad to retire slots. Names are reused across pad and producer lifetimes.
+Independent deltas cannot replace each other before a buffer. GstPad's per-entry
+received state avoids replaying delivered addresses on unrelated changes; repeated
+changes to one address may coalesce while no buffer has passed the earlier barrier.
 No application retry counter or timeout converts rejection into success. With an
 asynchronous queue, a permanent failed source push pauses the queue; its error
 propagates on the next upstream push, rather than becoming an endless flush retry.

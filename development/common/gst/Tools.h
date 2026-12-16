@@ -23,6 +23,7 @@
 #include <gst/gst.h>
 #include <gst/video/gstvideofilter.h>
 #include <gst/video/video.h>
+#include <string>
 
 namespace gst {
 
@@ -36,6 +37,8 @@ struct Tools {
 
     // Returns the containing pipeline with a reference owned by the caller.
     static GstElement *topPipeline(GstElement *const element);
+    /// Escaped, pipeline-relative element path; top-level ordinary names remain unchanged.
+    static std::string elementPath(GstElement *const element);
 
     // Returns an identity unique for the lifetime of the containing pipeline, or zero.
     static std::uint64_t logPipelineId(GstElement *const element);

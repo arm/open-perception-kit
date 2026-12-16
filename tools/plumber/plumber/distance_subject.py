@@ -33,9 +33,11 @@ def distance_subject(gt_item, out_item, gt_subject, out_subject):
     if gt_subject["item_type"] == out_subject["item_type"] == "AudioWindow":
         return distance_audio_window(gt_subject, out_subject)
     if gt_subject["item_type"] == out_subject["item_type"] == "VideoFrame":
-        # Resolution permits only one addressable frame per producer/source
-        # group in each packet; ambiguous groups never reach this branch.
-        return 0.0
+        first, second = gt_subject["data"], out_subject["data"]
+        return 0.0 if (not first.get("ambiguousCorrespondence") and not second.get("ambiguousCorrespondence")
+                       and first.get("presentationTsNs") is not None and second.get("presentationTsNs") is not None
+                       and all(first.get(key) == second.get(key) for key in
+                               ("originalWidth", "originalHeight", "presentationTsNs"))) else 1.0
     if gt_subject["item_type"] not in ("BoxDetection", "ObjectTrack") or out_subject["item_type"] not in ("BoxDetection", "ObjectTrack"):
         return 1.0
     if gt_subject["item_type"] != out_subject["item_type"]:

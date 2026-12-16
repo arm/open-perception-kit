@@ -29,13 +29,19 @@ from pipeline_test_utils import load_gstreamer_plugins, write_test_opchain
 
 DELAY = Path(sys.argv[1]).resolve()
 INFER = Path(sys.argv[2]).resolve()
+PERFORMANCE = Path(sys.argv[3]).resolve()
+COMM = Path(sys.argv[4]).resolve()
 
 
 class BenchmarkInferenceRegionTest(unittest.TestCase):
+    def arguments(self, opchain, *options):
+        return ["benchmark", str(INFER.parent), str(opchain),
+                "--performance-plugin", str(PERFORMANCE), "--comm-plugin", str(COMM), *options]
+
     @classmethod
     def setUpClass(cls):
         cls.library = ctypes.CDLL(str(DELAY))
-        cls.Gst = load_gstreamer_plugins([INFER])
+        cls.Gst = load_gstreamer_plugins([INFER, PERFORMANCE, COMM])
         from gi.repository import GLib
         cls.GLib = GLib
 
@@ -76,7 +82,7 @@ class BenchmarkInferenceRegionTest(unittest.TestCase):
             opchain = write_test_opchain(directory, "benchmark", {})
             stdout = io.StringIO()
             with patch.object(gst, "parse_launch", side_effect=pipeline_with_error), patch.object(
-                    sys, "argv", ["benchmark", str(INFER.parent), str(opchain), "--frames", "1", "--repeats", "1"]), redirect_stdout(stdout):
+                    sys, "argv", self.arguments(opchain, "--frames", "1", "--repeats", "1")), redirect_stdout(stdout):
                 with self.assertRaisesRegex(RuntimeError, "injected failure; injected detail"):
                     benchmark.main()
             self.assertEqual(forwarded, [True])
@@ -98,13 +104,45 @@ class BenchmarkInferenceRegionTest(unittest.TestCase):
         self.assertGreater(deadline, (240000 + 30004) * gst.SECOND // 30)
         with tempfile.TemporaryDirectory() as directory:
             opchain = write_test_opchain(directory, "benchmark", {})
+            chain = json.loads(opchain.read_text())
+            model = Path(directory) / "model.json"
+            model.write_text(json.dumps({"version": "2.0.0", "name": "test-image", "modelFile": "unused",
+                                         "dynamicOutput": True, "inputTensors": [{"shape": [1, 8, 8, 3], "dataKind": "ImageRgbHwc"}]}))
+            chain["ops"].insert(0, {"id": "opk-test-qos-delay/inference/Inference",
+                                "attributes": {"modelDescriptor": str(model)}})
+            opchain.write_text(json.dumps(chain))
             stdout = io.StringIO()
             with patch.object(gst, "parse_launch", side_effect=nonlive), patch.object(
-                    sys, "argv", ["benchmark", str(INFER.parent), str(opchain), "--frames", "2", "--repeats", "2"]), redirect_stdout(stdout):
+                    sys, "argv", self.arguments(opchain, "--frames", "2", "--repeats", "2")), redirect_stdout(stdout):
                 benchmark.main()
             report = json.loads(stdout.getvalue())
             self.assertEqual(set(report["runs"]), {"full", "roi", "inactive", "qos-skipped"})
             self.assertTrue(all(len(runs) == 2 for runs in report["runs"].values()))
+            for mode, runs in report["runs"].items():
+                self.assertTrue(all(run["executed_buffers_including_warmup"] == (
+                    7 if mode in ("full", "roi") else 0) for run in runs))
+
+    def test_delivered_buffers_without_model_execution_cannot_be_benchmarked_as_active(self):
+        with tempfile.TemporaryDirectory() as directory:
+            chain = write_test_opchain(directory, "no-model", {})
+            stdout = io.StringIO()
+            with patch.object(sys, "argv", self.arguments(chain, "--frames", "1", "--repeats", "1")), redirect_stdout(stdout):
+                with self.assertRaisesRegex(RuntimeError, "expected completed model execution=True, observed=False"):
+                    benchmark.main()
+            self.assertEqual(stdout.getvalue(), "")
+
+    def test_nearest_rank_p95_and_positive_run_sizes(self):
+        self.assertEqual(benchmark.p95([1, 10]), 10)
+        self.assertEqual(benchmark.p95([3]), 3)
+        self.assertEqual(benchmark.p95(list(range(1, 21))), 19)
+        with self.assertRaises(ValueError):
+            benchmark.p95([])
+        for flag in ("--frames", "--repeats"):
+            for value in ("0", "-1"):
+                with patch.object(sys, "argv", self.arguments("unused.json", flag, value)), redirect_stderr(io.StringIO()):
+                    with self.assertRaises(SystemExit) as error:
+                        benchmark.main()
+                    self.assertEqual(error.exception.code, 2)
 
 
 if __name__ == "__main__":

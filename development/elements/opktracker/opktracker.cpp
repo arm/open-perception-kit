@@ -90,9 +90,11 @@ struct _GstOpkTracker::Members {
     struct FilterDependency {
         bool affectsInputs = false;
         bool pending = false;
+        bool declared = false;
     };
     // Updated only by serialized invalidation/stream events and buffer processing.
     std::map<std::string, FilterDependency> filterDependencies{};
+    opk::FilterSourceMap filterSourceDeclarations{};
 };
 
 G_DEFINE_TYPE(GstOpkTracker, gst_opktracker, GST_TYPE_BASE_TRANSFORM)
@@ -280,12 +282,20 @@ static void gst_opktracker_reset_history(GstOpkTracker *const self,
         affected,
         {opk::outputCapability<open_perception_kit::metadata::TrackTracesT>().payloadType,
          producer});
-    if (self->runtimeMembers->tracker.effectiveFilter(config).filter)
+    if (self->runtimeMembers->tracker.effectiveFilter(config).filter) {
+        auto &sources =
+            self->runtimeMembers->filterSourceDeclarations[opk::tracker::filterProducerId(config)];
+        sources.clear();
+        for (const auto &input : config.inputProducers)
+            sources.push_back(
+                {opk::outputCapability<open_perception_kit::metadata::BoxDetectionsT>().payloadType,
+                 input});
         opk::result_invalidation_event::append(
             affected,
             {opk::outputCapability<open_perception_kit::metadata::FilteredDetectionsT>()
                  .payloadType,
              opk::tracker::filterProducerId(config)});
+    }
     // This reset accounts for every earlier change, including unresolved filters.
     for (auto &[id, dependency] : self->runtimeMembers->filterDependencies)
         dependency.pending = false;
@@ -298,7 +308,7 @@ gst_opktracker_filter_dependency(GstOpkTracker *const self, const std::string &p
     if (existing != dependencies.end())
         return &existing->second;
     // Match the sticky-invalidation address budget without evicting pending work.
-    if (dependencies.size() >= 4096) {
+    if (dependencies.size() >= opk::MaxInvalidationAddresses) {
         GST_ELEMENT_ERROR(self,
                           RESOURCE,
                           FAILED,
@@ -328,6 +338,8 @@ static bool gst_opktracker_observe_filters(GstOpkTracker *const self,
             valid = false;
             return;
         }
+        if (dependency->declared)
+            return;
         dependency->affectsInputs = true;
         reset |= dependency->pending;
     });
@@ -366,7 +378,9 @@ static GstFlowReturn gst_opktracker_publish_invalidation(GstOpkTracker *const se
     auto &pending = self->runtimeMembers->pendingInvalidation;
     if (pending.empty())
         return GST_FLOW_OK;
-    if (!opk::result_invalidation_event::publish(GST_BASE_TRANSFORM_SRC_PAD(self), pending)) {
+    if (!opk::result_invalidation_event::publish(GST_BASE_TRANSFORM_SRC_PAD(self),
+                                                 pending,
+                                                 self->runtimeMembers->filterSourceDeclarations)) {
         if (gst::Tools::padIsFlushing(GST_BASE_TRANSFORM_SRC_PAD(self)) ||
             gst::Tools::padIsFlushing(GST_BASE_TRANSFORM_SINK_PAD(self)))
             return GST_FLOW_FLUSHING;
@@ -402,6 +416,15 @@ static gboolean gst_opktracker_sink_event(GstBaseTransform *const base, GstEvent
                     output.producerId == config.embeddingProducerId);
         });
         if (self->runtimeMembers) {
+            opk::FilterSourceMap declarations;
+            try {
+                declarations = opk::result_invalidation_event::readFilterSources(
+                    gst_event_get_structure(event));
+            } catch (const std::exception &error) {
+                gst_event_unref(event);
+                GST_ELEMENT_ERROR(self, STREAM, FAILED, ("%s", error.what()), (nullptr));
+                return FALSE;
+            }
             const auto filtered =
                 opk::outputCapability<open_perception_kit::metadata::FilteredDetectionsT>()
                     .payloadType;
@@ -413,8 +436,24 @@ static gboolean gst_opktracker_sink_event(GstBaseTransform *const base, GstEvent
                     gst_event_unref(event);
                     return FALSE;
                 }
-                dependency->pending = true;
                 reset |= dependency->affectsInputs;
+                const auto declared = declarations.find(output.producerId);
+                dependency->affectsInputs = false;
+                dependency->declared = declared != declarations.end();
+                dependency->pending =
+                    !dependency->declared && self->runtimeMembers->tracker.hasHistory();
+                self->runtimeMembers->filterSourceDeclarations.erase(output.producerId);
+                if (dependency->declared) {
+                    self->runtimeMembers->filterSourceDeclarations.emplace(output.producerId,
+                                                                           declared->second);
+                    dependency->affectsInputs =
+                        std::ranges::any_of(declared->second, [&](const auto &source) {
+                            return source.payloadType == boxes &&
+                                   std::ranges::find(config.inputProducers, source.producerId) !=
+                                       config.inputProducers.end();
+                        });
+                    reset |= dependency->affectsInputs;
+                }
             }
         }
         if (reset && self->runtimeMembers) {
@@ -435,8 +474,10 @@ static gboolean gst_opktracker_sink_event(GstBaseTransform *const base, GstEvent
         (type == GST_EVENT_STREAM_START || type == GST_EVENT_FLUSH_STOP)) {
         // These events are stream-serialized. FLUSH_START may race with processing;
         // leave history and undelivered addresses alone until FLUSH_STOP completes.
-        if (type == GST_EVENT_STREAM_START)
+        if (type == GST_EVENT_STREAM_START) {
             self->runtimeMembers->filterDependencies.clear();
+            self->runtimeMembers->filterSourceDeclarations.clear();
+        }
         gst_opktracker_reset_history(
             self, trackerConfigFromElement(self), self->runtimeMembers->pendingInvalidation);
     }

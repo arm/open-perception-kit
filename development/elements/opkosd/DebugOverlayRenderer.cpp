@@ -42,6 +42,7 @@
 #include <set>
 #include <string>
 #include <string_view>
+#include <unordered_map>
 
 namespace opk::osd {
 namespace {
@@ -248,24 +249,26 @@ int clampRasterEdge(double value, std::uint32_t upper) noexcept {
 }
 
 bool makePixelBox(const DebugOverlaySurface &surface,
-                  const open_perception_kit::metadata::BoundingBoxT &box,
+                  const std::array<double, 4> &projected,
                   PixelBox &out) noexcept {
-    const auto projected =
-        open_perception_kit::projectBoundingBox(box, surface.width, surface.height);
-    if (!projected) {
-        return false;
-    }
-
-    const int x0 = clampRasterEdge((*projected)[0], surface.width);
-    const int y0 = clampRasterEdge((*projected)[1], surface.height);
-    const int x1 = clampRasterEdge((*projected)[0] + (*projected)[2], surface.width);
-    const int y1 = clampRasterEdge((*projected)[1] + (*projected)[3], surface.height);
+    const int x0 = clampRasterEdge(projected[0], surface.width);
+    const int y0 = clampRasterEdge(projected[1], surface.height);
+    const int x1 = clampRasterEdge(projected[0] + projected[2], surface.width);
+    const int y1 = clampRasterEdge(projected[1] + projected[3], surface.height);
     if (x1 <= x0 || y1 <= y0) {
         return false;
     }
 
     out = {x0, y0, x1 - x0, y1 - y0};
     return true;
+}
+
+bool makePixelBox(const DebugOverlaySurface &surface,
+                  const open_perception_kit::metadata::BoundingBoxT &box,
+                  PixelBox &out) noexcept {
+    const auto projected =
+        open_perception_kit::projectBoundingBox(box, surface.width, surface.height);
+    return projected && makePixelBox(surface, *projected, out);
 }
 
 void gazeEndpoint(float eyeX,
@@ -351,16 +354,25 @@ void drawSegmentationMasks(const opk::raster::ImageSurfaceView &surface,
                     space.extent_width != space.width || space.extent_height != space.height) {
                     // The existing raster operations consume a full-surface opacity plane.
                     // Outside this mask's declared extent opacity is zero, never stretched.
-                    // ponytail: one surface-sized scratch plane for crops; use ROI sampling if
-                    // profiling warrants it.
+                    // ponytail: raster APIs still require a surface-sized scratch plane;
+                    // add region-aware blending if allocation/full-surface blending dominates.
                     projected.resize(static_cast<size_t>(surface.width) * surface.height, 0);
-                    for (uint32_t y = 0; y < surface.height; ++y) {
+                    // Only pixel centers inside the projected crop can sample it.
+                    const auto edge = [](const double value, const uint32_t limit) {
+                        return static_cast<uint32_t>(
+                            std::clamp(std::ceil(value - .5), 0.0, static_cast<double>(limit)));
+                    };
+                    const auto xBegin = edge(left, surface.width),
+                               xEnd = edge(left + width, surface.width);
+                    const auto yBegin = edge(top, surface.height),
+                               yEnd = edge(top + height, surface.height);
+                    for (uint32_t y = yBegin; y < yEnd; ++y) {
                         const double v = (y + .5 - top) / height;
                         if (v < 0 || v >= 1)
                             continue;
                         const auto sy =
                             std::min(static_cast<size_t>(v * maskView.height), maskView.height - 1);
-                        for (uint32_t x = 0; x < surface.width; ++x) {
+                        for (uint32_t x = xBegin; x < xEnd; ++x) {
                             const double u = (x + .5 - left) / width;
                             if (u < 0 || u >= 1)
                                 continue;
@@ -736,31 +748,36 @@ void drawCameraContactMarkers(opk::raster::SurfacePainter &painter,
         });
 }
 
+using VideoFrameIndex =
+    std::unordered_map<uint64_t, const open_perception_kit::metadata::VideoFrameContextT *>;
+
 bool observedImageBox(const DebugOverlaySurface &surface,
-                      const open_perception_kit::ClassificationSubjectIndex &subjects,
+                      const VideoFrameIndex &frames,
                       const open_perception_kit::metadata::ImageSpaceT *const observed,
                       PixelBox &box) {
     if (!open_perception_kit::validImageSpace(observed))
         return false;
-    const auto found = subjects.find(observed->frame_id);
-    if (found != subjects.end()) {
-        const auto frame =
-            found->second ? std::get_if<const open_perception_kit::metadata::VideoFrameContextT *>(
-                                &*found->second)
-                          : nullptr;
-        if (!frame || (*frame)->original_width != observed->width ||
-            (*frame)->original_height != observed->height)
+    const auto found = frames.find(observed->frame_id);
+    if (found != frames.end()) {
+        const auto *const frame = found->second;
+        if (!frame || frame->original_width != observed->width ||
+            frame->original_height != observed->height)
             return false;
     }
-    auto coverage = open_perception_kit::makeBoundingBox(0, 0, 1, 1);
-    coverage->space = std::make_unique<open_perception_kit::metadata::ImageSpaceT>(*observed);
-    coverage->units = open_perception_kit::metadata::CoordinateUnits::Normalized;
-    return makePixelBox(surface, *coverage, box);
+    const double scaleX = static_cast<double>(surface.width) / observed->width;
+    const double scaleY = static_cast<double>(surface.height) / observed->height;
+    return makePixelBox(surface,
+                        std::array<double, 4>{observed->origin_x * scaleX,
+                                              observed->origin_y * scaleY,
+                                              observed->extent_width * scaleX,
+                                              observed->extent_height * scaleY},
+                        box);
 }
 
 void drawPersonPresence(opk::raster::SurfacePainter &painter,
                         const DebugOverlaySurface &surface,
                         const open_perception_kit::ClassificationSubjectIndex &subjects,
+                        const VideoFrameIndex &frames,
                         const open_perception_kit::metadata::PersonPresenceT &presence) {
     if (surface.width == 0U || surface.height == 0U || opk::Time::utcMs() % 1000U >= 800U) {
         return;
@@ -775,7 +792,7 @@ void drawPersonPresence(opk::raster::SurfacePainter &painter,
             return;
     }
     if (!presence.result || !opk::classification::validPresenceResult(*presence.result) ||
-        !observedImageBox(surface, subjects, presence.observed_image.get(), box))
+        !observedImageBox(surface, frames, presence.observed_image.get(), box))
         return;
     const bool isPerson = presence.result->person_present;
     const std::string_view label = isPerson ? "PERSON" : "NON-PERSON";
@@ -799,15 +816,17 @@ void drawPersonPresence(opk::raster::SurfacePainter &painter,
 void drawPersonClassifications(opk::raster::SurfacePainter &painter,
                                const DebugOverlaySurface &surface,
                                const open_perception_kit::FrameResults &frameResults,
-                               const open_perception_kit::ClassificationSubjectIndex &subjects) {
-    frameResults.for_each<open_perception_kit::metadata::PersonPresencesT>(
-        [&painter, &surface, &subjects](const auto &payload) {
-            for (const auto &presence : payload.presences) {
-                if (presence) {
-                    drawPersonPresence(painter, surface, subjects, *presence);
-                }
+                               const open_perception_kit::ClassificationSubjectIndex &subjects,
+                               const VideoFrameIndex &frames) {
+    const auto draw = [&painter, &surface, &subjects, &frames](const auto &payload) {
+        for (const auto &presence : payload.presences) {
+            if (presence) {
+                drawPersonPresence(painter, surface, subjects, frames, *presence);
             }
-        });
+        }
+    };
+    frameResults.for_each<open_perception_kit::metadata::PersonPresencesT>(draw);
+    frameResults.for_each<open_perception_kit::metadata::ScopedPersonPresencesT>(draw);
 }
 
 int drawClassificationList(opk::raster::SurfacePainter &painter,
@@ -875,7 +894,8 @@ int drawClassificationList(opk::raster::SurfacePainter &painter,
 void drawImageClassifications(opk::raster::SurfacePainter &painter,
                               const DebugOverlaySurface &surface,
                               const open_perception_kit::FrameResults &frameResults,
-                              const open_perception_kit::ClassificationSubjectIndex &subjects) {
+                              const open_perception_kit::ClassificationSubjectIndex &subjects,
+                              const VideoFrameIndex &frames) {
     int leftBottomOffset = 0;
     int rightBottomOffset = 0;
     using open_perception_kit::metadata::ClassificationsT;
@@ -897,7 +917,7 @@ void drawImageClassifications(opk::raster::SurfacePainter &painter,
             std::string description(heading);
             if (classification->observed_image) {
                 PixelBox box;
-                if (!observedImageBox(surface, subjects, classification->observed_image.get(), box))
+                if (!observedImageBox(surface, frames, classification->observed_image.get(), box))
                     continue;
                 painter.drawRect(
                     box.x, box.y, box.width, box.height, opk::Colors::white, ObjectBoxThickness);
@@ -995,11 +1015,23 @@ DebugOverlayStatus drawDebugOverlay(const DebugOverlayRequest &request) noexcept
     drawGazeVectors(painter, request.surface, *request.frameResults);
     drawCameraContactMarkers(painter, request.surface, *request.frameResults);
     if (request.frameResults->count<open_perception_kit::metadata::PersonPresencesT>() ||
+        request.frameResults->count<open_perception_kit::metadata::ScopedPersonPresencesT>() ||
         request.frameResults->count<open_perception_kit::metadata::ClassificationsT>()) {
         const auto subjects =
             open_perception_kit::indexClassificationSubjects(*request.frameResults);
-        drawPersonClassifications(painter, request.surface, *request.frameResults, subjects);
-        drawImageClassifications(painter, request.surface, *request.frameResults, subjects);
+        VideoFrameIndex frames;
+        request.frameResults->for_each<open_perception_kit::metadata::FrameContextT>(
+            [&](const auto &payload) {
+                if (payload.video && payload.video->object && payload.video->object->id != 0) {
+                    const auto [entry, inserted] =
+                        frames.try_emplace(payload.video->object->id, payload.video.get());
+                    if (!inserted)
+                        entry->second = nullptr;
+                }
+            });
+        drawPersonClassifications(
+            painter, request.surface, *request.frameResults, subjects, frames);
+        drawImageClassifications(painter, request.surface, *request.frameResults, subjects, frames);
     }
     if (request.options.performanceOverlayEnabled) {
         drawPerformanceOverlay(painter, request.surface, *request.frameResults);

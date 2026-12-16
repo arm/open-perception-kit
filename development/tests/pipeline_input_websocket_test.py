@@ -194,7 +194,7 @@ class PipelineInputWebSocketTest(unittest.TestCase):
             self.assertEqual(result["status"], "accepted")
             self.assertEqual(result["value"], value)
             self.assertEqual(result["source"], {"available": True, "width": 64, "height": 48})
-            self.assertEqual(result["outputIdentity"], {"producerId": "infer", "inferId": "infer"})
+            self.assertEqual(result["outputIdentity"], {"producerId": "infer/@region", "inferId": "infer"})
             self.assertEqual(json.loads(infer.get_property("roi")), value)
             wait_for(lambda: self.reports(observed) and self.reports(observed)[-1]["models"][0]["inputPorts"][0]["value"] == value,
                      "other client authoritative capability snapshot")
@@ -242,7 +242,10 @@ class PipelineInputWebSocketTest(unittest.TestCase):
         self.assertEqual({tuple(row["inputPorts"][0]["target"]["elementPath"]) for row in rows},
                          {("left", "shared"), ("right", "shared")})
         self.assertTrue(all(row["inputPorts"][0]["supported"] for row in rows))
-        self.assertEqual(self.exchange(self.request(ROI, ["right", "shared"]))["status"], "accepted")
+        self.assertEqual({row["element_name"] for row in rows}, {"left/shared", "right/shared"})
+        result = self.exchange(self.request(ROI, ["right", "shared"]))
+        self.assertEqual(result["status"], "accepted")
+        self.assertEqual(result["outputIdentity"]["producerId"], "right/shared/@region")
         self.assertIsNone(json.loads(self.pipeline.get_by_name("left").get_by_name("shared").get_property("roi")))
         self.assertEqual(json.loads(self.pipeline.get_by_name("right").get_by_name("shared").get_property("roi")), ROI)
         self.assertEqual(self.exchange(self.request(path=["shared"]))["error"]["code"], "target-unavailable")

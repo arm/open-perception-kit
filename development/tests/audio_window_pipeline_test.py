@@ -95,6 +95,25 @@ class AudioWindowTest(unittest.TestCase):
             return []
         return [[float(value) for value in line.split()[:5]] for line in self.trace.read_text().splitlines()]
 
+    def test_roi_action_rejects_negotiated_audio_without_changing_configuration(self):
+        from gi.repository import GObject
+        self.create()
+        self.push(512)
+        infer = self.pipeline.get_by_name("infer")
+        for value in ('{"x":0,"y":0,"width":1,"height":1}',
+                      '{"x":0,"y":0,"width":16,"height":16,"units":"pixels"}'):
+            request = self.Gst.Structure.new_empty("opk-input-request")
+            for name, text in (("operation", "set"), ("port", "roi"), ("value-json", value)):
+                request.set_value(name, text)
+            for name in ("expected-source-width", "expected-source-height"):
+                request.set_value(name, GObject.Value(GObject.TYPE_UINT, 64))
+            response = infer.emit("input-request", request)
+            self.assertEqual(response.get_value("status"), "rejected")
+            self.assertEqual(response.get_value("error-code"), "unsupported-media")
+            self.assertEqual(infer.get_property("roi"), "null")
+        self.push(512)
+        self.assertEqual(len(self.rows()), 2, "rejected ROI actions must leave audio scheduling intact")
+
     def test_burst_and_carry(self):
         self.create()
         self.push(1500)

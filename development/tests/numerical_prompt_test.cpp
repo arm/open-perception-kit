@@ -133,6 +133,7 @@ struct BoxFixture {
     }
 
     BoxFixture() {
+        EXPECT_TRUE(box.requiresFullFrameImage());
         opk::AttributeMap imageAttributes;
         imageAttributes.set("sampling", "bilinear");
         imageAttributes.set("inferenceInstance", "mobileSam");

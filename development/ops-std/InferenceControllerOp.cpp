@@ -171,15 +171,20 @@ InferenceControllerOp::process(opk::op::OpChainContext &opChainContext) {
     return opk::op::OpSignal::Continue;
 }
 
+const opk::DetectionFilter &
+InferenceControllerOp::effectiveFilter(const opk::FiltersSnapshot &updates) const {
+    return updates && updates->contains(instanceId) ? updates->at(instanceId) : configuredFilter;
+}
+
+std::optional<bool>
+InferenceControllerOp::detectionFilterActive(const opk::FiltersSnapshot &updates) const {
+    return static_cast<bool>(effectiveFilter(updates).filter);
+}
+
 opk::Result<void> InferenceControllerOp::filterCrops(opk::op::OpChainContext &context,
                                                      const std::string &producerId) const {
-    const auto *activeFilter = &configuredFilter;
-    const bool filterSetAtRuntime =
-        context.runtimeFilterUpdates && context.runtimeFilterUpdates->contains(instanceId);
-    if (filterSetAtRuntime) {
-        activeFilter = &context.runtimeFilterUpdates->at(instanceId);
-    }
-    if (activeFilter->filter && !context.inferenceImageCropIds.empty()) {
+    const auto &activeFilter = effectiveFilter(context.runtimeFilterUpdates);
+    if (activeFilter.filter && !context.inferenceImageCropIds.empty()) {
         std::vector<opk::DetectionInfo> detectionsInFilteringScope;
         detectionsInFilteringScope.reserve(context.inferenceImageCropIds.size());
         for (const auto id : context.inferenceImageCropIds) {
@@ -188,7 +193,7 @@ opk::Result<void> InferenceControllerOp::filterCrops(opk::op::OpChainContext &co
         const auto filteringMemberId =
             opk::producerInstanceId(context.inferenceInfo.inferElementId, instanceId);
         const auto detectionKeepMask = opk::filterDetections(
-            *context.frameResults, detectionsInFilteringScope, *activeFilter, filteringMemberId);
+            *context.frameResults, detectionsInFilteringScope, activeFilter, filteringMemberId);
         if (!detectionKeepMask)
             return tl::unexpected(detectionKeepMask.error());
         context.retainSelectedImageCrops(*detectionKeepMask);

@@ -209,10 +209,10 @@ struct PersonPresenceBuilder {
 
 inline ::flatbuffers::Offset<PersonPresence> CreatePersonPresence(
     ::flatbuffers::FlatBufferBuilder &_fbb,
-    ::flatbuffers::Offset<open_perception_kit::metadata::ObjectMeta> object = 0,
-    ::flatbuffers::Offset<open_perception_kit::metadata::PersonPresenceResult> result = 0,
-    ::flatbuffers::Optional<uint64_t> subject_id = ::flatbuffers::nullopt,
-    ::flatbuffers::Offset<open_perception_kit::metadata::ImageSpace> observed_image = 0) {
+    ::flatbuffers::Offset<open_perception_kit::metadata::ObjectMeta> object,
+    ::flatbuffers::Offset<open_perception_kit::metadata::PersonPresenceResult> result,
+    ::flatbuffers::Optional<uint64_t> subject_id,
+    ::flatbuffers::Offset<open_perception_kit::metadata::ImageSpace> observed_image) {
     PersonPresenceBuilder builder_(_fbb);
     if (subject_id) {
         builder_.add_subject_id(*subject_id);
@@ -221,6 +221,14 @@ inline ::flatbuffers::Offset<PersonPresence> CreatePersonPresence(
     builder_.add_result(result);
     builder_.add_object(object);
     return builder_.Finish();
+}
+
+inline ::flatbuffers::Offset<PersonPresence> CreatePersonPresence(
+    ::flatbuffers::FlatBufferBuilder &_fbb,
+    ::flatbuffers::Offset<open_perception_kit::metadata::ObjectMeta> object = 0,
+    ::flatbuffers::Offset<open_perception_kit::metadata::PersonPresenceResult> result = 0,
+    ::flatbuffers::Optional<uint64_t> subject_id = ::flatbuffers::nullopt) {
+    return CreatePersonPresence(_fbb, object, result, subject_id, 0);
 }
 
 ::flatbuffers::Offset<PersonPresence>

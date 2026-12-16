@@ -478,7 +478,7 @@ PyObject *wrapContext(PyObject *producerInfo,
             Py_DECREF(reinterpret_cast<PyObject *>(context));
             return nullptr;
         }
-        const std::array<std::pair<const char *, uint64_t>, 13> fields{
+        const auto fields = std::to_array<std::pair<const char *, uint64_t>>(
             {{"width", image.width},
              {"height", image.height},
              {"model_width", image.modelWidth},
@@ -491,7 +491,7 @@ PyObject *wrapContext(PyObject *producerInfo,
              {"frame_width", image.frameWidth},
              {"frame_height", image.frameHeight},
              {"crop_x", image.cropX},
-             {"crop_y", image.cropY}}};
+             {"crop_y", image.cropY}});
         for (const auto &[key, value] : fields) {
             PyObject *const number = PyLong_FromUnsignedLongLong(value);
             const bool success = number && PyDict_SetItemString(geometry, key, number) == 0;

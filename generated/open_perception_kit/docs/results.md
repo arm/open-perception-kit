@@ -130,6 +130,8 @@ not publish this record; absence means unknown, not full-frame selection.
 bounded extents and integral origins. Its nonzero `frame_id` must resolve to exactly
 one same-packet `FrameContext.video` observation with matching full dimensions.
 Retain that observation when forwarding the snapshot.
+This is a typed video-frame reference: unrelated box, track or audio object IDs
+do not enter its candidate set. Duplicate video observations with that ID do.
 
 `explicitly_configured=false` means default/reset full-frame selection; `true`
 means explicit selection, including explicit full-frame. An absent value is
@@ -139,13 +141,14 @@ Compare configuration, producer and effective geometry in corresponding source
 bases, not nondeterministic packet-local frame IDs.
 
 ## Classifications and decisions
-<!-- SDK payloads: Classifications CameraContacts PersonPresences GazeMeasurements -->
+<!-- SDK payloads: Classifications CameraContacts PersonPresences ScopedPersonPresences GazeMeasurements -->
 
 | Payload | Interpretation |
 | --- | --- |
 | `Classifications` | Ordered candidates. `Categorical` uses `label_set` plus optional unsigned `class_id`; meaningful categorical identity requires both. `RecognizedText` uses literal text, an empty label set, and absent class IDs. |
 | `CameraContacts` | Optional result containing an explicit `in_contact` decision. A false result is valid; absent result is unavailable. Optional model indices are diagnostic. |
 | `PersonPresences` | Explicit `person_present` decision; optional `yes_score`/`no_score` are both finite or both absent. They are raw model outputs, not assumed probabilities. |
+| `ScopedPersonPresences` | The same decision items, each with a semantically required valid `observed_image`. A negative applies only to that area; never also publish a crop decision in `PersonPresences`. |
 | `GazeMeasurements` | Optional finite yaw/pitch pair in degrees; absent angles differ from measured `(0,0)`. Optional confidence must be finite in `[0,1]`. |
 
 Classification candidate confidence, when present, is finite in `[0,1]`. Labels
@@ -172,6 +175,24 @@ from the observed receiving frame's ID. Preserve original coverage when forwardi
 cached results. Do not substitute the current crop or infer coverage from an
 element's configured ROI. Render unknown coverage as unknown or omit spatial
 verdicts rather than asserting a whole-scene result.
+The coverage frame reference, like an inference region's reference, selects only
+`FrameContext.video`. In contrast, resolve `subject_id` among all referenceable
+observations before checking the allowed subject type: a video/audio or video/box
+ID collision is ambiguous, not a reason to discard candidates until one fits.
+For cross-recording comparison, self-contained coverage is not correspondence:
+require a known logical source and a unique media PTS in that source, with matching
+full dimensions. Missing source/PTS is indeterminate, not equal because local IDs
+or dimensions happen to match. Intentionally subjectless image assessments may
+use that observed-source correspondence; invalid declared subjects cannot.
+
+From SDK 1.7, spatial publishers use `ScopedPersonPresences` for cropped decisions
+so older readers skip them instead of displaying scene-wide absence. The native
+person parser retains `PersonPresences` for verified full-frame inputs and declares
+both output types. Select the concrete producer and each required payload type;
+do not alias the roots or infer one from the other. Empty scoped collections are
+valid; a present item without valid coverage is malformed, not a scene decision.
+Legacy items without coverage remain readable but have unknown spatial scope.
+See [mixed-version limitations](compatibility.md#versions-and-upgrades).
 
 Gaze uses unmirrored image axes: x right, y down. Its image-plane projection is
 `dx = -sin(yaw) * cos(pitch)`, `dy = -sin(pitch)`, with degree angles converted to
