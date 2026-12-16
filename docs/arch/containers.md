@@ -201,10 +201,10 @@ build stages.
 
 ## Installed Tools By Layer
 
-ONNX Runtime defaults to Microsoft's NuGet package while the GitHub assets are
-unavailable. Set `OPK_ONNXRUNTIME_SOURCE=github` for native installation and release
-validation, or pass `--build-arg OPK_ONNXRUNTIME_SOURCE=github` to Docker, to use the
-original GitHub archives. Both sources have separate pinned checksums.
+Set `OPK_ONNXRUNTIME_SOURCE` to override the default for native installation and
+release validation. Docker accepts the same setting as a build argument. See the
+[ONNX Runtime installer](../../scripts/private/install-onnxruntime.sh) for the
+supported sources and the current default.
 
 The lists below name the tools or runtime packages added by each layer. Child
 stages inherit everything from their parent unless noted otherwise.
