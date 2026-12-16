@@ -19,8 +19,7 @@ set -euo pipefail
 descriptor="${1:?usage: install-onnxruntime.sh <build.json> [architecture] [destination]}"
 architecture="${2:-$(uname -m)}"
 destination="${3:-/opt/opk-deps/onnxruntime}"
-# NuGet remains the default while the GitHub release assets are unavailable.
-source="${OPK_ONNXRUNTIME_SOURCE:-nuget}"
+source="${OPK_ONNXRUNTIME_SOURCE:-github}"
 # The lock lives in requirements/; local release archives live beside it in var/.
 archive_cache="${ONNXRUNTIME_ARCHIVE_DIR:-$(dirname -- "${descriptor}")/../var}"
 
