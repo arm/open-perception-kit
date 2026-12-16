@@ -20,7 +20,25 @@ limitations under the License.
 `opchain.json` runs the complete native ONNX path from mono 16 kHz PCM to
 per-frame probabilities for eight speaker slots. It uses `diar_frontend.onnx`
 and `diar_step.int8.onnx`, with the exported offline chunk/cache configuration.
+`opchain-offline.json` provides an explicitly named offline variant with the same
+operations: 2720 current feature frames (27.2 seconds), 320 lookahead frames
+(3.2 seconds), a 40-row FIFO and a 300-row cache update period.
 `opchain-frontend.json` remains available for frontend-only diagnostics.
+
+`opchain-streaming.json` uses the export's `low_latency` mode: 72 current feature
+frames (720 ms), 32 lookahead frames (320 ms), a 264-row FIFO and a 222-row cache
+update period. Feature counts use 10 ms frames; cache counts use 80 ms encoder
+frames. It reuses the same models, silence embedding and speaker-cache selection
+settings as the offline chain.
+
+To use it, set `opkinfer`'s `opchain-path` to
+`config/models/nemotron-3-diarization/opchain-streaming.json`. The frontend still
+delivers one-second feature blocks, so speaker results arrive in batches rather
+than exactly every 720 ms. The first step needs 1.04 seconds of features, which
+requires two frontend blocks; audio scheduling and inference add further delay.
+Speaker IDs may settle differently with less context, and continuous speech is
+logged in shorter intervals clipped to each chunk. Compare speaker assignments
+as well as latency when choosing between the two chains.
 
 For the `opksrc` browser microphone, run from the repository root inside the OPK
 development container, with the model assets downloaded through
@@ -33,17 +51,17 @@ development container, with the model assets downloaded through
 This uses the same browser video/microphone and WebRTC playback arrangement as
 the CREPE preset. Connect the browser and enable its microphone. Speaker messages
 appear in the terminal; speaker metadata is not yet published to the browser.
-The preset reuses the offline OpChain, so it needs about 30.4 seconds of feature
-context before its first full diarization chunk. Placeholder silence before
-microphone capture does not count toward this context.
+The preset uses `opchain-streaming.json`, with 720 ms chunks and 320 ms lookahead.
+Results remain batched by the one-second frontend. Placeholder silence before
+microphone capture does not count toward the required context.
 
-Or run directly with GStreamer:
+For offline file processing, run directly with GStreamer:
 
 ```bash
 gst-launch-1.0 -e filesrc location=data/test.wav \
   ! wavparse ! audioconvert \
   ! audio/x-raw,format=F32LE,rate=16000,channels=1,layout=interleaved \
-  ! opkinfer opchain-path=config/models/nemotron-3-diarization/opchain.json \
+  ! opkinfer opchain-path=config/models/nemotron-3-diarization/opchain-offline.json \
   ! fakesink sync=false
 ```
 

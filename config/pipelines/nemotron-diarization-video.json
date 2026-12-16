@@ -1,0 +1,17 @@
+{
+  "version": "1.0.2",
+  "description": "Nemotron INT8 diarization on the local WikiTV interview, with video and audio playback through opksink. Selects the left audio channel because the source's opposing stereo channels cancel speech when mixed to mono. Speaker intervals are logged at info level using the low-latency streaming configuration with one-second frontend batches.",
+  "sourceInfo": "Local data/WikiCon_-_WikiTV-Interview_-_Geiserich77.webm and downloaded Nemotron model assets",
+  "loop": false,
+  "pipeline": [
+    "filesrc location=\"${OPK_PROJECT_ROOT:-/work}/data/WikiCon_-_WikiTV-Interview_-_Geiserich77.webm\" !",
+    "decodebin name=decoder",
+    "decoder. ! queue ! videoconvert !",
+    "video/x-raw,format=BGRA ! opksink name=sink",
+    "decoder. ! queue ! audioconvert mix-matrix=\"<<(float)1.0, (float)0.0>>\" ! audioresample !",
+    "audio/x-raw,format=F32LE,rate=16000,channels=1,layout=interleaved !",
+    "opkinfer name=diarization active=true",
+    "opchain-path=\"${OPK_PROJECT_ROOT:-/work}/config/models/nemotron-3-diarization/opchain-streaming.json\" !",
+    "sink.audiosink"
+  ]
+}

@@ -1,6 +1,6 @@
 {
-  "version": "1.0.0",
-  "description": "Nemotron INT8 diarization on an opksrc browser microphone, with WebRTC playback and terminal speaker logging at info level. Uses the offline chunk configuration.",
+  "version": "1.0.1",
+  "description": "Nemotron INT8 diarization on an opksrc browser microphone, with WebRTC playback and terminal speaker logging at info level. Uses low-latency streaming with one-second frontend batches.",
   "sourceInfo": "opksrc video and browser microphone over WebRTC; downloaded Nemotron model assets",
   "loop": false,
   "pipeline": [
@@ -8,7 +8,7 @@
     "source.video ! queue ! opksink name=sink",
     "source.src ! queue !",
     "opkinfer name=diarization active=true",
-    "opchain-path=\"${OPK_PROJECT_ROOT:-/work}/config/models/nemotron-3-diarization/opchain.json\" !",
+    "opchain-path=\"${OPK_PROJECT_ROOT:-/work}/config/models/nemotron-3-diarization/opchain-streaming.json\" !",
     "sink.audiosink"
   ]
 }
