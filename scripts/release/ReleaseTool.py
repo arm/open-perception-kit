@@ -901,7 +901,7 @@ def onnxruntime_archive_source(descriptor: Path, architecture: str) -> dict[str,
     config = json_mapping(descriptor)
     version = config["onnxruntime"]
     archive_arch = {"x86_64": "x64", "aarch64": "aarch64"}[architecture]
-    source = os.environ.get("OPK_ONNXRUNTIME_SOURCE") or "nuget"
+    source = os.environ.get("OPK_ONNXRUNTIME_SOURCE") or "github"
     archive = f"onnxruntime-linux-{archive_arch}-{version}.tgz"
     url = f"https://github.com/microsoft/onnxruntime/releases/download/v{version}/{archive}"
     if source == "nuget":
