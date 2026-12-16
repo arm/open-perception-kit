@@ -57,7 +57,7 @@ Supported paths include:
 - `Classifications`: top-k text with an explicit categorical/recognized-text kind.
   Image results outline and label their `observed_image` source rectangle, or
   explicitly report unknown coverage. Audio and unlocalized lists are unaffected.
-- `PersonPresences`: person / non-person status centered inside the explicitly
+- `PersonPresences` and `ScopedPersonPresences`: person / non-person status centered inside the explicitly
   assessed `observed_image`. No producer, subject or configured ROI substitutes
   for missing coverage. Declared subjects still require unique valid resolution.
   A retained source frame must uniquely match coverage dimensions; coverage does

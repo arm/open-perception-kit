@@ -37,12 +37,16 @@ BOXES = "open_perception_kit.metadata.BoxDetections"
 ROI = '{"x":0.25,"y":0.25,"width":0.5,"height":0.5}'
 FULL = '{"x":0,"y":0,"width":1,"height":1}'
 PIXELS = '{"x":16,"y":12,"width":33,"height":23,"units":"pixels"}'
+if sys.argv[2] not in ("enabled", "disabled"):
+    raise RuntimeError("Pass Meson's configured Python Ops availability: enabled or disabled")
+PYTHON_OPS_ENABLED = sys.argv[2] == "enabled"
+PYTHON_OPS_REASON = "Python Ops disabled in this Meson build; case executes Python scripts/filters"
 
 
 class InferenceRegionPipelineTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.Gst = load_gstreamer_plugins([Path(path).resolve() for path in sys.argv[2:]])
+        cls.Gst = load_gstreamer_plugins([Path(path).resolve() for path in sys.argv[3:]])
         import gi
         gi.require_version("GstVideo", "1.0")
         from gi.repository import GObject, GstVideo
@@ -140,7 +144,7 @@ class InferenceRegionPipelineTest(unittest.TestCase):
         return packet
 
     def region(self, packet, producer="infer"):
-        return next(p for p in packet.for_each(InferenceRegionT) if p.layer.producer.instanceId == producer.encode())
+        return next(p for p in packet.for_each(InferenceRegionT) if p.layer.producer.instanceId == (producer + "/@region").encode())
 
     def tracks(self, packet, producer="tracker"):
         return [t for p in packet.for_each(ObjectTracksT) if p.layer.producer.instanceId == f"{producer}/{producer}".encode() for t in (p.tracks or [])]
@@ -166,7 +170,7 @@ class InferenceRegionPipelineTest(unittest.TestCase):
         self.assertEqual(snapshot.get_value("status"), "snapshot")
         self.assertTrue(snapshot.get_value("source-known"))
         self.assertEqual((snapshot.get_value("source-width"), snapshot.get_value("source-height")), (65, 47))
-        self.assertEqual(snapshot.get_value("producer-id"), "infer")
+        self.assertEqual(snapshot.get_value("producer-id"), "infer/@region")
         # Commit then reject before a buffer: rejection must not consume the pending reset.
         response = self.input_request(infer, ROI, (65, 47))
         self.assertEqual(response.get_value("status"), "accepted")
@@ -335,6 +339,7 @@ class InferenceRegionPipelineTest(unittest.TestCase):
                 self.assertEqual(self.tracks(resumed, "unrelated")[0].identity.sessionId, unrelated)
                 release_pipeline(pipeline, self.Gst)
 
+    @unittest.skipUnless(PYTHON_OPS_ENABLED, PYTHON_OPS_REASON)
     def test_filter_roi_and_tracker_preserve_one_packet_identity_and_filter_errors(self):
         script = Path(self.directory.name) / "filter.py"
         script.write_text('''from open_perception_kit.fb.open_perception_kit.metadata.FrameContext import FrameContextT
@@ -359,7 +364,8 @@ def filter_candidates(candidates, context, *, keep: bool = True):
         infer.set_property("roi", ROI)
         packet = self.push(pipeline)
         self.assertEqual(next(packet.for_each(FrameIdentityT)).frameId, 1)
-        self.assertEqual(self.tracks(packet)[0].identity.sessionId, session)
+        # The detector is unchanged, but this active filter's input basis changed.
+        self.assertNotEqual(self.tracks(packet)[0].identity.sessionId, session)
         self.assertTrue(self.region(packet).explicitlyConfigured)
         inferred = next(p for p in packet.for_each(BoxDetectionsT)
                         if p.layer.producer.instanceId == b"infer/opk-test-qos-delay-Delay-0")
@@ -399,6 +405,7 @@ def filter_candidates(candidates, context, *, keep: bool = True):
         self.assertIsNotNone(error)
         self.assertIn("combined filter failure", error.parse_error()[0].message)
 
+    @unittest.skipUnless(PYTHON_OPS_ENABLED, PYTHON_OPS_REASON)
     def test_middle_filter_roi_clears_predictions_on_first_exclusion_and_later_keep_all(self):
         script = Path(self.directory.name) / "middle_filter.py"
         script.write_text('def filter_candidates(candidates, context, *, keep: bool = False):\n'
@@ -434,6 +441,49 @@ def filter_candidates(candidates, context, *, keep: bool = True):
         self.assertEqual(list(kept_after_change.for_each(FilteredDetectionsT)), [])
         self.assertNotEqual(self.tracks(kept_after_change)[0].identity.sessionId, kept_session)
 
+    @unittest.skipUnless(PYTHON_OPS_ENABLED, PYTHON_OPS_REASON)
+    def test_upstream_filter_scope_invalidates_cascade_without_touching_raw_source(self):
+        script = Path(self.directory.name) / "keep_filter.py"
+        script.write_text('def filter_candidates(candidates, context):\n    return [item.key for item in candidates]\n')
+        descriptor = json.loads(self.descriptor.read_text())
+        for operation in descriptor["ops"]:
+            operation["loopId"] = 1
+        descriptor["ops"][0]["instanceId"] = "crop"
+        descriptor["ops"][0]["attributes"] = {"sourceProducer": "other/opk-test-qos-delay-Delay-0"}
+        consumer = Path(self.directory.name) / "cascade_state.py"
+        consumer.write_text('''import json
+from open_perception_kit.guest import external_key
+count = 0
+def process(env, tensors, context):
+    global count
+    count = 1 if context.inputs_invalidated else count + 1
+    env.add(external_key("com.arm.test.cascade-filter.v1"), json.dumps([count, context.inputs_invalidated]).encode())
+''')
+        shadow = json.loads(json.dumps(descriptor))
+        shadow["ops"][-2]["attributes"].pop("control-handle")
+        shadow["ops"][-1] = {"id": "opk-python-ops/postprocess/PythonScript", "loopId": 1,
+                             "attributes": {"script": str(consumer)}}
+        shadow_path = Path(self.directory.name) / "opchain-cascade.json"
+        shadow_path.write_text(json.dumps(shadow))
+        descriptor["ops"][0]["attributes"]["filter"] = {"script": str(script)}
+        self.descriptor.write_text(json.dumps(descriptor))
+        pipeline = self.pipeline(independent=True, extra=f'opkinfer name=shadow opchain-path="{shadow_path}" ! ')
+
+        def state():
+            return [json.loads(bytes(value)) for value in self.push(pipeline).for_each(external_key("com.arm.test.cascade-filter.v1"))]
+        self.assertEqual(state(), [[1, True]])
+        self.assertEqual(state(), [[2, False]])
+        infer = pipeline.get_by_name("infer")
+        infer.set_property("roi", ROI)
+        self.assertEqual(state(), [[1, True]])
+        self.assertEqual(state(), [[2, False]])
+        infer.set_property(
+            "input-bindings", json.dumps([{"consumerId": "crop", "inputId": "input", "payloadType": BOXES, "producerId": ""}]))
+        self.assertEqual(state(), [[1, True]])
+        infer.set_property("roi", FULL)
+        self.assertEqual(state(), [[2, False]])
+
+    @unittest.skipUnless(PYTHON_OPS_ENABLED, PYTHON_OPS_REASON)
     def test_tracker_filter_output_invalidation_uses_effective_policy_and_reaches_consumer(self):
         script = Path(self.directory.name) / "tracker_filter.py"
         script.write_text('def filter_candidates(candidates, context):\n    return [item.key for item in candidates]\n')
@@ -524,14 +574,19 @@ def process(env, tensors, context):
                 release_pipeline(pipeline, self.Gst)
 
     def test_nested_bins_use_concrete_region_identity_for_dependencies(self):
+        collision = json.loads(self.other_descriptor.read_text())
+        collision["ops"][0]["instanceId"] = "infer"
+        collision_path = Path(self.directory.name) / "opchain-collision.json"
+        collision_path.write_text(json.dumps(collision))
         descriptor = json.loads(self.descriptor.read_text())
         descriptor["ops"][-2]["attributes"].update({
             "required-payload-type": "open_perception_kit.metadata.InferenceRegion",
-            "required-producer": "left/infer"})
+            "required-producer": "left/infer/@region"})
         self.descriptor.write_text(json.dumps(descriptor))
         pipeline = self.Gst.parse_launch(
             'appsrc name=source is-live=true format=time '
             'caps=video/x-raw,format=BGRA,width=65,height=47,framerate=30/1 ! '
+            f'opkinfer name=opowner infer-id=left opchain-path="{collision_path}" ! '
             f'bin.( name=left opkinfer name=infer infer-id=left-model opchain-path="{self.other_descriptor}" ) ! '
             f'bin.( name=right opkinfer name=infer infer-id=right-model opchain-path="{self.descriptor}" ) ! '
             f'opkinfer name=collector opchain-path="{self.other_descriptor}" ! '
@@ -551,7 +606,8 @@ def process(env, tensors, context):
         self.assertNotEqual(pipeline.set_state(self.Gst.State.PLAYING), self.Gst.StateChangeReturn.FAILURE)
         self.delay.set_delay(0)
         self.push(pipeline, pull=False)
-        packet = self.pull(pipeline, expected_regions=3)
+        packet = self.pull(pipeline, expected_regions=4)
+        self.assertTrue(any(p.layer.producer.instanceId == b"left/infer" for p in packet.for_each(BoxDetectionsT)))
         self.assertFalse(self.region(packet, "left/infer").explicitlyConfigured)
         self.assertFalse(self.region(packet, "right/infer").explicitlyConfigured)
         self.assertIn("left/infer", registrations[-1])
@@ -568,7 +624,7 @@ def process(env, tensors, context):
             self.Gst.PadProbeType.EVENT_DOWNSTREAM, observe)
         pipeline.get_by_name("left").get_by_name("infer").set_property("roi", ROI)
         self.push(pipeline, pull=False)
-        packet = self.pull(pipeline, expected_regions=3)
+        packet = self.pull(pipeline, expected_regions=4)
         self.assertTrue(self.region(packet, "left/infer").explicitlyConfigured)
         self.assertFalse(self.region(packet, "right/infer").explicitlyConfigured)
         self.assertIn('left/infer', ' '.join(delivered))
@@ -631,9 +687,8 @@ def process(env, tensors, context):
         self.assertEqual(len(invalidations), 5)
         self.assertIn("infer/independent", " ".join(invalidations[2:]))
 
+    @unittest.skipUnless(PYTHON_OPS_ENABLED, PYTHON_OPS_REASON)
     def test_python_cache_invalidation_survives_inactive_and_qos_without_geometry_change(self):
-        if not (Path(sys.argv[1]).resolve().parent / "opk-python-ops.so").exists():
-            self.skipTest("Python Ops are unavailable")
         upstream = json.loads(self.descriptor.read_text())
         upstream["ops"][-2]["attributes"].pop("control-handle")
         self.other_descriptor.write_text(json.dumps(upstream))
@@ -732,18 +787,19 @@ def process(env, tensors, context):
             self.assertFalse(region.explicitlyConfigured)
             self.assertEqual((region.space.extentWidth, region.space.extentHeight), (65, 47))
 
+    @unittest.skipUnless(PYTHON_OPS_ENABLED, PYTHON_OPS_REASON)
     def test_inactive_element_region_is_discoverable_and_invalidates_declared_python_consumer(self):
         region_type = "open_perception_kit.metadata.InferenceRegion"
         script = Path(self.directory.name) / "region_consumer.py"
         script.write_text('''from open_perception_kit.guest import external_key
 def process(env, tensors, context):
-    assert context.input_producers["region"] == "other"
+    assert context.input_producers["region"] == "other/@region"
     env.add(external_key("com.arm.test.region-input.v1"), bytes([context.inputs_invalidated]))
 ''')
         descriptor = json.loads(self.descriptor.read_text())
         descriptor["ops"][-1] = {"id": "opk-python-ops/postprocess/PythonScript", "instanceId": "region-consumer",
                                  "attributes": {"script": str(script), "requiredInputs": [
-                                     {"inputId": "region", "payloadType": region_type, "producerId": "other"}]}}
+                                     {"inputId": "region", "payloadType": region_type, "producerId": "other/@region"}]}}
         self.descriptor.write_text(json.dumps(descriptor))
         pipeline = self.pipeline(independent=True)
         other = pipeline.get_by_name("other")
@@ -967,8 +1023,12 @@ def process(env, tensors, context):
                 self.assertIsNotNone(message)
                 self.assertIn("roi is not supported for audio", message.parse_error()[0].message)
                 infer = pipeline.get_by_name("infer")
-                self.assertFalse(self.input_request(infer).get_value("source-known"))
-                self.assertEqual(self.input_request(infer, FULL).get_value("error-code"), "unsupported-media")
+                snapshot = self.input_request(infer)
+                self.assertFalse(snapshot.get_value("source-known"))
+                self.assertEqual((snapshot.get_value("source-width"), snapshot.get_value("source-height")), (0, 0))
+                # Rejected caps commit no media state; there is no negotiated source yet.
+                self.assertEqual(self.input_request(infer, FULL).get_value("error-code"), "source-unavailable")
+                self.assertEqual(json.loads(infer.get_property("roi")), json.loads(requested))
                 self.assertEqual(self.input_request(infer, "null").get_value("status"), "accepted")
                 release_pipeline(pipeline, self.Gst)
 
@@ -1075,14 +1135,16 @@ def process(env, tensors, context):
         extra = ('queue name=barrier ! ' if queued else '') + 'identity name=gate ! '
         pipeline = self.pipeline(independent=True, extra=extra)
         producer = "other/opk-test-qos-delay-Delay-0"
-        event_name = "opk-results-invalidated." + BOXES.encode().hex() + "." + producer.encode().hex()
         upstream = pipeline.get_by_name("other").get_static_pad("src")
         emitted = []
 
         def capture(_pad, probe):
             event = probe.get_event()
-            if event.get_structure() and event.get_structure().get_name() == event_name:
-                emitted.append(event.copy())
+            structure = event.get_structure()
+            if structure and structure.get_name().startswith("opk-results-invalidated.slot."):
+                if any(item.get_string("payload-type") == BOXES and item.get_string("producer-id") == producer
+                       for item in structure.get_value("outputs")):
+                    emitted.append(event.copy())
             return self.Gst.PadProbeReturn.OK
 
         probe_id = upstream.add_probe(self.Gst.PadProbeType.EVENT_DOWNSTREAM, capture)
@@ -1204,4 +1266,4 @@ def process(env, tensors, context):
 
 
 if __name__ == "__main__":
-    unittest.main(argv=[sys.argv[0]])
+    unittest.main(argv=[sys.argv[0]], verbosity=2)

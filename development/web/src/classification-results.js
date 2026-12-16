@@ -34,6 +34,7 @@ export function validCandidate(classification, candidate) {
 }
 
 export function presenceOutcome(data) {
+    if (!data || !validClassificationContext(data)) return null;
     const result = data?.result;
     if (!result || typeof result.personPresent !== 'boolean') return null;
     if (result.yesScore == null && result.noScore == null) return result.personPresent;

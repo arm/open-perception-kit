@@ -133,6 +133,15 @@ function append(index, key, value) {
 export function indexFrame(frame, showExcluded = false) {
     const outputs = collectOutputs(frame);
     const index = {frame, outputs, byPayload: new Map(), byProducer: new Map(), objects: new Map(), byTrack: new Map()};
+    // Source observations also participate in subject-ID uniqueness, even when
+    // a renderer only accepts box/track subjects.
+    for (const layer of frame?.layers || []) {
+        if (layer.payloadType !== 'FrameContext') continue;
+        const source = outputSource(layer);
+        for (const item of layer.detections || []) {
+            if (item?.data) append(index.objects, objectId(item.data.uuid), {...item, layer, source});
+        }
+    }
     for (const output of outputs.values()) {
         append(index.byPayload, output.source.payloadType, output);
         append(index.byProducer, producerKey(output.source), output);

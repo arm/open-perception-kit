@@ -19,6 +19,7 @@ import {defineFeature} from '../overlay-feature.js';
 import {CLASS_CONTROLS, MASK_CONTROLS, MAX_CLASSES, MAX_MASK_PIXELS, classStyle, classLegend, classRenderSignature, withClassSettings, maskGeometryError, maskValueReader, maskPlacement} from './segmentation.js';
 const presentClasses = new WeakMap();
 const surfaces = new WeakMap();
+const resolvedFrames = new WeakMap();
 
 function classesIn(mask) {
     if (!mask) return new Set();
@@ -58,27 +59,39 @@ function colorize(mask, settings) {
 }
 
 function resolve(result) {
+    if (resolvedFrames.has(result.output)) return resolvedFrames.get(result.output);
+    const finish = value => { resolvedFrames.set(result.output, value); return value; };
     const items = result.items.filter(item => item.type === 'SemanticSegmentationMask');
-    const invalid = (state, message) => ({...result, items: [], masks: [], state, message});
+    const invalid = (state, message) => finish({...result, items: [], masks: [], present: new Set(), state, message});
     const masks = items.map(item => item.data);
     // Bound aggregate work and cached raster memory, not just each individual map.
-    if (masks.length > 512 || masks.reduce((sum, mask) => sum + mask.width * mask.height, 0) > MAX_MASK_PIXELS)
+    if (masks.length > 512 || masks.reduce((sum, mask) => sum + (mask?.width || 0) * (mask?.height || 0), 0) > MAX_MASK_PIXELS)
         return invalid('unsupported', 'Too many mask samples for this source.');
     const present = new Set();
     for (const mask of masks) {
-        const error = maskGeometryError(mask, 'SemanticSegmentationMask');
+        const error = maskGeometryError(mask || {}, 'SemanticSegmentationMask');
         if (error) return invalid(error.state, error.message);
+        if (['frameId', 'width', 'height'].some(key => mask.space[key] !== masks[0].space[key]))
+            return invalid('unsupported', 'Class maps have incompatible source frames or dimensions.');
         if (mask.labelSet !== masks[0].labelSet) return invalid('unsupported', 'Class maps have different label sets.');
         classesIn(mask).forEach(id => present.add(id));
         if (present.size > MAX_CLASSES) return invalid('unsupported', `Too many classes (maximum ${MAX_CLASSES}).`);
     }
-    return {...result, items, masks, present};
+    return finish({...result, items, masks, present});
+}
+
+function release(overlay) {
+    for (const surface of surfaces.get(overlay) || []) surface.canvas.width = surface.canvas.height = 0;
+    surfaces.delete(overlay);
 }
 
 function render({ctx, mapper, overlay}, resolved, settings = resolved.settings) {
     const masks = resolved.masks || [];
+    if (!masks.length) { release(overlay); return; }
     const signature = classRenderSignature(settings);
     const current = surfaces.get(overlay) || [];
+    for (let index = masks.length; index < current.length; index++)
+        current[index].canvas.width = current[index].canvas.height = 0;
     current.length = masks.length;
     for (const [index, mask] of masks.entries()) {
         if (!current[index]) {
@@ -106,7 +119,7 @@ export default withClassSettings(defineFeature({
     controls: MASK_CONTROLS,
     defaults: () => ({classes: {}}),
     classControls: CLASS_CONTROLS,
-    resolve, render,
+    resolve, render, release,
     legend(resolved, settings = resolved.settings) {
         const message = !resolved.masks?.length ? resolved.message || 'No class map in the displayed frame.' : '';
         return {...classLegend(resolved.present || new Set(), settings, message),

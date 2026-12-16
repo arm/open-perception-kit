@@ -48,6 +48,22 @@ GstElement *Tools::topPipeline(GstElement *const element) {
     return parent ? GST_ELEMENT(parent) : nullptr;
 }
 
+std::string Tools::elementPath(GstElement *const element) {
+    std::string path;
+    g_autoptr(GstObject) current = GST_OBJECT(gst_object_ref(element));
+    while (current && !GST_IS_PIPELINE(current)) {
+        g_autofree gchar *name = gst_object_get_name(current);
+        g_autofree gchar *escaped = g_uri_escape_string(name, nullptr, FALSE);
+        if (!path.empty())
+            path.insert(0, 1, '/');
+        path.insert(0, escaped);
+        GstObject *const parent = gst_object_get_parent(current);
+        gst_object_unref(current);
+        current = parent;
+    }
+    return path;
+}
+
 std::uint64_t Tools::logPipelineId(GstElement *const element) {
     g_autoptr(GstElement) pipeline = topPipeline(element);
     if (!pipeline) {

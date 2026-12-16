@@ -33,6 +33,7 @@ import {CameraContactsT} from '../../../generated/open_perception_kit/ts/dist/op
 import {CameraContactT} from '../../../generated/open_perception_kit/ts/dist/open_perception_kit/fb/open-perception-kit/metadata/camera-contact.js';
 import {CameraContactResultT} from '../../../generated/open_perception_kit/ts/dist/open_perception_kit/fb/open-perception-kit/metadata/camera-contact-result.js';
 import {PersonPresencesT} from '../../../generated/open_perception_kit/ts/dist/open_perception_kit/fb/open-perception-kit/metadata/person-presences.js';
+import {ScopedPersonPresencesT} from '../../../generated/open_perception_kit/ts/dist/open_perception_kit/fb/open-perception-kit/metadata/scoped-person-presences.js';
 import {PersonPresenceT} from '../../../generated/open_perception_kit/ts/dist/open_perception_kit/fb/open-perception-kit/metadata/person-presence.js';
 import {PersonPresenceResultT} from '../../../generated/open_perception_kit/ts/dist/open_perception_kit/fb/open-perception-kit/metadata/person-presence-result.js';
 import {FrameContextT} from '../../../generated/open_perception_kit/ts/dist/open_perception_kit/fb/open-perception-kit/metadata/frame-context.js';
@@ -197,6 +198,41 @@ test('inference region decoding supplies only validated unique geometry to the R
     assert.equal(inspect(source, region).layers.at(-1).status, 'invalid');
 });
 
+test('frame references are typed but assessment subjects reject cross-type duplicate IDs', () => {
+    const source = new FrameContextT();
+    source.video = new VideoFrameContextT();
+    source.video.object = new ObjectMetaT(7n);
+    source.video.originalWidth = 640n;
+    source.video.originalHeight = 480n;
+    const region = new InferenceRegionT();
+    region.layer = layer();
+    region.layer.producer = new ProducerInfoT('actual/@region', 'gstreamer/opkinfer');
+    region.space = new ImageSpaceT(7n, 640, 480, 10, 20, 100, 50);
+    region.explicitlyConfigured = true;
+    const audio = new FrameContextT();
+    audio.audio = new AudioFrameContextT();
+    audio.audio.object = new ObjectMetaT(7n);
+    const box = new BoxDetectionT();
+    box.object = new ObjectMetaT(7n);
+    box.box = new BoundingBoxT(0, 0, 10, 10, new ImageSpaceT(7n, 640, 480, 0, 0, 640, 480), CoordinateUnits.Pixels);
+    for (const Root of [PersonPresencesT, ScopedPersonPresencesT]) {
+        for (const collision of [audio, new BoxDetectionsT(1, 0, layer(), [box]), source]) {
+            const presence = new PersonPresenceT(null, new PersonPresenceResultT(false), 7n, region.space);
+            const envelope = new Envelope();
+            for (const payload of [source, collision, region, new Root(1, 0, layer(), [presence])]) envelope.add(payload);
+            const frame = decodeFrameResultsMessage({frame_results_encoding: FRAME_RESULTS_ENCODING,
+                frame_results_packet_b64: Buffer.from(envelope.serialize()).toString('base64')}).frame_results;
+            const configuration = frame.layers.find(item => item.payloadType === 'InferenceRegion').detections[0].data;
+            const assessment = frame.layers.at(-1).detections[0].data;
+            assert.equal(configuration.spatialValid, collision !== source);
+            assert.equal(assessment.observedImage.spatialValid, collision !== source);
+            assert.equal(assessment.subject, null);
+            assert.deepEqual(render(frame, [select('classifications', frame.layers.at(-1))]).calls, []);
+            assert.equal(resolveOverlay(indexFrame(frame), select('classifications', frame.layers.at(-1))).state, 'partial');
+        }
+    }
+});
+
 test('person verdicts use actual observed coverage, independent of configured ROI and producer aliases', () => {
     const source = new FrameContextT();
     source.video = new VideoFrameContextT();
@@ -210,7 +246,7 @@ test('person verdicts use actual observed coverage, independent of configured RO
     region.explicitlyConfigured = true;
     const presence = new PersonPresenceT(new ObjectMetaT(12n), new PersonPresenceResultT(false, .1, .9), 7n);
     presence.observedImage = new ImageSpaceT(7n, 640, 480, 20, 40, 200, 120);
-    const presences = new PersonPresencesT(1, 0, layer(), [presence]);
+    const presences = new ScopedPersonPresencesT(1, 0, layer(), [presence]);
     const person = new BoxDetectionT();
     person.object = new ObjectMetaT(88n);
     person.text = 'person';
@@ -222,7 +258,8 @@ test('person verdicts use actual observed coverage, independent of configured RO
         for (const payload of payloads) envelope.add(payload);
         const frame = decodeFrameResultsMessage({frame_results_encoding: FRAME_RESULTS_ENCODING,
             frame_results_packet_b64: Buffer.from(envelope.serialize()).toString('base64')}).frame_results;
-        const canvas = render(frame, [select('classifications', frame.layers.find(p => p.payloadType === 'PersonPresences'))],
+        const canvas = render(frame, [select('classifications', frame.layers.find(p =>
+            ['PersonPresences', 'ScopedPersonPresences'].includes(p.payloadType)))],
             1280, 960);
         for (const call of canvas.calls.filter(call => call.rect))
             assert.ok(canvas.clips.some(bounds => JSON.stringify(bounds) === JSON.stringify(call.rect)),
@@ -263,6 +300,10 @@ test('person verdicts use actual observed coverage, independent of configured RO
     assert.equal(full.length, 1);
     assert.equal(full[0].text, 'NON-PERSON');
     assert.ok(full[0].x > 500 && full[0].y > 400);
+    const legacy = new PersonPresencesT(1, 0, presences.layer, [presence]);
+    assert.deepEqual(draw(source, region, legacy), full);
+    presence.observedImage = null;
+    assert.deepEqual(draw(source, region, legacy), []); // Old wire coverage is unknown, not full-frame.
 });
 
 test('image classification panels show assessed coverage and distinguish unknown from invalid', () => {
@@ -693,6 +734,43 @@ test('renders, copies and retains audio assessments until their source resets or
         assert.ok(copied.includes('Silence [0.00]'));
         assert.ok(copied.includes('Turn assessment: complete [0.75]'));
         assert.ok(copied.includes('Turn assessment: ongoing [0.25]'));
+
+        const coverage = {frameId: '7', frameWidth: 640, frameHeight: 480,
+            x: 100, y: 50, width: 20, height: 10, spatialValid: true};
+        for (const payloadType of ['Classifications', 'PersonPresences', 'ScopedPersonPresences']) {
+            for (const observed of [undefined, {...coverage, spatialValid: false}, coverage]) {
+                const isClassification = payloadType === 'Classifications';
+                const data = {observedImage: observed, result: {personPresent: false},
+                    kind: ClassificationKind.Categorical, labelSet: 'test', candidates: [{text: 'label', classId: 1}]};
+                renderInferenceOutput({layers: [{payloadType, count: 1,
+                    detections: [{type: isClassification ? 'Classification' : 'PersonClassification', data}]}]});
+                button.listeners.get('click')();
+                await new Promise(resolve => setImmediate(resolve));
+                const expected = !observed ? 'Observed area unknown/not applicable'
+                    : observed.spatialValid ? 'frame 7; source 640x480; origin (100,50); extent (20,10)' : 'Observed area invalid';
+                for (const text of [texts(body).join('\n'), copied]) assert.ok(text.includes(expected), text);
+                if (!isClassification) {
+                    data.subjectUuid = '7';
+                    data.subject = null;
+                    renderInferenceOutput({layers: [{payloadType, count: 1, detections: [{type: 'PersonClassification', data}]}]});
+                    button.listeners.get('click')();
+                    await new Promise(resolve => setImmediate(resolve));
+                    for (const text of [texts(body).join('\n'), copied]) {
+                        assert.ok(text.includes('Subject missing, ambiguous or invalid'));
+                        assert.ok(!text.includes('No person;'));
+                    }
+                }
+            }
+        }
+        renderInferenceOutput({layers: [{payloadType: 'InferenceRegion', model: 'alias',
+            producer: {instanceId: 'actual/@region'}, count: 1,
+            detections: [{type: 'InferenceRegion', data: {...coverage, explicitlyConfigured: true}}]}]});
+        button.listeners.get('click')();
+        await new Promise(resolve => setImmediate(resolve));
+        for (const text of [texts(body).join('\n'), copied]) {
+            assert.ok(text.includes('actual/@region'));
+            assert.ok(text.includes('frame 7; source 640x480; x 100 y 50 w 20 h 10'));
+        }
 
         const audioLayer = (model, payloadType, type, data) => ({
             model, payloadType, contentType: 'custom-audio', inferElementId: 'voice',

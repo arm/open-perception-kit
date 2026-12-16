@@ -95,6 +95,20 @@ class GeneratorTests(unittest.TestCase):
                     "verify-manifest", str(manifest), "--schema-root", str(relocated)
                 ]), 0)
 
+    def test_typescript_included_root_keeps_identifier_helpers(self) -> None:
+        self.schema.write_text(PAYLOAD, encoding="utf-8")
+        (self.root / "scoped.fbs").write_text(
+            'include "payload.fbs"; namespace sample; table Scoped { items:[Payload]; } '
+            'root_type Scoped; file_identifier "SCOP";', encoding="utf-8")
+        context = app._build_context("sample", SemanticVersion(1, 7, 0),
+                                     self.root, self.root / "output", "flatc")
+        with redirect_stdout(io.StringIO()):
+            self.assertEqual(app._run_generate(context, "ts", []), 0)
+        for name, identifier in (("payload", "TEST"), ("scoped", "SCOP")):
+            source = (context.typescript_root / "src/sample/fb/sample" / f"{name}.ts").read_text()
+            self.assertIn("static bufferHasIdentifier", source)
+            self.assertIn(f"'{identifier}'", source)
+
     def test_payload_identity_survives_schema_and_sdk_changes(self) -> None:
         support = self.root / "common.fbs"
         support.write_text("namespace sample; table Value { x:float; }", encoding="utf-8")

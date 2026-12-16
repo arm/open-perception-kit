@@ -184,6 +184,12 @@ observed_image = None if image is None else ImageSpaceT(
 Absence means unknown/not applicable, never full-frame. Cached results retain
 their original coverage. If assessing another input source rather than the current
 tensors, use that input's actual image basis, not `context.image`.
+Publish cropped `PersonPresenceT` items in `ScopedPersonPresencesT`, never also in
+`PersonPresencesT`: old SDK readers must skip scoped decisions, not reinterpret
+crop-negative as scene-negative. Every scoped item requires valid coverage.
+Use `PersonPresencesT` only for verified full-frame decisions when retaining legacy
+bindings. Producer-only callbacks still use `context.producer`; neither an element
+alias nor the controller's configured ROI determines the assessed area.
 
 ## Tensor contract
 

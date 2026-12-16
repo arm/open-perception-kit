@@ -28,6 +28,7 @@ const DEFAULT_FEATURES = new Map(Object.entries({
     TrackTraces: 'movement-trails',
     Classifications: 'classifications',
     PersonPresences: 'classifications',
+    ScopedPersonPresences: 'classifications',
     CameraContacts: 'camera-contact',
     GazeMeasurements: 'gaze',
     PerformanceMeasurements: 'performance',

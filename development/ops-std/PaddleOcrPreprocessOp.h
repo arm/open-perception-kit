@@ -35,6 +35,9 @@ class PaddleOcrPreprocessOp : public opk::op::Op,
                               public opk::op::OpInterfaceImageInputPreprocessor {
   public:
     opk::op::InferenceInputBinding getImageInputBinding() const override;
+    bool usesInferenceOutputs() const override {
+        return false;
+    }
     opk::Result<void> configure(const opk::AttributeMap &attributes) override;
     opk::Result<void> bind(size_t index, const std::vector<opk::op::Op *> &ops) override;
     opk::Result<opk::op::OpSignal> process(opk::op::OpChainContext &context) override;

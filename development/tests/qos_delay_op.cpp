@@ -16,6 +16,7 @@
  */
 
 #include "op/Op.h"
+#include "perf/PerformanceMetrics.h"
 
 #include <array>
 #include <atomic>
@@ -38,9 +39,13 @@ namespace {
 class ImageInferenceOp final : public opk::op::Op, public opk::op::OpInterfaceInference {
     opk::Model model_;
     mutable std::array<float, size_t{8} * 8 * 3> input_{};
+    std::optional<bool> expectedReset_;
 
   public:
-    opk::Result<void> configure(const opk::AttributeMap &) override {
+    opk::Result<void> configure(const opk::AttributeMap &attributes) override {
+        expectedReset_ = attributes.contains("expect-feedback-reset")
+                             ? std::optional(attributes.getBool("expect-feedback-reset"))
+                             : std::nullopt;
         opk::ModelInput input;
         input.dataKind = opk::DataKind::ImageRgbHwc;
         input.shape = opk::Shape(1, 8, 8, 3);
@@ -57,6 +62,11 @@ class ImageInferenceOp final : public opk::op::Op, public opk::op::OpInterfaceIn
         return reinterpret_cast<uint8_t *>(input_.data());
     }
     opk::Result<opk::op::OpSignal> process(opk::op::OpChainContext &context) override {
+        OPK_PERF_SCOPE("test/Infer/image");
+        if (expectedReset_ && context.imageFeedbackResetPending != *expectedReset_)
+            return tl::unexpected(
+                OPK_ERROR(opk::ErrorFlag::InvalidData, "Unexpected feedback reset"));
+        context.imageFeedbackResetPending = false;
         context.inferenceOutputTensorCount = 0;
         return opk::op::OpSignal::Continue;
     }
@@ -76,9 +86,9 @@ void releaseHandle(DelayOpHandle *handle) {
 
 // A 30 FPS frame has a roughly 33 ms budget. Sleeping for 50 ms makes one following
 // frame become stale, exercising opkinfer's proactive skip policy without loading a model.
-class DelayOp final : public opk::op::Op,
-                      public opk::op::OpInterfacePostprocessor,
-                      public opk::op::OpInterfaceResultConsumer {
+class DelayOp : public opk::op::Op,
+                public opk::op::OpInterfacePostprocessor,
+                public opk::op::OpInterfaceResultConsumer {
   public:
     ~DelayOp() override {
         if (handle_ != nullptr) {
@@ -264,6 +274,14 @@ class DelayOp final : public opk::op::Op,
     bool releaseProcessing_ = false;
 };
 
+class InputWriter final : public DelayOp, public opk::op::OpInterfaceInferenceInputPreprocessor {
+  public:
+    opk::op::InferenceInputBinding getInputBinding() const override {
+        static constexpr std::array<size_t, 1> indices{0};
+        return {"model", "pipelineVideoFrame", indices};
+    }
+};
+
 DelayOp *getInstance(void *opaqueHandle) {
     if (opaqueHandle == nullptr)
         return nullptr;
@@ -278,6 +296,8 @@ extern "C" void opk_delete_op_instance(void *instance) {
 }
 
 extern "C" void *opk_create_op_instance(const char *opName) {
+    if (opName != nullptr && std::strcmp(opName, "InputWriter") == 0)
+        return std::make_unique<InputWriter>().release();
     if (opName != nullptr && std::strcmp(opName, "Inference") == 0)
         return std::make_unique<ImageInferenceOp>().release();
     if (opName == nullptr || std::strcmp(opName, "Delay") != 0)

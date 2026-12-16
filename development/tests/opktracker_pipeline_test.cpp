@@ -22,6 +22,7 @@
 #include <algorithm>
 #include <array>
 #include <gst/base/gstbasetransform.h>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -302,6 +303,93 @@ TEST_F(TrackerPipelineTest, FilterDependencyCapacityFailsWithoutForwardingBuffer
     EXPECT_EQ(output, nullptr);
     g_autoptr(GstMessage) error = gst_bus_pop_filtered(bus, GST_MESSAGE_ERROR);
     ASSERT_NE(error, nullptr);
+}
+
+TEST_F(TrackerPipelineTest, StartupUnknownFilterDoesNotResetLaterHealthyHistory) {
+    start();
+    const opk::OutputReference filter{opk::outputCapability<FilteredDetectionsT>().payloadType,
+                                      "middle/filter"};
+    ASSERT_TRUE(opk::result_invalidation_event::publish(source, {filter}));
+    const auto boxes = observations();
+    const auto seeded = payload<ObjectTracksT>(*push(&boxes));
+    auto excluded = observations();
+    addFilterDecision(excluded, filter.producerId, "detector");
+    const auto predicted = payload<ObjectTracksT>(*push(&excluded));
+    ASSERT_EQ(predicted.tracks.size(), 1U);
+    EXPECT_EQ(predicted.tracks[0]->identity->session_id, seeded.tracks[0]->identity->session_id);
+    EXPECT_EQ(predicted.tracks[0]->identity->track_id, seeded.tracks[0]->identity->track_id);
+}
+
+TEST_F(TrackerPipelineTest, SerializedFilterRebindRetiresOldSourceDependency) {
+    start();
+    const auto boxes = observations();
+    const auto type = opk::outputCapability<BoxDetectionsT>().payloadType;
+    const opk::OutputReference filter{opk::outputCapability<FilteredDetectionsT>().payloadType,
+                                      "middle/filter"};
+    ASSERT_TRUE(opk::result_invalidation_event::publish(
+        source, {filter}, {{filter.producerId, {{type, "detector"}}}}));
+    const auto before = payload<ObjectTracksT>(*push(&boxes));
+    const opk::FilterSourceMap rebound{{filter.producerId, {{type, "other"}}}};
+    ASSERT_TRUE(opk::result_invalidation_event::publish(source, {filter}, rebound));
+    const auto after = payload<ObjectTracksT>(*push(&boxes));
+    EXPECT_NE(after.tracks[0]->identity->session_id, before.tracks[0]->identity->session_id);
+    ASSERT_TRUE(opk::result_invalidation_event::publish(source, {filter}, rebound));
+    EXPECT_EQ(payload<ObjectTracksT>(*push(&boxes)).tracks[0]->identity->session_id,
+              after.tracks[0]->identity->session_id);
+}
+
+TEST_F(TrackerPipelineTest, PadLocalSlotsDoNotOverwriteExpandedAddresses) {
+    start();
+    const auto type = opk::outputCapability<BoxDetectionsT>().payloadType;
+    ASSERT_TRUE(opk::result_invalidation_event::publish(source, {{type, "detector"}}));
+    ASSERT_TRUE(opk::result_invalidation_event::publish(source, {{type, "unrelated"}}));
+    g_autoptr(GstPad) outputPad = gst_element_get_static_pad(tracker, "src");
+    std::vector<opk::OutputReference> retained;
+    gst_pad_sticky_events_foreach(
+        outputPad,
+        [](GstPad *, GstEvent **event, gpointer data) -> gboolean {
+            if (opk::result_invalidation_event::matches(*event))
+                for (const auto &address : opk::result_requirement_event::readOutputs(
+                         gst_event_get_structure(*event), "outputs"))
+                    opk::result_invalidation_event::append(
+                        *static_cast<std::vector<opk::OutputReference> *>(data), address);
+            return TRUE;
+        },
+        &retained);
+    EXPECT_EQ(retained.size(), 4U); // Two source addresses plus this tracker's tracks/traces.
+}
+
+TEST(InvalidationSlots, StructureNamesAreReusedAcrossProducerAndPadLifetimes) {
+    gst_init(nullptr, nullptr);
+    std::set<GQuark> names;
+    for (unsigned index = 0; index < 32; ++index) {
+        g_autoptr(GstPad) source = gst_pad_new(nullptr, GST_PAD_SRC);
+        g_autoptr(GstPad) sink = gst_pad_new(nullptr, GST_PAD_SINK);
+        gst_pad_set_event_function(sink, [](GstPad *, GstObject *, GstEvent *event) -> gboolean {
+            gst_event_unref(event);
+            return TRUE;
+        });
+        ASSERT_TRUE(gst_pad_set_active(source, TRUE));
+        ASSERT_TRUE(gst_pad_set_active(sink, TRUE));
+        ASSERT_EQ(gst_pad_link(source, sink), GST_PAD_LINK_OK);
+        ASSERT_TRUE(opk::result_invalidation_event::publish(
+            source,
+            {{opk::outputCapability<BoxDetectionsT>().payloadType,
+              "producer-" + std::to_string(index)}}));
+        gst_pad_sticky_events_foreach(
+            source,
+            [](GstPad *, GstEvent **event, gpointer data) -> gboolean {
+                if (opk::result_invalidation_event::matches(*event))
+                    static_cast<std::set<GQuark> *>(data)->insert(
+                        gst_structure_get_name_id(gst_event_get_structure(*event)));
+                return TRUE;
+            },
+            &names);
+        gst_pad_set_active(source, FALSE);
+        gst_pad_set_active(sink, FALSE);
+        gst_pad_unlink(source, sink);
+    }
+    EXPECT_EQ(names.size(), 1U);
 }
 
 TEST_F(TrackerPipelineTest, AllMetadataKindsHaveIdenticalPredictionTimingTracesAndExpiry) {

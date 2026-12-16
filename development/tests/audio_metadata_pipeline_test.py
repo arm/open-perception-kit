@@ -139,7 +139,7 @@ class AudioMetadataPipelineTest(unittest.TestCase):
                 self.assertEqual(source.originalSampleCount, 256)
                 self.assertEqual(source.presentationTsNs, index * 16000000)
                 self.assertIsNotNone(payloads[0].layer.producer)
-                self.assertEqual(payloads[0].layer.producer.instanceId, b"audio")
+                self.assertEqual(payloads[0].layer.producer.instanceId, b"mic/audio/@source")
                 self.assertEqual(payloads[0].layer.inferElementId, b"audio-stage")
             self.assertEqual(len(trace.read_text().splitlines()), 1)
 

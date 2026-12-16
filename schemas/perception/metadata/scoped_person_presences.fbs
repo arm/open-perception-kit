@@ -1,0 +1,17 @@
+include "person_presences.fbs";
+
+namespace open_perception_kit.metadata;
+
+// Spatial decisions with mandatory semantic coverage. Each item must have a valid
+// observed_image; a negative decision applies only inside that image region.
+// A distinct root prevents older readers from presenting crop negatives as scene
+// negatives. Do not also publish these items in legacy PersonPresences.
+table ScopedPersonPresences {
+  schema_major:ushort = 1;
+  schema_minor:ushort = 0;
+  layer:open_perception_kit.metadata.LayerInfo;
+  presences:[PersonPresence];
+}
+
+root_type ScopedPersonPresences;
+file_identifier "SPRS";

@@ -271,15 +271,13 @@ struct ClassificationBuilder {
 
 inline ::flatbuffers::Offset<Classification> CreateClassification(
     ::flatbuffers::FlatBufferBuilder &_fbb,
-    ::flatbuffers::Offset<open_perception_kit::metadata::ObjectMeta> object = 0,
+    ::flatbuffers::Offset<open_perception_kit::metadata::ObjectMeta> object,
     ::flatbuffers::Offset<::flatbuffers::Vector<
-        ::flatbuffers::Offset<open_perception_kit::metadata::ClassificationCandidate>>> candidates =
-        0,
-    ::flatbuffers::Offset<::flatbuffers::String> label_set = 0,
-    open_perception_kit::metadata::ClassificationKind kind =
-        open_perception_kit::metadata::ClassificationKind::Unspecified,
-    ::flatbuffers::Optional<uint64_t> subject_id = ::flatbuffers::nullopt,
-    ::flatbuffers::Offset<open_perception_kit::metadata::ImageSpace> observed_image = 0) {
+        ::flatbuffers::Offset<open_perception_kit::metadata::ClassificationCandidate>>> candidates,
+    ::flatbuffers::Offset<::flatbuffers::String> label_set,
+    open_perception_kit::metadata::ClassificationKind kind,
+    ::flatbuffers::Optional<uint64_t> subject_id,
+    ::flatbuffers::Offset<open_perception_kit::metadata::ImageSpace> observed_image) {
     ClassificationBuilder builder_(_fbb);
     if (subject_id) {
         builder_.add_subject_id(*subject_id);
@@ -290,6 +288,19 @@ inline ::flatbuffers::Offset<Classification> CreateClassification(
     builder_.add_object(object);
     builder_.add_kind(kind);
     return builder_.Finish();
+}
+
+inline ::flatbuffers::Offset<Classification> CreateClassification(
+    ::flatbuffers::FlatBufferBuilder &_fbb,
+    ::flatbuffers::Offset<open_perception_kit::metadata::ObjectMeta> object = 0,
+    ::flatbuffers::Offset<::flatbuffers::Vector<
+        ::flatbuffers::Offset<open_perception_kit::metadata::ClassificationCandidate>>> candidates =
+        0,
+    ::flatbuffers::Offset<::flatbuffers::String> label_set = 0,
+    open_perception_kit::metadata::ClassificationKind kind =
+        open_perception_kit::metadata::ClassificationKind::Unspecified,
+    ::flatbuffers::Optional<uint64_t> subject_id = ::flatbuffers::nullopt) {
+    return CreateClassification(_fbb, object, candidates, label_set, kind, subject_id, 0);
 }
 
 inline ::flatbuffers::Offset<Classification> CreateClassificationDirect(

@@ -14,12 +14,60 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+#include "GenericPostprocessOp.h"
 #include "mediaio/PixelBufferVideoFrame.h"
 #include "op/OpChain.h"
 #include <algorithm>
 #include <array>
 #include <filesystem>
 #include <gtest/gtest.h>
+#include <utility>
+
+namespace opk::stdop {
+// Replace the parser in the real plugin instance; no runtime registration API is needed.
+struct GenericPostprocessTestAccess {
+    static void setParser(opk::op::Op &op, std::unique_ptr<opk::TensorParser> parser) {
+        static_cast<GenericPostprocessOp &>(op).parser = std::move(parser);
+    }
+};
+} // namespace opk::stdop
+
+TEST(ImageStateInvalidation, NativeParserReceivesLatchedFlagUntilSuccessfulParse) {
+    struct RecordingParser final : opk::TensorParser {
+        std::vector<bool> seen;
+        bool fail = true;
+        std::vector<opk::OutputCapability> getProvidedOutputs() const override {
+            return {};
+        }
+        opk::Result<void> parse(const Input &input, open_perception_kit::FrameResults &) override {
+            seen.push_back(input.inputsInvalidated);
+            if (std::exchange(fail, false))
+                return tl::unexpected(
+                    OPK_ERROR(opk::ErrorFlag::InvalidData, "native fixture failure"));
+            return {};
+        }
+    };
+    opk::op::OpRef post;
+    ASSERT_TRUE(post.bind(OPK_STDOPS_PATH, "GenericPostprocess"));
+    post->instanceId = "parser";
+    opk::AttributeMap attributes;
+    ASSERT_TRUE(post->configure(attributes.set("parser", "DummyParser")));
+    auto parser = std::make_unique<RecordingParser>();
+    const auto *const recording = parser.get();
+    opk::stdop::GenericPostprocessTestAccess::setParser(*post.get(), std::move(parser));
+    opk::op::OpChain chain;
+    chain.add(post);
+    ASSERT_TRUE(chain.bind());
+    open_perception_kit::FrameResults results;
+    opk::op::OpChainContext context;
+    context.frameResults = &results;
+    chain.invalidateImageState(
+        {}, "infer", {}, opk::op::ImageInvalidationScope::DependenciesOnly, {"parser"});
+    EXPECT_FALSE(chain.execute(context));
+    ASSERT_TRUE(chain.execute(context));
+    ASSERT_TRUE(chain.execute(context));
+    EXPECT_EQ(recording->seen, (std::vector<bool>{true, true, false}));
+}
 
 TEST(ImageStateInvalidation, SuccessfulControlSignalsAcknowledgeOnlyTheInvokedOp) {
     for (const auto *const signal : {"break-loop", "abort-chain"}) {
@@ -214,6 +262,8 @@ TEST(ImageStateInvalidation, CustomTensorWriterInvalidatesFollowingParserUntilNe
     opk::op::OpChainContext context;
     context.frameResults = &results;
     context.inferenceInfo.inferElementId = "infer";
+    context.inferenceInfo.image = {
+        .width = 64, .height = 48, .frameId = 1, .frameWidth = 64, .frameHeight = 48};
     ASSERT_TRUE(chain.execute(context));
     for (const bool rebind : {false, true}) {
         opk::AttributeMap dirty;
@@ -239,8 +289,157 @@ TEST(ImageStateInvalidation, CustomTensorWriterInvalidatesFollowingParserUntilNe
     // Known read-only parser invalidation must not dirty the next custom Op.
     const auto affected = chain.invalidateImageState(
         {}, "infer", {}, ImageInvalidationScope::DependenciesOnly, {"parser"});
-    EXPECT_EQ(affected, (std::vector<opk::OutputReference>{{presences, "infer/parser"}}));
+    EXPECT_EQ(affected,
+              (std::vector<opk::OutputReference>{
+                  {presences, "infer/parser"},
+                  {opk::outputCapability<ScopedPersonPresencesT>().payloadType, "infer/parser"}}));
     ASSERT_TRUE(siblingOp->configure(noReset));
+    ASSERT_TRUE(chain.execute(context));
+}
+
+TEST(ImageStateInvalidation, IndependentBoundImageWriterDoesNotInheritPreviousModelInvalidation) {
+    using namespace opk::op;
+    using namespace open_perception_kit::metadata;
+    const auto boxes = opk::outputCapability<BoxDetectionsT>().payloadType;
+    OpRef controllerA, imageA, modelA, outputA, controllerB, reader, imageB, modelB, outputB;
+    for (auto *const controller : {&controllerA, &controllerB})
+        ASSERT_TRUE(controller->bind(OPK_STDOPS_PATH, "InferenceController"));
+    for (auto *const image : {&imageA, &imageB})
+        ASSERT_TRUE(image->bind(OPK_STDOPS_PATH, "GenericImagePreprocess"));
+    for (auto *const model : {&modelA, &modelB})
+        ASSERT_TRUE(model->bind(OPK_DELAY_PATH, "Inference"));
+    for (auto *const output : {&outputA, &outputB, &reader})
+        ASSERT_TRUE(output->bind(OPK_DELAY_PATH, "Delay"));
+    controllerA->instanceId = "a-controller";
+    imageA->instanceId = "a-image";
+    modelA->instanceId = "A";
+    outputA->instanceId = "a-output";
+    controllerB->instanceId = "b-controller";
+    imageB->instanceId = "b-image";
+    modelB->instanceId = "B";
+    outputB->instanceId = "b-output";
+    reader->instanceId = "custom-reader";
+    opk::AttributeMap source, firstImage, secondImage, expected, output, empty;
+    ASSERT_TRUE(controllerA->configure(source.set("sourceProducer", "upstream/A")));
+    ASSERT_TRUE(controllerB->configure(empty));
+    ASSERT_TRUE(imageA->configure(firstImage.set("inferenceInstance", "A")));
+    ASSERT_TRUE(imageB->configure(
+        secondImage.set("inferenceInstance", "B").set("inputImageSourceName", "b-video")));
+    ASSERT_TRUE(modelA->configure(expected.set("expect-feedback-reset", false)));
+    ASSERT_TRUE(modelB->configure(expected));
+    ASSERT_TRUE(outputA->configure(output.set("provided-payload-type", boxes)));
+    ASSERT_TRUE(outputB->configure(output.set("expect-invalidated", false)));
+    ASSERT_TRUE(reader->configure(expected.set("expect-invalidated", false)));
+    auto *const backendA = modelA.get();
+    auto *const backendB = modelB.get();
+    auto *const readerOp = reader.get();
+    auto *const resultB = outputB.get();
+    OpChain chain;
+    for (auto *const operation : {&controllerA,
+                                  &imageA,
+                                  &modelA,
+                                  &outputA,
+                                  &controllerB,
+                                  &reader,
+                                  &imageB,
+                                  &modelB,
+                                  &outputB})
+        chain.add(*operation);
+    ASSERT_TRUE(chain.bind());
+    open_perception_kit::FrameResults results;
+    for (const auto *const id : {"upstream/A", "rebound/A"}) {
+        BoxDetectionsT payload;
+        const auto producer = open_perception_kit::makeProducerInfo(id, "fixture", "");
+        payload.layer = open_perception_kit::makeLayerInfo({.producer = producer.get()});
+        auto box = std::make_unique<BoxDetectionT>();
+        box->object = open_perception_kit::makeObjectMeta();
+        box->box = open_perception_kit::makeImageBoundingBox(
+            {.width = 16, .height = 16, .frameId = 1, .frameWidth = 16, .frameHeight = 16},
+            2,
+            2,
+            8,
+            8);
+        payload.detections.push_back(std::move(box));
+        results.add(std::move(payload));
+    }
+    OpChainContext context;
+    context.frameResults = &results;
+    context.inferenceInfo.inferElementId = "infer";
+    context.videoFrames["pipelineVideoFrame"] = opk::mediaio::PixelBufferVideoFrame::take(
+        std::vector<uint8_t>(size_t{16} * 16 * 3), 16, 16);
+    context.videoFrames["b-video"] = context.videoFrames["pipelineVideoFrame"];
+    ASSERT_TRUE(chain.execute(context));
+    for (const bool rebind : {false, true}) {
+        const std::vector<opk::InputBinding> bindings{
+            {"a-controller", "input", boxes, rebind ? "rebound/A" : "upstream/A"}};
+        context.inputBindings = std::make_shared<const std::vector<opk::InputBinding>>(bindings);
+        const auto affected = chain.invalidateImageState(
+            rebind ? std::vector<opk::OutputReference>{}
+                   : std::vector<opk::OutputReference>{{boxes, "upstream/A"}},
+            "infer",
+            bindings,
+            ImageInvalidationScope::DependenciesOnly,
+            rebind ? std::vector<std::string>{"a-controller"} : std::vector<std::string>{});
+        EXPECT_NE(std::ranges::find(affected, opk::OutputReference{boxes, "infer/a-output"}),
+                  affected.end());
+        EXPECT_EQ(std::ranges::find(affected, opk::OutputReference{boxes, "infer/b-output"}),
+                  affected.end());
+        ASSERT_TRUE(backendA->configure(expected.set("expect-feedback-reset", true)));
+        ASSERT_TRUE(readerOp->configure(expected.set("expect-invalidated", true)));
+        // Stop in the real B image writer to observe its per-invocation notification.
+        context.videoFrames.erase("b-video");
+        const auto missingImage = chain.execute(context);
+        ASSERT_FALSE(missingImage);
+        EXPECT_NE(missingImage.error().info.find("needs VideoFrame 'b-video'"), std::string::npos);
+        EXPECT_FALSE(context.inputsInvalidated);
+        context.videoFrames["b-video"] = context.videoFrames["pipelineVideoFrame"];
+        ASSERT_TRUE(backendA->configure(expected.set("expect-feedback-reset", false)));
+        ASSERT_TRUE(readerOp->configure(expected.set("expect-invalidated", false)));
+        ASSERT_TRUE(chain.execute(
+            context)); // B verifies no feedback reset; its output verifies no notification.
+    }
+    const auto affected = chain.invalidateImageState(
+        {}, "infer", {}, ImageInvalidationScope::DependenciesOnly, {"b-image"});
+    EXPECT_NE(std::ranges::find(affected, opk::OutputReference{boxes, "infer/b-output"}),
+              affected.end());
+    ASSERT_TRUE(backendB->configure(expected.set("expect-feedback-reset", true)));
+    ASSERT_TRUE(resultB->configure(output.set("expect-invalidated", true)));
+    ASSERT_TRUE(chain.execute(context)); // A genuinely invalidated bound writer must still reset B.
+    OpRef paddle;
+    ASSERT_TRUE(paddle.bind(OPK_STDOPS_PATH, "PaddleOcrPreprocess"));
+    ASSERT_NE(paddle->as<OpInterfaceImageInputPreprocessor>(), nullptr);
+    EXPECT_FALSE(paddle->as<OpInterfaceImageInputPreprocessor>()->usesInferenceOutputs());
+}
+
+TEST(ImageFeedbackReset, BoundInputWriterAndControllerFreeSourceResetReachModel) {
+    opk::op::OpRef writer, model;
+    ASSERT_TRUE(writer.bind(OPK_DELAY_PATH, "InputWriter"));
+    ASSERT_TRUE(model.bind(OPK_DELAY_PATH, "Inference"));
+    writer->instanceId = "writer";
+    model->instanceId = "model";
+    opk::AttributeMap input, expected;
+    const auto boxes =
+        opk::outputCapability<open_perception_kit::metadata::BoxDetectionsT>().payloadType;
+    ASSERT_TRUE(writer->configure(
+        input.set("required-payload-type", boxes).set("required-producer", "detector")));
+    ASSERT_TRUE(model->configure(expected.set("expect-feedback-reset", true)));
+    auto *const backend = model.get();
+    opk::op::OpChain chain;
+    chain.add(writer);
+    chain.add(model);
+    ASSERT_TRUE(chain.bind());
+    open_perception_kit::FrameResults results;
+    opk::op::OpChainContext context;
+    context.frameResults = &results;
+    chain.invalidateImageState({{boxes, "detector"}}, "infer", {});
+    ASSERT_TRUE(backend->configure(expected.set("expect-feedback-reset", false)));
+    EXPECT_FALSE(chain.execute(context)); // Failed model invocation must not acknowledge the reset.
+    ASSERT_TRUE(backend->configure(expected.set("expect-feedback-reset", true)));
+    ASSERT_TRUE(chain.execute(context));
+    ASSERT_TRUE(backend->configure(expected.set("expect-feedback-reset", false)));
+    ASSERT_TRUE(chain.execute(context));
+    chain.invalidateImageState({}, "infer", {}, opk::op::ImageInvalidationScope::SourceBasis);
+    ASSERT_TRUE(backend->configure(expected.set("expect-feedback-reset", true)));
     ASSERT_TRUE(chain.execute(context));
 }
 

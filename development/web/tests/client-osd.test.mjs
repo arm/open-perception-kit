@@ -518,7 +518,9 @@ test('single-source UI, live discovery, saved editing and cancel/apply retain so
         assert.deepEqual(drawn, [], 'editing does not renew the hold deadline');
         assert.equal(trackedDraws, 0);
         // Semantic legends follow matched frames and do not rebuild for reordered classes.
-        OVERLAY_FEATURES.push({...semanticSegmentation, render() {}});
+        let releases = 0;
+        OVERLAY_FEATURES.push({...semanticSegmentation, render() {},
+            release(overlay) { releases++; semanticSegmentation.release(overlay); }});
         get('addOverlayBtn').fire('click');
         get('overlayFeature').value = 'semantic-segmentation';
         get('overlayFeature').fire('change');
@@ -561,8 +563,10 @@ test('single-source UI, live discovery, saved editing and cancel/apply retain so
         assert.equal(find(legendList.children[0], element => element.className === 'overlay-class-name')['aria-description'], 'Absent from masks');
         assert.equal(storageWrites, beforeLegend);
         const visible = find(semanticCard, element => element.tag === 'input' && element.role === 'switch');
+        const beforeHide = releases;
         visible.checked = false;
         visible.fire('change');
+        assert.ok(releases > beforeHide, 'hide releases immediately, without an animation frame');
         assert.match(legend.textContent, /Overlay hidden/);
         const class1Name = find(legendList.children[1], element => element.className === 'overlay-class-name');
         assert.equal(class1Name['aria-description'], 'Present in masks', 'visibility must not change metadata presence');
@@ -637,6 +641,18 @@ test('single-source UI, live discovery, saved editing and cancel/apply retain so
         assert.equal(find(readOnly, element => element.className === 'overlay-swatch').style['--overlay-color'], '#123456');
         assert.equal(find(readOnly, element => element.className === 'overlay-class-name').textContent, 'Seven');
         assert.equal(find(readOnly, element => element.className === 'overlay-class-presence').textContent, 'In frame');
+        match();
+        const beforeDisconnect = releases;
+        window.fire('metadata-connection', {detail: {connected: false}});
+        assert.ok(releases > beforeDisconnect, 'disconnect releases without waiting for RAF');
+        match();
+        const beforeMissing = releases;
+        window.fire('video-frame-results', {detail: {layers: [parent]}});
+        assert.ok(releases > beforeMissing, 'missing source releases immediately');
+        match();
+        const beforeRemove = releases;
+        find(semanticCard, element => element.className === 'overlay-remove').fire('click');
+        assert.ok(releases > beforeRemove, 'remove releases without waiting for RAF');
     } finally {
         OVERLAY_FEATURES.splice(0, OVERLAY_FEATURES.length, ...registered);
         for (const [name, descriptor] of Object.entries(originals)) {

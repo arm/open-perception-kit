@@ -269,6 +269,7 @@ function renderList(editedOverlay = null) {
         checkbox.checked = overlay.enabled;
         checkbox.addEventListener('change', () => {
             overlay.enabled = checkbox.checked;
+            if (!overlay.enabled) featureFor(overlay.featureId)?.release?.(overlay);
             persist();
             updateStatuses();
             updateLegends();
@@ -324,6 +325,7 @@ function renderList(editedOverlay = null) {
         removeIcon.setAttribute('aria-hidden', 'true');
         remove.append(removeIcon);
         remove.addEventListener('click', () => {
+            featureFor(overlay.featureId)?.release?.(overlay);
             expandedOverlays.delete(overlay);
             overlays.splice(overlays.indexOf(overlay), 1);
             persist();
@@ -594,8 +596,11 @@ form.addEventListener('submit', (event) => {
     if (!draft || submitButton.disabled) return;
     const index = featureFor(draft.featureId)?.requiresFreshMatch ? displayedFrameIndex : frameIndex;
     if (resolveOverlay(index, draft, {displayedFrameMatched}).state === 'unsupported') return;
-    if (editing) Object.assign(editing, draft);
-    else overlays.push(draft);
+    if (editing) {
+        if (editing.featureId !== draft.featureId || selectionKey(editing) !== selectionKey(draft))
+            featureFor(editing.featureId)?.release?.(editing);
+        Object.assign(editing, draft);
+    } else overlays.push(draft);
     persist();
     renderList(editing);
     dialog.close();

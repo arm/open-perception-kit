@@ -52,6 +52,7 @@
 #include "fb/person_presences_generated.h"
 #include "fb/pitch_estimates_generated.h"
 #include "fb/prompt_association_generated.h"
+#include "fb/scoped_person_presences_generated.h"
 #include "fb/segmentation_masks_generated.h"
 #include "fb/semantic_segmentation_masks_generated.h"
 #include "fb/text_prompt_inputs_generated.h"
@@ -63,10 +64,10 @@
 
 namespace open_perception_kit {
 
-inline constexpr std::string_view OPEN_PERCEPTION_KIT_VERSION = "1.6.0";
+inline constexpr std::string_view OPEN_PERCEPTION_KIT_VERSION = "1.7.0";
 inline constexpr std::string_view OPEN_PERCEPTION_KIT_NAME = "open_perception_kit";
 inline constexpr std::string_view OPEN_PERCEPTION_KIT_SCHEMA_SET_SHA256 =
-    "4f68d654678f160debd017f164ae5fc0ce4b3ef09a22fd92ad34ee586af6fe5f";
+    "a72b76feeedf18347bb6b4602045b66fab9e425f897ed08a0da0e4f35a5bfe9e";
 inline constexpr std::string_view OPEN_PERCEPTION_KIT_FLATBUFFERS_VERSION_REQUIREMENT =
     "==25.12.19";
 
@@ -365,6 +366,23 @@ template <> struct native_traits<open_perception_kit::metadata::PromptAssociatio
     }
 };
 
+template <> struct native_traits<open_perception_kit::metadata::ScopedPersonPresencesT> {
+    using table_type = open_perception_kit::metadata::ScopedPersonPresences;
+    using native_type = open_perception_kit::metadata::ScopedPersonPresencesT;
+
+    static constexpr id_t id = 6856665566271924322ULL;
+    static constexpr std::string_view qualified_root_type =
+        "open_perception_kit.metadata.ScopedPersonPresences";
+
+    static constexpr const char *file_identifier() {
+        return "SPRS";
+    }
+
+    static auto pack(flatbuffers::FlatBufferBuilder &builder, const native_type *obj) {
+        return open_perception_kit::metadata::CreateScopedPersonPresences(builder, obj);
+    }
+};
+
 template <> struct native_traits<open_perception_kit::metadata::SegmentationMasksT> {
     using table_type = open_perception_kit::metadata::SegmentationMasks;
     using native_type = open_perception_kit::metadata::SegmentationMasksT;
@@ -506,6 +524,7 @@ using payload_data = std::variant<encoded_payload,
                                   open_perception_kit::metadata::PersonPresencesT,
                                   open_perception_kit::metadata::PitchEstimatesT,
                                   open_perception_kit::metadata::PromptAssociationT,
+                                  open_perception_kit::metadata::ScopedPersonPresencesT,
                                   open_perception_kit::metadata::SegmentationMasksT,
                                   open_perception_kit::metadata::SemanticSegmentationMasksT,
                                   open_perception_kit::metadata::TextPromptInputsT,

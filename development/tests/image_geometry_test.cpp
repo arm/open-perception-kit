@@ -261,6 +261,66 @@ TEST(ImageGeometry, SubjectLookupCountsBoxAndTrackIdentitiesBeforeGeometryValida
     EXPECT_EQ(open_perception_kit::findSubjectBox(tracked, 99), nullptr);
 }
 
+TEST(ImageGeometry, SingleSubjectLookupMatchesIndexWithoutRescuingMalformedDuplicates) {
+    using namespace open_perception_kit;
+    using namespace open_perception_kit::metadata;
+    AudioWindowsT windows;
+    auto window = std::make_unique<AudioWindowT>();
+    window->object = makeObjectMeta(7);
+    window->source_id = "mic";
+    window->session_id = "run";
+    window->segment_index = 1;
+    window->sample_rate_hz = 16000;
+    window->window_end_sample = 512;
+    windows.windows.push_back(std::move(window));
+    FrameContextT video;
+    video.video = std::make_unique<VideoFrameContextT>();
+    video.video->object = makeObjectMeta(8);
+    video.video->original_width = video.video->original_height = 16;
+    FrameResults clean;
+    clean.add(windows);
+    clean.add(video);
+    const auto index = indexClassificationSubjects(clean);
+    ASSERT_TRUE(findClassificationSubject(clean, 7));
+    for (const auto id : {7U, 8U})
+        EXPECT_EQ(findClassificationSubject(clean, id), index.at(id));
+    EXPECT_FALSE(findClassificationSubject(clean, 0));
+    EXPECT_FALSE(findClassificationSubject(clean, 999));
+    const auto duplicate = [&](const auto &payload) {
+        for (const bool first : {false, true}) {
+            FrameResults results;
+            if (first)
+                results.add(payload);
+            results.add(windows);
+            if (!first)
+                results.add(payload);
+            EXPECT_FALSE(findClassificationSubject(results, 7));
+            EXPECT_FALSE(indexClassificationSubjects(results).at(7));
+        }
+    };
+    duplicate(windows);
+    auto malformed = windows;
+    malformed.windows[0]->source_id.clear();
+    duplicate(malformed);
+    video.video->object->id = 7;
+    video.video->original_width = 0;
+    duplicate(video);
+    FrameContextT audio;
+    audio.audio = std::make_unique<AudioFrameContextT>();
+    audio.audio->object = makeObjectMeta(7);
+    duplicate(audio);
+    BoxDetectionsT boxes;
+    auto box = std::make_unique<BoxDetectionT>();
+    box->object = makeObjectMeta(7); // Missing geometry still participates in identity checks.
+    boxes.detections.push_back(std::move(box));
+    duplicate(boxes);
+    ObjectTracksT tracks;
+    auto track = std::make_unique<ObjectTrackT>();
+    track->object = makeObjectMeta(7);
+    tracks.tracks.push_back(std::move(track));
+    duplicate(tracks);
+}
+
 TEST(ImageGeometry, TrackerUsesPixelCopiesAndRetainsDetectorCoordinates) {
     open_perception_kit::metadata::BoxDetectionsT payload;
     payload.layer = open_perception_kit::makeLayerInfo({});
@@ -561,4 +621,89 @@ TEST(ImageGeometry, ScrfdRemovesLetterboxBeforeProjectingCrop) {
         const std::array<double, 4> expected{150, 50, 100, 100};
         EXPECT_EQ(pixels.value(), expected);
     });
+}
+
+TEST(ImageGeometry, ScrfdRejectsPaddingBeforeFaceLimitAndKeepsOnePixelIntersections) {
+    for (const bool padded : {false, true}) {
+        for (const bool normalized : {false, true}) {
+            SCOPED_TRACE(padded);
+            SCOPED_TRACE(normalized);
+            std::vector<float> scores(16);
+            std::vector<float> boxes(64);
+            // Stride 8: the valid box is [15,17) x [15,17) in model pixels.
+            scores[10] = .8f;
+            std::fill(boxes.begin() + 40, boxes.begin() + 44, .125f);
+            if (padded) {
+                // A one-pixel-high active strip [15,16). Higher-score boxes are
+                // wholly in padding, or merely touch its top/bottom boundary.
+                scores[2] = .99f;
+                std::fill(boxes.begin() + 8, boxes.begin() + 12, .125f);
+                scores[6] = .98f;
+                boxes[24] = boxes[26] = .125f;
+                boxes[27] = .875f; // y=8, bottom=15.
+                scores[14] = .97f;
+                boxes[56] = boxes[58] = boxes[59] = .125f;
+                boxes[57] = 1; // y=24, top=16.
+            }
+            opk::TensorView scoreTensor(scores.data(),
+                                        scores.size() * sizeof(float),
+                                        opk::Shape(1, 4, 4, 1),
+                                        opk::Dtype::Float32,
+                                        1,
+                                        0);
+            opk::TensorView boxTensor(boxes.data(),
+                                      boxes.size() * sizeof(float),
+                                      opk::Shape(1, 4, 4, 4),
+                                      opk::Dtype::Float32,
+                                      1,
+                                      0);
+            opk::AttributeMap attributes;
+            attributes.set("maxDetections", int64_t{1});
+            attributes.set("normalizeOutputCoordinates", normalized);
+            opk::TensorParser::Input input(attributes);
+            input.inferenceInfo.image = {.width = 32,
+                                         .height = padded ? 1U : 32U,
+                                         .modelWidth = 32,
+                                         .modelHeight = 32,
+                                         .letterboxTop = padded ? 15U : 0U,
+                                         .letterboxBottom = padded ? 16U : 0U,
+                                         .frameId = 42,
+                                         .frameWidth = 640,
+                                         .frameHeight = 480,
+                                         .cropX = 100,
+                                         .cropY = 50};
+            if (!padded) {
+                input.inferenceInfo.image.frameWidth = input.inferenceInfo.image.frameHeight = 32;
+                input.inferenceInfo.image.cropX = input.inferenceInfo.image.cropY = 0;
+            }
+            input.tensors[0] = &scoreTensor;
+            input.tensors[1] = &boxTensor;
+            opk::stdop::postproc::ScrfdParser parser;
+            open_perception_kit::FrameResults results;
+            ASSERT_TRUE(parser.parse(input, results));
+            ASSERT_EQ(results.count<open_perception_kit::metadata::BoxDetectionsT>(), 1U);
+            results.for_each<open_perception_kit::metadata::BoxDetectionsT>(
+                [&](const auto &payload) {
+                    ASSERT_EQ(payload.detections.size(), 1U);
+                    EXPECT_FLOAT_EQ(payload.detections[0]->confidence, .8f);
+                    EXPECT_EQ(payload.detections[0]->box->units,
+                              normalized
+                                  ? open_perception_kit::metadata::CoordinateUnits::Normalized
+                                  : open_perception_kit::metadata::CoordinateUnits::Pixels);
+                    const auto pixels = open_perception_kit::projectBoundingBox(
+                        *payload.detections[0]->box, padded ? 640 : 32, padded ? 480 : 32);
+                    ASSERT_TRUE(pixels);
+                    const std::array<double, 4> expected =
+                        padded ? std::array<double, 4>{115, 50, 2, 1}
+                               : std::array<double, 4>{15, 15, 2, 2};
+                    EXPECT_EQ(*pixels, expected);
+                });
+            scores[10] = 0; // Padding alone is a successful empty detection collection.
+            results = {};
+            ASSERT_TRUE(parser.parse(input, results));
+            ASSERT_EQ(results.count<open_perception_kit::metadata::BoxDetectionsT>(), 1U);
+            results.for_each<open_perception_kit::metadata::BoxDetectionsT>(
+                [](const auto &payload) { EXPECT_TRUE(payload.detections.empty()); });
+        }
+    }
 }

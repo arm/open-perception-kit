@@ -467,6 +467,10 @@ TEST_F(QueryModel, CombinedSwitchesEncodersAndPreservesDetectorResults) {
     EXPECT_TRUE(chain.acceptsPrompt(opk::TextPromptFormat, "yoloe", "pipelineVideoFrame"));
     EXPECT_FALSE(chain.acceptsPrompt(opk::VisualPromptFormat, "yoloe", "pipelineVideoFrame"));
     EXPECT_EQ(chain.promptCapabilities("yoloe", "pipelineVideoFrame").size(), 1U);
+    const auto partial = opk::InferenceRegion::parse(R"({"x":0,"y":0,"width":0.5,"height":1})");
+    ASSERT_TRUE(partial);
+    EXPECT_FALSE(chain.validateInferenceRegion(*partial, 640, 480));
+    EXPECT_TRUE(chain.validateInferenceRegion(opk::InferenceRegion{}, 640, 480));
 
     attributes.setArray("preparationInstances", {"prepareText", "prepareText"});
     ASSERT_TRUE(ops.at(8)->configure(attributes));

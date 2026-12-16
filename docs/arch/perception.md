@@ -468,6 +468,14 @@ ties mean no person. It does not infer logits versus probabilities or normalize
 unknown values. Non-finite model scores produce an absent result. This changes the
 metadata contract without changing the OpChain input configuration contract.
 
+SDK 1.7 adds `ScopedPersonPresences` (`SPRS`) without changing the legacy root or
+item schemas. `PersonClassificationParser` uses actual preprocessing geometry:
+verified full-frame inputs retain `PersonPresences`; crops publish only the new
+root. Both capabilities are declared, including for invalidation. Invalid image
+geometry fails parsing before publishing a decision. Consumers use observed
+coverage, not configured ROI or producer aliases. See the
+[SDK compatibility limits](../public/sdk/compatibility.md).
+
 All three result families carry optional `subject_id` independently of derivation
 `parent_id`. Contact requires a unique box or track; classification and presence
 also accept a video-frame observation. Duplicates are ambiguous before geometry

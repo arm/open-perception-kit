@@ -332,6 +332,10 @@ opk::stdop::postproc::ScrfdParser::parse(const opk::TensorParser::Input &input,
                                    0.0f,
                                    static_cast<float>(activeHeight));
 
+                    // Empty intersections must not enter suppression or consume its face limit.
+                    if (!(x2 > x1 && y2 > y1))
+                        continue;
+
                     x1 *= scaleX;
                     y1 *= scaleY;
                     x2 *= scaleX;
