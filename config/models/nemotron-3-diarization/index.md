@@ -22,8 +22,22 @@ per-frame probabilities for eight speaker slots. It uses `diar_frontend.onnx`
 and `diar_step.int8.onnx`, with the exported offline chunk/cache configuration.
 `opchain-frontend.json` remains available for frontend-only diagnostics.
 
-Run from the repository root inside the OPK development container, with the model
-assets downloaded through `scripts/download-models.py`:
+For the `opksrc` browser microphone, run from the repository root inside the OPK
+development container, with the model assets downloaded through
+`scripts/download-models.py`:
+
+```bash
+./tools/opk-menu --log-level info --log-targets stdout nemotron-diarization-microphone
+```
+
+This uses the same browser video/microphone and WebRTC playback arrangement as
+the CREPE preset. Connect the browser and enable its microphone. Speaker messages
+appear in the terminal; speaker metadata is not yet published to the browser.
+The preset reuses the offline OpChain, so it needs about 30.4 seconds of feature
+context before its first full diarization chunk. Placeholder silence before
+microphone capture does not count toward this context.
+
+Or run directly with GStreamer:
 
 ```bash
 gst-launch-1.0 -e filesrc location=data/test.wav \
@@ -37,6 +51,21 @@ Supply your own WAV; `data/test.wav` is a local development input and is not
 tracked. The command executes inference and drains the final chunk on EOS.
 Offline mode waits for about 30.4 seconds of feature context before its first
 full step, or finishes a shorter recording at EOS.
+
+The combined OpChain enables `"log": true` on `NemotronProbabilityTrim`, using the
+same info-level logger as YAMNet and pitch detection. With the command above,
+active speaker intervals appear in the terminal, for example:
+
+```text
+Speaker [nemotron-3-diarization-step]: 3.110 6.070 speaker_0
+```
+
+Times are seconds from the current normalized audio stream's start. Each speaker
+is active when its probability is strictly above 0.5; overlapping speakers are
+logged independently. Intervals are clipped to each inference chunk, so speech
+crossing a chunk boundary appears on consecutive lines. Set `"log": false` to
+disable these messages. These diagnostics do not publish structured speaker
+segments or save tensor data.
 
 A downstream Op can consume output **1**, named `probs`, as Float32
 `[1, valid_frames, 8]`. Each frame spans 10 ms. Cached history, lookahead, and
