@@ -159,6 +159,7 @@ GenericPostprocessOp::process(opk::op::OpChainContext &opChainContext) {
     OPK_PERF_SCOPE(fmt::format("std/Post/{}", opChainContext.inferenceInfo.modelName));
 
     opk::TensorParser::Input tensorParserInput(attributes);
+    tensorParserInput.inputsInvalidated = opChainContext.inputsInvalidated;
 
     // populate tensors
     for (size_t i = 0; i < opk::MaxTensorCount; i++) {

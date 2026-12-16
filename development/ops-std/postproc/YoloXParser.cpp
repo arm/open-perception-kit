@@ -319,10 +319,10 @@ Det makeDetection(const CandidateBox &box,
     auto x2 = modelToFrameX(box.cx + box.width * 0.5f, geometry);
     auto y2 = modelToFrameY(box.cy + box.height * 0.5f, geometry);
 
-    x1 = clampf(x1, 0.0f, static_cast<float>(geometry.frameWidth - 1));
-    x2 = clampf(x2, 0.0f, static_cast<float>(geometry.frameWidth - 1));
-    y1 = clampf(y1, 0.0f, static_cast<float>(geometry.frameHeight - 1));
-    y2 = clampf(y2, 0.0f, static_cast<float>(geometry.frameHeight - 1));
+    x1 = clampf(x1, 0.0f, static_cast<float>(geometry.frameWidth));
+    x2 = clampf(x2, 0.0f, static_cast<float>(geometry.frameWidth));
+    y1 = clampf(y1, 0.0f, static_cast<float>(geometry.frameHeight));
+    y2 = clampf(y2, 0.0f, static_cast<float>(geometry.frameHeight));
 
     return Det{x1, y1, x2, y2, confidence, classId};
 }

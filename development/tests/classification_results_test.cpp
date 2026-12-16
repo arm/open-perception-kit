@@ -87,25 +87,64 @@ TEST(ClassificationResults, PersonDecisionAndRawScoresNeedNoInputFormatGuess) {
         opk::TensorParser::Input input(attributes);
         input.tensors[0] = &tensor;
         input.inferenceInfo.parentId = 42;
+        input.inferenceInfo.image = {.width = 100,
+                                     .height = 200,
+                                     .frameId = 7,
+                                     .frameWidth = 640,
+                                     .frameHeight = 480,
+                                     .cropX = 100,
+                                     .cropY = 100};
         open_perception_kit::FrameResults results;
         opk::stdop::postproc::PersonClassificationParser parser;
         ASSERT_TRUE(parser.parse(input, results));
         const open_perception_kit::FrameResults decoded(open_perception_kit::serialize(results));
-        ASSERT_EQ(decoded.count<open_perception_kit::metadata::PersonPresencesT>(), 1U);
-        decoded.for_each<open_perception_kit::metadata::PersonPresencesT>([&](const auto &payload) {
-            ASSERT_EQ(payload.presences.size(), 1U);
-            const auto &presence = *payload.presences[0];
-            EXPECT_EQ(presence.subject_id, 42U);
-            if (!std::isfinite(values[0]) || !std::isfinite(values[1])) {
-                EXPECT_EQ(presence.result, nullptr);
-            } else {
-                ASSERT_NE(presence.result, nullptr);
-                EXPECT_EQ(presence.result->person_present, values[0] > values[1]);
-                EXPECT_EQ(presence.result->yes_score, values[0]);
-                EXPECT_EQ(presence.result->no_score, values[1]);
-            }
-        });
+        EXPECT_EQ(decoded.count<open_perception_kit::metadata::PersonPresencesT>(), 0U);
+        ASSERT_EQ(decoded.count<open_perception_kit::metadata::ScopedPersonPresencesT>(), 1U);
+        decoded.for_each<open_perception_kit::metadata::ScopedPersonPresencesT>(
+            [&](const auto &payload) {
+                ASSERT_EQ(payload.presences.size(), 1U);
+                const auto &presence = *payload.presences[0];
+                ASSERT_NE(presence.observed_image, nullptr);
+                EXPECT_EQ(presence.observed_image->frame_id, 7U);
+                EXPECT_EQ(presence.observed_image->origin_x, 100);
+                EXPECT_EQ(presence.observed_image->extent_width, 100);
+                EXPECT_EQ(presence.subject_id, 42U);
+                if (!std::isfinite(values[0]) || !std::isfinite(values[1])) {
+                    EXPECT_EQ(presence.result, nullptr);
+                } else {
+                    ASSERT_NE(presence.result, nullptr);
+                    EXPECT_EQ(presence.result->person_present, values[0] > values[1]);
+                    EXPECT_EQ(presence.result->yes_score, values[0]);
+                    EXPECT_EQ(presence.result->no_score, values[1]);
+                }
+            });
     }
+}
+
+TEST(ClassificationResults, PersonFullFrameRetainsLegacyRootAndInvalidGeometryFailsClosed) {
+    using namespace open_perception_kit::metadata;
+    const std::array<float, 2> values{0, 1};
+    const opk::AttributeMap attributes;
+    opk::TensorView tensor(
+        values.data(), sizeof(values), opk::Shape(1, 2), opk::Dtype::Float32, 1, 0);
+    opk::TensorParser::Input input(attributes);
+    input.tensors[0] = &tensor;
+    input.inferenceInfo.image = {
+        .width = 64, .height = 48, .frameId = 7, .frameWidth = 64, .frameHeight = 48};
+    opk::stdop::postproc::PersonClassificationParser parser;
+    open_perception_kit::FrameResults results;
+    ASSERT_TRUE(parser.parse(input, results));
+    ASSERT_EQ(results.count<PersonPresencesT>(), 1U);
+    EXPECT_EQ(results.count<ScopedPersonPresencesT>(), 0U);
+    results.for_each<PersonPresencesT>([](const auto &payload) {
+        EXPECT_FALSE(payload.presences[0]->result->person_present);
+        EXPECT_EQ(payload.presences[0]->observed_image->extent_width, 64);
+    });
+    results = {};
+    input.inferenceInfo.image = {};
+    EXPECT_FALSE(parser.parse(input, results));
+    EXPECT_EQ(results.count<PersonPresencesT>(), 0U);
+    EXPECT_EQ(results.count<ScopedPersonPresencesT>(), 0U);
 }
 
 TEST(ClassificationResults, ImageNetIdentityOrderingAndEmptyOutputArePreserved) {
@@ -125,6 +164,13 @@ TEST(ClassificationResults, ImageNetIdentityOrderingAndEmptyOutputArePreserved) 
     opk::TensorParser::Input input(attributes);
     input.tensors[0] = &tensor;
     input.inferenceInfo.parentId = 42;
+    input.inferenceInfo.image = {.width = 100,
+                                 .height = 200,
+                                 .frameId = 7,
+                                 .frameWidth = 640,
+                                 .frameHeight = 480,
+                                 .cropX = 100,
+                                 .cropY = 100};
     open_perception_kit::FrameResults results;
     opk::stdop::postproc::ImageNetClassificationParser parser;
     ASSERT_TRUE(parser.parse(input, results));
@@ -133,6 +179,8 @@ TEST(ClassificationResults, ImageNetIdentityOrderingAndEmptyOutputArePreserved) 
     decoded.for_each<open_perception_kit::metadata::ClassificationsT>([](const auto &payload) {
         ASSERT_EQ(payload.classifications.size(), 1U);
         const auto &classification = *payload.classifications[0];
+        ASSERT_NE(classification.observed_image, nullptr);
+        EXPECT_EQ(classification.observed_image->extent_width, 100);
         EXPECT_EQ(classification.label_set, "opk:imagenet-1001");
         EXPECT_EQ(classification.kind,
                   open_perception_kit::metadata::ClassificationKind::Categorical);

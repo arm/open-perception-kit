@@ -43,6 +43,7 @@ class DistanceSpec:
 
 
 DISTANCE_SPECS: dict[str, DistanceSpec] = {
+    "InferenceRegion": DistanceSpec(lambda a, b, _ac, _bc: 0.0 if a["data"] == b["data"] else 1.0, threshold=0.0),
     "VideoFrame": DistanceSpec(dvf.distance_video_frame, threshold=0.1, skip=True),
     "AudioFrame": DistanceSpec(dvf.distance_video_frame, threshold=0.1, skip=True),
     "AudioWindow": DistanceSpec(distance_audio_window, threshold=0.0),
@@ -73,6 +74,9 @@ def _format_payload_key(key: PayloadKey) -> str:
 
 
 def _item_context(item: dict) -> dict | None:
+    if item.get("item_type") == "InferenceRegion":
+        data = item["data"]
+        return item if data.get("spatialValid") and data.get("source") is not None and data.get("presentationTsNs") is not None else None
     if item.get("item_type") == "ObjectTrack":
         return item if valid_track(item["data"]) else None
     if item.get("item_type") == "TrackTrace":
@@ -85,6 +89,8 @@ def _item_context(item: dict) -> dict | None:
         return item if valid_audio_window(item["data"]) else None
     if dc.is_subjectless_categorical(item):
         # Keyword classifications are scoped by their payload producer, not image geometry.
+        return item
+    if dc.is_subjectless_image_assessment(item):
         return item
     if item.get("item_type") in ("Classification", "CameraContact", "PersonPresence", "GazeMeasurement", "ObjectEmbedding"):
         return item.get("subject")

@@ -86,6 +86,10 @@ class ImagePreprocessOp final : public op::Op,
         return {inferenceInstance, sourceName, std::span<const size_t>(&tensorIndex, 1)};
     }
 
+    bool usesInferenceOutputs() const override {
+        return false;
+    }
+
     Result<void> prepareDevice() override {
         try {
             gpu = std::make_shared<GpuPreprocess>(tensorBytes);

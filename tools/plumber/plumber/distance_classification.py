@@ -25,11 +25,20 @@ def is_subjectless_categorical(item: dict) -> bool:
             and data.get("subjectId") is None)
 
 
+def is_subjectless_image_assessment(item: dict) -> bool:
+    data = item.get("data", {})
+    return (item.get("item_type") in ("Classification", "PersonPresence") and data.get("subjectId") is None
+            and bool((data.get("observedImage") or {}).get("spatialValid")))
+
+
 def distance_classification(gt_item: dict, out_item: dict, _gt_parent_item: dict, _out_parent_item) -> float:
     """Compare classification identity, enforcing correspondence for declared subjects."""
+    if not _same_observed_image(gt_item, out_item):
+        return 1.0
     if gt_item["data"].get("invalidCandidates") or out_item["data"].get("invalidCandidates"):
         return 1.0
-    if not (is_subjectless_categorical(gt_item) and is_subjectless_categorical(out_item)):
+    if not (is_subjectless_categorical(gt_item) and is_subjectless_categorical(out_item)
+            or is_subjectless_image_assessment(gt_item) and is_subjectless_image_assessment(out_item)):
         if distance_subject(gt_item, out_item, _gt_parent_item, _out_parent_item) > GEOMETRY_THRESHOLD:
             return 1.0
 
@@ -79,7 +88,12 @@ def distance_camera_contact(gt_item: dict, out_item: dict, _gt_parent_item: dict
 
 
 def distance_person_presence(gt_item: dict, out_item: dict, _gt_parent_item: dict, _out_parent_item) -> float:
-    if distance_subject(gt_item, out_item, _gt_parent_item, _out_parent_item) > GEOMETRY_THRESHOLD:
+    if any(item.get("data", {}).get("coverageRequired") and item["data"].get("observedImage") is None
+           for item in (gt_item, out_item)):
+        return 1.0
+    if not _same_observed_image(gt_item, out_item):
+        return 1.0
+    if not (is_subjectless_image_assessment(gt_item) and is_subjectless_image_assessment(out_item)) and distance_subject(gt_item, out_item, _gt_parent_item, _out_parent_item) > GEOMETRY_THRESHOLD:
         return 1.0
 
     gt = gt_item.get("data", {}).get("result")
@@ -93,6 +107,19 @@ def distance_person_presence(gt_item: dict, out_item: dict, _gt_parent_item: dic
         if not isinstance(yes, (float, int)) or not isinstance(no, (float, int)) or not math.isfinite(yes) or not math.isfinite(no):
             return 1.0
     return 0.0 if gt["personPresent"] == out["personPresent"] else 1.0
+
+
+def _same_observed_image(first, second):
+    a, b = (item.get("data", {}).get("observedImage") for item in (first, second))
+    if a is None or b is None:
+        return a is None and b is None
+    # Self-contained coverage can be displayed without the frame. Cross-packet
+    # correspondence still needs its logical source and timestamp, never local IDs.
+    return (a["spatialValid"] and b["spatialValid"] and a.get("source") is not None
+            and b.get("source") is not None
+            and a.get("presentationTsNs") is not None and b.get("presentationTsNs") is not None
+            and all(a.get(key) == b.get(key) for key in
+                    ("source", "presentationTsNs", "frameWidth", "frameHeight", "x", "y", "width", "height")))
 
 
 def distance_voice_activity(gt_item: dict, out_item: dict, _gt_parent_item: dict, _out_parent_item: dict) -> float:

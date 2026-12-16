@@ -14,7 +14,7 @@ specific language governing permissions and limitations under the License.
 
 # Rust SDK
 
-> SDK 1.5.0. The authoritative, version-matched reference and example packet
+> SDK 1.7.0. The authoritative, version-matched reference and example packet
 > are included in `docs/` beside this README.
 > Website links below describe the current published documentation and may differ from this package.
 
@@ -130,6 +130,10 @@ payload means unavailable or undecodable.
 
 Generated tables are non-exhaustive: construct them with `Default::default()`
 and assign fields. `None` means absent; `Some(0)` is a valid category ID.
+The low-level `*Args` structs are different: exhaustive assessment literals from
+1.5 need the field appended in 1.6. See the executable
+[assessment construction migration](https://developer.arm.com/dev-docs/open-perception-kit/sdk/compatibility#assessment-construction-apis);
+1.7 retains the current `observed_image` fields rather than deleting them.
 To publish, add a native payload with `out.add(boxes)` to an `Envelope::new()`,
 then call `out.serialize()`. Use `external_key` and `external_payload` for
 application-owned opaque bytes.

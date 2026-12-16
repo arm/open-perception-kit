@@ -24,6 +24,8 @@
 
 set -euo pipefail
 
+source "$(dirname "${BASH_SOURCE[0]}")/../private/workspace-name.sh"
+
 usage() {
     cat << 'EOF'
 Usage:
@@ -110,6 +112,8 @@ detect_environment() {
         OPK_DEV_CONTAINER_NAME="${OPK_QUICK_START_CI_NAME}-dev"
     fi
 
+    OPK_CONTAINER_NAME="$(get_container_name devcont)"
+
     if grep -qi "raspberry pi 5" <<< "$OPK_RPI_MODEL"; then
         if [[ "$OPK_UNAME_S" != "Linux" ]]; then
             OPK_UNSUPPORTED_REASON="Raspberry Pi quick-start requires Linux; detected kernel '${OPK_UNAME_S}'."
@@ -120,7 +124,6 @@ detect_environment() {
             OPK_PLATFORM_ID="rpi5"
             OPK_PLATFORM_NAME="Raspberry Pi 5"
             OPK_CONTAINER_SERVICE="opk-dev"
-            OPK_CONTAINER_NAME="${OPK_DEV_CONTAINER_NAME:-open-perception-kit}"
             OPK_SUPPORTED="true"
         fi
         return
@@ -131,7 +134,6 @@ detect_environment() {
             OPK_PLATFORM_ID="macos"
             OPK_PLATFORM_NAME="macOS"
             OPK_CONTAINER_SERVICE="opk-dev"
-            OPK_CONTAINER_NAME="${OPK_DEV_CONTAINER_NAME:-open-perception-kit}"
             OPK_SUPPORTED="true"
             ;;
         Linux)
@@ -139,19 +141,16 @@ detect_environment() {
                 OPK_PLATFORM_ID="wsl"
                 OPK_PLATFORM_NAME="Windows Subsystem for Linux"
                 OPK_CONTAINER_SERVICE="opk-dev"
-                OPK_CONTAINER_NAME="${OPK_DEV_CONTAINER_NAME:-open-perception-kit}"
                 OPK_SUPPORTED="true"
             elif [[ "$OPK_UNAME_M" == "x86_64" || "$OPK_UNAME_M" == "amd64" ]]; then
                 OPK_PLATFORM_ID="linux-x86_64"
                 OPK_PLATFORM_NAME="Linux x86_64"
                 OPK_CONTAINER_SERVICE="opk-dev"
-                OPK_CONTAINER_NAME="${OPK_DEV_CONTAINER_NAME:-open-perception-kit}"
                 OPK_SUPPORTED="true"
             elif [[ "$OPK_UNAME_M" == "aarch64" || "$OPK_UNAME_M" == "arm64" ]]; then
                 OPK_PLATFORM_ID="linux-aarch64"
                 OPK_PLATFORM_NAME="Linux Arm64"
                 OPK_CONTAINER_SERVICE="opk-dev"
-                OPK_CONTAINER_NAME="${OPK_DEV_CONTAINER_NAME:-open-perception-kit}"
                 OPK_SUPPORTED="true"
             else
                 OPK_UNSUPPORTED_REASON="Linux CPU architecture '${OPK_UNAME_M}' is not supported by quick-start. Use x86_64 or Arm64 Linux."

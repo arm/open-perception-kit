@@ -411,8 +411,8 @@ region opacity after its threshold/gamma transform, not calibrated probabilities
 Their model-grid letterbox is removed before publication, retaining its sampling
 density and mapping the active grid to the declared image region. YOLO semantic
 and instance parsers already restore their grids to source pixels; they declare
-`opk:cityscapes-19` and `opk:coco-80` respectively. Their full-frame-only inference
-restriction remains, but validity no longer depends on a derivation-parent lookup.
+`opk:cityscapes-19` and `opk:coco-80` respectively. They support actual cropped
+image spaces; validity does not depend on a derivation-parent lookup.
 
 The native opacity compositor retains its existing tint and binary background
 threshold of 150; the browser background feature retains graded alpha and its
@@ -467,6 +467,14 @@ The existing binary parser preserves score ordering: larger yes-score means pers
 ties mean no person. It does not infer logits versus probabilities or normalize
 unknown values. Non-finite model scores produce an absent result. This changes the
 metadata contract without changing the OpChain input configuration contract.
+
+SDK 1.7 adds `ScopedPersonPresences` (`SPRS`) without changing the legacy root or
+item schemas. `PersonClassificationParser` uses actual preprocessing geometry:
+verified full-frame inputs retain `PersonPresences`; crops publish only the new
+root. Both capabilities are declared, including for invalidation. Invalid image
+geometry fails parsing before publishing a decision. Consumers use observed
+coverage, not configured ROI or producer aliases. See the
+[SDK compatibility limits](../public/sdk/compatibility.md).
 
 All three result families carry optional `subject_id` independently of derivation
 `parent_id`. Contact requires a unique box or track; classification and presence

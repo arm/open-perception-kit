@@ -390,9 +390,11 @@ opk::Result<opk::op::OpSignal> PythonScriptOp::process(opk::op::OpChainContext &
                 throw PythonBridgeError("Could not expose input connection: " +
                                         formatPythonError());
         }
-        PyObjectPtr scriptContext(pythonProducerInfo
-                                      ? wrapContext(pythonProducerInfo.get(), inputProducers.get())
-                                      : nullptr);
+        PyObjectPtr scriptContext(pythonProducerInfo ? wrapContext(pythonProducerInfo.get(),
+                                                                   inputProducers.get(),
+                                                                   context.inferenceInfo.image,
+                                                                   context.inputsInvalidated)
+                                                     : nullptr);
         if (!scriptContext) {
             return tl::unexpected(
                 OPK_ERROR(opk::ErrorFlag::SystemFailure,

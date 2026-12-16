@@ -43,6 +43,7 @@
 #include "fb/frame_context_generated.h"
 #include "fb/frame_identity_generated.h"
 #include "fb/gaze_measurements_generated.h"
+#include "fb/inference_region_generated.h"
 #include "fb/instance_segmentation_masks_generated.h"
 #include "fb/internal/wire_envelope_generated.h"
 #include "fb/object_embeddings_generated.h"
@@ -51,6 +52,7 @@
 #include "fb/person_presences_generated.h"
 #include "fb/pitch_estimates_generated.h"
 #include "fb/prompt_association_generated.h"
+#include "fb/scoped_person_presences_generated.h"
 #include "fb/segmentation_masks_generated.h"
 #include "fb/semantic_segmentation_masks_generated.h"
 #include "fb/text_prompt_inputs_generated.h"
@@ -62,10 +64,10 @@
 
 namespace open_perception_kit {
 
-inline constexpr std::string_view OPEN_PERCEPTION_KIT_VERSION = "1.5.0";
+inline constexpr std::string_view OPEN_PERCEPTION_KIT_VERSION = "1.7.0";
 inline constexpr std::string_view OPEN_PERCEPTION_KIT_NAME = "open_perception_kit";
 inline constexpr std::string_view OPEN_PERCEPTION_KIT_SCHEMA_SET_SHA256 =
-    "57f3e4d9d7e2ea6a1eb641888029722df0eac6656a935f6cd55437192da3a992";
+    "a72b76feeedf18347bb6b4602045b66fab9e425f897ed08a0da0e4f35a5bfe9e";
 inline constexpr std::string_view OPEN_PERCEPTION_KIT_FLATBUFFERS_VERSION_REQUIREMENT =
     "==25.12.19";
 
@@ -228,6 +230,23 @@ template <> struct native_traits<open_perception_kit::metadata::GazeMeasurements
     }
 };
 
+template <> struct native_traits<open_perception_kit::metadata::InferenceRegionT> {
+    using table_type = open_perception_kit::metadata::InferenceRegion;
+    using native_type = open_perception_kit::metadata::InferenceRegionT;
+
+    static constexpr id_t id = 6128765272610794795ULL;
+    static constexpr std::string_view qualified_root_type =
+        "open_perception_kit.metadata.InferenceRegion";
+
+    static constexpr const char *file_identifier() {
+        return "IREG";
+    }
+
+    static auto pack(flatbuffers::FlatBufferBuilder &builder, const native_type *obj) {
+        return open_perception_kit::metadata::CreateInferenceRegion(builder, obj);
+    }
+};
+
 template <> struct native_traits<open_perception_kit::metadata::InstanceSegmentationMasksT> {
     using table_type = open_perception_kit::metadata::InstanceSegmentationMasks;
     using native_type = open_perception_kit::metadata::InstanceSegmentationMasksT;
@@ -344,6 +363,23 @@ template <> struct native_traits<open_perception_kit::metadata::PromptAssociatio
 
     static auto pack(flatbuffers::FlatBufferBuilder &builder, const native_type *obj) {
         return open_perception_kit::metadata::CreatePromptAssociation(builder, obj);
+    }
+};
+
+template <> struct native_traits<open_perception_kit::metadata::ScopedPersonPresencesT> {
+    using table_type = open_perception_kit::metadata::ScopedPersonPresences;
+    using native_type = open_perception_kit::metadata::ScopedPersonPresencesT;
+
+    static constexpr id_t id = 6856665566271924322ULL;
+    static constexpr std::string_view qualified_root_type =
+        "open_perception_kit.metadata.ScopedPersonPresences";
+
+    static constexpr const char *file_identifier() {
+        return "SPRS";
+    }
+
+    static auto pack(flatbuffers::FlatBufferBuilder &builder, const native_type *obj) {
+        return open_perception_kit::metadata::CreateScopedPersonPresences(builder, obj);
     }
 };
 
@@ -480,6 +516,7 @@ using payload_data = std::variant<encoded_payload,
                                   open_perception_kit::metadata::FrameContextT,
                                   open_perception_kit::metadata::FrameIdentityT,
                                   open_perception_kit::metadata::GazeMeasurementsT,
+                                  open_perception_kit::metadata::InferenceRegionT,
                                   open_perception_kit::metadata::InstanceSegmentationMasksT,
                                   open_perception_kit::metadata::ObjectEmbeddingsT,
                                   open_perception_kit::metadata::ObjectTracksT,
@@ -487,6 +524,7 @@ using payload_data = std::variant<encoded_payload,
                                   open_perception_kit::metadata::PersonPresencesT,
                                   open_perception_kit::metadata::PitchEstimatesT,
                                   open_perception_kit::metadata::PromptAssociationT,
+                                  open_perception_kit::metadata::ScopedPersonPresencesT,
                                   open_perception_kit::metadata::SegmentationMasksT,
                                   open_perception_kit::metadata::SemanticSegmentationMasksT,
                                   open_perception_kit::metadata::TextPromptInputsT,

@@ -84,9 +84,21 @@ const number = (value, digits = 2) => {
     return value.toFixed(digits);
 };
 
+function observedImageDetail(observed) {
+    if (!observed) return 'Observed area unknown/not applicable';
+    return `Observed area ${observed.spatialValid ? '' : 'invalid; '}frame ${observed.frameId}; source ${observed.frameWidth}x${observed.frameHeight}; origin (${observed.x},${observed.y}); extent (${observed.width},${observed.height})`;
+}
+
 function detectionSummary(detection) {
     const type = detection?.type || 'Detection';
     const data = detection?.data || {};
+
+    if (type === 'InferenceRegion') return {
+        title: 'Inference configuration',
+        detail: data.spatialValid ? `${data.explicitlyConfigured ? 'Explicit' : 'Default'} region: frame ${data.frameId}; source ${data.frameWidth}x${data.frameHeight}; x ${data.x} y ${data.y} w ${data.width} h ${data.height}`
+            : 'Invalid or unavailable inference region',
+        meta: 'Not execution evidence',
+    };
 
     if (type === 'Rect') {
         const label = data.displayText || data.text || `Class ${data.classId ?? '-'}`;
@@ -117,9 +129,11 @@ function detectionSummary(detection) {
 
     if (type === 'Classification') {
         if (!validClassificationContext(data))
-            return {title: 'Classification unavailable', detail: 'Subject missing, ambiguous or invalid', meta: ''};
+            return {title: 'Classification unavailable', detail: `Subject missing, ambiguous or invalid; ${observedImageDetail(data.observedImage)}`, meta: ''};
         const window = audioWindow(detection);
-        const detail = window ? windowDetail(window) : 'classification';
+        const detail = window ? windowDetail(window) : observedImageDetail(data.observedImage);
+        if (data.observedImage && !data.observedImage.spatialValid)
+            return {title: 'Classification unavailable', detail, meta: ''};
         const best = Array.isArray(data.candidates) ? data.candidates[0] : null;
         if (!best) return {title: validEmptyClassification(data) ? 'No candidates' : 'Classification unavailable',
             detail: validEmptyClassification(data) ? `Empty classification result; ${detail}` : 'Missing classification kind or identity', meta: ''};
@@ -166,10 +180,13 @@ function detectionSummary(detection) {
     }
 
     if (type === 'PersonClassification') {
+        const coverage = observedImageDetail(data.observedImage);
+        if (!validClassificationContext(data))
+            return {title: 'Presence unavailable', detail: `Subject missing, ambiguous or invalid; ${coverage}`, meta: ''};
         return {
             title: 'Person classification',
-            detail: presenceOutcome(data) === null ? 'Presence unavailable'
-                : `${data.result.personPresent ? 'Person' : 'No person'}; raw yes ${number(data.result.yesScore)} no ${number(data.result.noScore)}`,
+            detail: presenceOutcome(data) === null || !data.observedImage?.spatialValid ? `Presence unavailable; ${coverage}`
+                : `${data.result.personPresent ? 'Person' : 'No person'}; raw yes ${number(data.result.yesScore)} no ${number(data.result.noScore)}; ${coverage}`,
             meta: '',
         };
     }
@@ -182,6 +199,7 @@ function detectionSummary(detection) {
 }
 
 function layerTitle(layer) {
+    if (layer.payloadType === 'InferenceRegion') return `Inference region (${layer.producer?.instanceId || 'producer unknown'})`;
     return layer.model || layer.payloadType || layer.engine || 'Layer';
 }
 

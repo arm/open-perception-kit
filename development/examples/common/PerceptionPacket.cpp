@@ -92,11 +92,15 @@ bool validateKnownPayloadBlob(const open_perception_kit::internalfb::WirePayload
                payload, payloadIndex, error) ||
            validatePayloadBlobAsType<open_perception_kit::metadata::PersonPresencesT>(
                payload, payloadIndex, error) ||
+           validatePayloadBlobAsType<open_perception_kit::metadata::ScopedPersonPresencesT>(
+               payload, payloadIndex, error) ||
            validatePayloadBlobAsType<open_perception_kit::metadata::ClassificationsT>(
                payload, payloadIndex, error) ||
            validatePayloadBlobAsType<open_perception_kit::metadata::FrameContextT>(
                payload, payloadIndex, error) ||
            validatePayloadBlobAsType<open_perception_kit::metadata::FrameIdentityT>(
+               payload, payloadIndex, error) ||
+           validatePayloadBlobAsType<open_perception_kit::metadata::InferenceRegionT>(
                payload, payloadIndex, error) ||
            validatePayloadBlobAsType<open_perception_kit::metadata::ObjectEmbeddingsT>(
                payload, payloadIndex, error) ||

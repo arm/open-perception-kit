@@ -17,6 +17,17 @@
 
 const { defineConfig } = require('@playwright/test');
 
+const { execFileSync } = require('node:child_process');
+const { resolve } = require('node:path');
+const root = resolve(__dirname, '../../..');
+const native = process.env.OPK_SMOKE_NATIVE === '1';
+const container = native ? null : execFileSync('bash', ['-c',
+  'eval "$(scripts/quick-start/detect-environment.sh --shell)" && printf %s "$OPK_CONTAINER_NAME"'],
+  {cwd: root, encoding: 'utf8'}).trim();
+const port = native ? '9999' : execFileSync('docker', ['exec', container, 'printenv', 'OPK_PUBLISHED_PORT_9999'],
+  {encoding: 'utf8'}).trim();
+const baseURL = `http://127.0.0.1:${port}`;
+
 module.exports = defineConfig({
   testDir: __dirname,
   testMatch: 'smoke.spec.js',
@@ -27,7 +38,7 @@ module.exports = defineConfig({
   outputDir: '../../../test-results/quick-start-smoke',
   use: {
     browserName: 'chromium',
-    baseURL: 'http://127.0.0.1:9999',
+    baseURL,
     screenshot: 'only-on-failure',
     trace: 'retain-on-failure',
   },
@@ -35,7 +46,8 @@ module.exports = defineConfig({
     command: 'python3 server.py',
     cwd: __dirname,
     gracefulShutdown: {signal: 'SIGTERM', timeout: 10000},
-    url: 'http://127.0.0.1:9999/opk-config.js',
+    env: native ? {} : {OPK_CONTAINER_NAME: container},
+    url: `${baseURL}/opk-config.js`,
     timeout: 60000,
     reuseExistingServer: false,
     stdout: 'pipe',

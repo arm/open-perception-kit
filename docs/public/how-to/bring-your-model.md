@@ -298,7 +298,8 @@ The easiest models to integrate without code changes are models that fit one of 
 
 - `BoxDetectionsT` for detections such as faces and generic objects
 - `ClassificationsT` for ordered classification candidates with a declared label set when known
-- `CameraContactsT` and `PersonPresencesT` for their respective domain results
+- `CameraContactsT` for contact decisions; `ScopedPersonPresencesT` for cropped
+  person decisions with valid coverage (`PersonPresencesT` retains full-frame bindings)
 - `GazeMeasurementsT` for gaze angles in degrees and explicit subject references
 - `SemanticSegmentationMasksT` for per-pixel class IDs, including valid class `0`
 - `InstanceSegmentationMasksT` for binary object masks with class, confidence, and box

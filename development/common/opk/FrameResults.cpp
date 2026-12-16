@@ -306,19 +306,20 @@ const metadata::BoundingBoxT *findSubjectBox(const FrameResults &frameResults, c
     return count == 1U ? box : nullptr;
 }
 
-std::optional<ClassificationSubject> findClassificationSubject(const FrameResults &frameResults,
-                                                               const uint64_t id) {
-    // ponytail: linear lookup per classification; index packets if large batches become costly.
-    if (id == 0U)
-        return std::nullopt;
-    std::size_t matches = 0;
-    std::optional<ClassificationSubject> subject;
+namespace {
+// A single-ID query visits candidates without building an index or validating
+// unrelated objects. Both lookup paths share the same duplicate/type contract.
+template <typename Visitor>
+void visitClassificationSubjects(const FrameResults &frameResults,
+                                 const uint64_t onlyId,
+                                 const Visitor &visit) {
     const auto check = [&](const auto &item, const auto &validate) {
-        if (item && item->object && item->object->id == id) {
-            ++matches;
-            if (validate(*item))
-                subject = item.get();
-        }
+        if (item && item->object && item->object->id != 0 &&
+            (onlyId == 0 || item->object->id == onlyId))
+            visit(item->object->id, [&] {
+                return validate(*item) ? std::optional<ClassificationSubject>{item.get()}
+                                       : std::nullopt;
+            });
     };
     const auto validBox = [](const auto &item) {
         return item.box && item.box->space &&
@@ -343,10 +344,39 @@ std::optional<ClassificationSubject> findClassificationSubject(const FrameResult
         });
         // Original audio buffers are not analyzed-window subjects, but their IDs
         // must not collide with a declared window or image observation.
-        if (payload.audio && payload.audio->object && payload.audio->object->id == id)
-            ++matches;
+        if (payload.audio && payload.audio->object &&
+            (onlyId == 0 || payload.audio->object->id == onlyId))
+            visit(payload.audio->object->id, [] { return std::optional<ClassificationSubject>{}; });
     });
-    return matches == 1 ? subject : std::nullopt;
+}
+} // namespace
+
+ClassificationSubjectIndex indexClassificationSubjects(const FrameResults &frameResults) {
+    ClassificationSubjectIndex subjects;
+    visitClassificationSubjects(frameResults, 0, [&](const uint64_t id, const auto &readSubject) {
+        const auto [entry, inserted] = subjects.try_emplace(id, std::nullopt);
+        if (inserted)
+            entry->second = readSubject();
+        else
+            entry->second.reset();
+    });
+    return subjects;
+}
+
+std::optional<ClassificationSubject> findClassificationSubject(const FrameResults &frameResults,
+                                                               const uint64_t id) {
+    if (id == 0)
+        return std::nullopt;
+    std::optional<ClassificationSubject> found;
+    bool matched = false;
+    visitClassificationSubjects(frameResults, id, [&](const uint64_t, const auto &readSubject) {
+        if (matched)
+            found.reset();
+        else
+            found = readSubject();
+        matched = true;
+    });
+    return found;
 }
 
 std::optional<std::array<double, 4>> projectBoundingBox(const metadata::BoundingBoxT &box,

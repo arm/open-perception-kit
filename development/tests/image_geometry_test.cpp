@@ -19,6 +19,7 @@
 #include "InferenceControllerOp.h"
 #include "mediaio/PixelBufferVideoFrame.h"
 #include "opk/FrameResults.h"
+#include "opk/InferenceRegion.h"
 #include "postproc/ScrfdParser.h"
 #include "postproc/UltrafaceParser.h"
 #include "tracking_test_helpers.h"
@@ -46,6 +47,178 @@ TEST(ImageGeometry, NormalizedAndPixelCropsProjectIdenticallyAfterResize) {
     const std::array<double, 4> expected{300, 200, 200, 50};
     EXPECT_EQ(first, std::make_optional(expected));
     EXPECT_EQ(second, std::make_optional(expected));
+}
+
+TEST(InferenceRegion, StrictNormalizedContractAndEndpointRounding) {
+    const auto roi = opk::InferenceRegion::parse(R"({"x":0.25,"y":0.25,"width":0.5,"height":0.5})");
+    ASSERT_TRUE(roi);
+    const auto pixels = roi->resolve(641, 479);
+    ASSERT_TRUE(pixels);
+    EXPECT_EQ(pixels->x, 160U);
+    EXPECT_EQ(pixels->y, 120U);
+    EXPECT_EQ(pixels->width, 321U);
+    EXPECT_EQ(pixels->height, 239U);
+    EXPECT_TRUE(roi->explicitlyConfigured);
+    const auto explicitNormalized = opk::InferenceRegion::parse(
+        R"({"x":0.25,"y":0.25,"width":0.5,"height":0.5,"units":"normalized"})");
+    ASSERT_TRUE(explicitNormalized);
+    EXPECT_TRUE(explicitNormalized->sameGeometry(*roi));
+    EXPECT_EQ(explicitNormalized->json(), roi->json());
+    EXPECT_EQ(nlohmann::json::parse(explicitNormalized->json()).size(), 4U);
+    EXPECT_TRUE(opk::InferenceRegion::parse(roi->json().c_str())->sameGeometry(*roi));
+    EXPECT_FALSE(opk::InferenceRegion::parse(nullptr)->explicitlyConfigured);
+    EXPECT_FALSE(opk::InferenceRegion::parse("null")->explicitlyConfigured);
+    for (const auto *const invalid : {"",
+                                      "[]",
+                                      "false",
+                                      "{}",
+                                      R"({"x":0,"x":0,"y":0,"width":1,"height":1})",
+                                      R"({"x":0,"y":0,"width":1,"height":1,"extra":0})",
+                                      R"({"x":0,"y":0,"width":true,"height":1})",
+                                      R"({"x":0,"y":0,"width":1,"height":true})",
+                                      R"({"x":0,"y":0,"width":0,"height":0.5})",
+                                      R"({"x":0,"y":0,"width":0.5,"height":0})",
+                                      R"({"x":0,"y":0,"width":-0.1,"height":0.5})",
+                                      R"({"x":0,"y":0,"width":0.5,"height":-0.1})",
+                                      R"({"x":-0.1,"y":0,"width":0.5,"height":0.5})",
+                                      R"({"x":0.6,"y":0,"width":0.5,"height":0.25})",
+                                      R"({"x":0,"y":0.8,"width":0.2,"height":0.3})",
+                                      R"({"x":0,"y":0,"width":1.1,"height":0.25})",
+                                      R"({"x":0,"y":0,"width":0.25,"height":1.1})",
+                                      R"({"x":0,"y":0,"width":1e400,"height":1})",
+                                      R"({"x":0,"y":0,"width":1,"height":1e400})"})
+        EXPECT_FALSE(opk::InferenceRegion::parse(invalid)) << invalid;
+    const auto roundoff =
+        opk::InferenceRegion::parse(R"({"x":0,"y":0,"width":0.5,"height":0.5000000000000001})");
+    ASSERT_TRUE(roundoff);
+    const auto readback = opk::InferenceRegion::parse(roundoff->json().c_str());
+    ASSERT_TRUE(readback);
+    EXPECT_EQ(readback->width, .5);
+    EXPECT_EQ(readback->height, .5000000000000001);
+    for (const auto *const selection : {R"({"x":0,"y":0,"width":0.0001,"height":0.5})",
+                                        R"({"x":0,"y":0,"width":0.5,"height":0.0001})"}) {
+        const auto tiny = opk::InferenceRegion::parse(selection);
+        ASSERT_TRUE(tiny);
+        EXPECT_FALSE(tiny->resolve(1, 1));
+    }
+    EXPECT_FALSE(roi->resolve(0, 480));
+    EXPECT_FALSE(roi->resolve(640, 0));
+    EXPECT_FALSE(opk::InferenceRegion::parse(std::string(4097, ' ').c_str()));
+    EXPECT_TRUE(opk::InferenceRegion{}.resolve(1, 1));
+}
+
+TEST(InferenceRegion, PixelCoordinatesRemainIntegralBoundedAndFixedAcrossFrameSizes) {
+    const auto roi = opk::InferenceRegion::parse(
+        R"({"x":80.0,"y":60,"width":160,"height":120.0,"units":"pixels"})");
+    ASSERT_TRUE(roi);
+    EXPECT_TRUE(roi->explicitlyConfigured);
+    EXPECT_EQ(roi->json(), R"({"height":120,"units":"pixels","width":160,"x":80,"y":60})");
+    const auto readback = opk::InferenceRegion::parse(roi->json().c_str());
+    ASSERT_TRUE(readback);
+    EXPECT_TRUE(readback->sameGeometry(*roi));
+    const auto normalized =
+        opk::InferenceRegion::parse(R"({"x":0.25,"y":0.25,"width":0.5,"height":0.5})");
+    ASSERT_TRUE(normalized);
+    EXPECT_FALSE(roi->sameGeometry(*normalized));
+    for (const auto scale : {1U, 2U}) {
+        const auto pixels = roi->resolve(320 * scale, 240 * scale);
+        const auto fractions = normalized->resolve(320 * scale, 240 * scale);
+        ASSERT_TRUE(pixels);
+        ASSERT_TRUE(fractions);
+        EXPECT_EQ(pixels->x, 80U);
+        EXPECT_EQ(pixels->y, 60U);
+        EXPECT_EQ(pixels->width, 160U);
+        EXPECT_EQ(pixels->height, 120U);
+        EXPECT_EQ(fractions->x, pixels->x * scale);
+        EXPECT_EQ(fractions->y, pixels->y * scale);
+        EXPECT_EQ(fractions->width, pixels->width * scale);
+        EXPECT_EQ(fractions->height, pixels->height * scale);
+    }
+    EXPECT_TRUE(roi->resolve(240, 180));
+    for (const auto &dimensions : {std::pair{239U, 240U}, {320U, 179U}, {0U, 240U}, {320U, 0U}})
+        EXPECT_FALSE(roi->resolve(dimensions.first, dimensions.second));
+    const auto onePixel =
+        opk::InferenceRegion::parse(R"({"x":0,"y":0,"width":1,"height":1,"units":"pixels"})");
+    ASSERT_TRUE(onePixel);
+    EXPECT_FALSE(onePixel->sameGeometry(opk::InferenceRegion{}));
+    ASSERT_TRUE(onePixel->resolve(320, 240));
+    EXPECT_EQ(onePixel->resolve(320, 240)->width, 1U);
+    EXPECT_EQ(onePixel->resolve(320, 240)->height, 1U);
+    const auto limit = opk::InferenceRegion::parse(
+        R"({"x":4294967294,"y":0,"width":1,"height":4294967295,"units":"pixels"})");
+    ASSERT_TRUE(limit);
+    EXPECT_TRUE(limit->resolve(UINT32_MAX, UINT32_MAX));
+    EXPECT_TRUE(opk::InferenceRegion::parse(limit->json().c_str())->sameGeometry(*limit));
+}
+
+TEST(InferenceRegion, RejectsInvalidUnitsAndPixelCoordinatesBeforeIntegerConversion) {
+    const nlohmann::json valid{
+        {"x", 0}, {"y", 0}, {"width", 1}, {"height", 1}, {"units", "pixels"}};
+    for (const nlohmann::json &units : {nlohmann::json("Pixels"),
+                                        nlohmann::json("auto"),
+                                        nlohmann::json(1),
+                                        nlohmann::json(nullptr),
+                                        nlohmann::json(false),
+                                        nlohmann::json::array({"pixels"})}) {
+        auto invalid = valid;
+        invalid["units"] = units;
+        EXPECT_FALSE(opk::InferenceRegion::parse(invalid.dump().c_str())) << invalid;
+    }
+    for (const auto *const field : {"x", "y", "width", "height"}) {
+        for (const auto number : {-1.0, 0.5, 4294967296.0, 1e100}) {
+            auto invalid = valid;
+            invalid[field] = number;
+            EXPECT_FALSE(opk::InferenceRegion::parse(invalid.dump().c_str())) << invalid;
+        }
+        for (const auto *const token : {"NaN", "Infinity", "1e400", "null", "true", "\"1\""}) {
+            auto invalid = valid;
+            invalid.erase(field);
+            const auto encoded = invalid.dump();
+            const auto text =
+                encoded.substr(0, encoded.size() - 1) + ",\"" + field + "\":" + token + "}";
+            EXPECT_FALSE(opk::InferenceRegion::parse(text.c_str())) << text;
+        }
+    }
+    for (const auto *const field : {"width", "height"}) {
+        auto invalid = valid;
+        invalid[field] = 0;
+        EXPECT_FALSE(opk::InferenceRegion::parse(invalid.dump().c_str()));
+    }
+    for (const auto *const text :
+         {R"({"x":4294967295,"y":0,"width":1,"height":1,"units":"pixels"})",
+          R"({"x":0,"y":4294967295,"width":1,"height":1,"units":"pixels"})",
+          R"({"x":1,"y":0,"width":4294967295,"height":1,"units":"pixels"})",
+          R"({"x":0,"y":1,"width":1,"height":4294967295,"units":"pixels"})",
+          R"({"x":0,"y":0,"width":1,"height":1,"units":"pixels","units":"normalized"})",
+          R"({"x":0,"x":1,"y":0,"width":1,"height":1,"units":"pixels"})",
+          R"({"x":0,"y":0,"width":1,"height":1,"units":"pixels","extra":0})",
+          R"({"x":0,"y":0,"width":1,"height":1,"units":"pixels","yUnits":"normalized"})",
+          R"({"x":0,"y":0,"width":320,"height":240,"units":"normalized"})"})
+        EXPECT_FALSE(opk::InferenceRegion::parse(text)) << text;
+}
+
+TEST(InferenceRegion, IndependentExtentsRoundTripAndResolveWideAndTallRectangles) {
+    const std::array<opk::InferenceRegion, 2> selections{
+        {{.125, .25, .75, .125, true}, {.125, .25, .125, .75, true}}};
+    const std::array<opk::PixelRect, 2> expected{{{80, 120, 481, 60}, {80, 120, 80, 359}}};
+    for (size_t index = 0; index < selections.size(); ++index) {
+        const auto parsed = opk::InferenceRegion::parse(selections[index].json().c_str());
+        ASSERT_TRUE(parsed);
+        EXPECT_TRUE(parsed->sameGeometry(selections[index]));
+        const auto pixels = parsed->resolve(641, 479);
+        ASSERT_TRUE(pixels);
+        EXPECT_EQ(pixels->x, expected[index].x);
+        EXPECT_EQ(pixels->y, expected[index].y);
+        EXPECT_EQ(pixels->width, expected[index].width);
+        EXPECT_EQ(pixels->height, expected[index].height);
+        EXPECT_TRUE(pixels->fitsWithin(641, 479));
+        auto changed = *parsed;
+        changed.width /= 2;
+        EXPECT_FALSE(parsed->sameGeometry(changed));
+        changed = *parsed;
+        changed.height /= 2;
+        EXPECT_FALSE(parsed->sameGeometry(changed));
+    }
 }
 
 TEST(ImageGeometry, RejectsMissingInvalidAndUnknownSpacesWithoutGuessing) {
@@ -86,6 +259,66 @@ TEST(ImageGeometry, SubjectLookupCountsBoxAndTrackIdentitiesBeforeGeometryValida
     tracked.add(tracks);
     EXPECT_NE(open_perception_kit::findSubjectBox(tracked, 7), nullptr);
     EXPECT_EQ(open_perception_kit::findSubjectBox(tracked, 99), nullptr);
+}
+
+TEST(ImageGeometry, SingleSubjectLookupMatchesIndexWithoutRescuingMalformedDuplicates) {
+    using namespace open_perception_kit;
+    using namespace open_perception_kit::metadata;
+    AudioWindowsT windows;
+    auto window = std::make_unique<AudioWindowT>();
+    window->object = makeObjectMeta(7);
+    window->source_id = "mic";
+    window->session_id = "run";
+    window->segment_index = 1;
+    window->sample_rate_hz = 16000;
+    window->window_end_sample = 512;
+    windows.windows.push_back(std::move(window));
+    FrameContextT video;
+    video.video = std::make_unique<VideoFrameContextT>();
+    video.video->object = makeObjectMeta(8);
+    video.video->original_width = video.video->original_height = 16;
+    FrameResults clean;
+    clean.add(windows);
+    clean.add(video);
+    const auto index = indexClassificationSubjects(clean);
+    ASSERT_TRUE(findClassificationSubject(clean, 7));
+    for (const auto id : {7U, 8U})
+        EXPECT_EQ(findClassificationSubject(clean, id), index.at(id));
+    EXPECT_FALSE(findClassificationSubject(clean, 0));
+    EXPECT_FALSE(findClassificationSubject(clean, 999));
+    const auto duplicate = [&](const auto &payload) {
+        for (const bool first : {false, true}) {
+            FrameResults results;
+            if (first)
+                results.add(payload);
+            results.add(windows);
+            if (!first)
+                results.add(payload);
+            EXPECT_FALSE(findClassificationSubject(results, 7));
+            EXPECT_FALSE(indexClassificationSubjects(results).at(7));
+        }
+    };
+    duplicate(windows);
+    auto malformed = windows;
+    malformed.windows[0]->source_id.clear();
+    duplicate(malformed);
+    video.video->object->id = 7;
+    video.video->original_width = 0;
+    duplicate(video);
+    FrameContextT audio;
+    audio.audio = std::make_unique<AudioFrameContextT>();
+    audio.audio->object = makeObjectMeta(7);
+    duplicate(audio);
+    BoxDetectionsT boxes;
+    auto box = std::make_unique<BoxDetectionT>();
+    box->object = makeObjectMeta(7); // Missing geometry still participates in identity checks.
+    boxes.detections.push_back(std::move(box));
+    duplicate(boxes);
+    ObjectTracksT tracks;
+    auto track = std::make_unique<ObjectTrackT>();
+    track->object = makeObjectMeta(7);
+    tracks.tracks.push_back(std::move(track));
+    duplicate(tracks);
 }
 
 TEST(ImageGeometry, TrackerUsesPixelCopiesAndRetainsDetectorCoordinates) {
@@ -242,12 +475,23 @@ TEST(ImageGeometry, InputSwitchingSelectsOnlyTheConnectedProducerAndClearsOldCro
     ASSERT_TRUE(controller.configure(attributes.set("sourceProducer", "first")));
     ASSERT_TRUE(controller.process(context));
     ASSERT_EQ(context.inferenceImageCropIds, std::vector<uint64_t>{7});
+    context.inferenceRegion = opk::PixelRect{20, 0, 40, 100};
+    ASSERT_TRUE(controller.process(context));
+    ASSERT_EQ(context.inferenceImageCropIds, std::vector<uint64_t>{7});
+    EXPECT_EQ(context.inferenceImageCrops[0].x, 20U);
+    EXPECT_EQ(context.inferenceImageCrops[0].width, 10U);
+    context.inferenceRegion = opk::PixelRect{40, 0, 10, 100};
+    ASSERT_TRUE(controller.process(context));
+    EXPECT_TRUE(context.inferenceImageCrops.empty());
+    context.inferenceRegion.reset();
     const auto type = opk::outputCapability<BoxDetectionsT>().payloadType;
-    context.inputBindings = {{"crop", "input", type, "second"}};
+    context.inputBindings = std::make_shared<const std::vector<opk::InputBinding>>(
+        std::vector<opk::InputBinding>{{"crop", "input", type, "second"}});
     ASSERT_TRUE(controller.process(context));
     EXPECT_EQ(context.inferenceImageCropIds, std::vector<uint64_t>{8});
     for (const auto &source : {std::string{}, std::string{"unavailable"}}) {
-        context.inputBindings[0].producerId = source;
+        context.inputBindings = std::make_shared<const std::vector<opk::InputBinding>>(
+            std::vector<opk::InputBinding>{{"crop", "input", type, source}});
         ASSERT_TRUE(controller.process(context));
         EXPECT_TRUE(context.inferenceImageCrops.empty());
         EXPECT_TRUE(context.inferenceImageCropIds.empty());
@@ -377,4 +621,89 @@ TEST(ImageGeometry, ScrfdRemovesLetterboxBeforeProjectingCrop) {
         const std::array<double, 4> expected{150, 50, 100, 100};
         EXPECT_EQ(pixels.value(), expected);
     });
+}
+
+TEST(ImageGeometry, ScrfdRejectsPaddingBeforeFaceLimitAndKeepsOnePixelIntersections) {
+    for (const bool padded : {false, true}) {
+        for (const bool normalized : {false, true}) {
+            SCOPED_TRACE(padded);
+            SCOPED_TRACE(normalized);
+            std::vector<float> scores(16);
+            std::vector<float> boxes(64);
+            // Stride 8: the valid box is [15,17) x [15,17) in model pixels.
+            scores[10] = .8f;
+            std::fill(boxes.begin() + 40, boxes.begin() + 44, .125f);
+            if (padded) {
+                // A one-pixel-high active strip [15,16). Higher-score boxes are
+                // wholly in padding, or merely touch its top/bottom boundary.
+                scores[2] = .99f;
+                std::fill(boxes.begin() + 8, boxes.begin() + 12, .125f);
+                scores[6] = .98f;
+                boxes[24] = boxes[26] = .125f;
+                boxes[27] = .875f; // y=8, bottom=15.
+                scores[14] = .97f;
+                boxes[56] = boxes[58] = boxes[59] = .125f;
+                boxes[57] = 1; // y=24, top=16.
+            }
+            opk::TensorView scoreTensor(scores.data(),
+                                        scores.size() * sizeof(float),
+                                        opk::Shape(1, 4, 4, 1),
+                                        opk::Dtype::Float32,
+                                        1,
+                                        0);
+            opk::TensorView boxTensor(boxes.data(),
+                                      boxes.size() * sizeof(float),
+                                      opk::Shape(1, 4, 4, 4),
+                                      opk::Dtype::Float32,
+                                      1,
+                                      0);
+            opk::AttributeMap attributes;
+            attributes.set("maxDetections", int64_t{1});
+            attributes.set("normalizeOutputCoordinates", normalized);
+            opk::TensorParser::Input input(attributes);
+            input.inferenceInfo.image = {.width = 32,
+                                         .height = padded ? 1U : 32U,
+                                         .modelWidth = 32,
+                                         .modelHeight = 32,
+                                         .letterboxTop = padded ? 15U : 0U,
+                                         .letterboxBottom = padded ? 16U : 0U,
+                                         .frameId = 42,
+                                         .frameWidth = 640,
+                                         .frameHeight = 480,
+                                         .cropX = 100,
+                                         .cropY = 50};
+            if (!padded) {
+                input.inferenceInfo.image.frameWidth = input.inferenceInfo.image.frameHeight = 32;
+                input.inferenceInfo.image.cropX = input.inferenceInfo.image.cropY = 0;
+            }
+            input.tensors[0] = &scoreTensor;
+            input.tensors[1] = &boxTensor;
+            opk::stdop::postproc::ScrfdParser parser;
+            open_perception_kit::FrameResults results;
+            ASSERT_TRUE(parser.parse(input, results));
+            ASSERT_EQ(results.count<open_perception_kit::metadata::BoxDetectionsT>(), 1U);
+            results.for_each<open_perception_kit::metadata::BoxDetectionsT>(
+                [&](const auto &payload) {
+                    ASSERT_EQ(payload.detections.size(), 1U);
+                    EXPECT_FLOAT_EQ(payload.detections[0]->confidence, .8f);
+                    EXPECT_EQ(payload.detections[0]->box->units,
+                              normalized
+                                  ? open_perception_kit::metadata::CoordinateUnits::Normalized
+                                  : open_perception_kit::metadata::CoordinateUnits::Pixels);
+                    const auto pixels = open_perception_kit::projectBoundingBox(
+                        *payload.detections[0]->box, padded ? 640 : 32, padded ? 480 : 32);
+                    ASSERT_TRUE(pixels);
+                    const std::array<double, 4> expected =
+                        padded ? std::array<double, 4>{115, 50, 2, 1}
+                               : std::array<double, 4>{15, 15, 2, 2};
+                    EXPECT_EQ(*pixels, expected);
+                });
+            scores[10] = 0; // Padding alone is a successful empty detection collection.
+            results = {};
+            ASSERT_TRUE(parser.parse(input, results));
+            ASSERT_EQ(results.count<open_perception_kit::metadata::BoxDetectionsT>(), 1U);
+            results.for_each<open_perception_kit::metadata::BoxDetectionsT>(
+                [](const auto &payload) { EXPECT_TRUE(payload.detections.empty()); });
+        }
+    }
 }

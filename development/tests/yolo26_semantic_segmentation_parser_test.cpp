@@ -17,6 +17,7 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <memory>
@@ -162,6 +163,42 @@ TEST_F(Yolo26SemanticSegmentationParserTest, ImageSpaceDoesNotDependOnDerivation
     });
     input.inferenceInfo.image.frameId = 0;
     EXPECT_FALSE(parser.parse(input, independent));
+}
+
+TEST_F(Yolo26SemanticSegmentationParserTest, CropPlacementSurvivesMaskRestoration) {
+    input.inferenceInfo.image.frameWidth = 19;
+    input.inferenceInfo.image.frameHeight = 13;
+    input.inferenceInfo.image.cropX = 5;
+    input.inferenceInfo.image.cropY = 7;
+    ASSERT_TRUE(parser.parse(input, output));
+    output.for_each<SemanticSegmentationMasksT>([](const auto &payload) {
+        const auto &bitmap = *payload.masks[0]->bitmap;
+        EXPECT_EQ(bitmap.width, 3U);
+        EXPECT_EQ(bitmap.height, 2U);
+        EXPECT_EQ(bitmap.space->origin_x, 5);
+        EXPECT_EQ(bitmap.space->origin_y, 7);
+        EXPECT_EQ(bitmap.space->extent_width, 3);
+        EXPECT_EQ(bitmap.space->extent_height, 2);
+        EXPECT_TRUE(open_perception_kit::validMask(*payload.masks[0]));
+    });
+    input.inferenceInfo.image.cropX = 18;
+    EXPECT_FALSE(parser.parse(input, output));
+}
+
+TEST_F(Yolo26SemanticSegmentationParserTest, PreservesQuantizedClassConversion) {
+    std::fill(classes.begin(), classes.end(), 255U);
+    tensor = {classes.data(), classes.size(), tensor.getShape(), opk::Dtype::Uint8, 0.5F, 219.0F};
+    ASSERT_TRUE(parser.parse(input, output));
+    const auto payload = output.get<SemanticSegmentationMasksT>();
+    ASSERT_TRUE(payload.has_value());
+    ASSERT_EQ(payload->value().masks.size(), 1U);
+    ASSERT_NE(payload->value().masks[0], nullptr);
+    ASSERT_NE(payload->value().masks[0]->bitmap, nullptr);
+    EXPECT_EQ(payload->value().masks[0]->bitmap->pixels, std::vector<std::uint8_t>(6U, 18U));
+    const auto before = open_perception_kit::serialize(output);
+    classes.back() = 220U; // An unsampled fractional class must still be rejected.
+    EXPECT_FALSE(parser.parse(input, output));
+    EXPECT_EQ(open_perception_kit::serialize(output), before);
 }
 
 } // namespace

@@ -115,6 +115,9 @@ class ProbeInference : public opk::op::Op, public opk::op::OpInterfaceInference 
 class PromptProbeInference final : public ProbeInference,
                                    public opk::op::OpInterfacePromptConsumer {
   public:
+    bool requiresFullFrameImage() const override {
+        return true;
+    }
     bool consumesPrompt() const override {
         return true;
     }

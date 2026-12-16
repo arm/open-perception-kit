@@ -17,6 +17,7 @@
 
 #include "detection_filter_editor.h"
 #include "gst/DetectionFilterControl.h"
+#include "gst/Tools.h"
 #include "opk/DetectionFilter.h"
 #include "opk/Tools.h"
 
@@ -114,7 +115,7 @@ json inputFilterTargets(GstElement *pipeline) {
                 ids.push_back(*id);
             }
             g_autofree gchar *path = gst_object_get_path_string(GST_OBJECT(target.get()));
-            targets.push_back({{"element", GST_ELEMENT_NAME(target.get())},
+            targets.push_back({{"element", gst::Tools::elementPath(target.get())},
                                {"path", path},
                                {"targetId", targetId},
                                {"memberIds", ids}});
@@ -177,7 +178,7 @@ json setDetectionFilter(GstElement *pipeline, const json &request) {
                 throw std::runtime_error(error);
             }
             return {{"script", scriptName},
-                    {"element", GST_ELEMENT_NAME(target.get())},
+                    {"element", gst::Tools::elementPath(target.get())},
                     {"memberId", memberId}};
         }
     }

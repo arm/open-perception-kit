@@ -16,6 +16,9 @@ table PersonPresence {
   result:PersonPresenceResult;
   // Input observation, independent of derivation: video frame, box or track.
   subject_id:ulong = null;
+  // Actual source image region assessed, independent of subject and configured ROI.
+  // Absent means unknown/not applicable, never implicitly the whole frame or box.
+  observed_image:open_perception_kit.metadata.ImageSpace;
 }
 
 table PersonPresences {

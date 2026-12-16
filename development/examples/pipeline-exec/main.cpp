@@ -125,6 +125,8 @@ void printTypedPayloadText(const open_perception_kit::container::envelope &frame
     printPayloadBranch<open_perception_kit::metadata::FrameIdentityT>(frameResults,
                                                                       printedPayloads);
     printPayloadBranch<open_perception_kit::metadata::FrameContextT>(frameResults, printedPayloads);
+    printPayloadBranch<open_perception_kit::metadata::InferenceRegionT>(frameResults,
+                                                                        printedPayloads);
     printPayloadBranch<open_perception_kit::metadata::AudioWindowsT>(frameResults, printedPayloads);
     printPayloadBranch<open_perception_kit::metadata::VoiceActivityDetectionsT>(frameResults,
                                                                                 printedPayloads);
@@ -139,6 +141,8 @@ void printTypedPayloadText(const open_perception_kit::container::envelope &frame
                                                                        printedPayloads);
     printPayloadBranch<open_perception_kit::metadata::PersonPresencesT>(frameResults,
                                                                         printedPayloads);
+    printPayloadBranch<open_perception_kit::metadata::ScopedPersonPresencesT>(frameResults,
+                                                                              printedPayloads);
     printPayloadBranch<open_perception_kit::metadata::GazeMeasurementsT>(frameResults,
                                                                          printedPayloads);
     printPayloadBranch<open_perception_kit::metadata::SegmentationMasksT>(frameResults,

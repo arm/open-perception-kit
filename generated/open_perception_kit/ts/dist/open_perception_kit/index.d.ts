@@ -16,8 +16,8 @@
  */
 // Generated file. Do not edit.
 // SDK users: change schemas or generator inputs, then regenerate this file.
-export declare const OPEN_PERCEPTION_KIT_VERSION = "1.5.0";
+export declare const OPEN_PERCEPTION_KIT_VERSION = "1.7.0";
 export declare const OPEN_PERCEPTION_KIT_NAME = "open_perception_kit";
-export declare const SCHEMA_SET_SHA256 = "57f3e4d9d7e2ea6a1eb641888029722df0eac6656a935f6cd55437192da3a992";
+export declare const SCHEMA_SET_SHA256 = "a72b76feeedf18347bb6b4602045b66fab9e425f897ed08a0da0e4f35a5bfe9e";
 export declare const FLATBUFFERS_VERSION_REQUIREMENT = ">=24.3.25 <26.0.0";
 export { Envelope, ExternalKey, ProducerIdentityStatus, external_key, is_external_key, EXTERNAL_KEY_MIN, } from './envelope.js';

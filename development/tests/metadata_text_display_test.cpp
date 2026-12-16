@@ -28,6 +28,66 @@ TEST(MetadataTextDisplay, FrameIdentityShowsZeroAndFullWidthIds) {
     EXPECT_EQ(TextDisplay::formatText(payload), "FrameIdentity: frame_id=18446744073709551615");
 }
 
+TEST(MetadataTextDisplay, InferenceRegionShowsGeometryAndOptionalConfiguration) {
+    open_perception_kit::metadata::InferenceRegionT payload;
+    const auto absent = TextDisplay::formatText(payload);
+    EXPECT_NE(absent.find("explicitly_configured=unavailable"), std::string::npos);
+    EXPECT_NE(absent.find("invalid inference region"), std::string::npos);
+    const auto producer = open_perception_kit::makeProducerInfo(
+        "nested/infer/@region", "gstreamer/opkinfer", "inference-region");
+    payload.layer = open_perception_kit::makeLayerInfo({.producer = producer.get()});
+    payload.space = std::make_unique<open_perception_kit::metadata::ImageSpaceT>();
+    payload.space->frame_id = 7;
+    payload.space->width = 640;
+    payload.space->height = 480;
+    payload.space->origin_x = 10;
+    payload.space->origin_y = 20;
+    payload.space->extent_width = 100;
+    payload.space->extent_height = 50;
+    payload.explicitly_configured = true;
+    const auto configured = TextDisplay::formatText(payload);
+    EXPECT_NE(configured.find("explicitly_configured=true"), std::string::npos);
+    EXPECT_NE(configured.find("frame=7 original=640x480 origin=(10,20) extent=(100,50)"),
+              std::string::npos);
+    EXPECT_NE(configured.find("producer=nested/infer/@region"), std::string::npos);
+    payload.space->origin_x = 10.5;
+    EXPECT_NE(TextDisplay::formatText(payload).find("invalid inference region"), std::string::npos);
+    payload.space->origin_x = 10;
+    payload.explicitly_configured = flatbuffers::nullopt;
+    EXPECT_NE(TextDisplay::formatText(payload).find("invalid inference region"), std::string::npos);
+    payload.explicitly_configured = false;
+    EXPECT_NE(TextDisplay::formatText(payload).find("invalid inference region"), std::string::npos);
+    payload.space->origin_x = payload.space->origin_y = 0;
+    payload.space->extent_width = 640;
+    payload.space->extent_height = 480;
+    EXPECT_NE(TextDisplay::formatText(payload).find("explicitly_configured=false"),
+              std::string::npos);
+    payload.space->extent_width = 0;
+    EXPECT_NE(TextDisplay::formatText(payload).find("invalid inference region"), std::string::npos);
+}
+
+TEST(MetadataTextDisplay, ImageClassificationCoverageIsExplicitAndNeverInferredFromSubject) {
+    open_perception_kit::metadata::ClassificationsT payload;
+    auto item = std::make_unique<open_perception_kit::metadata::ClassificationT>();
+    item->subject_id = 99;
+    payload.classifications.push_back(std::move(item));
+    EXPECT_NE(TextDisplay::formatText(payload).find("coverage: unknown/not applicable"),
+              std::string::npos);
+    auto &observed = payload.classifications[0]->observed_image;
+    observed = open_perception_kit::makeImageSpace({.width = 20,
+                                                    .height = 10,
+                                                    .frameId = 7,
+                                                    .frameWidth = 640,
+                                                    .frameHeight = 480,
+                                                    .cropX = 100,
+                                                    .cropY = 50});
+    EXPECT_NE(TextDisplay::formatText(payload).find(
+                  "frame=7 origin=(100,50) extent=(20,10) source=640x480"),
+              std::string::npos);
+    observed->extent_width = 0;
+    EXPECT_NE(TextDisplay::formatText(payload).find("coverage: invalid"), std::string::npos);
+}
+
 TEST(MetadataTextDisplay, UnknownBitmapTypesAreNotReinterpretedAsBytes) {
     open_perception_kit::metadata::SegmentationMasksT payload;
     auto mask = std::make_unique<open_perception_kit::metadata::SegmentationMaskT>();
@@ -51,6 +111,21 @@ TEST(MetadataTextDisplay, PresenceShowsRawScoresRatherThanInventedProbabilities)
     const auto text = TextDisplay::formatText(payload);
     EXPECT_NE(text.find("outcome=person"), std::string::npos);
     EXPECT_NE(text.find("raw_yes=2.000 raw_no=-1.000"), std::string::npos);
+    EXPECT_NE(text.find("coverage: unknown"), std::string::npos);
+    open_perception_kit::metadata::ScopedPersonPresencesT scoped;
+    scoped.presences = std::move(payload.presences);
+    EXPECT_EQ(TextDisplay::formatText(scoped).find("outcome=person"), std::string::npos);
+    scoped.presences[0]->observed_image = open_perception_kit::makeImageSpace({.width = 20,
+                                                                               .height = 10,
+                                                                               .frameId = 7,
+                                                                               .frameWidth = 64,
+                                                                               .frameHeight = 48,
+                                                                               .cropX = 4,
+                                                                               .cropY = 5});
+    const auto scopedText = TextDisplay::formatText(scoped);
+    EXPECT_NE(scopedText.find("ScopedPersonPresences:"), std::string::npos);
+    EXPECT_NE(scopedText.find("outcome=person"), std::string::npos);
+    EXPECT_NE(scopedText.find("origin=(4,5) extent=(20,10)"), std::string::npos);
 }
 
 TEST(MetadataTextDisplay, AudioMissingAndMeasuredZeroRemainDistinct) {

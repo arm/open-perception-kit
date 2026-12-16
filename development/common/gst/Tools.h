@@ -23,13 +23,22 @@
 #include <gst/gst.h>
 #include <gst/video/gstvideofilter.h>
 #include <gst/video/video.h>
+#include <string>
 
 namespace gst {
 
 struct Tools {
 
+    // Snapshot pad flags under this pad's object lock; no lock remains held on return.
+    static bool padIsFlushing(GstPad *const pad);
+
+    // GStreamer's equality omits field order, which also changes temporal image state.
+    static bool videoInfoIsEqual(const GstVideoInfo &first, const GstVideoInfo &second);
+
     // Returns the containing pipeline with a reference owned by the caller.
     static GstElement *topPipeline(GstElement *const element);
+    /// Escaped, pipeline-relative element path; top-level ordinary names remain unchanged.
+    static std::string elementPath(GstElement *const element);
 
     // Returns an identity unique for the lifetime of the containing pipeline, or zero.
     static std::uint64_t logPipelineId(GstElement *const element);

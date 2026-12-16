@@ -69,6 +69,81 @@ Consumers must allow gaps, repeated delivery of the same frame ID, and restartin
 the sequence for a new stream run. This wrapper behavior change is separate from
 the additive SDK schema change.
 
+`InferenceRegion` requires SDK 1.6 or later;
+this additive root retains existing payload identities. SDK 1.6 also appends
+optional `observed_image` fields to `Classification` and `PersonPresence`.
+Old bytes decode with absent coverage, which means unknown, not full-frame.
+Older readers can read existing fields but ignore coverage. In particular, SDK 1.6
+crop decisions under the legacy `PersonPresences` identity can be misrepresented
+as whole-scene absence by older renderers. A co-upgrade warning does not prevent
+that interpretation, and SDK 1.7 cannot repair packets already emitted by 1.6.
+Upgrade those producers/readers or retain the historical packets without spatial
+interpretation; do not reconstruct coverage from configuration or producer names.
+
+SDK 1.7 adds `ScopedPersonPresences` with a distinct root identity (`SPRS`), reusing
+the existing items without changing legacy schemas or IDs. Each item requires
+valid coverage semantically, not through a FlatBuffers `required` field. Native
+cropped decisions use only this new root; verified full-frame decisions retain
+the legacy root. SDK 1.5/1.6 typed readers skip the unknown scoped payload while
+other known results remain accessible, and opaque relays preserve it. No typed
+presence match means unavailable, never a negative scene verdict. New readers
+treat absent coverage in old `PersonPresences` as unknown.
+
+### Assessment construction APIs
+
+SDK 1.6 appended `observed_image` to `Classification` and `PersonPresence`.
+SDK 1.7 restores the SDK 1.5 typed C++ function-pointer signatures for
+`CreateClassification` and `CreatePersonPresence` alongside their explicit-coverage
+1.6 overloads. Defaults belong only to the legacy overloads, avoiding ambiguous
+ordinary calls. Object-API overloads and native `*T` fields remain available.
+`CreateClassificationDirect` retains its 1.6 signature; migration of a 1.5 typed
+pointer to that function still requires the appended coverage argument. Its
+single-overload address remains usable with `auto`.
+
+TypeScript constructed and unpacked assessment objects keep `observedImage` as
+`ImageSpaceT | null`, including the 1.6 reader contract. Legacy structural packing
+inputs use `ClassificationPackInput` or `PersonPresencePackInput` from the respective
+generated module; these allow omitted coverage. Pack them with
+`ClassificationT.prototype.pack.call(input, builder)` (or `PersonPresenceT`), then
+use the normal FlatBuffers table/vector builders. Do not type a legacy input as a
+complete reader object. Packing treats missing, `undefined`, and `null` as absent;
+constructors still default to `null`. The low-level
+`Classification.createClassification` factory keeps its optional coverage offset.
+
+Rust 1.5 exhaustive `ClassificationArgs` and `PersonPresenceArgs` literals require
+migration for the field appended in 1.6. This was a source-compatibility gap, not
+an unchanged exhaustive-literal contract. SDK 1.7 preserves the current 1.6 fields:
+add `observed_image: None`, or use `..Default::default()` for unused fields. Neither
+form invents full-frame coverage. The native `*T` object API remains available.
+This runnable Cargo test demonstrates both migrations:
+
+```rust
+use open_perception_kit::fb::open_perception_kit::metadata::{
+    Classification, ClassificationArgs, PersonPresence, PersonPresenceArgs,
+};
+
+#[test]
+fn assessment_args_migration() {
+    let mut builder = flatbuffers::FlatBufferBuilder::new();
+    let args = ClassificationArgs { subject_id: Some(7), ..Default::default() };
+    let value = Classification::create(&mut builder, &args);
+    builder.finish(value, None);
+    let value = flatbuffers::root::<Classification>(builder.finished_data()).unwrap();
+    assert_eq!(value.subject_id(), Some(7));
+    assert!(value.observed_image().is_none());
+
+    builder.reset();
+    let args = PersonPresenceArgs {
+        object: None, result: None, subject_id: Some(7), observed_image: None,
+    };
+    let value = PersonPresence::create(&mut builder, &args);
+    builder.finish(value, None);
+    let value = flatbuffers::root::<PersonPresence>(builder.finished_data()).unwrap();
+    assert_eq!(value.subject_id(), Some(7));
+    assert!(value.observed_image().is_none());
+}
+```
+
 ## Forwarding and editing
 
 | Requirement | Approach |

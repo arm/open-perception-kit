@@ -24,6 +24,7 @@
 #include <utility>
 
 #include "opk/FrameResults.h"
+#include "opk/InferenceRegion.h"
 #include "opk/Result.h"
 #include "opk/Types.h"
 #include "tl/expected.hpp"
@@ -117,18 +118,18 @@ InferenceControllerOp::process(opk::op::OpChainContext &opChainContext) {
     opChainContext.inferenceInfo.modelName.clear();
     opChainContext.inferenceImageCrops.clear();
     opChainContext.inferenceImageCropIds.clear();
+    const auto region = opChainContext.inferenceRegion.value_or(
+        opk::PixelRect{0, 0, pipelineVideoFrame->width(), pipelineVideoFrame->height()});
+    if (region.isEmpty() ||
+        !region.fitsWithin(pipelineVideoFrame->width(), pipelineVideoFrame->height()))
+        return tl::unexpected(OPK_ERROR(opk::ErrorFlag::InvalidData, "Invalid execution ROI"));
 
     if (!useBoxes) {
         const auto producer = producerInfo(
             opChainContext.inferenceInfo.inferElementId, opName, "opk-std-ops/InferenceController");
         const auto frameId = opChainContext.videoFrameId("pipelineVideoFrame", producer);
 
-        opk::PixelRect rect;
-        rect.x = 0;
-        rect.y = 0;
-        rect.width = pipelineVideoFrame->width();
-        rect.height = pipelineVideoFrame->height();
-        opChainContext.inferenceImageCrops.push_back(rect);
+        opChainContext.inferenceImageCrops.push_back(region);
 
         opChainContext.inferenceImageCropIds.push_back(frameId);
     } else {
@@ -143,6 +144,7 @@ InferenceControllerOp::process(opk::op::OpChainContext &opChainContext) {
             [&opChainContext,
              pipelineVideoFrame,
              &duplicateObjectIds,
+             &region,
              &previouslyFilteredObjectIds](const auto &r) {
                 if (!r.box || !r.object || r.object->id == 0 ||
                     duplicateObjectIds.contains(r.object->id) ||
@@ -154,21 +156,8 @@ InferenceControllerOp::process(opk::op::OpChainContext &opChainContext) {
                     *r.box, pipelineVideoFrame->width(), pipelineVideoFrame->height());
                 if (!projected)
                     return;
-                const auto left = std::clamp(
-                    (*projected)[0], 0.0, static_cast<double>(pipelineVideoFrame->width()));
-                const auto top = std::clamp(
-                    (*projected)[1], 0.0, static_cast<double>(pipelineVideoFrame->height()));
-                const auto right = std::clamp((*projected)[0] + (*projected)[2],
-                                              left,
-                                              static_cast<double>(pipelineVideoFrame->width()));
-                const auto bottom = std::clamp((*projected)[1] + (*projected)[3],
-                                               top,
-                                               static_cast<double>(pipelineVideoFrame->height()));
-                // Preserve existing truncation for valid, unclipped pixel crops.
-                const opk::PixelRect rect{static_cast<size_t>(left),
-                                          static_cast<size_t>(top),
-                                          static_cast<size_t>(right - left),
-                                          static_cast<size_t>(bottom - top)};
+                const auto rect = opk::inferenceCrop(
+                    *projected, pipelineVideoFrame->width(), pipelineVideoFrame->height(), region);
                 if (rect.isEmpty())
                     return;
 
@@ -182,15 +171,20 @@ InferenceControllerOp::process(opk::op::OpChainContext &opChainContext) {
     return opk::op::OpSignal::Continue;
 }
 
+const opk::DetectionFilter &
+InferenceControllerOp::effectiveFilter(const opk::FiltersSnapshot &updates) const {
+    return updates && updates->contains(instanceId) ? updates->at(instanceId) : configuredFilter;
+}
+
+std::optional<bool>
+InferenceControllerOp::detectionFilterActive(const opk::FiltersSnapshot &updates) const {
+    return static_cast<bool>(effectiveFilter(updates).filter);
+}
+
 opk::Result<void> InferenceControllerOp::filterCrops(opk::op::OpChainContext &context,
                                                      const std::string &producerId) const {
-    const auto *activeFilter = &configuredFilter;
-    const bool filterSetAtRuntime =
-        context.runtimeFilterUpdates && context.runtimeFilterUpdates->contains(instanceId);
-    if (filterSetAtRuntime) {
-        activeFilter = &context.runtimeFilterUpdates->at(instanceId);
-    }
-    if (activeFilter->filter && !context.inferenceImageCropIds.empty()) {
+    const auto &activeFilter = effectiveFilter(context.runtimeFilterUpdates);
+    if (activeFilter.filter && !context.inferenceImageCropIds.empty()) {
         std::vector<opk::DetectionInfo> detectionsInFilteringScope;
         detectionsInFilteringScope.reserve(context.inferenceImageCropIds.size());
         for (const auto id : context.inferenceImageCropIds) {
@@ -199,7 +193,7 @@ opk::Result<void> InferenceControllerOp::filterCrops(opk::op::OpChainContext &co
         const auto filteringMemberId =
             opk::producerInstanceId(context.inferenceInfo.inferElementId, instanceId);
         const auto detectionKeepMask = opk::filterDetections(
-            *context.frameResults, detectionsInFilteringScope, *activeFilter, filteringMemberId);
+            *context.frameResults, detectionsInFilteringScope, activeFilter, filteringMemberId);
         if (!detectionKeepMask)
             return tl::unexpected(detectionKeepMask.error());
         context.retainSelectedImageCrops(*detectionKeepMask);

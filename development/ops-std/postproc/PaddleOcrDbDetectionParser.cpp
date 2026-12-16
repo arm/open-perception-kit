@@ -29,6 +29,8 @@
 #include <utility>
 #include <vector>
 
+#include "postproc/Float32View.h"
+
 namespace opk::stdop::postproc {
 namespace {
 
@@ -122,7 +124,7 @@ using Contour = std::vector<Point>;
 
 // Suzuki-style border following without hierarchy: scan outer and hole borders in
 // row order, using 8-connected foreground and a zero-padded signed-label map.
-std::vector<Contour> findContours(const std::vector<float> &probabilities,
+std::vector<Contour> findContours(const Float32View &probabilities,
                                   size_t width,
                                   size_t height,
                                   const Settings &settings) {
@@ -309,7 +311,7 @@ Bounds envelope(const std::array<Point, 4> &corners) {
 }
 
 double boxScore(const Rectangle &rectangle,
-                const std::vector<float> &probabilities,
+                const Float32View &probabilities,
                 size_t width,
                 size_t height) {
     const auto bounds = envelope(rectangle.corners());
@@ -402,7 +404,7 @@ std::optional<Bounds> sourceBounds(const Rectangle &rectangle,
 
 opk::Result<void> PaddleOcrDbDetectionParser::parse(const opk::TensorParser::Input &input,
                                                     open_perception_kit::FrameResults &results) {
-    Settings settings;
+    Settings settings{};
     if (auto valid = readSettings(input.attributes, settings); !valid)
         return tl::unexpected(valid.error());
     if (auto valid = validateGeometry(input.inferenceInfo.image); !valid)
@@ -428,14 +430,13 @@ opk::Result<void> PaddleOcrDbDetectionParser::parse(const opk::TensorParser::Inp
         return tl::unexpected(OPK_ERROR(opk::ErrorFlag::InvalidData,
                                         "PaddleOcrDbDetectionParser: invalid tensor storage"));
 
-    std::vector<float> probabilities(height * width);
-    for (size_t i = 0; i < probabilities.size(); ++i) {
-        const float probability = tensor->get(i);
+    const Float32View probabilities{tensor->getData()};
+    for (size_t i = 0; i < height * width; ++i) {
+        const float probability = probabilities[i];
         if (!std::isfinite(probability) || probability < 0.0f || probability > 1.0f)
             return tl::unexpected(
                 OPK_ERROR(opk::ErrorFlag::InvalidData,
                           "PaddleOcrDbDetectionParser: probability outside [0,1]"));
-        probabilities[i] = probability;
     }
 
     open_perception_kit::metadata::BoxDetectionsT payload;

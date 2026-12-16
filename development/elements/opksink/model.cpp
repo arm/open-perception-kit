@@ -17,6 +17,7 @@
 
 #include "model.h"
 
+#include "gst/Tools.h"
 #include "opk/InputBindings.h"
 
 #include <algorithm>
@@ -33,6 +34,28 @@ Model::Model(std::shared_ptr<GstElement> element, OpChainMetadata metadata)
 
 const std::shared_ptr<GstElement> &Model::getElement() const {
     return m_element;
+}
+
+std::optional<std::vector<std::string>> Model::getElementPath(GstElement *const pipeline) const {
+    if (!m_element || !pipeline)
+        return std::nullopt;
+    std::vector<std::string> path;
+    g_autoptr(GstObject) current = GST_OBJECT(gst_object_ref(m_element.get()));
+    while (current != GST_OBJECT(pipeline)) {
+        if (!current || GST_IS_PIPELINE(current))
+            return std::nullopt;
+        g_autofree gchar *name = gst_object_get_name(current);
+        if (!name || !*name)
+            return std::nullopt;
+        path.emplace_back(name);
+        GstObject *const parent = gst_object_get_parent(current);
+        gst_clear_object(&current);
+        current = parent;
+    }
+    if (path.empty())
+        return std::nullopt;
+    std::ranges::reverse(path);
+    return path;
 }
 
 void Model::updateModelData(const ModelData &modelData) {
@@ -55,8 +78,8 @@ void Model::refreshRuntimeDataFrom(const Model &model) {
     m_interface = model.m_interface;
 }
 
-const std::string &Model::getElementName() const {
-    return m_elementName;
+std::string Model::getElementName() const {
+    return m_element ? gst::Tools::elementPath(m_element.get()) : m_elementName;
 }
 const OpChainMetadata &Model::getMetadata() const {
     return m_metadata;

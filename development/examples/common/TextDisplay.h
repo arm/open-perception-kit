@@ -35,6 +35,8 @@ class TextDisplay {
     static void appendLines(std::vector<std::string> &lines,
                             const open_perception_kit::metadata::FrameContextT &payload);
     static void appendLines(std::vector<std::string> &lines,
+                            const open_perception_kit::metadata::InferenceRegionT &payload);
+    static void appendLines(std::vector<std::string> &lines,
                             const open_perception_kit::metadata::BoxDetectionsT &payload);
     static void appendLines(std::vector<std::string> &lines,
                             const open_perception_kit::metadata::ObjectTracksT &payload);
@@ -44,6 +46,8 @@ class TextDisplay {
                             const open_perception_kit::metadata::CameraContactsT &payload);
     static void appendLines(std::vector<std::string> &lines,
                             const open_perception_kit::metadata::PersonPresencesT &payload);
+    static void appendLines(std::vector<std::string> &lines,
+                            const open_perception_kit::metadata::ScopedPersonPresencesT &payload);
     static void appendLines(std::vector<std::string> &lines,
                             const open_perception_kit::metadata::GazeMeasurementsT &payload);
     static void appendLines(std::vector<std::string> &lines,

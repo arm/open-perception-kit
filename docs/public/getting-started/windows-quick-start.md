@@ -208,11 +208,8 @@ Some GStreamer or browser-connection warnings can appear while the pipeline is r
 
 ## 7. Open The Web UI
 
-Open Microsoft Edge or Firefox on Windows:
-
-```text
-http://localhost:9999
-```
+Open the **OPK browser** URL printed at startup in Microsoft Edge or Firefox on Windows.
+Run `./scripts/quick_start.sh` again in the same host folder to display its current URL.
 
 In the **Model Selector** panel, enable a model to start inference.
 
@@ -235,11 +232,6 @@ To run the last selected pipeline again, run in the **Docker shell**:
 - If container initialization reports that host-address loopback is required,
   update `%UserProfile%\.wslconfig`, run **wsl --shutdown** from Windows
   PowerShell, and reopen WSL.
-- If Docker reports that `/open-perception-kit` is already in use, check
-  `docker ps -a --filter name='^/open-perception-kit$'`. If it is an old
-  OPK container you no longer need, remove it with
-  `docker rm --force open-perception-kit`, then rerun
-  `./scripts/quick_start.sh`. This removes the container, not repository files.
 - If VS Code says the container cannot start, make sure Docker Desktop is open.
 - If Docker commands fail in WSL, check Docker Desktop WSL integration.
 - If the browser opens but no result appears, enable a model in the **Model Selector** panel.

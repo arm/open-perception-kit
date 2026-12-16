@@ -33,9 +33,11 @@ https://developer.arm.com/servers-and-cloud-computing/arm-performix
 
 ## SSH
 
-Both tools require the target to be reachable via an SSH connection. The container uses port `2222` to accept SSH connections.
+Quick-start and VS Code start the same SSH server. Run `./scripts/quick_start.sh`
+in the host checkout to display its published SSH command. The first three
+port slots use host ports `2022`, `2122` and `2222` respectively.
 
-Both tools work if the host and the target share an RSA key pair.
+Keep the private key on the host and install its public key for the target user.
 
 ---
 
@@ -65,21 +67,26 @@ chmod 700 ~/.ssh
 
 ## Install Public Key on Target
 
-On the target (or dev container):
+For the development container, run this from the checkout on the Docker host:
 
 ```bash
-cat ~/.ssh/performance_key_rsa.pub >> ~/.ssh/authorized_keys  
-chmod 600 ~/.ssh/authorized_keys
+eval "$(./scripts/quick-start/detect-environment.sh --shell)"
+docker exec -i -u dev "$OPK_CONTAINER_NAME" sh -ec \
+    'umask 077; mkdir -p ~/.ssh; cat >> ~/.ssh/authorized_keys' < ~/.ssh/performance_key_rsa.pub
 ```
+
+For a separate target that already accepts SSH logins, run
+`ssh-copy-id -i ~/.ssh/performance_key_rsa.pub user@target` from the host.
 
 ---
 
 ## Test SSH Connection
 
-Test the SSH connection from the host:
+Test the SSH connection from the host, substituting the port printed for your
+checkout. For the first slot:
 
 ```bash
-ssh -i ~/.ssh/performance_key_rsa dev@127.0.0.1 -p 2222
+ssh -i ~/.ssh/performance_key_rsa -p 2022 dev@127.0.0.1
 ```
 
 It should let you in without a password. Use different IP for remote target devices.
@@ -96,7 +103,13 @@ If SSH does not work:
 
 - Verify SSH server is running in the container
 
-- Ensure port 2222 is exposed and mapped correctly
+- Check that the host port matches the SSH command printed for this checkout
+
+For outbound SSH from a Linux, WSL or Raspberry Pi development container,
+start your SSH agent before launching the container. If the agent socket
+changes, save any work in the container's writable layer and run
+`./scripts/quick-start/start-container.sh --recreate` from the host checkout.
+Reinstall the public key for inbound SSH after recreation.
 
 ---
 
@@ -109,7 +122,7 @@ In Performix the SSH setup is very similar.
 After clicking 'Add Target' you have to populate the form with information:
 - Host: 127.0.0.1 or the IP address of the target device
 - Name: An arbitrary name for the target
-- Port: SSH port (2222)
+- Port: the published host SSH port for this checkout (for example, `2022` in slot 1)
 - User: User name on target (`dev`)
 - Key selection: `Select key manually` works with the generated key above
 
@@ -137,6 +150,46 @@ The `Run Recipe` button executes the target application and performs the measure
 After running a recipe by clicking `Run Recipe`, you will get the measurement results.
 
 ![Performix results](../assets/performix-results.jpg)
+
+## ROI boundary comparison in the development container
+
+From the repository root inside the official development container, build the
+plugins and provision the one model through its existing download owner:
+
+```bash
+./scripts/build.sh debug true
+python3 scripts/download-models.py --models-dir config/models --model yolo26n-320
+export LD_LIBRARY_PATH="$PWD/development/build-active/meson-out${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+export PYTHONPATH="$PWD/generated/open_perception_kit/python/src${PYTHONPATH:+:$PYTHONPATH}"
+/opt/opk-venvs/devtools/bin/python development/tests/benchmark_inference_region.py \
+  development/build-active/meson-out config/models/yolo26n-320/opchain.json \
+  --frames 100 --repeats 3 > roi-boundary.json
+```
+
+The positional arguments are the built GStreamer plugin directory and a runnable
+OpChain. A custom mirror build can supply `--performance-plugin` and `--comm-plugin`
+with their configured full paths, and must expose its Op libraries on
+`LD_LIBRARY_PATH`. Frames and repeats must be positive.
+
+The report measures `opkinfer` sink-to-source elapsed time on a non-live synthetic
+640×480 source. Full-frame and ROI modes include preprocessing, inference,
+postprocessing and element metadata work—not just backend inference duration.
+Inactive and QoS-skipped modes characterize the forwarding/metadata boundary.
+These are neither source-paced camera FPS nor end-to-end application throughput.
+Use the existing performance scopes or the deployment procedure below for backend
+timing and complete source-paced measurements.
+
+An unmeasured priming buffer establishes the segment before QoS injection. Then
+five warm-up buffers precede each measured run. Each sampled active buffer must
+have a newly completed `stage:inference` performance scope; sampled inactive and
+QoS-skipped buffers must not. `opkperformance` uses `update-interval=1`; evidence
+serialization occurs after the measured boundary. Rejected ROI configuration,
+missing execution evidence, unexpected skips or bus errors abort rather than
+produce a misleading throughput report. Backends without
+that instrumentation are not verifiable by this tool. The p95 is nearest-rank
+(`ceil(0.95 × N)`, one-based), so two samples `[1, 10]` report `10`.
+Record hardware, build type, OpChain, preprocessing/backend and run parameters
+with observations; this command establishes no target-device performance baseline.
 
 ## ONNX thread tuning
 

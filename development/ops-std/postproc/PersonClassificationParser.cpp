@@ -58,6 +58,14 @@ opk::Result<void> PersonClassificationParser::parse(const opk::TensorParser::Inp
     result->object = open_perception_kit::makeObjectMeta(0U, input.inferenceInfo.parentId);
     if (input.inferenceInfo.parentId != 0U)
         result->subject_id = input.inferenceInfo.parentId;
+    auto observed = open_perception_kit::makeImageSpace(input.inferenceInfo.image);
+    if (!open_perception_kit::validImageSpace(observed.get()))
+        return tl::unexpected(OPK_ERROR(ErrorFlag::InvalidData,
+                                        "PersonClassificationParser: assessed image is invalid"));
+    const bool fullFrame = observed->origin_x == 0 && observed->origin_y == 0 &&
+                           observed->extent_width == observed->width &&
+                           observed->extent_height == observed->height;
+    result->observed_image = std::move(observed);
     if (std::isfinite(rawYes) && std::isfinite(rawNo)) {
         result->result = std::make_unique<open_perception_kit::metadata::PersonPresenceResultT>();
         result->result->person_present = rawYes > rawNo;
@@ -65,13 +73,18 @@ opk::Result<void> PersonClassificationParser::parse(const opk::TensorParser::Inp
         result->result->no_score = rawNo;
     }
 
-    open_perception_kit::metadata::PersonPresencesT payload;
-    payload.layer =
-        open_perception_kit::makeLayerInfo({.model = input.inferenceInfo.modelName,
-                                            .inferElementId = input.inferenceInfo.inferElementId,
-                                            .producer = &input.producerInfo});
-    payload.presences.push_back(std::move(result));
-    results.add(std::move(payload));
+    const auto publish = [&](auto payload) {
+        payload.layer = open_perception_kit::makeLayerInfo(
+            {.model = input.inferenceInfo.modelName,
+             .inferElementId = input.inferenceInfo.inferElementId,
+             .producer = &input.producerInfo});
+        payload.presences.push_back(std::move(result));
+        results.add(std::move(payload));
+    };
+    if (fullFrame)
+        publish(open_perception_kit::metadata::PersonPresencesT{});
+    else
+        publish(open_perception_kit::metadata::ScopedPersonPresencesT{});
 
     return {};
 }

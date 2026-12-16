@@ -28,5 +28,12 @@ if [[ ! -f "$DOCS_DIR/index.html" ]]; then
     echo "Generated documentation is missing. Run ./scripts/gen-doc.sh first." >&2
     exit 1
 fi
-printf 'Serving generated documentation at http://localhost:%s; rerun gen-doc.sh after edits.\n' "$PORT"
-exec python3 -m http.server "$PORT" --bind 127.0.0.1 --directory "$DOCS_DIR"
+bind=127.0.0.1
+published="$PORT"
+if [[ "$PORT" == 3003 && -n "${OPK_PUBLISHED_PORT_3003:-}" ]]; then
+    # Docker publishes this service only on host loopback.
+    bind=0.0.0.0
+    published="$OPK_PUBLISHED_PORT_3003"
+fi
+printf 'Serving generated documentation at http://localhost:%s; rerun gen-doc.sh after edits.\n' "$published"
+exec python3 -m http.server "$PORT" --bind "$bind" --directory "$DOCS_DIR"

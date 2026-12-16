@@ -18,6 +18,7 @@
 #include "postproc/Yolo26SemanticSegmentationParser.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -59,11 +60,10 @@ opk::Result<void> validateGeometry(const opk::TensorParser::Input &input) {
     }
 
     const auto space = open_perception_kit::makeImageSpace(image);
-    if (!open_perception_kit::validImageSpace(space.get()) || image.cropX != 0 ||
-        image.cropY != 0 || image.width != image.frameWidth || image.height != image.frameHeight) {
+    if (!open_perception_kit::validImageSpace(space.get())) {
         return tl::unexpected(OPK_ERROR(opk::ErrorFlag::InvalidData,
                                         "Yolo26SemanticSegmentationParser: requires an explicit "
-                                        "full-frame image space; ROI inference is unsupported"));
+                                        "valid image space"));
     }
     return {};
 }
@@ -105,16 +105,23 @@ Yolo26SemanticSegmentationParser::parse(const Input &input,
         return tl::unexpected(geometry.error());
     }
 
-    std::vector<std::uint8_t> classes(output.getCount());
-    for (std::size_t index = 0U; index < classes.size(); ++index) {
-        const float value = output.get(index);
-        if (!std::isfinite(value) || value < 0.0F || value >= ClassCount ||
-            std::floor(value) != value) {
-            return tl::unexpected(OPK_ERROR(
-                opk::ErrorFlag::InvalidData,
-                "Yolo26SemanticSegmentationParser: class IDs must be finite integers in [0,18]"));
+    std::array<std::uint8_t, 256> classIdByByte;
+    classIdByByte.fill(ClassCount);
+    for (std::size_t byte = 0U; byte < classIdByByte.size(); ++byte) {
+        const float value = output.dequantize(static_cast<std::uint8_t>(byte));
+        if (value >= 0.0F && value < ClassCount && std::floor(value) == value) {
+            classIdByByte[byte] = static_cast<std::uint8_t>(value);
         }
-        classes[index] = static_cast<std::uint8_t>(value);
+    }
+    const std::uint8_t *classMapBytes = output.getData();
+    if (!std::all_of(classMapBytes,
+                     classMapBytes + output.getCount(),
+                     [&classIdByByte](const std::uint8_t byte) {
+                         return classIdByByte[byte] < ClassCount;
+                     })) {
+        return tl::unexpected(OPK_ERROR(
+            opk::ErrorFlag::InvalidData,
+            "Yolo26SemanticSegmentationParser: class IDs must be finite integers in [0,18]"));
     }
 
     const auto &image = input.inferenceInfo.image;
@@ -126,7 +133,7 @@ Yolo26SemanticSegmentationParser::parse(const Input &input,
     for (std::size_t y = 0U; y < image.height; ++y) {
         const auto row = (image.letterboxTop + ySamples[y]) * ModelSize + image.letterboxLeft;
         for (std::size_t x = 0U; x < image.width; ++x) {
-            bitmap.set8(x, y, classes[row + xSamples[x]]);
+            bitmap.set8(x, y, classIdByByte[classMapBytes[row + xSamples[x]]]);
         }
     }
 

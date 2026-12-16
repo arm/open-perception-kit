@@ -140,6 +140,21 @@ frame_results_packet_tests = executable(
 )
 test('frame_results_packet_tests', frame_results_packet_tests, timeout : 30)
 
+pipeline_input_tests = executable(
+  'pipeline_input_tests', ['pipeline_input_test.cpp'],
+  include_directories : [common_include],
+  dependencies : [gtest_main_dep, gtest_dep, opk_deps, pipeline_input_dep],
+)
+test('pipeline_input_tests', pipeline_input_tests, timeout : 30)
+
+opkinfer_input_request_tests = executable(
+  'opkinfer_input_request_tests', ['opkinfer_input_request_test.cpp'],
+  cpp_args : ['-DOPKINFER_PLUGIN_PATH="' + gstopkinfer.full_path() + '"'],
+  dependencies : [gtest_main_dep, gtest_dep, gst_dep],
+)
+test('opkinfer_input_request_tests', opkinfer_input_request_tests,
+     depends : [gstopkinfer], env : ['G_DEBUG=fatal-criticals'], timeout : 30)
+
 opkcomm_serialize_results_tests = executable(
   'opkcomm_serialize_results_tests',
   ['opkcomm_serialize_results_test.cpp', '../elements/opkcomm/writer.cpp'],
@@ -186,15 +201,6 @@ opk_menu_discover_tests = executable(
   'opk_menu_discover_tests',
   ['opk_menu_discover_test.cpp', '../opk-menu/discover.cpp'],
   include_directories : [common_include, include_directories('../opk-menu')],
-  dependencies : [gtest_main_dep, gtest_dep, opk_deps],
-  link_with : [common],
-)
-
-output_capability_tests = executable(
-  'output_capability_tests',
-  ['output_capability_test.cpp'],
-  include_directories : [common_include],
-  cpp_args : ['-DOPK_STDOPS_PATH="' + stdops.full_path() + '"'],
   dependencies : [gtest_main_dep, gtest_dep, opk_deps],
   link_with : [common],
 )
@@ -280,7 +286,7 @@ if python_ops_enabled
   )
 endif
 
-# Test-only OpChain plugin that simulates inference exceeding one frame budget.
+# Test-only OpChain plugin for scheduling and artifact-free image stages.
 qos_delay_op = shared_module(
   'opk-test-qos-delay',
   ['qos_delay_op.cpp'],
@@ -291,6 +297,30 @@ qos_delay_op = shared_module(
   gnu_symbol_visibility : 'default',
   install : false,
 )
+
+output_capability_tests = executable(
+  'output_capability_tests',
+  ['output_capability_test.cpp'],
+  include_directories : [common_include],
+  cpp_args : ['-DOPK_STDOPS_PATH="' + stdops.full_path() + '"',
+              '-DOPK_DELAY_PATH="' + qos_delay_op.full_path() + '"'],
+  dependencies : [gtest_main_dep, gtest_dep, opk_deps],
+  link_with : [common],
+)
+
+image_feedback_reset_tests = executable(
+  'image_feedback_reset_tests', ['image_feedback_reset_test.cpp'],
+  include_directories : [common_include, include_directories('../ops-std')],
+  cpp_args : ['-DOPK_REPOSITORY_ROOT="' + opk_repository_root + '"',
+              '-DOPK_STDOPS_PATH="' + stdops.full_path() + '"',
+              '-DOPK_ONNXOPS_PATH="' + onnxops.full_path() + '"',
+              '-DOPK_DELAY_PATH="' + qos_delay_op.full_path() + '"'] +
+              (python_ops_enabled ? ['-DOPK_PYTHONOPS_PATH="' + python_ops.full_path() + '"'] : []),
+  dependencies : [gtest_main_dep, gtest_dep, opk_deps],
+  link_with : [common],
+)
+test('image_feedback_reset_tests', image_feedback_reset_tests,
+     depends : [stdops, onnxops, qos_delay_op] + (python_ops_enabled ? [python_ops] : []))
 
 matrix_operations_tests = executable(
   'matrix_operations_tests',
@@ -322,7 +352,7 @@ iou_tests = executable(
 
 yolo_parser_tests = executable(
   'yolo_parser_tests',
-  ['yolo_parser_test.cpp', '../ops-std/postproc/YoloParser.cpp'],
+  ['yolo_parser_test.cpp', '../ops-std/postproc/YoloParser.cpp', '../ops-std/postproc/YoloXParser.cpp'],
   include_directories : [common_include, include_directories('../ops-std')],
   cpp_args: ['-DFMT_HEADER_ONLY'],
   dependencies : [gtest_main_dep, gtest_dep, opk_deps],
@@ -590,7 +620,7 @@ test(
 )
 test('opchain_descriptor_tests', opchain_descriptor_tests)
 test('opk_menu_discover_tests', opk_menu_discover_tests)
-test('output_capability_tests', output_capability_tests, depends : stdops)
+test('output_capability_tests', output_capability_tests, depends : [stdops, qos_delay_op])
 if python_ops_enabled
   test('python_script_op_tests', python_script_op_tests)
   test(
@@ -699,7 +729,15 @@ test(
     opksrc.full_path(),
   ],
   depends : [qos_delay_op, gstopkinfer, gstopktracker, gstopkosd,
-             gstopkperformance, opkcomm, opkinferpre, opksrc],
+              gstopkperformance, opkcomm, opkinferpre, opksrc],
+)
+test(
+  'benchmark_inference_region_tests',
+  gst_python,
+  args : [files('benchmark_inference_region_test.py'), qos_delay_op.full_path(), gstopkinfer.full_path(),
+          gstopkperformance.full_path(), opkcomm.full_path()],
+  env : python_guest_script_test_env,
+  depends : [qos_delay_op, gstopkinfer, gstopkperformance, opkcomm],
 )
 test('model_descriptor_tests', model_descriptor_tests)
 test('base64_tests', base64_tests)
@@ -791,9 +829,57 @@ test(
   depends : [qos_delay_op, opkcomm, gstopkperformance, gstopkinfer],
   timeout : 60,
 )
+test(
+  'inference_region_pipeline_tests',
+  test_python,
+  args : [files('inference_region_pipeline_test.py'), qos_delay_op.full_path(),
+          python_ops_enabled ? 'enabled' : 'disabled',
+          gstopkinfer.full_path(), gstopktracker.full_path(), opkcomm.full_path()],
+  env : python_guest_script_test_env,
+  depends : [qos_delay_op, gstopkinfer, gstopktracker, opkcomm, stdops] +
+            (python_ops_enabled ? [python_ops] : []),
+  timeout : 60,
+)
+test(
+  'roi_inference_oracle_tests',
+  test_python,
+  args : [files('roi_inference_oracle_test.py'), gstopkinfer.full_path(), opkcomm.full_path()],
+  env : python_guest_script_test_env,
+  depends : [gstopkinfer, opkcomm, onnxops, stdops],
+  timeout : 180,
+  is_parallel : false,
+)
 test('opktracker_matching_tests', opktracker_matching_tests)
+test(
+  'opkinfer_input_request_pipeline_tests',
+  test_python,
+  args : [files('opkinfer_input_request_pipeline_test.py'), qos_delay_op.full_path(),
+          python_ops_enabled ? 'enabled' : 'disabled',
+          gstopkinfer.full_path(), gstopktracker.full_path(), opkcomm.full_path()],
+  env : python_guest_script_test_env,
+  depends : [qos_delay_op, gstopkinfer, gstopktracker, opkcomm, stdops] +
+            (python_ops_enabled ? [python_ops] : []),
+  timeout : 60,
+)
 test('opktracker_tracking_output_tests', opktracker_tracking_output_tests)
+opktracker_pipeline_tests = executable(
+  'opktracker_pipeline_tests', ['opktracker_pipeline_test.cpp'],
+  include_directories : [common_include],
+  cpp_args : ['-DOPK_TRACKER_PATH="' + gstopktracker.full_path() + '"'],
+  dependencies : [gtest_main_dep, gtest_dep, opk_deps],
+  link_with : [common],
+)
+test('opktracker_pipeline_tests', opktracker_pipeline_tests, depends : [gstopktracker])
 test('webrtc_session_tests', webrtc_session_tests)
+test(
+  'pipeline_input_websocket_tests', gst_python,
+  args : [files('pipeline_input_websocket_test.py'), opkinferpre.full_path(),
+          gstopkinfer.full_path(), qos_delay_op.full_path()],
+  depends : [opkinferpre, gstopkinfer, qos_delay_op, stdops],
+  env : ['G_DEBUG=fatal-criticals'],
+  timeout : 90,
+  is_parallel : false,
+)
 test(
   'opksrc_audio',
   gst_python,

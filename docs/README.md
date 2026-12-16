@@ -40,11 +40,12 @@ Run these commands from the checkout on a host with Docker or Podman and Python 
 ./scripts/serve-docs.sh
 ```
 
-Open [the local site](http://localhost:3003). It includes public and architecture
+Open the URL printed by the server (by default `http://localhost:3003` on the
+host or in the first development slot). It includes public and architecture
 pages. Generation writes `docs/html`; serving only reads that output. After
 editing Markdown, diagrams, styles, or images, rerun `gen-doc.sh` and refresh the
 browser. There is no watcher or automatic generation. `serve-docs-plain.sh` serves
-the same output on port 8080.
+the same output and prints its published URL.
 
 Initial toolchain setup and generation need network access, including access to
 the public npm registry by default. Serving the generated site needs no internet or Arm

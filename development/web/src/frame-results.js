@@ -23,6 +23,7 @@ import {WireEnvelope} from '../../../generated/open_perception_kit/ts/dist/open_
 import {_TYPE_REGISTRY} from '../../../generated/open_perception_kit/ts/dist/open_perception_kit/registry.js';
 import {FrameContextT} from '../../../generated/open_perception_kit/ts/dist/open_perception_kit/fb/open-perception-kit/metadata/frame-context.js';
 import {FrameIdentityT} from '../../../generated/open_perception_kit/ts/dist/open_perception_kit/fb/open-perception-kit/metadata/frame-identity.js';
+import {InferenceRegionT} from '../../../generated/open_perception_kit/ts/dist/open_perception_kit/fb/open-perception-kit/metadata/inference-region.js';
 import {InstanceSegmentationMasksT} from '../../../generated/open_perception_kit/ts/dist/open_perception_kit/fb/open-perception-kit/metadata/instance-segmentation-masks.js';
 import {ObjectEmbeddingsT} from '../../../generated/open_perception_kit/ts/dist/open_perception_kit/fb/open-perception-kit/metadata/object-embeddings.js';
 import {ObjectTracksT} from '../../../generated/open_perception_kit/ts/dist/open_perception_kit/fb/open-perception-kit/metadata/object-tracks.js';
@@ -130,6 +131,7 @@ const classificationMappers = new Map([
     ['Classifications', payload => payload.classifications.map(item => ({type: 'Classification', data: {
         ...objectData(item.object), candidates: item.candidates.map(candidateData), labelSet: text(item.labelSet),
         kind: item.kind, subjectUuid: item.subjectId == null ? null : identifier(item.subjectId),
+        observedImage: observedImageData(item.observedImage),
     }}))],
     ['CameraContacts', payload => payload.contacts.map(item => ({type: 'CameraContact', data: {
         ...objectData(item.object), subjectUuid: item.subjectId == null ? null : identifier(item.subjectId),
@@ -138,11 +140,19 @@ const classificationMappers = new Map([
     }}))],
     ['PersonPresences', payload => payload.presences.map(item => ({type: 'PersonClassification', data: {
         ...objectData(item.object),
+        observedImage: observedImageData(item.observedImage),
         result: item.result ? {personPresent: item.result.personPresent,
             yesScore: item.result.yesScore, noScore: item.result.noScore} : null,
         subjectUuid: item.subjectId == null ? null : identifier(item.subjectId),
     }}))],
 ]);
+classificationMappers.set('ScopedPersonPresences', classificationMappers.get('PersonPresences'));
+
+function observedImageData(space) {
+    return space == null ? null : {frameId: identifier(space.frameId), frameWidth: space.width, frameHeight: space.height,
+        x: space.originX, y: space.originY, width: space.extentWidth, height: space.extentHeight,
+        spatialValid: validImageSpace(space)};
+}
 
 function addClassificationLayers(packet, layers) {
     // These were one root before the split. Preserve their relative publication
@@ -269,6 +279,17 @@ export function decodeFrameResultsMessage(message) {
     addPayloadLayers(envelope, BoxDetectionsT, 'BoxDetections', (payload) =>
         payload.detections.map((item) => ({type: 'Rect', data: boxData(item)})), layers);
 
+    addPayloadLayers(envelope, InferenceRegionT, 'InferenceRegion', payload => [{
+        type: 'InferenceRegion', data: {
+            explicitlyConfigured: payload.explicitlyConfigured,
+            frameId: identifier(payload.space?.frameId),
+            frameWidth: payload.space?.width, frameHeight: payload.space?.height,
+            x: payload.space?.originX, y: payload.space?.originY,
+            width: payload.space?.extentWidth, height: payload.space?.extentHeight,
+            spatialValid: validImageSpace(payload.space),
+        },
+    }], layers);
+
     addPayloadLayers(envelope, ObjectTracksT, 'ObjectTracks', (payload) =>
         payload.tracks.map((item) => {
             const trackingValid = validTrack(item);
@@ -376,23 +397,52 @@ export function decodeFrameResultsMessage(message) {
 
     // Resolve packet-local observation references before retaining or displaying results.
     const subjects = new Map();
+    const videoFrames = new Map();
     for (const output of layers) for (const item of output.detections) {
         if (!['AudioWindow', 'AudioFrame', 'VideoFrame', 'Rect'].includes(item.type)) continue;
         if (!item.data.uuid || item.data.uuid === '0') continue;
         if (!subjects.has(item.data.uuid)) subjects.set(item.data.uuid, []);
         subjects.get(item.data.uuid).push(item);
+        if (item.type === 'VideoFrame') {
+            if (!videoFrames.has(item.data.uuid)) videoFrames.set(item.data.uuid, []);
+            videoFrames.get(item.data.uuid).push(item);
+        }
     }
     for (const candidates of subjects.values()) {
         if (candidates.length > 1) for (const item of candidates)
             if (item.type === 'AudioWindow') item.data.ambiguousSubject = true;
     }
+    const regionProducers = new Map();
+    for (const output of layers.filter(output => output.payloadType === 'InferenceRegion')) {
+        const producer = output.producer?.instanceId;
+        regionProducers.set(producer, (regionProducers.get(producer) || 0) + 1);
+    }
     for (const output of layers) for (const item of output.detections) {
-        if (!['Classification', 'PersonClassification'].includes(item.type) || item.data.subjectUuid == null) continue;
-        let candidates = subjects.get(item.data.subjectUuid) || [];
-        if (item.type === 'PersonClassification')
-            candidates = candidates.filter(candidate => candidate.type === 'Rect' || candidate.type === 'VideoFrame');
+        if (item.type === 'InferenceRegion') {
+            const data = item.data;
+            const candidates = videoFrames.get(data.frameId) || [];
+            const frame = candidates.length === 1 && candidates[0].type === 'VideoFrame' ? candidates[0].data : null;
+            data.spatialValid = Boolean(data.spatialValid && typeof data.explicitlyConfigured === 'boolean'
+                && output.producer?.instanceId && output.producer?.component === 'gstreamer/opkinfer'
+                && regionProducers.get(output.producer.instanceId) === 1
+                && frame && frame.originalWidth === data.frameWidth && frame.originalHeight === data.frameHeight
+                && [data.x, data.y, data.width, data.height].every(Number.isInteger)
+                && (data.explicitlyConfigured || data.x === 0 && data.y === 0
+                    && data.width === data.frameWidth && data.height === data.frameHeight));
+            if (!data.spatialValid) output.status = 'invalid';
+        }
+        if (!['Classification', 'PersonClassification'].includes(item.type)) continue;
+        const observed = item.data.observedImage;
+        if (observed) {
+            const frames = videoFrames.get(observed.frameId) || [];
+            observed.spatialValid = Boolean(observed.spatialValid && (!frames.length || frames.length === 1
+                && frames[0].type === 'VideoFrame' && frames[0].data.originalWidth === observed.frameWidth
+                && frames[0].data.originalHeight === observed.frameHeight));
+        }
+        if (item.data.subjectUuid == null) continue;
+        const candidates = subjects.get(item.data.subjectUuid) || [];
         const subject = candidates.length === 1 ? candidates[0] : null;
-        const valid = subject?.type === 'AudioWindow' ? validAudioWindow(subject.data)
+        const valid = subject?.type === 'AudioWindow' ? item.type === 'Classification' && validAudioWindow(subject.data)
             : subject?.type === 'VideoFrame' ? subject.data.originalWidth > 0 && subject.data.originalHeight > 0
                 : subject?.type === 'Rect' && subject.data.spatialValid && subject.data.trackingValid !== false;
         item.data.subject = subject ? {type: subject.type, data: subject.data, valid: Boolean(valid)} : null;

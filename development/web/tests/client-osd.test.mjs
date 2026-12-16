@@ -23,6 +23,7 @@ import {outputSource, sourceKey} from '../src/overlay-sources.js';
 import {OVERLAY_FEATURES} from '../src/overlay-features.js';
 import {fixtureFeatures} from './overlay-test-utils.mjs';
 import semanticSegmentation from '../src/features/semantic-segmentation.js';
+import {roiColor} from '../src/roi-presentation.js';
 
 // Minimal DOM double, following video-layout.test.mjs. Native focus and form
 // validation are also exercised in the browser; this checks editor transitions.
@@ -517,7 +518,9 @@ test('single-source UI, live discovery, saved editing and cancel/apply retain so
         assert.deepEqual(drawn, [], 'editing does not renew the hold deadline');
         assert.equal(trackedDraws, 0);
         // Semantic legends follow matched frames and do not rebuild for reordered classes.
-        OVERLAY_FEATURES.push({...semanticSegmentation, render() {}});
+        let releases = 0;
+        OVERLAY_FEATURES.push({...semanticSegmentation, render() {},
+            release(overlay) { releases++; semanticSegmentation.release(overlay); }});
         get('addOverlayBtn').fire('click');
         get('overlayFeature').value = 'semantic-segmentation';
         get('overlayFeature').fire('change');
@@ -557,34 +560,36 @@ test('single-source UI, live discovery, saved editing and cancel/apply retain so
         assert.ok(find(legend, element => element.placeholder === 'Class 1'));
         assert.deepEqual(legendList.children.map(element => find(element, item => item.className === 'overlay-class-name').placeholder),
             ['Class 0', 'Class 1', 'Class 18'], 'new classes insert numerically without replacing existing controls');
-        assert.equal(find(legendList.children[0], element => element.className === 'overlay-class-name')['aria-description'], 'Not in frame');
+        assert.equal(find(legendList.children[0], element => element.className === 'overlay-class-name')['aria-description'], 'Absent from masks');
         assert.equal(storageWrites, beforeLegend);
         const visible = find(semanticCard, element => element.tag === 'input' && element.role === 'switch');
+        const beforeHide = releases;
         visible.checked = false;
         visible.fire('change');
+        assert.ok(releases > beforeHide, 'hide releases immediately, without an animation frame');
         assert.match(legend.textContent, /Overlay hidden/);
         const class1Name = find(legendList.children[1], element => element.className === 'overlay-class-name');
-        assert.equal(class1Name['aria-description'], 'In frame', 'visibility must not change metadata presence');
+        assert.equal(class1Name['aria-description'], 'Present in masks', 'visibility must not change metadata presence');
         mask.detections[0].data = {...mask.detections[0].data, pixels: new Uint8Array([18, 18, 18])};
         match();
-        assert.equal(class1Name['aria-description'], 'Not in frame', 'hidden overlays still follow matched metadata');
-        assert.equal(find(legendList.children[2], element => element.className === 'overlay-class-name')['aria-description'], 'In frame');
+        assert.equal(class1Name['aria-description'], 'Absent from masks', 'hidden overlays still follow matched metadata');
+        assert.equal(find(legendList.children[2], element => element.className === 'overlay-class-name')['aria-description'], 'Present in masks');
         visible.checked = true;
         visible.fire('change');
         assert.ok(find(legend, element => element.placeholder === 'Class 1'));
         window.fire('video-frame-results', {detail: null});
-        assert.equal(class1Name['aria-description'], 'Not in frame', 'legends follow the retained overlay');
-        assert.equal(find(legendList.children[2], element => element.className === 'overlay-class-name')['aria-description'], 'In frame');
+        assert.equal(class1Name['aria-description'], 'Absent from masks', 'legends follow the retained overlay');
+        assert.equal(find(legendList.children[2], element => element.className === 'overlay-class-name')['aria-description'], 'Present in masks');
         now += 100;
         animationFrame();
         assert.match(legend.textContent, /Waiting for matching video metadata/);
         assert.equal(class1Name['aria-description'], 'Unavailable', 'missing metadata is not evidence of absence');
         window.fire('video-frame-results', {detail: {layers: [parent, {...mask, detections: []}]}});
         assert.match(legend.textContent, /No class map/);
-        assert.equal(class1Name['aria-description'], 'Not in frame', 'an explicit empty result is distinct from missing metadata');
+        assert.equal(class1Name['aria-description'], 'Absent from masks', 'an explicit empty result is distinct from missing metadata');
         match();
-        assert.equal(class1Name['aria-description'], 'Not in frame', 'valid metadata restores known absence');
-        assert.equal(find(legendList.children[2], element => element.className === 'overlay-class-name')['aria-description'], 'In frame');
+        assert.equal(class1Name['aria-description'], 'Absent from masks', 'valid metadata restores known absence');
+        assert.equal(find(legendList.children[2], element => element.className === 'overlay-class-name')['aria-description'], 'Present in masks');
         get('video').fire('emptied');
         assert.equal(class1Name['aria-description'], 'Unavailable', 'video reset clears legend presence immediately');
         match();
@@ -636,8 +641,175 @@ test('single-source UI, live discovery, saved editing and cancel/apply retain so
         assert.equal(find(readOnly, element => element.className === 'overlay-swatch').style['--overlay-color'], '#123456');
         assert.equal(find(readOnly, element => element.className === 'overlay-class-name').textContent, 'Seven');
         assert.equal(find(readOnly, element => element.className === 'overlay-class-presence').textContent, 'In frame');
+        match();
+        const beforeDisconnect = releases;
+        window.fire('metadata-connection', {detail: {connected: false}});
+        assert.ok(releases > beforeDisconnect, 'disconnect releases without waiting for RAF');
+        match();
+        const beforeMissing = releases;
+        window.fire('video-frame-results', {detail: {layers: [parent]}});
+        assert.ok(releases > beforeMissing, 'missing source releases immediately');
+        match();
+        const beforeRemove = releases;
+        find(semanticCard, element => element.className === 'overlay-remove').fire('click');
+        assert.ok(releases > beforeRemove, 'remove releases without waiting for RAF');
     } finally {
         OVERLAY_FEATURES.splice(0, OVERLAY_FEATURES.length, ...registered);
+        for (const [name, descriptor] of Object.entries(originals)) {
+            if (descriptor) Object.defineProperty(globalThis, name, descriptor);
+            else delete globalThis[name];
+        }
+    }
+});
+
+test('effective ROI follows only displayed matches through holds, redraws, resets and paused video', async () => {
+    const originals = Object.fromEntries(['document', 'window', 'Option', 'performance']
+        .map(name => [name, Object.getOwnPropertyDescriptor(globalThis, name)]));
+    const html = await readFile(new URL('../content/index.html', import.meta.url), 'utf8');
+    const elements = new Map([...html.matchAll(/<(\w+)\b[^>]*\bid="([^"]+)"[^>]*>/g)]
+        .map(([, tag, id]) => [id, new Element(tag)]));
+    const get = id => elements.get(id);
+    const storage = new Map([[OVERLAY_STORAGE_KEY, JSON.stringify({version: 3, overlays: []})]]);
+    const window = new Element('window');
+    window.localStorage = {getItem: key => storage.get(key) ?? null, setItem: (key, value) => storage.set(key, value)};
+    let animationFrame;
+    window.requestAnimationFrame = callback => { animationFrame = callback; };
+    const drawn = [], stack = [];
+    const context = {globalAlpha: 1, setTransform() {}, clearRect() { drawn.length = 0; },
+        save() { stack.push({strokeStyle: this.strokeStyle, globalAlpha: this.globalAlpha}); },
+        restore() { Object.assign(this, stack.pop()); }, beginPath() {}, rect() {}, clip() {}, setLineDash() {},
+        strokeRect(...rect) { drawn.push({rect, color: this.strokeStyle}); },
+        measureText: text => ({width: text.length * 8}), fillRect() {}, fillText() {}};
+    Object.assign(get('clientOsdCanvas'), {width: 640, height: 480, clientWidth: 640, clientHeight: 480, getContext: () => context});
+    Object.assign(get('video'), {videoWidth: 640, videoHeight: 480, requestVideoFrameCallback() {}});
+    globalThis.window = window;
+    let now = 1000;
+    globalThis.performance = {now: () => now};
+    globalThis.document = Object.assign(new Element('document'), {getElementById: get, createElement: tag => new Element(tag)});
+    globalThis.Option = class extends Element {
+        constructor(text, value) { super('option'); this.textContent = text; this.value = value; }
+    };
+    const roi = {payloadType: 'InferenceRegion', inferElementId: 'stage',
+        producer: {instanceId: 'stage', component: 'gstreamer/opkinfer', implementation: 'inference-region'},
+        detections: [{type: 'InferenceRegion', data: {spatialValid: true, explicitlyConfigured: true,
+            frameId: '7', frameWidth: 640, frameHeight: 480, x: 160, y: 120, width: 320, height: 120}}]};
+    const boxes = {payloadType: 'BoxDetections', producer: {instanceId: 'boxes'},
+        detections: [{type: 'Rect', data: {uuid: '1', x: 1, y: 2, width: 10, height: 20, frameWidth: 640, frameHeight: 480}}]};
+    const first = {layers: [roi, boxes]};
+    storage.set(OVERLAY_STORAGE_KEY, JSON.stringify({version: 3, overlays: [{featureId: 'inference-region',
+        selection: {primary: outputSource(roi)}, enabled: false, settings: {color: '#123456', opacity: .4}}]}));
+    const live = frame => window.fire('metadata-message', {detail: {frame_results: frame}});
+    const match = frame => window.fire('video-frame-results', {detail: frame});
+    const add = id => {
+        get('addOverlayBtn').fire('click');
+        get('overlayFeature').value = id;
+        get('overlayFeature').fire('change');
+        assert.equal(get('saveOverlayBtn').disabled, false);
+        get('overlayForm').fire('submit');
+    };
+    try {
+        const {getDisplayedFrameIndex, setInferenceRegionEditing} = await import('../src/client-osd.js?inference-region');
+        live(first);
+        add('bounding-boxes');
+        assert.ok(!get('overlayFeature').options.some(option => option.value === 'inference-region'));
+        animationFrame();
+        assert.deepEqual(drawn, [], 'discovery alone cannot produce a displayed ROI');
+        assert.equal(getDisplayedFrameIndex(), null);
+        const saved = () => JSON.parse(storage.get(OVERLAY_STORAGE_KEY)).overlays[0];
+        assert.equal(saved().selection.primary.producerInstanceId, 'boxes');
+        match(first);
+        assert.equal(getDisplayedFrameIndex().frame, first);
+        assert.deepEqual(drawn.map(item => item.rect), [[160, 120, 320, 120], [1, 2, 10, 20]]);
+        const stageColor = roiColor({producerId: 'stage', inferId: 'stage'});
+        assert.equal(drawn[0].color, stageColor, 'retired hidden/color preferences cannot suppress the current ROI');
+        // Both status rows and an open editor are refreshed once per stable matched frame.
+        const checkbox = find(get('overlayList'), element => element.role === 'switch');
+        let statusUpdates = 0, draftUpdates = 0, checked = checkbox.checked, disabled;
+        Object.defineProperty(checkbox, 'checked', {get: () => checked, set: value => { checked = value; statusUpdates++; }});
+        get('addOverlayBtn').fire('click');
+        Object.defineProperty(get('saveOverlayBtn'), 'disabled', {get: () => disabled, set: value => { disabled = value; draftUpdates++; }});
+        statusUpdates = draftUpdates = 0;
+        match(first);
+        assert.equal(statusUpdates, 1);
+        assert.equal(draftUpdates, 1);
+        statusUpdates = draftUpdates = 0;
+        match(null);
+        assert.equal(statusUpdates, 1, 'unmatched frames still refresh statuses');
+        assert.equal(draftUpdates, 1, 'unmatched frames still refresh the draft');
+        get('cancelOverlayBtn').fire('click');
+        match(first);
+        const preferences = storage.get(OVERLAY_STORAGE_KEY);
+        setInferenceRegionEditing({producerId: 'stage', inferId: 'other'});
+        assert.equal(drawn.length, 2, 'editing another identity cannot hide this ROI');
+        setInferenceRegionEditing({producerId: 'stage', inferId: 'stage'});
+        assert.deepEqual(drawn.map(item => item.rect), [[1, 2, 10, 20]], 'only the edited ROI is replaced by interactive drawing');
+        assert.equal(storage.get(OVERLAY_STORAGE_KEY), preferences);
+        setInferenceRegionEditing(null);
+        assert.deepEqual(drawn.map(item => item.rect), [[160, 120, 320, 120], [1, 2, 10, 20]]);
+        now += 60000;
+        animationFrame();
+        assert.equal(drawn.length, 2, 'a paused matched frame does not expire by wall clock');
+        assert.equal(getDisplayedFrameIndex().frame, first);
+        const second = {layers: [{...roi, detections: [{type: 'InferenceRegion', data: {
+            ...roi.detections[0].data, x: 320, width: 160, height: 240}}]}, boxes]};
+        live(second);
+        animationFrame();
+        assert.deepEqual(drawn[0].rect, [160, 120, 320, 120], 'independent packets do not overwrite matched geometry');
+        match(null);
+        assert.equal(getDisplayedFrameIndex(), null, 'held geometry is not exposed as current');
+        assert.deepEqual(drawn.map(item => item.rect), [[1, 2, 10, 20]], 'ROI disappears on the first miss, boxes hold');
+        now += 99;
+        live(second);
+        animationFrame();
+        assert.deepEqual(drawn.map(item => item.rect), [[1, 2, 10, 20]], 'style redraw cannot revive held ROI');
+        match(null);
+        now += 1;
+        animationFrame();
+        assert.deepEqual(drawn, [], 'other overlays still expire at the original 100 ms deadline');
+        match(second);
+        assert.equal(getDisplayedFrameIndex().frame, second);
+        assert.deepEqual(drawn[0], {rect: [320, 120, 160, 240], color: stageColor});
+        // Even fresh independent discovery of an invalid layer must not replace displayed status.
+        live({layers: [{...roi, status: 'invalid'}]});
+        animationFrame();
+        assert.deepEqual(drawn[0].rect, [320, 120, 160, 240]);
+        match(null);
+        animationFrame();
+        assert.deepEqual(drawn.map(item => item.rect), [[1, 2, 10, 20]]);
+        match({layers: [{...roi, status: 'invalid'}, boxes]});
+        assert.deepEqual(drawn.map(item => item.rect), [[1, 2, 10, 20]]);
+        match({layers: [boxes]});
+        assert.deepEqual(drawn.map(item => item.rect), [[1, 2, 10, 20]], 'missing ROI is not full frame');
+        for (const reset of [() => window.fire('video-frame-reset'), () => get('video').fire('emptied'),
+            () => window.fire('pipeline-stopped'), () => window.fire('metadata-connection', {detail: {connected: false}})]) {
+            match(first);
+            assert.equal(drawn.length, 2);
+            reset();
+            assert.equal(getDisplayedFrameIndex(), null);
+            assert.deepEqual(drawn, []);
+            live(second);
+            animationFrame();
+            assert.deepEqual(drawn, [], 'live discovery cannot undo a reset');
+        }
+        const excluded = {...first, exclusions: [{source: 'boxes', payloadType: 'open_perception_kit.metadata.BoxDetections', ids: ['1']}]};
+        match(excluded);
+        assert.equal(drawn.length, 1, 'excluded detections stay hidden alongside the ROI');
+        get('showExcludedDetections').checked = true;
+        get('showExcludedDetections').fire('change');
+        match(excluded);
+        assert.equal(drawn.length, 2, 'new matched frames retain the Show excluded setting');
+        assert.equal(getDisplayedFrameIndex().byPayload.get('BoxDetections')[0].items[0].data.excluded, true);
+        get('showExcludedDetections').checked = false;
+        get('showExcludedDetections').fire('change');
+        delete get('video').requestVideoFrameCallback;
+        match(first);
+        animationFrame();
+        assert.deepEqual(drawn, [], 'unsupported browsers cannot render even an injected matched event');
+        assert.equal(getDisplayedFrameIndex(), null);
+        assert.deepEqual(Object.keys(saved()).sort(), ['enabled', 'featureId', 'selection', 'settings']);
+        assert.equal(JSON.parse(storage.get(OVERLAY_STORAGE_KEY)).overlays.filter(overlay => overlay.featureId === 'inference-region').length, 0);
+        assert.equal(storage.size, 1, 'only presentation preferences are persisted');
+    } finally {
         for (const [name, descriptor] of Object.entries(originals)) {
             if (descriptor) Object.defineProperty(globalThis, name, descriptor);
             else delete globalThis[name];

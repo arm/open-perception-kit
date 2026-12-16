@@ -538,10 +538,12 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
     test "$(dpkg --print-architecture)" = arm64; \
     echo "deb [arch=arm64 trusted=yes] https://archive.raspberrypi.com/debian trixie main" \
     > /etc/apt/sources.list.d/raspberrypi.list; \
-    apt-get update; \
-    apt-get install -y --no-install-recommends \
-    gstreamer1.0-libcamera libcamera-ipa; \
-  fi
+    set -- gstreamer1.0-libcamera libcamera-ipa; \
+  fi; \
+  apt-get update; \
+  apt-get install -y --no-install-recommends openssh-server "$@"; \
+  echo "if [[ -n \$SSH_CONNECTION && -r ~/.opk-ssh-env ]]; then source ~/.opk-ssh-env; fi" >> /etc/zsh/zshenv; \
+  rm -f /etc/ssh/ssh_host_*_key*
 
 RUN set -eux; \
   rm -rf /opt/opk-deps/onnxruntime-arm64; \
@@ -800,6 +802,7 @@ COPY --from=opk-release-sources /work/tools/config_versions.py tools/config_vers
 
 COPY --from=opk-release-sources /work/tools/flowdata-sdk tools/flowdata-sdk
 COPY --from=opk-release-sources /work/schemas/perception/metadata schemas/perception/metadata
+COPY --from=opk-release-sources /work/schemas/control schemas/control
 COPY --from=opk-release-sources /work/development development
 COPY --from=opk-release-sources /work/generated generated
 COPY --from=opk-release-sources /work/LICENSE /work/NOTICE ./
@@ -1099,6 +1102,7 @@ WORKDIR /work
 COPY --from=opk-release-sources /work/development development
 COPY --from=opk-release-sources /work/generated generated
 COPY --from=opk-release-sources /work/config/schemas config/schemas
+COPY --from=opk-release-sources /work/schemas/control schemas/control
 COPY --from=opk-release-sources /work/requirements/build.json requirements/build.json
 COPY --from=opk-release-sources /work/LICENSE /work/NOTICE ./
 COPY --from=opk-release-sources /work/docs/third-party-licenses.md docs/third-party-licenses.md

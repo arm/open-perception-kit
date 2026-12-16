@@ -16,6 +16,8 @@
  */
 #pragma once
 #include "open_perception_kit.h"
+#include <map>
+#include <memory>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -23,6 +25,7 @@
 #include <vector>
 
 namespace opk {
+inline constexpr size_t MaxInvalidationAddresses = 4096;
 // Declared capability, not an assertion that inference ran or returned items.
 struct OutputCapability {
     std::string payloadType;
@@ -73,6 +76,13 @@ struct InputBinding {
     std::string producerId;
     bool operator==(const InputBinding &) const = default;
 };
+
+using InputBindingSnapshot = std::shared_ptr<const std::vector<InputBinding>>;
+using FilterSourceMap = std::map<std::string, std::vector<OutputReference>>;
+inline const std::vector<InputBinding> &inputBindingValues(const InputBindingSnapshot &snapshot) {
+    static const std::vector<InputBinding> empty;
+    return snapshot ? *snapshot : empty;
+}
 
 inline std::string producerInstanceId(const std::string_view inferId,
                                       const std::string_view instanceId) {

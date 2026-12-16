@@ -136,14 +136,14 @@ and audio paths.
 
 ### WebRTC microphone test
 
-Run `./tools/opk-menu opksrc-test`, then open `http://localhost:9999` and
+Run `./tools/opk-menu opksrc-test`, then open the OPK browser URL printed by quick-start and
 click **Unmute Mic** to request microphone access and negotiate with `opksrc`.
 The preset connects `opksrc.video` (internal live black frames) and `opksrc.src`
 (audio) to `opksink`. It requires no model or media downloads.
 
-The default ports are 9999 for HTTP, 8000 for outgoing WebRTC signaling,
+Inside the container, the default ports are 9999 for HTTP, 8000 for outgoing WebRTC signaling,
 8001 for controls, 8003 for microphone signaling, and 8005 for runtime logs.
-Stop other pipelines using these ports before launching the test.
+Stop other pipelines using these ports in the same container before launching the test.
 
 `opksrc` selects microphone audio when decoded PCM arrives and returns to silence
 when the client disconnects. The audio output defaults to mono 16 kHz F32LE PCM
@@ -152,7 +152,7 @@ output, or select another output rate with the `rate` property while in `NULL`.
 
 ### CREPE tiny pitch detection
 
-Run `./tools/opk-menu crepe-tiny`, open `http://localhost:9999`, and click
+Run `./tools/opk-menu crepe-tiny`, open the OPK browser URL printed by quick-start, and click
 **Mic**. The [preset](crepe-tiny.json) uses the same WebRTC source, playback
 and ports as the microphone test above. It requires the `crepe-tiny` model
 artifact from the existing model downloader.

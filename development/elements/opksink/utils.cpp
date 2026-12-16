@@ -26,13 +26,11 @@
 
 GstElement *get_element_by_name(GstElement *top_level, const std::string &element_name) {
     // GST_IS_ELEMENT() is a macro performing a type check with no side effects
-    if (!top_level || !GST_IS_ELEMENT(top_level)) { // NOSONAR
+    if (!top_level || !GST_IS_ELEMENT(top_level) || element_name.empty()) { // NOSONAR
         return nullptr;
     }
 
-    // Fast path: direct name match
-    const gchar *name = gst_element_get_name(top_level);
-    if (name && element_name == name) {
+    if (gst::Tools::elementPath(top_level) == element_name) {
         return GST_ELEMENT(gst_object_ref(top_level));
     }
 
@@ -42,25 +40,39 @@ GstElement *get_element_by_name(GstElement *top_level, const std::string &elemen
     }
 
     GstBin *bin = GST_BIN(top_level);
-    GstIterator *it = gst_bin_iterate_elements(bin);
+    GstIterator *it = gst_bin_iterate_recurse(bin);
     GValue item = G_VALUE_INIT;
     GstElement *found = nullptr;
+    GstElement *legacy = nullptr;
+    unsigned int legacyMatches = 0;
 
-    while (gst_iterator_next(it, &item) == GST_ITERATOR_OK) {
+    auto iteration = gst_iterator_next(it, &item);
+    while (iteration == GST_ITERATOR_OK) {
         GstElement *child = GST_ELEMENT(g_value_get_object(&item));
 
-        // Recurse
-        found = get_element_by_name(child, element_name);
+        if (gst::Tools::elementPath(child) == element_name)
+            found = GST_ELEMENT(gst_object_ref(child));
+        g_autofree gchar *localName = gst_object_get_name(GST_OBJECT(child));
+        if (element_name == localName) {
+            ++legacyMatches;
+            gst_clear_object(&legacy);
+            legacy = GST_ELEMENT(gst_object_ref(child));
+        }
 
         g_value_reset(&item);
 
         if (found) {
             break;
         }
+        iteration = gst_iterator_next(it, &item);
     }
 
+    if (G_VALUE_TYPE(&item))
+        g_value_unset(&item);
     gst_iterator_free(it);
-    return found;
+    if (found || iteration != GST_ITERATOR_DONE || legacyMatches != 1)
+        gst_clear_object(&legacy);
+    return found ? found : legacy;
 }
 
 GstElement *get_element_by_type(GstElement *top_level, const std::string &type_name) {

@@ -27,6 +27,8 @@
 #include <utility>
 #include <vector>
 
+#include "postproc/Float32View.h"
+
 namespace opk::stdop::postproc {
 namespace {
 
@@ -87,11 +89,10 @@ opk::Result<void> validateGeometry(const opk::TensorParser::Input &input) {
     }
 
     const auto space = open_perception_kit::makeImageSpace(image);
-    if (!open_perception_kit::validImageSpace(space.get()) || image.cropX != 0 ||
-        image.cropY != 0 || image.width != image.frameWidth || image.height != image.frameHeight) {
+    if (!open_perception_kit::validImageSpace(space.get())) {
         return tl::unexpected(OPK_ERROR(opk::ErrorFlag::InvalidData,
                                         "Yolo26InstanceSegmentationParser: requires an explicit "
-                                        "full-frame image space; ROI inference is unsupported"));
+                                        "valid image space"));
     }
 
     return {};
@@ -200,9 +201,8 @@ Yolo26InstanceSegmentationParser::parse(const Input &input,
         return tl::unexpected(geometry.error());
     }
 
-    std::vector<float> prototypeValues(PrototypeCount * PrototypePixels);
-    for (std::size_t index = 0U; index < prototypeValues.size(); ++index) {
-        prototypeValues[index] = prototypes.get(index);
+    const Float32View prototypeValues{prototypes.getData()};
+    for (std::size_t index = 0U; index < PrototypeCount * PrototypePixels; ++index) {
         if (!std::isfinite(prototypeValues[index])) {
             return tl::unexpected(
                 OPK_ERROR(opk::ErrorFlag::InvalidData,

@@ -407,9 +407,16 @@ open_perception_kit::FrameResults makePersonClassificationFrameResults(const flo
     open_perception_kit::metadata::PersonPresencesT payload;
 
     open_perception_kit::LayerInfoDescriptor layerDescriptor;
+    const auto producer = open_perception_kit::makeProducerInfo(
+        "presence/parser", "opk-std-ops/GenericPostprocess", "PersonClassificationParser");
+    layerDescriptor.inferElementId = "presence";
+    layerDescriptor.producer = producer.get();
     payload.layer = open_perception_kit::makeLayerInfo(layerDescriptor);
 
     auto presence = std::make_unique<open_perception_kit::metadata::PersonPresenceT>();
+    presence->subject_id = 7U;
+    presence->observed_image = open_perception_kit::makeImageSpace(
+        {.width = 640, .height = 480, .frameId = 7, .frameWidth = 640, .frameHeight = 480});
     presence->object = open_perception_kit::makeObjectMeta(21U);
     presence->result = std::make_unique<open_perception_kit::metadata::PersonPresenceResultT>();
     presence->result->person_present = yes > no;
@@ -419,6 +426,21 @@ open_perception_kit::FrameResults makePersonClassificationFrameResults(const flo
 
     open_perception_kit::FrameResults frameResults;
     frameResults.add(std::move(payload));
+    open_perception_kit::metadata::FrameContextT frame;
+    frame.video = std::make_unique<open_perception_kit::metadata::VideoFrameContextT>();
+    frame.video->object = open_perception_kit::makeObjectMeta(7U);
+    frame.video->original_width = 640;
+    frame.video->original_height = 480;
+    frameResults.add(std::move(frame));
+    open_perception_kit::metadata::InferenceRegionT region;
+    const auto regionProducer = open_perception_kit::makeProducerInfo(
+        "element-name", "gstreamer/opkinfer", "inference-region");
+    region.layer = open_perception_kit::makeLayerInfo(
+        {.inferElementId = "presence", .producer = regionProducer.get()});
+    region.space = open_perception_kit::makeImageSpace(
+        {.width = 640, .height = 480, .frameId = 7, .frameWidth = 640, .frameHeight = 480});
+    region.explicitly_configured = false;
+    frameResults.add(std::move(region));
     return frameResults;
 }
 
@@ -984,6 +1006,247 @@ TEST(DebugOverlayRendererTest, DrawsPersonClassificationInAllSupportedFormats) {
     }
 }
 
+TEST(DebugOverlayRendererTest, PersonPresenceUsesExplicitCoverageNotRegionProvenance) {
+    using namespace open_perception_kit::metadata;
+    const auto base = makePersonClassificationFrameResults(.1f, .9f);
+    for (int variant = 0; variant < 15; ++variant) {
+        SCOPED_TRACE(variant);
+        PersonPresencesT presences;
+        FrameContextT frame;
+        InferenceRegionT region;
+        base.for_each<PersonPresencesT>([&](const auto &p) { presences = p; });
+        base.for_each<FrameContextT>([&](const auto &p) { frame = p; });
+        base.for_each<InferenceRegionT>([&](const auto &p) { region = p; });
+        region.space = open_perception_kit::makeImageSpace({.width = 200,
+                                                            .height = 120,
+                                                            .frameId = 7,
+                                                            .frameWidth = 640,
+                                                            .frameHeight = 480,
+                                                            .cropX = 20,
+                                                            .cropY = 40});
+        region.explicitly_configured = true;
+        auto &observed = presences.presences[0]->observed_image;
+        observed = std::make_unique<ImageSpaceT>(*region.space);
+        // A person outside the analyzed ROI must not turn NON-PERSON into a
+        // whole-frame claim. Hide box decorations to isolate verdict pixels.
+        BoxDetectionsT boxes;
+        auto person = std::make_unique<BoxDetectionT>();
+        person->object = open_perception_kit::makeObjectMeta(88U);
+        person->text = "person";
+        person->box = open_perception_kit::makeBoundingBox(400, 100, 100, 200);
+        person->box->space = open_perception_kit::makeImageSpace(
+            {.width = 640, .height = 480, .frameId = 7, .frameWidth = 640, .frameHeight = 480});
+        boxes.detections.push_back(std::move(person));
+        if (variant == 1) {
+            region.space = std::make_unique<ImageSpaceT>(*boxes.detections[0]->box->space);
+            region.explicitly_configured = false;
+            observed = std::make_unique<ImageSpaceT>(*region.space);
+        }
+        if (variant == 2) {
+            presences.presences[0]->subject_id = 88U;
+            presences.layer->infer_element_id.clear(); // Ordinary, non-inference box verdict.
+            observed->origin_x = 400;
+            observed->origin_y = 100;
+            observed->extent_width = 100;
+            observed->extent_height = 200;
+        }
+        if (variant == 3)
+            observed->frame_id = 99; // Retained source frame is optional for coverage.
+        if (variant == 4)
+            region.layer->infer_element_id = "other";
+        if (variant == 5)
+            observed.reset();
+        if (variant == 6)
+            observed->origin_x = -.5;
+        if (variant == 7)
+            observed->width = 641;
+        if (variant == 8)
+            observed->extent_width = 0;
+        if (variant == 9)
+            presences.layer->producer->instance_id = "other/parser";
+        if (variant == 10)
+            presences.presences[0]->subject_id = flatbuffers::nullopt;
+        if (variant == 14) {
+            // A pre-controller result can assess the whole frame even though its
+            // element's configured ROI and producer namespace match a later crop.
+            observed->origin_x = observed->origin_y = 0;
+            observed->extent_width = 640;
+            observed->extent_height = 480;
+        }
+        open_perception_kit::FrameResults results;
+        results.add(frame);
+        if (variant == 11)
+            results.add(frame);
+        if (variant == 12)
+            results.add(region);
+        if (variant == 13) {
+            auto duplicate = region;
+            duplicate.layer->infer_element_id = "different-description";
+            results.add(std::move(duplicate));
+        }
+        results.add(std::move(region));
+        results.add(std::move(presences));
+        results.add(std::move(boxes));
+        auto surface = makeSurface(RawImagePixelFormat::Bgra, 640, 480);
+        opk::osd::DebugOverlayRequest request;
+        request.surface = {.format = surface.format,
+                           .width = surface.width,
+                           .height = surface.height,
+                           .planes = planeSpan(surface)};
+        request.frameResults = &results;
+        request.options.boxProducers.emplace();
+        waitForPersonClassificationBlinkOn();
+        ASSERT_EQ(opk::osd::drawDebugOverlay(request), opk::osd::DebugOverlayStatus::Drawn);
+        EXPECT_EQ(activeAreaChanged(surface),
+                  variant <= 4 || variant == 9 || variant == 10 || variant >= 12);
+        if (variant == 14) {
+            EXPECT_NE(planeRow(surface, 0, 240)[size_t{320} * 4], Sentinel);
+            EXPECT_EQ(planeRow(surface, 0, 40)[size_t{20} * 4], Sentinel);
+        }
+        if (variant == 0 || variant == 2) {
+            const int left = variant == 0 ? 20 : 400, top = variant == 0 ? 40 : 100;
+            const int right = variant == 0 ? 220 : 500, bottom = variant == 0 ? 160 : 300;
+            for (int y = 0; y < 480; ++y) {
+                for (int x = 0; x < 640; ++x) {
+                    if (x < left || x >= right || y < top || y >= bottom) {
+                        EXPECT_EQ(planeRow(surface, 0, y)[static_cast<size_t>(x) * 4], Sentinel);
+                    }
+                }
+            }
+        }
+        expectPaddingUnchanged(surface);
+    }
+}
+
+TEST(DebugOverlayRendererTest, CascadePersonPresenceKeepsActualObservedImageIndependentOfSubject) {
+    using namespace open_perception_kit::metadata;
+    const auto base = makePersonClassificationFrameResults(.1f, .9f);
+    for (int variant = 0; variant < 18; ++variant) {
+        SCOPED_TRACE(variant);
+        ScopedPersonPresencesT presences;
+        FrameContextT frame;
+        InferenceRegionT region;
+        base.for_each<PersonPresencesT>([&](const auto &p) {
+            PersonPresencesT copy = p;
+            presences.layer = std::move(copy.layer);
+            presences.presences = std::move(copy.presences);
+        });
+        base.for_each<FrameContextT>([&](const auto &p) { frame = p; });
+        base.for_each<InferenceRegionT>([&](const auto &p) { region = p; });
+        presences.presences[0]->subject_id = 88;
+        region.explicitly_configured = true;
+        region.space->origin_x = region.space->origin_y = 100;
+        region.space->extent_width = 100;
+        region.space->extent_height = 200;
+        auto &observed = presences.presences[0]->observed_image;
+        observed = std::make_unique<ImageSpaceT>(*region.space);
+        if (variant == 17) {
+            observed->origin_x = observed->origin_y = 100.25;
+            observed->extent_width = 99.5;
+            observed->extent_height = 199.5;
+        }
+        BoxDetectionsT boxes;
+        auto person = std::make_unique<BoxDetectionT>();
+        person->object = open_perception_kit::makeObjectMeta(88);
+        // The upstream element owns a different frame ID and resolution.
+        person->box = open_perception_kit::makeBoundingBox(200, 200, 800, 400);
+        person->box->space = open_perception_kit::makeImageSpace(
+            {.width = 1280, .height = 960, .frameId = 8, .frameWidth = 1280, .frameHeight = 960});
+        if (variant == 1) {
+            person->box->x = 200.5f;
+            person->box->y = 201.5f;
+            person->box->width = 801.5f;
+            person->box->height = 401.5f;
+        }
+        boxes.detections.push_back(std::move(person));
+        if (variant == 2) {
+            region.space->origin_x = region.space->origin_y = 0;
+            region.space->extent_width = 640;
+            region.space->extent_height = 480;
+            region.explicitly_configured = false;
+            observed->extent_width = 400;
+        }
+        if (variant == 3)
+            observed->extent_width = 0;
+        if (variant == 5)
+            region.layer->infer_element_id = "other";
+        if (variant == 6)
+            observed->origin_x = -.5;
+        if (variant == 8)
+            boxes.detections.push_back(std::make_unique<BoxDetectionT>(*boxes.detections[0]));
+        if (variant == 11)
+            region.layer->producer->component = "wrong";
+        open_perception_kit::FrameResults results;
+        if (variant == 14 || variant == 15) {
+            FrameContextT audio;
+            audio.audio = std::make_unique<AudioFrameContextT>();
+            audio.audio->object =
+                open_perception_kit::makeObjectMeta(variant == 14 ? frame.video->object->id : 88);
+            results.add(std::move(audio));
+        }
+        if (variant == 16) {
+            auto collision = std::make_unique<BoxDetectionT>(*boxes.detections[0]);
+            collision->object->id = frame.video->object->id;
+            boxes.detections.push_back(std::move(collision));
+        }
+        if (variant != 10)
+            results.add(frame);
+        if (variant == 7)
+            results.add(frame);
+        if (variant == 4)
+            results.add(region);
+        if (variant == 12) {
+            auto duplicate = region;
+            duplicate.layer->infer_element_id = "other";
+            results.add(std::move(duplicate));
+        }
+        if (variant != 9)
+            results.add(region);
+        if (variant == 13) {
+            observed->extent_width = 400;
+            presences.layer->infer_element_id.clear();
+            ObjectTracksT tracks;
+            auto track = std::make_unique<ObjectTrackT>();
+            track->object = std::move(boxes.detections[0]->object);
+            track->box = std::move(boxes.detections[0]->box);
+            track->identity = testTrackIdentity(1);
+            track->sample = testTrackingSample(1);
+            tracks.tracks.push_back(std::move(track));
+            results.add(std::move(tracks));
+        } else {
+            results.add(std::move(boxes));
+        }
+        results.add(std::move(presences));
+        auto surface = makeSurface(RawImagePixelFormat::Bgra, 640, 480);
+        opk::osd::DebugOverlayRequest request;
+        request.surface = {.format = surface.format,
+                           .width = surface.width,
+                           .height = surface.height,
+                           .planes = planeSpan(surface)};
+        request.frameResults = &results;
+        request.options.boxProducers.emplace();
+        waitForPersonClassificationBlinkOn();
+        ASSERT_EQ(opk::osd::drawDebugOverlay(request), opk::osd::DebugOverlayStatus::Drawn);
+        const bool valid =
+            variant <= 2 || variant == 4 || variant == 5 || (variant >= 9 && variant != 15);
+        EXPECT_EQ(activeAreaChanged(surface), valid);
+        if (valid) {
+            const int right = variant == 2 || variant == 13 ? 500 : 200;
+            EXPECT_NE(planeRow(surface, 0, 100)[size_t{100} * 4], Sentinel);
+            for (int y = 0; y < 480; ++y) {
+                for (int x = 0; x < 640; ++x) {
+                    if (x < 100 || x >= right || y < 100 || y >= 300) {
+                        for (int channel = 0; channel < 4; ++channel) {
+                            EXPECT_EQ(planeRow(surface, 0, y)[static_cast<size_t>(x) * 4 + channel],
+                                      Sentinel);
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 TEST(DebugOverlayRendererTest, DrawsClassificationListsLeftAndRightInAllSupportedFormats) {
     constexpr std::array formats{
         RawImagePixelFormat::Bgra,
@@ -1327,6 +1590,80 @@ TEST(DebugOverlayRendererTest, MaskMeaningAndCropOverridePresentationAndDerivati
         {.format = expected.format, .width = 8, .height = 8, .planes = planeSpan(expected)},
         {.data = expectedMask.data(), .size = expectedMask.size(), .width = 8, .height = 8}));
     EXPECT_EQ(actual.storage[0].bytes, expected.storage[0].bytes);
+}
+
+TEST(DebugOverlayRendererTest, BoundedCropSamplingMatchesFullPlaneOracleAtFractionalEdges) {
+    using namespace open_perception_kit::metadata;
+    constexpr std::array formats{RawImagePixelFormat::Bgra,
+                                 RawImagePixelFormat::Rgb,
+                                 RawImagePixelFormat::I420,
+                                 RawImagePixelFormat::Nv12,
+                                 RawImagePixelFormat::Yuy2};
+    constexpr std::array<std::array<double, 4>, 4> crops{
+        {{0, 0, .5, .5}, {1, 1, 1, 1}, {2, 3, 9, 5}, {15, 15, 1, 1}}};
+    const auto background = makeBackgroundImage();
+    const std::array<uint8_t, 4> samples{255, 64, 128, 32};
+    for (const auto format : formats) {
+        for (const bool replace : {false, true}) {
+            for (const auto &crop : crops) {
+                SCOPED_TRACE(static_cast<int>(format));
+                SCOPED_TRACE(replace);
+                SCOPED_TRACE(crop[0]);
+                auto actual = makeSurface(format, 8, 8);
+                auto expected = makeSurface(format, 8, 8);
+                SegmentationMasksT payload;
+                auto mask = std::make_unique<SegmentationMaskT>();
+                mask->meaning =
+                    replace ? OpacityMeaning::BackgroundOpacity : OpacityMeaning::RegionOpacity;
+                opk::Bitmap bitmap(opk::Bitmap::Type::Uint8, 2, 2);
+                for (size_t i = 0; i < samples.size(); ++i)
+                    bitmap.set8(i % 2, i / 2, samples[i]);
+                mask->bitmap = open_perception_kit::makeBitmapData(
+                    bitmap,
+                    {.width = 16, .height = 16, .frameId = 7, .frameWidth = 16, .frameHeight = 16});
+                auto &space = *mask->bitmap->space;
+                space.origin_x = crop[0];
+                space.origin_y = crop[1];
+                space.extent_width = crop[2];
+                space.extent_height = crop[3];
+                payload.masks.push_back(std::move(mask));
+                open_perception_kit::FrameResults results;
+                results.add(std::move(payload));
+                opk::osd::DebugOverlayRequest request;
+                request.surface = {
+                    .format = format, .width = 8, .height = 8, .planes = planeSpan(actual)};
+                request.frameResults = &results;
+                request.options.backgroundImage = &background;
+                ASSERT_EQ(opk::osd::drawDebugOverlay(request), opk::osd::DebugOverlayStatus::Drawn);
+                // Independent full-plane oracle: transform each target pixel center
+                // into source coordinates before testing the half-open crop.
+                std::array<uint8_t, 64> plane{};
+                for (size_t y = 0; y < 8; ++y) {
+                    for (size_t x = 0; x < 8; ++x) {
+                        const double sx = 2 * x + 1, sy = 2 * y + 1;
+                        if (sx < crop[0] || sx >= crop[0] + crop[2] || sy < crop[1] ||
+                            sy >= crop[1] + crop[3])
+                            continue;
+                        const auto mx = static_cast<size_t>((sx - crop[0]) * 2 / crop[2]);
+                        const auto my = static_cast<size_t>((sy - crop[1]) * 2 / crop[3]);
+                        plane[y * 8 + x] = samples[my * 2 + mx];
+                    }
+                }
+                const opk::raster::ImageSurfaceView surface{
+                    .format = format, .width = 8, .height = 8, .planes = planeSpan(expected)};
+                const opk::raster::MaskView view{
+                    .data = plane.data(), .size = plane.size(), .width = 8, .height = 8};
+                if (replace)
+                    ASSERT_TRUE(opk::raster::replaceBackgroundFromMask(
+                        surface, view, {.backgroundImage = &background}));
+                else
+                    ASSERT_TRUE(opk::raster::blendSegmentationMask(surface, view));
+                for (size_t i = 0; i < actual.storage.size(); ++i)
+                    EXPECT_EQ(actual.storage[i].bytes, expected.storage[i].bytes);
+                expectPaddingUnchanged(actual);
+            }
+        }
+    }
 }
 
 TEST(DebugOverlayRendererTest, InvalidPresenceScoresDoNotDrawANegativeOrPositiveBadge) {

@@ -23,6 +23,18 @@
 
 using namespace gst;
 
+bool Tools::padIsFlushing(GstPad *const pad) {
+    GST_OBJECT_LOCK(pad);
+    const bool flushing = GST_PAD_IS_FLUSHING(pad);
+    GST_OBJECT_UNLOCK(pad);
+    return flushing;
+}
+
+bool Tools::videoInfoIsEqual(const GstVideoInfo &first, const GstVideoInfo &second) {
+    return gst_video_info_is_equal(&first, &second) &&
+           GST_VIDEO_INFO_FIELD_ORDER(&first) == GST_VIDEO_INFO_FIELD_ORDER(&second);
+}
+
 GstElement *Tools::topPipeline(GstElement *const element) {
     if (!element) {
         return nullptr;
@@ -34,6 +46,22 @@ GstElement *Tools::topPipeline(GstElement *const element) {
         parent = next;
     }
     return parent ? GST_ELEMENT(parent) : nullptr;
+}
+
+std::string Tools::elementPath(GstElement *const element) {
+    std::string path;
+    g_autoptr(GstObject) current = GST_OBJECT(gst_object_ref(element));
+    while (current && !GST_IS_PIPELINE(current)) {
+        g_autofree gchar *name = gst_object_get_name(current);
+        g_autofree gchar *escaped = g_uri_escape_string(name, nullptr, FALSE);
+        if (!path.empty())
+            path.insert(0, 1, '/');
+        path.insert(0, escaped);
+        GstObject *const parent = gst_object_get_parent(current);
+        gst_object_unref(current);
+        current = parent;
+    }
+    return path;
 }
 
 std::uint64_t Tools::logPipelineId(GstElement *const element) {

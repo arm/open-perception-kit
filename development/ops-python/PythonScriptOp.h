@@ -31,6 +31,7 @@ namespace opk::python {
 class LoadedScript;
 
 class PythonScriptOp final : public opk::op::Op,
+                             public opk::op::OpInterfaceReadOnlyInferenceOutput,
                              public opk::op::OpInterfacePostprocessor,
                              public opk::op::OpInterfaceResultConsumer {
   public:
