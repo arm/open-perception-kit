@@ -51,6 +51,8 @@ struct TensorParser {
         const opk::AttributeMap &attributes;
         /// Runtime inference information for parser decisions/diagnostics.
         opk::InferenceInfo inferenceInfo;
+        /// Latched input/basis invalidation, acknowledged only after successful processing.
+        bool inputsInvalidated = false;
         /// Prompt successfully consumed for these tensors; unrelated parsers may ignore it.
         std::shared_ptr<const opk::PromptSnapshot> prompt;
         /// Identity of the operation and implementation producing result payloads.

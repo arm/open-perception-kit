@@ -83,8 +83,15 @@ function resolve(result, index) {
             }
             if (records.some(item => item.data.subject === null)) { ambiguous = true; continue; }
             if (!geometry(parents[0].data)) continue;
+            // Validate every record before choosing a representative: reversing
+            // duplicate records must not turn invalid coverage into "waiting".
+            let unusableCoverage = false;
+            for (const record of records) {
+                if (!record.data.observedImage) { missing = true; unusableCoverage = true; }
+                else if (!geometry(record.data.observedImage)) unusableCoverage = true;
+            }
+            if (unusableCoverage) continue;
             const observed = records[0].data.observedImage;
-            if (!observed) { missing = true; continue; }
             if (records.some(record => ['frameId', 'frameWidth', 'frameHeight', 'x', 'y', 'width', 'height', 'spatialValid']
                 .some(key => record.data.observedImage?.[key] !== observed[key]))) {
                 ambiguous = true;

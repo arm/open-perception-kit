@@ -249,6 +249,7 @@ def process(env):
                 from open_perception_kit.fb.open_perception_kit.metadata.CameraContact import CameraContactT
                 from open_perception_kit.fb.open_perception_kit.metadata.CameraContactResult import CameraContactResultT
                 from open_perception_kit.fb.open_perception_kit.metadata.PersonPresences import PersonPresencesT
+                from open_perception_kit.fb.open_perception_kit.metadata.ScopedPersonPresences import ScopedPersonPresencesT
                 from open_perception_kit.fb.open_perception_kit.metadata.PersonPresence import PersonPresenceT
                 from open_perception_kit.fb.open_perception_kit.metadata.PersonPresenceResult import PersonPresenceResultT
                 from open_perception_kit.fb.open_perception_kit.metadata.ImageSpace import ImageSpaceT
@@ -263,8 +264,8 @@ def process(env):
     env.add(CameraContactsT(contacts=[
         CameraContactT(subjectId=42, result=CameraContactResultT(inContact=True, modelClassIndex=0, confidence=.5)),
         CameraContactT()]))
-    env.add(PersonPresencesT(presences=[PersonPresenceT(subjectId=42, observedImage=observed, result=PersonPresenceResultT(personPresent=True, yesScore=2, noScore=-1)),
-        PersonPresenceT(), PersonPresenceT(result=PersonPresenceResultT(personPresent=False, yesScore=0, noScore=1))]))
+    env.add(ScopedPersonPresencesT(presences=[PersonPresenceT(subjectId=42, observedImage=observed, result=PersonPresenceResultT(personPresent=True, yesScore=2, noScore=-1))]))
+    env.add(PersonPresencesT(presences=[PersonPresenceT(), PersonPresenceT(result=PersonPresenceResultT(personPresent=False, yesScore=0, noScore=1))]))
 """)
             inspect = self.write_script(directory, "inspect_classifications.py", textwrap.dedent(imports) + """
 def process(env):
@@ -280,13 +281,13 @@ def process(env):
     assert contact.contacts[0].subjectId == 42 and contact.contacts[0].result.inContact
     assert contact.contacts[0].result.modelClassIndex == 0
     assert contact.contacts[1].result is None
-    presence = env.get(PersonPresencesT).presences[0]
+    presence = env.get(ScopedPersonPresencesT).presences[0]
     assert presence.subjectId == 42 and presence.result.personPresent
     assert presence.observedImage.originX == 100 and presence.observedImage.extentHeight == 100
-    assert env.get(PersonPresencesT).presences[1].observedImage is None
+    assert env.get(PersonPresencesT).presences[0].observedImage is None
     assert presence.result.yesScore == 2 and presence.result.noScore == -1
-    assert env.get(PersonPresencesT).presences[1].result is None
-    assert env.get(PersonPresencesT).presences[2].result.yesScore == 0
+    assert env.get(PersonPresencesT).presences[0].result is None
+    assert env.get(PersonPresencesT).presences[1].result.yesScore == 0
 """)
             output = directory / OUTPUT_FILENAME
             result = self.run_executor(output, seed, inspect)

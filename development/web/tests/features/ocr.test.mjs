@@ -64,6 +64,25 @@ test('OCR recognition renders only observed coverage, never the larger subject o
     assert.equal(resolved(frame, reader).state, 'partial');
 });
 
+test('OCR coverage diagnostics do not depend on duplicate record order', () => {
+    for (const coverage of [null, {spatialValid: false}, {width: 0}]) {
+        const {reader, frame} = fixture();
+        const valid = reader.detections[0];
+        const broken = structuredClone(valid);
+        broken.data.observedImage = coverage === null ? null : {...valid.data.observedImage, ...coverage};
+        let expected;
+        for (const records of [[broken, valid], [valid, broken]]) {
+            reader.detections = records;
+            const result = resolved(frame, reader);
+            const actual = {state: result.state, message: result.message, regions: result.regions};
+            assert.deepEqual(actual.regions, []);
+            assert.equal(actual.state, coverage === null ? 'partial' : 'unsupported');
+            if (expected) assert.deepEqual(actual, expected);
+            expected = actual;
+        }
+    }
+});
+
 test('OCR requires an explicit compatible source, without content-type or model-name inference', () => {
     const {detector, reader, frame} = fixture();
     const source = outputSource(reader);

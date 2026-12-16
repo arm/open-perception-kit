@@ -89,6 +89,7 @@ class GenericPostprocessOp : public opk::op::Op,
     std::vector<opk::OutputCapability> getProvidedOutputs() const override;
 
   private:
+    friend struct GenericPostprocessTestAccess;
     std::unique_ptr<opk::TensorParser> parser;
     opk::AttributeMap attributes;
     std::string parserName;

@@ -225,6 +225,7 @@ def _decode_faces(boxes: numpy.ndarray, scores: numpy.ndarray, image) -> list[di
     top = image["letterbox_top"] / INPUT_SIZE
     right = 1.0 - image["letterbox_right"] / INPUT_SIZE
     bottom = 1.0 - image["letterbox_bottom"] / INPUT_SIZE
+    padded = left > 0.0 or top > 0.0 or right < 1.0 or bottom < 1.0
     logits = numpy.clip(scores[0, :, 0], -100.0, 100.0)
     probabilities = numpy.empty_like(logits, dtype=numpy.float32)
     nonnegative = logits >= 0.0
@@ -243,15 +244,18 @@ def _decode_faces(boxes: numpy.ndarray, scores: numpy.ndarray, image) -> list[di
             (center_x - width * 0.5, center_y - height * 0.5, width, height),
             dtype=numpy.float64,
         )
-        # Padding-only candidates must not consume NMS clusters or the face budget.
-        if (numpy.isfinite(box).all() and box[2] > 0.0 and box[3] > 0.0
-                and box[0] < right and box[0] + box[2] > left
-                and box[1] < bottom and box[1] + box[3] > top):
-            x, y = max(box[0], left), max(box[1], top)
-            box = numpy.asarray((x, y, min(box[0] + box[2], right) - x,
-                                 min(box[1] + box[3], bottom) - y))
-            if box[2] > 0 and box[3] > 0:
-                candidates.append((box, float(probabilities[index])))
+        if not (numpy.isfinite(box).all() and box[2] > 0.0 and box[3] > 0.0):
+            continue
+        # Invisible boxes must not affect suppression or consume the face budget.
+        x, y = max(box[0], left), max(box[1], top)
+        visible_width = min(box[0] + box[2], right) - x
+        visible_height = min(box[1] + box[3], bottom) - y
+        if visible_width <= 0.0 or visible_height <= 0.0:
+            continue
+        # Direct resize keeps raw coordinates for partially visible boxes.
+        if padded:
+            box = numpy.asarray((x, y, visible_width, visible_height))
+        candidates.append((box, float(probabilities[index])))
 
     faces = []
     for box, confidence in _weighted_nms(candidates):

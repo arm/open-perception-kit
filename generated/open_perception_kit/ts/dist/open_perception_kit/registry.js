@@ -34,6 +34,7 @@ import { PerformanceMeasurements as PerformanceMeasurements_2630163151625760217,
 import { PersonPresences as PersonPresences_7550522492754457054, PersonPresencesT as PersonPresencesT_7550522492754457054 } from './fb/open-perception-kit/metadata/person-presences.js';
 import { PitchEstimates as PitchEstimates_4206868447697726802, PitchEstimatesT as PitchEstimatesT_4206868447697726802 } from './fb/open-perception-kit/metadata/pitch-estimates.js';
 import { PromptAssociation as PromptAssociation_5708111647489290303, PromptAssociationT as PromptAssociationT_5708111647489290303 } from './fb/open-perception-kit/metadata/prompt-association.js';
+import { ScopedPersonPresences as ScopedPersonPresences_6856665566271924322, ScopedPersonPresencesT as ScopedPersonPresencesT_6856665566271924322 } from './fb/open-perception-kit/metadata/scoped-person-presences.js';
 import { SegmentationMasks as SegmentationMasks_3128408959875976772, SegmentationMasksT as SegmentationMasksT_3128408959875976772 } from './fb/open-perception-kit/metadata/segmentation-masks.js';
 import { SemanticSegmentationMasks as SemanticSegmentationMasks_133049182594848948, SemanticSegmentationMasksT as SemanticSegmentationMasksT_133049182594848948 } from './fb/open-perception-kit/metadata/semantic-segmentation-masks.js';
 import { TextPromptInputs as TextPromptInputs_7676226797863811345, TextPromptInputsT as TextPromptInputsT_7676226797863811345 } from './fb/open-perception-kit/metadata/text-prompt-inputs.js';
@@ -75,6 +76,8 @@ const decode_4206868447697726802 = (blob) => PitchEstimates_4206868447697726802.
 const verify_4206868447697726802 = (blob) => PitchEstimates_4206868447697726802.bufferHasIdentifier(new ByteBuffer(blob));
 const decode_5708111647489290303 = (blob) => PromptAssociation_5708111647489290303.getRootAsPromptAssociation(new ByteBuffer(blob)).unpack();
 const verify_5708111647489290303 = (blob) => PromptAssociation_5708111647489290303.bufferHasIdentifier(new ByteBuffer(blob));
+const decode_6856665566271924322 = (blob) => ScopedPersonPresences_6856665566271924322.getRootAsScopedPersonPresences(new ByteBuffer(blob)).unpack();
+const verify_6856665566271924322 = (blob) => ScopedPersonPresences_6856665566271924322.bufferHasIdentifier(new ByteBuffer(blob));
 const decode_3128408959875976772 = (blob) => SegmentationMasks_3128408959875976772.getRootAsSegmentationMasks(new ByteBuffer(blob)).unpack();
 const verify_3128408959875976772 = (blob) => SegmentationMasks_3128408959875976772.bufferHasIdentifier(new ByteBuffer(blob));
 const decode_133049182594848948 = (blob) => SemanticSegmentationMasks_133049182594848948.getRootAsSemanticSegmentationMasks(new ByteBuffer(blob)).unpack();
@@ -226,6 +229,14 @@ export const _TYPE_REGISTRY = new Map([
             decode: decode_5708111647489290303,
             verify: verify_5708111647489290303,
         }],
+    [6856665566271924322n, {
+            name: 'open_perception_kit::metadata::ScopedPersonPresences',
+            root_type: 'ScopedPersonPresences',
+            qualified_root_type: 'open_perception_kit.metadata.ScopedPersonPresences',
+            file_identifier: 'SPRS',
+            decode: decode_6856665566271924322,
+            verify: verify_6856665566271924322,
+        }],
     [3128408959875976772n, {
             name: 'open_perception_kit::metadata::SegmentationMasks',
             root_type: 'SegmentationMasks',
@@ -301,6 +312,7 @@ export const _CLASS_TO_ID = new Map([
     [PersonPresencesT_7550522492754457054, 7550522492754457054n],
     [PitchEstimatesT_4206868447697726802, 4206868447697726802n],
     [PromptAssociationT_5708111647489290303, 5708111647489290303n],
+    [ScopedPersonPresencesT_6856665566271924322, 6856665566271924322n],
     [SegmentationMasksT_3128408959875976772, 3128408959875976772n],
     [SemanticSegmentationMasksT_133049182594848948, 133049182594848948n],
     [TextPromptInputsT_7676226797863811345, 7676226797863811345n],

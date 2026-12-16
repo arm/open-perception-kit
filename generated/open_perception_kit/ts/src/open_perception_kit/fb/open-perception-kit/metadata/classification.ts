@@ -172,11 +172,11 @@ constructor(
 ){}
 
 
-pack(builder:flatbuffers.Builder): flatbuffers.Offset {
+pack(this: ClassificationPackInput, builder:flatbuffers.Builder): flatbuffers.Offset {
   const object = (this.object !== null ? this.object!.pack(builder) : 0);
   const candidates = Classification.createCandidatesVector(builder, builder.createObjectOffsetList(this.candidates));
   const labelSet = (this.labelSet !== null ? builder.createString(this.labelSet!) : 0);
-  const observedImage = (this.observedImage !== null ? this.observedImage!.pack(builder) : 0);
+  const observedImage = (this.observedImage != null ? this.observedImage!.pack(builder) : 0);
 
   Classification.startClassification(builder);
   Classification.addObject(builder, object);
@@ -190,3 +190,7 @@ pack(builder:flatbuffers.Builder): flatbuffers.Offset {
   return Classification.endClassification(builder);
 }
 }
+
+export type ClassificationPackInput = Omit<ClassificationT, 'observedImage' | 'pack'> & {
+  observedImage?: ImageSpaceT|null;
+};

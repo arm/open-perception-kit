@@ -20,6 +20,7 @@ an observation tool, not a performance acceptance gate or target-device baseline
 """
 import argparse
 import json
+import math
 import os
 from pathlib import Path
 import platform
@@ -28,6 +29,8 @@ import sys
 import time
 
 from pipeline_test_utils import load_gstreamer_plugins, release_pipeline
+from open_perception_kit.packet import decode
+from open_perception_kit.fb.open_perception_kit.metadata.PerformanceMeasurements import PerformanceMeasurementsT
 
 
 def check_bus(bus, gst):
@@ -51,22 +54,46 @@ def qos_deadline_ns(next_frame_index, frame_count):
     return (next_frame_index + frame_count) * 1_000_000_000 // 30
 
 
+def p95(values):
+    if not values:
+        raise ValueError("p95 requires at least one measurement")
+    return sorted(values)[math.ceil(.95 * len(values)) - 1]
+
+
+def inference_executed(packet):
+    """opkperformance update-interval=1 publishes only newly completed scopes."""
+    measurements = list(packet.for_each(PerformanceMeasurementsT))
+    if not packet.valid() or len(measurements) != 1:
+        raise RuntimeError("missing or ambiguous execution evidence")
+    scopes = [scope for scope in (measurements[0].timings or [])
+              if scope.scopeId in ("stage:inference", b"stage:inference")]
+    if len(scopes) > 1 or any(scope.meanMs is None or not math.isfinite(scope.meanMs) or scope.meanMs < 0 for scope in scopes):
+        raise RuntimeError("invalid inference execution evidence")
+    return bool(scopes)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("plugins", type=Path)
     parser.add_argument("opchain", type=Path)
     parser.add_argument("--frames", type=int, default=100)
     parser.add_argument("--repeats", type=int, default=3)
+    parser.add_argument("--performance-plugin", type=Path,
+                        help="Override the opkperformance library path (mirror builds)")
+    parser.add_argument("--comm-plugin", type=Path, help="Override the opkcomm library path (mirror builds)")
     args = parser.parse_args()
     if args.frames < 1 or args.repeats < 1:
         parser.error("frames and repeats must be positive")
     # Keep native diagnostics out of the machine-readable stdout report too.
     os.environ["OPK_LOG_TARGETS"] = "stderr"
-    gst = load_gstreamer_plugins([args.plugins.resolve() / "libopkinfer.so"])
+    gst = load_gstreamer_plugins([args.plugins.resolve() / "libopkinfer.so",
+                                  (args.performance_plugin or args.plugins / "libopkperformance.so").resolve(),
+                                  (args.comm_plugin or args.plugins / "libopkcomm.so").resolve()])
     # Non-live scheduling waits for asynchronous model setup instead of timing startup skips.
     pipeline = gst.parse_launch('appsrc name=source is-live=false format=time '
                                 'caps=video/x-raw,format=BGRA,width=640,height=480,framerate=30/1 ! '
-                                f'opkinfer name=infer opchain-path="{args.opchain.resolve()}" ! '
+                                f'opkinfer name=infer adaptive-enabled=false opchain-path="{args.opchain.resolve()}" ! '
+                                'opkperformance update-interval=1 ! opkcomm name=comm method=none ! '
                                 'appsink name=frames sync=false async=false wait-on-eos=false')
     infer, source, sink = (pipeline.get_by_name(name) for name in ("infer", "source", "frames"))
     pipeline.set_property("auto-flush-bus", False)
@@ -101,7 +128,10 @@ def main():
         skipped = check_bus(bus, gst)
         if sample is None:
             raise RuntimeError("buffer timeout" if accepted else "buffer rejected")
-        return skipped
+        response = pipeline.get_by_name("comm").emit("serialize-results", sample.get_buffer())
+        if response.get_value("status") != "ok":
+            raise RuntimeError("cannot verify model execution")
+        return skipped, inference_executed(decode(response.get_value("packet").get_data()))
 
     try:
         if pipeline.set_state(gst.State.PLAYING) == gst.StateChangeReturn.FAILURE:
@@ -112,8 +142,10 @@ def main():
             for mode, runs in samples.items():
                 infer.set_property("qos-enabled", False)
                 infer.set_property("active", mode != "inactive")
-                infer.set_property("roi", "null" if mode == "full" else
-                                   '{"x":0.25,"y":0.25,"width":0.5,"height":0.5}')
+                requested_roi = "null" if mode == "full" else '{"x":0.25,"y":0.25,"width":0.5,"height":0.5}'
+                infer.set_property("roi", requested_roi)
+                if json.loads(infer.get_property("roi")) != json.loads(requested_roi):
+                    raise RuntimeError(f"{mode}: requested ROI was not accepted")
                 push()  # Establish the segment before injecting QoS.
                 if mode == "qos-skipped":
                     infer.set_property("qos-enabled", True)
@@ -123,18 +155,28 @@ def main():
                         raise RuntimeError("QoS event rejected")
                 measurements.clear()
                 skipped = 0
+                executed = 0
                 for _ in range(args.frames + 5):
-                    skipped += push()
+                    dropped, ran = push()
+                    skipped += dropped
+                    executed += ran
+                    if ran != (mode in ("full", "roi")):
+                        raise RuntimeError(
+                            f"{mode}: expected completed model execution={mode in ('full', 'roi')}, observed={ran}")
                 expected_skips = args.frames + 5 if mode == "qos-skipped" else 0
                 if skipped != expected_skips:
                     raise RuntimeError(f"{mode}: expected {expected_skips} QoS skips, observed {skipped}")
                 values = sorted(measurements[5:])
+                if len(values) != args.frames:
+                    raise RuntimeError(f"{mode}: missing boundary measurements")
                 runs.append({"median_ms": statistics.median(values),
-                             "p95_ms": values[int(.95 * (len(values) - 1))]})
+                             "p95_ms": p95(values),
+                             "executed_buffers_including_warmup": executed})
     finally:
         release_pipeline(pipeline, gst)
     check_bus(bus, gst)
     print(json.dumps({"platform": platform.platform(), "opchain": str(args.opchain),
+                      "measurement_scope": "opkinfer sink-to-src boundary; non-live synthetic source; excludes evidence serialization",
                       "frames_per_run": args.frames, "runs": samples}, indent=2))
 
 

@@ -83,7 +83,7 @@ test('invalid maps fail; repeated valid maps and declared regions need no parent
         const bad = {...layer, detections: [{type: 'SemanticSegmentationMask', data: {...layer.detections[0].data, ...change}}]};
         const result = resolved(bad);
         assert.notEqual(result.state, 'ready');
-        assert.equal(result.mask, undefined);
+        assert.deepEqual(result.masks, []);
         assert.ok(semantic.legend(result).entries.every(entry => !entry.present));
     }
     assert.equal(resolved(layer, [video, video, layer]).state, 'ready');
@@ -123,6 +123,17 @@ test('colorization preserves opaque class bytes and reuses its surface across re
         assert.deepEqual(calls.map(call => call.slice(1)), [[0, 100, 200, 400], [400, 100, 200, 400]]);
         semantic.render(target, multiple);
         assert.equal(uploads.length, 2, 'each current mask raster is reused');
+        for (const change of [{frameId: 99n}, {width: 4}, {height: 3}]) {
+            const incompatible = structuredClone(secondCrop);
+            Object.assign(incompatible.detections[0].data.space, change);
+            const rejected = resolved(firstCrop, [firstCrop, incompatible]);
+            assert.equal(rejected.state, 'unsupported');
+            assert.deepEqual(rejected.masks, []);
+            assert.ok(semantic.legend(rejected).entries.every(entry => !entry.present));
+            const before = calls.length;
+            semantic.render(target, rejected);
+            assert.equal(calls.length, before, 'incompatible maps must not composite');
+        }
         const bad = {...secondCrop, detections: [{type: 'SemanticSegmentationMask', data: {...secondCrop.detections[0].data, pixels: new Uint8Array(1)}}]};
         assert.equal(resolved(firstCrop, [firstCrop, bad]).items.length, 0);
         assert.equal(resolved(firstCrop, Array(513).fill(firstCrop)).state, 'unsupported');
@@ -292,4 +303,34 @@ test('wide class discovery is bounded before building a legend or raster', () =>
     assert.equal(result.state, 'unsupported');
     assert.match(result.message, /Too many classes/);
     assert.deepEqual(semantic.legend(result).entries, []);
+});
+
+test('unchanged 512-mask output reuses validation and class discovery across style changes', () => {
+    let reads = 0;
+    const first = fixture([1, 1, 1, 1, 1, 1]);
+    const layers = Array.from({length: 512}, () => {
+        const layer = fixture([1, 1, 1, 1, 1, 1]);
+        const pixels = layer.detections[0].data.pixels;
+        Object.defineProperty(layer.detections[0].data, 'pixels', {get() { reads++; return pixels; }});
+        return layer;
+    });
+    const index = indexFrame({layers});
+    const overlay = createOverlay(semantic.id, outputSource(first));
+    const initial = resolveOverlay(index, overlay);
+    assert.equal(initial.masks.length, 512);
+    const firstReads = reads;
+    assert.ok(firstReads > 0);
+    for (let i = 0; i < 10; i++) {
+        overlay.settings.classes[1] = {enabled: true, color: '#123456', opacity: i / 10};
+        const again = resolveOverlay(index, overlay);
+        assert.equal(again.masks, initial.masks);
+        assert.equal(again.present, initial.present);
+        semantic.legend(again);
+    }
+    assert.equal(reads, firstReads, 'redraw/style/legend resolution performs no repeated mask reads');
+    const next = resolveOverlay(indexFrame({layers}), overlay);
+    assert.notEqual(next.masks, initial.masks);
+    assert.ok(reads > firstReads, 'a new output identity revalidates metadata');
+    const changed = fixture([2, 2, 2, 2, 2, 2]);
+    assert.deepEqual([...resolveOverlay(indexFrame({layers: [changed]}), overlay).present], [2]);
 });

@@ -152,6 +152,14 @@ _TYPE_REGISTRY = {
         'qualified_root_type': 'open_perception_kit.metadata.PromptAssociation',
         'file_identifier': 'PRAS',
     },
+    6856665566271924322: {
+        'name': 'open_perception_kit::metadata::ScopedPersonPresences',
+        'module': 'open_perception_kit.fb.open_perception_kit.metadata.ScopedPersonPresences',
+        'root_type': 'ScopedPersonPresences',
+        'native_type': 'ScopedPersonPresencesT',
+        'qualified_root_type': 'open_perception_kit.metadata.ScopedPersonPresences',
+        'file_identifier': 'SPRS',
+    },
     3128408959875976772: {
         'name': 'open_perception_kit::metadata::SegmentationMasks',
         'module': 'open_perception_kit.fb.open_perception_kit.metadata.SegmentationMasks',

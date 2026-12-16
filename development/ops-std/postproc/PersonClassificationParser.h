@@ -31,7 +31,8 @@ namespace opk::stdop::postproc {
 struct PersonClassificationParser : public opk::TensorParser {
 
     std::vector<opk::OutputCapability> getProvidedOutputs() const override {
-        return {opk::outputCapability<open_perception_kit::metadata::PersonPresencesT>()};
+        return {opk::outputCapability<open_perception_kit::metadata::PersonPresencesT>(),
+                opk::outputCapability<open_perception_kit::metadata::ScopedPersonPresencesT>()};
     }
 
     opk::Result<void> parse(const opk::TensorParser::Input &input,

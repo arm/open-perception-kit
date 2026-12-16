@@ -119,6 +119,15 @@ the existing `subject_id` field; no audio-specific member is added to the
 published `Classification` table. Windows and their assessments travel in the
 same packet. The PR-only embedded-window proposal was not a published contract.
 
+SDK 1.7 adds `ScopedPersonPresences` (`SPRS`) to isolate cropped decisions from
+legacy readers that ignore 1.6's appended coverage field. Existing schemas and
+root identities remain unchanged. Coverage is required semantically in the new
+root. C++ assessment factory and TypeScript structural-object compatibility
+postprocessing runs after raw receipt verification and is recorded in the OPK
+receipt. Rust's existing 1.6 Args fields are retained; the historical 1.5
+exhaustive-literal migration is documented in the
+[consumer compatibility guide](../../docs/public/sdk/compatibility.md).
+
 Apply the schema compatibility impact to the SDK version:
 
 - Increment **MAJOR** for an incompatible generated API or semantic contract,

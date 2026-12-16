@@ -20,8 +20,11 @@
 #include "op/Op.h"
 #include "op/OpChainDescriptor.h"
 #include "op/OpRef.h"
+#include "opk/InferenceRegion.h"
 #include "opk/Result.h"
 
+#include <map>
+#include <set>
 #include <string_view>
 #include <vector>
 
@@ -52,6 +55,14 @@ class OpChain {
                                                 const OpInterfaceInference &inference) const;
     std::vector<bool> imageFeedbackResetPending;
     std::vector<bool> inputsInvalidatedPending;
+    opk::FilterSourceMap filterSources;
+    std::set<std::string> declaredFilters;
+    std::map<std::string, std::set<std::string>> pendingFilters;
+    bool hasExecuted = false;
+    bool hasFilterConsumers = false; // Configured capability, refreshed by bind().
+    std::vector<std::string> filterConsumers(const std::vector<opk::OutputReference> &sources,
+                                             const std::string_view inferId,
+                                             const std::vector<opk::InputBinding> &bindings) const;
     std::unique_ptr<ExecutionSelection> executionSelection;
     void clear();
     size_t firstWorkerIndexForLoop(const size_t index, const size_t loopId) const;
@@ -104,6 +115,11 @@ class OpChain {
     std::vector<PromptConsumerCapability>
     promptCapabilities(const std::string_view instanceId, const std::string_view sourceName) const;
     Result<void> validatePromptEdit(const PromptSnapshot &snapshot) const;
+    /// Checks adapter restrictions in resolved pixels. Unknown dimensions defer
+    /// the check; callers must validate with actual source dimensions before execution.
+    Result<void> validateInferenceRegion(const opk::InferenceRegion &region,
+                                         const uint32_t width = 0,
+                                         const uint32_t height = 0) const;
     bool acceptsPrompt(const opk::PromptFormat format,
                        const std::string_view instanceId,
                        const std::string_view sourceName) const;
@@ -113,7 +129,15 @@ class OpChain {
         const std::string_view inferId,
         const std::vector<opk::InputBinding> &bindings,
         const ImageInvalidationScope scope = ImageInvalidationScope::DependenciesOnly,
-        const std::vector<std::string> &changedConsumers = {});
+        const std::vector<std::string> &changedConsumers = {},
+        const opk::FilterSourceMap &declarations = {});
+    opk::FilterSourceMap currentFilterSources(const std::string_view inferId,
+                                              const std::vector<opk::InputBinding> &bindings,
+                                              const opk::FiltersSnapshot &updates) const;
+    std::vector<opk::OutputReference>
+    observeInputFilters(const open_perception_kit::FrameResults &results,
+                        const std::string_view inferId,
+                        const std::vector<opk::InputBinding> &bindings);
     /// PCM window required by the bound inference inputs; zero means no audio input.
     /// PCM and preprocessed log-mel inputs require static, agreeing PCM windows.
     /// Audio chains must be unlooped.

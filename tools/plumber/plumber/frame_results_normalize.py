@@ -29,6 +29,7 @@ from open_perception_kit.fb.open_perception_kit.metadata.CoordinateUnits import 
 from open_perception_kit.fb.open_perception_kit.metadata.Classifications import ClassificationsT
 from open_perception_kit.fb.open_perception_kit.metadata.CameraContacts import CameraContactsT
 from open_perception_kit.fb.open_perception_kit.metadata.PersonPresences import PersonPresencesT
+from open_perception_kit.fb.open_perception_kit.metadata.ScopedPersonPresences import ScopedPersonPresencesT
 from open_perception_kit.fb.open_perception_kit.metadata.FilteredDetections import FilteredDetectionsT
 from open_perception_kit.fb.open_perception_kit.metadata.FrameContext import FrameContextT
 from open_perception_kit.fb.open_perception_kit.metadata.FrameIdentity import FrameIdentityT
@@ -275,9 +276,10 @@ def _normalize_camera_contact(contact: Any) -> dict[str, Any]:
     return {"item_type": "CameraContact", "data": data}
 
 
-def _normalize_person_presence(person_presence: Any) -> dict[str, Any]:
+def _normalize_person_presence(person_presence: Any, *, coverage_required=False) -> dict[str, Any]:
     data = _object_data(person_presence.object)
     data["observedImage"] = _observed_image_data(person_presence.observedImage)
+    data["coverageRequired"] = coverage_required
     data.update(
         {
             "result": None if person_presence.result is None else {
@@ -490,7 +492,7 @@ def _normalize_frame_contexts(frame_results: FrameResults, snapshot: FrameResult
         for item in payload.items:
             if item["item_type"] == "VideoFrame":
                 data = item["data"]
-                address = (key, data["originalWidth"], data["originalHeight"], data["presentationTsNs"])
+                address = (key, data["presentationTsNs"])
                 correspondences.setdefault(address, []).append(data)
     for frames in correspondences.values():
         for data in frames:
@@ -515,11 +517,12 @@ def _normalize_inference_regions(frame_results: FrameResults, snapshot: FrameRes
                  and producer["component"] == "gstreamer/opkinfer" and len(candidates) == 1)
         if valid:
             source, frame = candidates[0]
-            valid = (not frame["ambiguousCorrespondence"] and frame["originalWidth"] == space.width
+            valid = (frame["originalWidth"] == space.width
                      and frame["originalHeight"] == space.height
                      and all(float(value).is_integer() for value in
                              (space.originX, space.originY, space.extentWidth, space.extentHeight)))
-            data.update(source=astuple(source), presentationTsNs=frame["presentationTsNs"],
+            data.update(source=astuple(source) if source.producer_instance_id and not frame["ambiguousCorrespondence"] else None,
+                        presentationTsNs=frame["presentationTsNs"],
                         x=space.originX, y=space.originY, width=space.extentWidth, height=space.extentHeight)
             if payload.explicitlyConfigured is False:
                 valid = valid and (space.originX, space.originY, space.extentWidth,
@@ -574,13 +577,13 @@ def _observed_image_data(space):
 
 def _resolve_subjects(snapshot: FrameResultsSnapshot) -> None:
     subjects = {}
-    frame_counts = {}
+    video_frames = {}
     for key, payload in snapshot.payloads.items():
         for item in payload.items:
             if item["item_type"] in ("BoxDetection", "ObjectTrack", "VideoFrame", "AudioFrame", "AudioWindow") and item["data"]["id"]:
                 subjects.setdefault(item["data"]["id"], []).append((key, item))
                 if item["item_type"] == "VideoFrame":
-                    frame_counts[key] = frame_counts.get(key, 0) + 1
+                    video_frames.setdefault(item["data"]["id"], []).append((key, item))
     for candidates in subjects.values():
         for _, item in candidates:
             if item["item_type"] == "AudioWindow":
@@ -589,14 +592,14 @@ def _resolve_subjects(snapshot: FrameResultsSnapshot) -> None:
         for item in payload.items:
             observed = item["data"].get("observedImage")
             if observed is not None:
-                frames = subjects.get(observed["frameId"], [])
+                frames = video_frames.get(observed["frameId"], [])
                 observed["source"] = None
                 if len(frames) == 1 and frames[0][1]["item_type"] == "VideoFrame":
                     source, frame = frames[0][0], frames[0][1]["data"]
-                    observed["source"] = astuple(source) if source.producer_instance_id else None
+                    observed["source"] = astuple(
+                        source) if source.producer_instance_id and not frame["ambiguousCorrespondence"] else None
                     observed["presentationTsNs"] = frame["presentationTsNs"]
-                    observed["spatialValid"] &= (not frame["ambiguousCorrespondence"]
-                                                 and observed["frameWidth"] == frame["originalWidth"]
+                    observed["spatialValid"] &= (observed["frameWidth"] == frame["originalWidth"]
                                                  and observed["frameHeight"] == frame["originalHeight"])
                 elif frames:
                     observed["spatialValid"] = False
@@ -605,24 +608,24 @@ def _resolve_subjects(snapshot: FrameResultsSnapshot) -> None:
             candidates = subjects.get(item["data"]["subjectId"], [])
             if item["item_type"] == "ObjectTrack":
                 candidates = [(key, subject) for key, subject in candidates if subject["item_type"] == "BoxDetection"]
-            if item["item_type"] in ("CameraContact", "GazeMeasurement"):
-                candidates = [(key, subject) for key, subject in candidates if subject["item_type"] != "VideoFrame"]
             item["subject"], item["subject_source"] = None, None
             if len(candidates) != 1:
                 continue
             key, subject = candidates[0]
             data = subject["data"]
+            if item["item_type"] in ("CameraContact", "GazeMeasurement") and subject["item_type"] not in ("BoxDetection", "ObjectTrack"):
+                continue
             if subject["item_type"] == "AudioWindow":
                 if item["item_type"] == "Classification" and valid_audio_window(data):
                     item["subject"], item["subject_source"] = subject, astuple(key)
                 continue
-            # Observation IDs are packet-local. Multiple frames in one source
-            # group do not establish a cross-packet correspondence by themselves.
-            valid = (frame_counts[key] == 1 and data["originalWidth"] > 0 and data["originalHeight"] > 0
+            # Resolve packet-local identity separately from cross-recording PTS/source matching.
+            valid = (data["originalWidth"] > 0 and data["originalHeight"] > 0
                      if subject["item_type"] == "VideoFrame" else data.get("spatialValid") and data.get("trackingValid", True))
             if valid:
                 item["subject"] = subject
-                item["subject_source"] = astuple(key)
+                item["subject_source"] = (None if subject["item_type"] == "VideoFrame" and not key.producer_instance_id
+                                          else astuple(key))
 
 
 def _validate_audio_window_addresses(snapshot: FrameResultsSnapshot) -> None:
@@ -714,6 +717,11 @@ def normalize_frame_results(frame_results: FrameResults, frame_counter: int | No
     _normalize_payload_collection(
         frame_results, snapshot, PersonPresencesT,
         "open_perception_kit.metadata.PersonPresences", "presences", _normalize_person_presence,
+    )
+    _normalize_payload_collection(
+        frame_results, snapshot, ScopedPersonPresencesT,
+        "open_perception_kit.metadata.ScopedPersonPresences", "presences",
+        lambda item: _normalize_person_presence(item, coverage_required=True),
     )
     _normalize_payload_collection(
         frame_results, snapshot, VoiceActivityDetectionsT,

@@ -58,7 +58,9 @@ def _run_flatc_ts(
                 flatc,
                 "--ts",
                 "--gen-object-api",
-                "--gen-all",
+                # Discovery supplies every schema in the set. --gen-all would
+                # overwrite an included root's identifier helpers when another
+                # root reuses its tables.
                 "-o",
                 str(output_dir),
                 *_flatc_include_args(include_dirs),

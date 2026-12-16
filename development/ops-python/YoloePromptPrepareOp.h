@@ -41,6 +41,9 @@ class YoloePromptCollectOp final : public op::Op {
 
 class YoloePromptPackOp final : public op::PromptInputOp, public PreparedPromptProvider {
   public:
+    bool requiresFullFrameImage() const override {
+        return true;
+    }
     std::shared_ptr<const PreparedPrompt>
     preparedFor(const std::shared_ptr<const PromptSnapshot> &snapshot,
                 const PreparationContract contract) const override;

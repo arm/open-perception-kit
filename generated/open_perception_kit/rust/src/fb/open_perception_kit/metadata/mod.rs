@@ -123,6 +123,8 @@ mod request_envelope_generated;
 pub use self::request_envelope_generated::*;
 mod scope_timing_generated;
 pub use self::scope_timing_generated::*;
+mod scoped_person_presences_generated;
+pub use self::scoped_person_presences_generated::*;
 mod segmentation_mask_generated;
 pub use self::segmentation_mask_generated::*;
 mod segmentation_masks_generated;

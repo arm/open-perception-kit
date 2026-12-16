@@ -70,10 +70,11 @@ export function resolveBoxSubjects(result, index, type, available) {
     let missing = false, ambiguous = false, unavailable = false;
     for (const item of items) {
         if (!available(item.data)) { unavailable = true; continue; }
-        const candidates = (index.objects.get(objectId(item.data.subjectUuid)) || []).filter(subject =>
-            ['BoxDetections', 'ObjectTracks'].includes(subject.source.payloadType) && subject.type === 'Rect');
+        const candidates = index.objects.get(objectId(item.data.subjectUuid)) || [];
         if (candidates.length > 1) ambiguous = true;
-        else if (candidates.length === 1 && candidates[0].data.spatialValid !== false)
+        else if (candidates.length === 1 && candidates[0].type === 'Rect'
+            && ['BoxDetections', 'ObjectTracks'].includes(candidates[0].source.payloadType)
+            && candidates[0].data.spatialValid !== false)
             resolved.attached.push({data: item.data, parent: candidates[0].data});
         else missing = true;
     }

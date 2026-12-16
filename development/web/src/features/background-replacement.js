@@ -18,8 +18,8 @@
 import {defineFeature, STYLE_CONTROLS} from '../overlay-feature.js';
 import {validMask, OpacityMeaning} from '../mask-data.js';
 
-// Resources belong to the overlay, not its source or latest frame. Removing the
-// overlay releases them to GC; changing images drops the old decoded image.
+// Keep the user's decoded image with the overlay, but release frame-owned
+// rasters/pixels when it is hidden, unavailable or removed.
 const resources = new WeakMap();
 
 function resolve(result) {
@@ -36,14 +36,26 @@ function resolve(result) {
     return {...result, items: masks};
 }
 
+function release(overlay) {
+    const cache = resources.get(overlay);
+    if (!cache) return;
+    for (const key of ['mask', 'composite']) {
+        if (cache[key]) cache[key].width = cache[key].height = 0;
+        delete cache[key];
+    }
+    delete cache.pixels;
+}
+
 function render({ctx, canvas, mapper, overlay}, resolved, settings) {
-    if (!resolved.items.length) return;
+    if (!resolved.items.length) { release(overlay); return; }
     const mask = resolved.items[0].data;
     let cache = resources.get(overlay);
     if (!cache) {
-        cache = {mask: document.createElement('canvas'), composite: document.createElement('canvas')};
+        cache = {};
         resources.set(overlay, cache);
     }
+    cache.mask ??= document.createElement('canvas');
+    cache.composite ??= document.createElement('canvas');
     if (cache.pixels !== mask.pixels || cache.mask.width !== mask.width || cache.mask.height !== mask.height) {
         cache.mask.width = mask.width;
         cache.mask.height = mask.height;
@@ -97,5 +109,5 @@ export default defineFeature({
         ...STYLE_CONTROLS,
         {key: 'image', label: 'Background image', type: 'image', value: ''},
     ],
-    defaults: {color: '#00ffff'}, resolve, render,
+    defaults: {color: '#00ffff'}, resolve, render, release,
 });
