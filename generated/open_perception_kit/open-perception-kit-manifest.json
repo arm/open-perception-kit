@@ -35,8 +35,8 @@
     },
     {
       "path": "cpp/docs/compatibility.md",
-      "sha256": "658f3bb540a617faba0d27cec2db216553fe46ed90e62040ee26886d5d15a27b",
-      "size": 9595
+      "sha256": "85076d48d432b45e623f410585286c7dd4f5bf059d3e18d0a9401265669cc507",
+      "size": 9985
     },
     {
       "path": "cpp/docs/cpp.md",
@@ -250,8 +250,8 @@
     },
     {
       "path": "docs/compatibility.md",
-      "sha256": "42856a3139c7a8004ddcb8f83c4dc9cb1cffa9ff28ea795fb804947e344e74cf",
-      "size": 9737
+      "sha256": "8086fb282cec376da257d7d1c04a2a0897a79aa52e8644e301b941d903467743",
+      "size": 10127
     },
     {
       "path": "docs/cpp.md",
@@ -320,8 +320,8 @@
     },
     {
       "path": "python/src/open_perception_kit/docs/compatibility.md",
-      "sha256": "658f3bb540a617faba0d27cec2db216553fe46ed90e62040ee26886d5d15a27b",
-      "size": 9595
+      "sha256": "85076d48d432b45e623f410585286c7dd4f5bf059d3e18d0a9401265669cc507",
+      "size": 9985
     },
     {
       "path": "python/src/open_perception_kit/docs/cpp.md",
@@ -845,8 +845,8 @@
     },
     {
       "path": "rust/docs/compatibility.md",
-      "sha256": "658f3bb540a617faba0d27cec2db216553fe46ed90e62040ee26886d5d15a27b",
-      "size": 9595
+      "sha256": "85076d48d432b45e623f410585286c7dd4f5bf059d3e18d0a9401265669cc507",
+      "size": 9985
     },
     {
       "path": "rust/docs/cpp.md",
@@ -1545,8 +1545,8 @@
     },
     {
       "path": "ts/dist/open_perception_kit/fb/open-perception-kit/metadata/classification.d.ts",
-      "sha256": "dd02142fee40f52a17fa72999210b3a485049d53adbd8eaa6de53cb5fe50757e",
-      "size": 3937
+      "sha256": "a9dc2ac60bc6a1410e7983458bdc8be09c17bb267ca3f6595288e6c3fef34d71",
+      "size": 4100
     },
     {
       "path": "ts/dist/open_perception_kit/fb/open-perception-kit/metadata/classification.js",
@@ -1795,8 +1795,8 @@
     },
     {
       "path": "ts/dist/open_perception_kit/fb/open-perception-kit/metadata/person-presence.d.ts",
-      "sha256": "e0f7709bca67685f1796e096a6491678b62ccc6440dea2dd3089498a7d04294f",
-      "size": 2813
+      "sha256": "31ac60f99f1e039c485a53a6daa092289900817958f78b4580264091013341a3",
+      "size": 2976
     },
     {
       "path": "ts/dist/open_perception_kit/fb/open-perception-kit/metadata/person-presence.js",
@@ -2225,8 +2225,8 @@
     },
     {
       "path": "ts/docs/compatibility.md",
-      "sha256": "658f3bb540a617faba0d27cec2db216553fe46ed90e62040ee26886d5d15a27b",
-      "size": 9595
+      "sha256": "85076d48d432b45e623f410585286c7dd4f5bf059d3e18d0a9401265669cc507",
+      "size": 9985
     },
     {
       "path": "ts/docs/cpp.md",
@@ -2370,8 +2370,8 @@
     },
     {
       "path": "ts/src/open_perception_kit/fb/open-perception-kit/metadata/classification.ts",
-      "sha256": "303f4257120ef80f4f0acd06596f97e811e6480d26e399d94e529f894cf1c1b1",
-      "size": 7903
+      "sha256": "f5c252ec8d967cb74ee8ae4fb87174d9c2584f5fb448c0e072c9fc243d8e783b",
+      "size": 7992
     },
     {
       "path": "ts/src/open_perception_kit/fb/open-perception-kit/metadata/classifications.ts",
@@ -2495,8 +2495,8 @@
     },
     {
       "path": "ts/src/open_perception_kit/fb/open-perception-kit/metadata/person-presence.ts",
-      "sha256": "dced2637bccb1bd526a57ad31fc3489c399f1b8a2889781007ff542a7bb119ef",
-      "size": 5128
+      "sha256": "4e741c0aa16c51e22d4b06975ed8d3b1eaebd85f10e52657c419eba59a58d097",
+      "size": 5217
     },
     {
       "path": "ts/src/open_perception_kit/fb/open-perception-kit/metadata/person-presences.ts",
@@ -2951,8 +2951,8 @@
     "tools": [
       {
         "path": "tools/perception/generate.py",
-        "sha256": "aa260b56b0be16c74af4ab0bbfef8d51f6918a56e42daa17211b7c6480f91048",
-        "size": 56049
+        "sha256": "d4953b028f2f841c918c10ba1b1c1e3a8ceaebb140cae367b97df7ca05e5135d",
+        "size": 56218
       },
       {
         "path": "tools/perception/artifacts.py",
@@ -2996,8 +2996,8 @@
       },
       {
         "path": "docs/public/sdk/compatibility.md",
-        "sha256": "97b1f4a9ef0f200835ed10f69a079c8751be5dcb887ae572b5eebd88d4f6f296",
-        "size": 9617
+        "sha256": "1abd086f9582bcb6c6e5d6ddaf6bbba0f9752fe6c0bbc246a15b9900d4176911",
+        "size": 10007
       },
       {
         "path": "docs/public/sdk/cpp.md",
@@ -3055,7 +3055,7 @@
       "standard_library": true
     },
     "typescript": {
-      "assessment_objects": "optional-coverage-property-nullish-pack",
+      "assessment_objects": "nullable-reader-optional-pack-input-nullish-pack",
       "classification_factory": "published-signature-with-optional-observed-image",
       "compiler": "5.9.2",
       "flatbuffers_runtime": "25.9.23",

@@ -43,7 +43,10 @@ export declare class PersonPresenceT implements flatbuffers.IGeneratedObject {
     object: ObjectMetaT | null;
     result: PersonPresenceResultT | null;
     subjectId: bigint | null;
+    observedImage: ImageSpaceT | null;
     constructor(object?: ObjectMetaT | null, result?: PersonPresenceResultT | null, subjectId?: bigint | null, observedImage?: ImageSpaceT | null);
-    observedImage?: ImageSpaceT | null;
-    pack(builder: flatbuffers.Builder): flatbuffers.Offset;
+    pack(this: PersonPresencePackInput, builder: flatbuffers.Builder): flatbuffers.Offset;
 }
+export type PersonPresencePackInput = Omit<PersonPresenceT, 'observedImage' | 'pack'> & {
+    observedImage?: ImageSpaceT | null;
+};

@@ -453,7 +453,50 @@ TEST_F(PromptInference, FullFrameAdapterRejectsStartupAndLiveCropsBeforePrompt) 
     EXPECT_EQ(promptedCalls[0], 3U);
     ASSERT_NE(gst_element_set_state(pipeline, GST_STATE_READY), GST_STATE_CHANGE_FAILURE);
     g_object_set(infer, "roi", R"({"x":0,"y":0,"width":0.5,"height":1})", nullptr);
-    EXPECT_EQ(gst_element_set_state(pipeline, GST_STATE_PLAYING), GST_STATE_CHANGE_FAILURE);
+    const auto before = calls[0].load();
+    ASSERT_NE(gst_element_set_state(pipeline, GST_STATE_PLAYING), GST_STATE_CHANGE_FAILURE);
+    ASSERT_TRUE(push(4 * GST_SECOND));
+    const Message failure(gst_bus_timed_pop_filtered(bus, Timeout, GST_MESSAGE_ERROR),
+                          gst_message_unref);
+    ASSERT_TRUE(failure);
+    g_autoptr(GError) error = nullptr;
+    g_autofree gchar *debug = nullptr;
+    gst_message_parse_error(failure.get(), &error, &debug);
+    EXPECT_NE(std::string(error->message).find("requires a full-frame image"), std::string::npos);
+    EXPECT_EQ(calls[0].load(), before); // Caps reject a partial startup ROI before model execution.
+}
+
+TEST_F(PromptInference, RoundedFullFrameReadbackSurvivesRestartAtNegotiatedDimensions) {
+    ASSERT_TRUE(start());
+    g_autoptr(GstCaps) caps =
+        gst_caps_from_string("video/x-raw,format=BGRA,width=640,height=480,framerate=1/1");
+    gst_app_src_set_caps(GST_APP_SRC(source), caps);
+    unsigned executed = 0;
+    const auto nextFrame = [&] {
+        GstBuffer *const buffer = gst_buffer_new_allocate(nullptr, 640 * 480 * 4, nullptr);
+        gst_buffer_memset(buffer, 0, 0, 640 * 480 * 4);
+        GST_BUFFER_PTS(buffer) = executed * GST_SECOND;
+        GST_BUFFER_DURATION(buffer) = GST_SECOND;
+        EXPECT_EQ(gst_app_src_push_buffer(GST_APP_SRC(source), buffer), GST_FLOW_OK);
+        EXPECT_TRUE(pull());
+        EXPECT_EQ(calls[0].load(), ++executed);
+    };
+    nextFrame();
+    for (const char *const value : {R"({"x":0,"y":0,"width":0.9999,"height":0.9999})",
+                                    R"({"x":0,"y":0,"width":1,"height":1})",
+                                    "null",
+                                    R"({"x":0,"y":0,"width":640,"height":480,"units":"pixels"})"}) {
+        SCOPED_TRACE(value);
+        g_object_set(infer, "roi", value, nullptr);
+        g_autofree gchar *readback = nullptr;
+        g_object_get(infer, "roi", &readback, nullptr);
+        ASSERT_EQ(nlohmann::json::parse(readback), nlohmann::json::parse(value));
+        nextFrame();
+        ASSERT_NE(gst_element_set_state(pipeline, GST_STATE_READY), GST_STATE_CHANGE_FAILURE);
+        g_object_set(infer, "roi", readback, nullptr);
+        ASSERT_NE(gst_element_set_state(pipeline, GST_STATE_PLAYING), GST_STATE_CHANGE_FAILURE);
+        nextFrame();
+    }
 }
 
 TEST_F(PromptInference, RejectedAudioCapsDoNotPoisonVideoRoi) {

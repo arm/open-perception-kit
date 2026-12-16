@@ -211,6 +211,11 @@ Metadata attachment/publication failure stops the flow.
 Prompt consumers declare full-frame-only geometry through their native capability,
 not their model name. MobileSAM and YOLO-E currently require it: unsupported startup
 ROIs fail before processing, and unsupported live writes retain the accepted ROI.
+Full-frame adapter checks use the resolved integer pixel rectangle. At startup
+they wait for negotiated source dimensions, so a normalized request that rounds
+to full frame behaves identically when set live and restored after a restart.
+Caps admission rejects a genuinely partial rectangle before any model execution;
+JSON shape and bounds validation is not deferred.
 Default and explicit full-frame selections remain supported. Pixel selections are
 checked against negotiated dimensions. Rejected audio negotiation leaves the video
 ROI, format and audio scheduling state unchanged; admission rechecks ROI under the

@@ -55,7 +55,10 @@ export declare class ClassificationT implements flatbuffers.IGeneratedObject {
     labelSet: string | Uint8Array | null;
     kind: ClassificationKind;
     subjectId: bigint | null;
+    observedImage: ImageSpaceT | null;
     constructor(object?: ObjectMetaT | null, candidates?: (ClassificationCandidateT)[], labelSet?: string | Uint8Array | null, kind?: ClassificationKind, subjectId?: bigint | null, observedImage?: ImageSpaceT | null);
-    observedImage?: ImageSpaceT | null;
-    pack(builder: flatbuffers.Builder): flatbuffers.Offset;
+    pack(this: ClassificationPackInput, builder: flatbuffers.Builder): flatbuffers.Offset;
 }
+export type ClassificationPackInput = Omit<ClassificationT, 'observedImage' | 'pack'> & {
+    observedImage?: ImageSpaceT | null;
+};

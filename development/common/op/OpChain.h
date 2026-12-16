@@ -59,6 +59,7 @@ class OpChain {
     std::set<std::string> declaredFilters;
     std::map<std::string, std::set<std::string>> pendingFilters;
     bool hasExecuted = false;
+    bool hasFilterConsumers = false; // Configured capability, refreshed by bind().
     std::vector<std::string> filterConsumers(const std::vector<opk::OutputReference> &sources,
                                              const std::string_view inferId,
                                              const std::vector<opk::InputBinding> &bindings) const;
@@ -114,6 +115,8 @@ class OpChain {
     std::vector<PromptConsumerCapability>
     promptCapabilities(const std::string_view instanceId, const std::string_view sourceName) const;
     Result<void> validatePromptEdit(const PromptSnapshot &snapshot) const;
+    /// Checks adapter restrictions in resolved pixels. Unknown dimensions defer
+    /// the check; callers must validate with actual source dimensions before execution.
     Result<void> validateInferenceRegion(const opk::InferenceRegion &region,
                                          const uint32_t width = 0,
                                          const uint32_t height = 0) const;

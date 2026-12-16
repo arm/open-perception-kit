@@ -56,6 +56,7 @@ void OpChain::clear() {
     declaredFilters.clear();
     pendingFilters.clear();
     hasExecuted = false;
+    hasFilterConsumers = false;
     executionSelection.reset();
     for (auto &reference : opRefs) {
         reference.releaseInstance();
@@ -106,16 +107,15 @@ OpChain::promptCapabilities(const std::string_view instanceId,
 opk::Result<void> OpChain::validateInferenceRegion(const opk::InferenceRegion &region,
                                                    const uint32_t width,
                                                    const uint32_t height) const {
-    if (!region.explicitlyConfigured)
+    // Full-frame restrictions apply to resolved pixels. Startup has no source
+    // dimensions yet; set_caps must validate before admitting any video buffer.
+    if (!region.explicitlyConfigured || !width || !height)
         return {};
-    bool fullFrame = region.x == 0 && region.y == 0;
-    if (width && height) {
-        const auto pixels = region.resolve(width, height);
-        fullFrame = pixels && pixels->x == 0 && pixels->y == 0 && pixels->width == width &&
-                    pixels->height == height;
-    } else if (region.units == opk::InferenceRegion::Units::Normalized) {
-        fullFrame &= region.width == 1 && region.height == 1;
-    }
+    const auto pixels = region.resolve(width, height);
+    if (!pixels)
+        return tl::unexpected(pixels.error());
+    const bool fullFrame =
+        pixels->x == 0 && pixels->y == 0 && pixels->width == width && pixels->height == height;
     if (!fullFrame) {
         for (const auto *const op : opPtrs) {
             const auto *const consumer = op->as<OpInterfacePromptConsumer>();
@@ -281,6 +281,8 @@ OpChain::invalidateImageState(std::vector<opk::OutputReference> affected,
         hasExecuted = false;
     }
     for (const auto &output : affected) {
+        if (!hasFilterConsumers)
+            break; // Explicit typed result dependencies still run through the walk below.
         if (output.payloadType !=
             opk::outputCapability<open_perception_kit::metadata::FilteredDetectionsT>().payloadType)
             continue;
@@ -399,6 +401,8 @@ opk::FilterSourceMap OpChain::currentFilterSources(const std::string_view inferI
                                                    const std::vector<opk::InputBinding> &bindings,
                                                    const opk::FiltersSnapshot &updates) const {
     opk::FilterSourceMap result;
+    if (!hasFilterConsumers)
+        return result;
     for (const auto *const op : opPtrs) {
         const auto *const filter = op->as<OpInterfaceDetectionFilter>();
         const auto *const consumer = op->as<OpInterfaceResultConsumer>();
@@ -423,6 +427,8 @@ std::vector<opk::OutputReference>
 OpChain::observeInputFilters(const open_perception_kit::FrameResults &results,
                              const std::string_view inferId,
                              const std::vector<opk::InputBinding> &bindings) {
+    if (!hasFilterConsumers)
+        return {};
     std::vector<std::string> consumers;
     results.for_each<open_perception_kit::metadata::FilteredDetectionsT>([&](const auto &record) {
         if (!record.layer || !record.layer->producer || record.layer->producer->instance_id.empty())
@@ -446,6 +452,8 @@ OpChain::observeInputFilters(const open_perception_kit::FrameResults &results,
                 if (pending->second.insert(consumer).second)
                     consumers.push_back(consumer);
     });
+    if (consumers.empty())
+        return {};
     return invalidateImageState(
         {}, inferId, bindings, ImageInvalidationScope::DependenciesOnly, consumers);
 }
@@ -595,6 +603,7 @@ OpChain::validateWritersBeforeInference(const size_t index,
 }
 
 opk::Result<void> OpChain::bind() {
+    hasFilterConsumers = false;
     filterSources.clear();
     declaredFilters.clear();
     pendingFilters.clear();
@@ -640,6 +649,9 @@ opk::Result<void> OpChain::bind() {
             }
         }
         if (const auto *consumer = opPtrs[i]->as<OpInterfaceResultConsumer>()) {
+            if (const auto *const filter = opPtrs[i]->as<OpInterfaceDetectionFilter>();
+                filter && filter->supportsDetectionFilter())
+                hasFilterConsumers = true;
             std::vector<std::string> inputs;
             for (const auto &input : consumer->getRequiredInputs()) {
                 if (input.inputId.empty() || !opk::isKnownPayloadType(input.payloadType) ||

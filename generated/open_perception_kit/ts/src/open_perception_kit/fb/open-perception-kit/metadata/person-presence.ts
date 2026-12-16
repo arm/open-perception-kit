@@ -112,13 +112,11 @@ constructor(
   public object: ObjectMetaT|null = null,
   public result: PersonPresenceResultT|null = null,
   public subjectId: bigint|null = null,
-  observedImage: ImageSpaceT|null = null
-){ this.observedImage = observedImage; }
-
-public observedImage?: ImageSpaceT|null;
+  public observedImage: ImageSpaceT|null = null
+){}
 
 
-pack(builder:flatbuffers.Builder): flatbuffers.Offset {
+pack(this: PersonPresencePackInput, builder:flatbuffers.Builder): flatbuffers.Offset {
   const object = (this.object !== null ? this.object!.pack(builder) : 0);
   const result = (this.result !== null ? this.result!.pack(builder) : 0);
   const observedImage = (this.observedImage != null ? this.observedImage!.pack(builder) : 0);
@@ -133,3 +131,7 @@ pack(builder:flatbuffers.Builder): flatbuffers.Offset {
   return PersonPresence.endPersonPresence(builder);
 }
 }
+
+export type PersonPresencePackInput = Omit<PersonPresenceT, 'observedImage' | 'pack'> & {
+  observedImage?: ImageSpaceT|null;
+};

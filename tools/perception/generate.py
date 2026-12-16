@@ -727,17 +727,18 @@ def preserve_cpp_assessment_factories(generated_root: Path) -> None:
 
 
 def preserve_typescript_assessment_objects(generated_root: Path) -> None:
-    """Allow pre-coverage structural native objects; preserve constructor null defaults."""
-    for filename in ("classification.ts", "person-presence.ts"):
+    """Keep nullable readers, with optional coverage only on the packing receiver."""
+    for filename, table in (("classification.ts", "Classification"), ("person-presence.ts", "PersonPresence")):
         path = generated_root / "ts/src/open_perception_kit/fb/open-perception-kit/metadata" / filename
         text = path.read_text(encoding="utf-8")
         parameter = "public observedImage: ImageSpaceT|null = null"
         guard = "this.observedImage !== null"
-        if text.count(parameter) != 1 or text.count(guard) != 1 or text.count("){}") != 1:
+        pack = "pack(builder:flatbuffers.Builder): flatbuffers.Offset {"
+        if text.count(parameter) != 1 or text.count(guard) != 1 or text.count(pack) != 1:
             raise RuntimeError(f"{filename} native object shape changed; review API compatibility")
-        text = text.replace(parameter, "observedImage: ImageSpaceT|null = null")
-        text = text.replace("){}", "){ this.observedImage = observedImage; }\n\n"
-                            "public observedImage?: ImageSpaceT|null;")
+        text = text.replace(pack, f"pack(this: {table}PackInput, builder:flatbuffers.Builder): flatbuffers.Offset {{")
+        text += (f"\nexport type {table}PackInput = Omit<{table}T, 'observedImage' | 'pack'> & {{\n"
+                 "  observedImage?: ImageSpaceT|null;\n};\n")
         path.write_text(text.replace(guard, "this.observedImage != null"), encoding="utf-8")
 
 
@@ -934,7 +935,7 @@ def write_perception_manifest(
             "python_bindings": "module-imports-and-required-typing",
             "typescript": {
                 "classification_factory": "published-signature-with-optional-observed-image",
-                "assessment_objects": "optional-coverage-property-nullish-pack",
+                "assessment_objects": "nullable-reader-optional-pack-input-nullish-pack",
                 "compiler": config.typescript_compiler.version,
                 "flatbuffers_runtime": config.typescript_runtime.version,
                 "node": f">={config.node_minimum_major}",

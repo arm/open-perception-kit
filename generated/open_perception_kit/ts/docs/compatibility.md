@@ -96,9 +96,14 @@ ordinary calls. Object-API overloads and native `*T` fields remain available.
 pointer to that function still requires the appended coverage argument. Its
 single-overload address remains usable with `auto`.
 
-TypeScript native assessment objects accept structural objects without the
-appended `observedImage` property. Packing treats missing, `undefined`, and `null`
-as absent; constructors still default to `null`. The low-level
+TypeScript constructed and unpacked assessment objects keep `observedImage` as
+`ImageSpaceT | null`, including the 1.6 reader contract. Legacy structural packing
+inputs use `ClassificationPackInput` or `PersonPresencePackInput` from the respective
+generated module; these allow omitted coverage. Pack them with
+`ClassificationT.prototype.pack.call(input, builder)` (or `PersonPresenceT`), then
+use the normal FlatBuffers table/vector builders. Do not type a legacy input as a
+complete reader object. Packing treats missing, `undefined`, and `null` as absent;
+constructors still default to `null`. The low-level
 `Classification.createClassification` factory keeps its optional coverage offset.
 
 Rust 1.5 exhaustive `ClassificationArgs` and `PersonPresenceArgs` literals require
