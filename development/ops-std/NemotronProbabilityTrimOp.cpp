@@ -67,6 +67,7 @@ void NemotronProbabilityTrimOp::logSpeakers(const opk::op::OpChainContext &conte
     const size_t frames = static_cast<size_t>(probabilities.getShape().dims[1]);
     // Bounds use the normalized 16 kHz stream, not wall-clock processing time.
     const double origin = static_cast<double>(context.inferenceInfo.audio.windowStartSample) / 16000.0;
+    bool logged = false;
     for (size_t speaker = 0; speaker < 8; ++speaker) {
         std::optional<size_t> start;
         for (size_t frame = 0; frame <= frames; ++frame) {
@@ -77,10 +78,14 @@ void NemotronProbabilityTrimOp::logSpeakers(const opk::op::OpChainContext &conte
                 opk::log::info("Speaker [{}]: {:.3f} {:.3f} speaker_{}\n",
                                context.inferenceInfo.modelName, origin + *start * 0.01,
                                origin + frame * 0.01, speaker);
+                logged = true;
                 start.reset();
             }
         }
     }
+    // Drain the asynchronous logger and flush its targets once per reported chunk.
+    if (logged)
+        opk::log::flush();
 }
 
 } // namespace opk::stdop
