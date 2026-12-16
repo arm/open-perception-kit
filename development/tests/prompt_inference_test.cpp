@@ -471,10 +471,11 @@ TEST_F(PromptInference, RoundedFullFrameReadbackSurvivesRestartAtNegotiatedDimen
     g_autoptr(GstCaps) caps =
         gst_caps_from_string("video/x-raw,format=BGRA,width=640,height=480,framerate=1/1");
     gst_app_src_set_caps(GST_APP_SRC(source), caps);
+    constexpr gsize frameBytes = gsize{640} * 480 * 4;
     unsigned executed = 0;
     const auto nextFrame = [&] {
-        GstBuffer *const buffer = gst_buffer_new_allocate(nullptr, 640 * 480 * 4, nullptr);
-        gst_buffer_memset(buffer, 0, 0, 640 * 480 * 4);
+        GstBuffer *const buffer = gst_buffer_new_allocate(nullptr, frameBytes, nullptr);
+        gst_buffer_memset(buffer, 0, 0, frameBytes);
         GST_BUFFER_PTS(buffer) = executed * GST_SECOND;
         GST_BUFFER_DURATION(buffer) = GST_SECOND;
         EXPECT_EQ(gst_app_src_push_buffer(GST_APP_SRC(source), buffer), GST_FLOW_OK);
