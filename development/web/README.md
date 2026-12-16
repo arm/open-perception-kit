@@ -97,7 +97,10 @@ own row, including models enabled later. Defaults show detection boxes, movement
 trails, classifications, camera contact, gaze, performance text and supported
 mask features. Tracker boxes are not added alongside detector boxes; add
 **Tracked objects** explicitly for that presentation. OCR and circular markers
-remain explicit choices. Styles, visibility and removal use the same controls as
+remain explicit choices. Inference regions appear automatically in stage colors
+when metadata matches the displayed frame. Saved inference-region entries are
+ignored; these outlines are independent of the configurable overlay list.
+For configurable overlays, styles, visibility and removal use the same controls as
 manually added overlays. A source is initialized only once: removing its row does
 not recreate it on later frames, reconnects or reloads. Existing saved lists,
 including empty lists, retain their exact configuration.
@@ -164,6 +167,7 @@ multiple related payloads, and one payload can support multiple features.
 | Semantic segmentation | `SemanticSegmentationMasks` with declared label namespace, encoding, image region and optional void value; per-class controls and displayed-mask presence. |
 | Instance segmentation | `InstanceSegmentationMasks` with binary membership and declared image regions; contrasting outlines and optional boxes/class/confidence labels. |
 | OCR | Explicitly selected recognized-text `Classifications` with `BoxDetections` subjects, or a `BoxDetections` source directly; explicit geometry and independent text/region controls. |
+| Inference region | Every valid `InferenceRegion`: a stage-colored effective rectangle for the displayed frame, labelled by stage and ROI/Full frame. No metadata hold or visibility switch. |
 
 `FrameContext` supplies video geometry rather than a selectable visualization.
 
@@ -233,7 +237,7 @@ survives reloads. Its full source descriptor is saved when uniquely discovered;
 no producer names or identifiers are invented in advance. Features whose renderer
 is unsupported still cannot be added as working overlays.
 
-- **Ready**: the feature's inputs are available in the latest metadata frame.
+- **Ready**: the feature's inputs are available in the latest metadata frame; inference regions instead require the currently displayed frame's matched metadata.
 - **Ready · no results**: the selected payload arrived but contains no results.
 - **Partial**: related data is missing. Tracked-object boxes can still draw while
   waiting for trails; subject-linked markers without valid subjects are omitted.
@@ -245,6 +249,8 @@ is unsupported still cannot be added as working overlays.
   exists in the latest metadata frame. Drawing follows the [overlay timing](#overlay-timing) below.
 - **Choose a source**: an unbound overlay has multiple compatible observed sources
   and needs an explicit choice. Once selected, normal source matching applies.
+- **Waiting for matching video metadata**: the inference-region overlay has no
+  current displayed match. Independent discovery or retained metadata cannot make it ready.
 
 Discovery remembers source descriptors until metadata disconnects; empty results
 do not remove options. Disconnect clears live frames and discovery, while saved
@@ -293,7 +299,7 @@ replaced on the next message and cleared on disconnect.
 ### Overlay timing
 
 Rendering normally uses WebRTC metadata matched to the displayed frame's RTP timestamp.
-When frame metadata is missing, overlays retain their last matched results
+When frame metadata is missing, most overlays retain their last matched results
 for up to 100 ms from the first missing frame; further misses do not extend this
 window. Fresh results replace them immediately, including valid empty detections.
 Invalid matched packets and video resets clear retained results. Editing an overlay
@@ -313,6 +319,155 @@ mapper scales source-image coordinates into the contained video rectangle; it
 does not apply a new crop/letterbox transform. Producers must supply coordinates
 in that source-image space.
 
+Inference regions are the exception to the hold: they disappear on the first
+unmatched frame, while other features retain the existing 100 ms window. Their
+labels use the displayed match, never the independently
+arriving discovery frame. Presentation and image-loading redraws cannot
+revive a held ROI. A paused matched frame remains valid without a wall-clock
+expiry. Invalid matched packets, stream resets, metadata disconnect and Stop
+clear the region; a later valid match is required to draw it again.
+
+## Inference region
+
+Every producer's valid inference region is drawn automatically in its stage color, before,
+during and after editing. These outlines are not configurable entries in the
+overlay list. Old saved ROI visibility/style entries are ignored; other saved
+overlays are unchanged. Drawing never changes the runtime crop or sends an input
+request. Each model's ROI disclosure, the editing outline and the metadata outline
+share a color keyed by `(producerId, inferId)`, not by model name or list position.
+Assignments stay stable through card rebuilds, reordering and reconnects within
+the page session. Stage labels distinguish multiple producers; labels at the same origin
+are stacked, using space on the other side of the anchor when the preferred direction fills.
+
+Each outline is its producer's effective IREG snapshot for the displayed
+frame, including frames where inference was inactive or skipped. It is not an
+acknowledged configuration value or proof that inference executed. The label is
+**ROI** for an explicitly configured region and **Full frame** only when the
+payload explicitly declares the default. Missing or invalid data does not become
+a full-frame selection.
+
+The decoder validates the region's unique producer and packet-local
+`FrameContext` reference. Duplicate ROI producers or source observation IDs fail
+closed. Drawing requires that validation and the region's explicit source-pixel
+rectangle and frame dimensions. Neither the first frame record nor the browser's
+encoded dimensions substitute for its coordinate basis. The existing mapper
+places it inside the contained video image; the outline and label are clipped
+there, not into display letterboxing. Width and height are independent. Canvas
+backing pixels follow device-pixel ratio while drawing coordinates remain CSS
+pixels. The current video presentation is unmirrored; no arbitrary CSS-transform
+interpretation is added by this feature.
+
+Rendering uses the existing full metadata source identity, not a pipeline-input
+control path. An addressable control target does not make ambiguous IREG metadata
+renderable. No ROI configuration, editing draft or frame geometry is persisted
+by this overlay.
+
+### Editing the runtime region
+
+Turn on **Edit ROIs** to enable editing. It starts off on each page load; with it
+off, outlines remain visible, coordinates are read-only, and Reset is disabled.
+Turning it on does not change any runtime ROI. All currently matched, uniquely
+addressable regions get handles, including regions whose model cards are collapsed.
+
+Expand **Region of interest** inside a model card to inspect that stage's ROI.
+The disclosure shows the stage identifier and its outline color; its accessible
+label and tooltip include the exact pipeline-relative target. **Coordinates**
+is a separate, initially collapsed section, and the source size is shown above it.
+ROI is a generic video-inference parameter on each `opkinfer`, not a YOLO-specific
+or pipeline-wide crop. Selecting another stage edits only that stage's ROI;
+other producers' outlines remain visible. Only one stage's coordinate panel is
+expanded at a time. Opening another stage collapses the previous one and reads
+the new stage's own value; late replies cannot replace another stage's fields.
+Card rebuilds preserve the active controls and focus; removing a stage clears its
+editor and editing handles. Opening or re-expanding the editor reads
+the current runtime value; it
+does not reset a configured startup region. X, Y, Width and Height always use
+source pixels, including normalized configurations resolved with native endpoint
+rounding. Full frame shows `(0, 0, source width, source height)`; unavailable state
+leaves the fields empty rather than inventing defaults. Invalid numbers, rectangles
+outside the source, fractional pixel values and selections rounding to zero
+pixels have associated field errors and are not sent.
+
+- Moving or resizing the rectangle sends an update on pointer release. Numeric
+  changes send when a field loses focus or Enter is pressed. Each request carries
+  the current configuration ID; pixel SETs also carry source dimensions in
+  `expectedSource`. GET forbids that guard and full-frame Reset omits it.
+  There is no separate Apply.
+- **Reset** immediately sends `null`, restoring full frame.
+- Clicking or dragging a region selects its stage. If several regions or handles
+  overlap at the pointer and none is selected, a color-coded menu asks which stage
+  to select. The chosen ROI stays selected across moves and resizes: drag its
+  interior to move it, even inside an overlap. Right-click opens the selector to
+  choose another ROI; clicking empty image space clears the selection.
+  Arrow keys, Home/End and Enter operate the menu; Escape or clicking outside
+  dismisses it without changing the ROI or the existing selection. Stale menus
+  close on source/layout changes; source changes clear the selection.
+- Collapsing a stage's panel discards unfinished edits; the global editing mode
+  and other regions' handles remain available.
+  Escape also collapses it and returns focus to the stage's ROI summary, unless
+  another dialog is open. Collapsing does not undo updates
+  already sent.
+- Drag the rectangle's interior to move it, or a white handle to resize it.
+  Clicking outside does not create another rectangle. There is no aspect lock;
+  the numeric fields provide keyboard equivalents.
+
+While editing, every available region has white handles. The selected stage's
+rectangle shows its current settings and local changes; its matching metadata outline is temporarily suppressed,
+without changing other producers' overlays. Collapsing restores
+their normal metadata-driven rendering. The editable rectangle uses a separate,
+temporary interactive canvas; the regular OSD never captures input. A newly
+selected drag waits for fresh runtime readback. Releasing before that readback,
+disabling editing, or losing valid geometry cancels the gesture without replay.
+Disabling editing never resets a runtime ROI or undoes an already-sent update.
+Accepted
+configuration affects subsequent frames, not the already-displayed image: while
+paused the editor can show new settings while that image remains unchanged.
+Pointer capture follows a drag outside the image; pointer cancellation restores
+the pre-gesture draft. Layout changes or missing matching metadata cancel an
+active gesture. A change of target, configuration, source dimensions or producer
+identity discards the stale draft and requires fresh readback. Stop and control
+disconnect also clear readiness; reconnect may query but never replays a SET.
+
+Editing requires a supporting, connected control service, current ROI readback,
+known negotiated video dimensions and stable PAUSED/PLAYING state. READY permits
+readback but not editor mutation. Numeric editing does not require an RTP match.
+Pointer editing additionally requires a currently matched, uniquely validated
+IREG for the selected output identity, with the same source dimensions and a
+visible video. A unique control path does not disambiguate duplicate metadata
+producers. The source is the current stream, not a historical captured frame;
+dimension guards do not distinguish a same-size camera replacement.
+
+Pointer mapping inverts the existing centered `object-fit: contain` image
+rectangle using canvas CSS bounds. DPR affects backing pixels, not coordinates;
+encoded dimensions determine display fit, never source-pixel units. The normal
+presentation is unmirrored. A shared ancestor's horizontal CSS reflection is
+supported because video, effective OSD and draft reflect together. Video-only
+transforms, rotation, skew, perspective and other custom transforms disable
+pointer editing rather than guessing. Numeric editing remains available. PAUSED
+uses the actual last decoded video frame instead of an older screenshot so
+matched metadata and the visible image retain the same basis.
+
+Another client's changed reports trigger fresh readback while the editor is idle;
+they do not overwrite an unfinished edit or assume report ordering. Only one editor request is in flight, with
+the latest completed local edit sent next; older acknowledgements cannot replace
+newer field values. Failed updates discard queued edits and query current settings
+once, preserving the error. A failed query leaves editing disabled until fresh
+readback; **Retry** appears if a manual readback retry is needed. No failed or disconnected write is automatically retried. The shared
+browser client tracks at most eight input requests,
+with a ten-second reply deadline, and ignores late or retired-connection replies.
+Uncorrelated legacy `control_error` messages never settle an arbitrary input request.
+Unsafe JavaScript configuration IDs are rejected rather than rounded.
+
+An unacknowledged update shows **Outcome unknown** only in the affected stage's
+editor for its current configuration. Disconnect does not clear that warning;
+a successful GET for the same target and configuration does. Switching stages
+does not show another stage's warning. A fresh connected inventory retires warnings
+for configurations or targets that are no longer current, without replaying a SET.
+
+Only presentation preferences are stored in `opk-overlays:v3`. Runtime ROI values,
+numeric drafts, gesture state and pending requests are never written to browser
+storage. No startup, reconnect or reload automatically writes a runtime region.
+
 ## Plugin contract
 
 Plugins are ordinary checked-in modules under `src/features/`, registered in
@@ -330,8 +485,9 @@ semantic resolution, rendering, and optional default overrides.
 | `validateSettings(settings)` | Return normalized settings, or `null` for invalid saved data. |
 | `discover(catalog)` | Return compatible primary descriptors from the observed-source Map. Match semantic requirements as well as family, and support empty payloads. Also used for unique, one-time binding of waiting overlays. |
 | `requiresExplicitSource` | Optional flag: always offer a source picker when candidates exist and never auto-bind a pending overlay. Used by OCR, whose payload types are shared with other tasks. |
+| `requiresFreshMatch` | Optional flag: the dispatcher requires explicit `displayedFrameMatched: true` and a frame before resolving/drawing. Status uses the displayed index rather than the live discovery index. Used by inference regions; other features retain the shared hold. |
 | `resolve(index, selection, settings)` | Resolve inputs and relationships within the supplied frame, which may be retained during a metadata gap. Return `state`, `message`, `items`, and feature-specific resolved data. |
-| `render(target, resolved, settings)` | Draw resolved data. Target supplies canvas/context, video, mapper, shared layout state, time, and the owning overlay for resource caching. |
+| `render(target, resolved, settings)` | Draw resolved data. Target supplies canvas/context, video, mapper, shared layout state, time, `displayedFrameMatched`, and the owning overlay for resource caching. |
 | `renderAnnotations(target, resolved, settings)` | Optional annotation pass for raster features, drawn at priority `0` after backgrounds. The resolved inputs and opacity are shared with `render`; stable overlay order applies within each priority. |
 | `legend(resolved, settings)` | Optional `{entries: [{id, label, color, present}], message}` for the expanded row. Uses displayed-frame results; controls retain their DOM nodes across frames. |
 | `classControls` | Optional native control descriptors for legend entries that also supply `enabled` and `opacity`. The feature validates per-ID overrides in `settings.classes`; presence and mask data are never saved. |
@@ -341,6 +497,16 @@ keeps unbound selections waiting; plugin resolvers receive selected sources.
 The dispatcher knows only the plugin contract and overlay order. Feature-specific associations belong in the
 resolver; reusable geometry/drawing belongs in `overlay-drawing.js`. A new plugin
 module can be imported into the registry without changing the editor or dispatcher.
+
+`renderOsd` and `resolveOverlay` accept an optional context containing
+`displayedFrameMatched`, defaulting to false. `client-osd.js` owns this state;
+only `video-frame-results` establishes a fresh match. Its exported
+`getDisplayedFrameIndex()` returns a borrowed, read-only index for that current
+match, or `null` immediately on a miss/reset, even while other overlays still
+draw a retained frame. Callers must re-query rather than caching it as a current
+geometry basis. Discovery events never make this getter current.
+A matched index does not make every payload usable: callers still resolve their
+explicit source and require its validated geometry.
 
 Panoptic segmentation requires its own agreed rendering contract; that meaning
 cannot be inferred from generic bitmap bytes.
@@ -616,6 +782,44 @@ disconnect notifications.
 Foundation tests use non-drawing fixture plugins. Tests under `tests/features/`
 exercise individual registered features, so feature commits remain independently
 testable.
+
+Inference-region coverage checks automatic multi-producer outlines, explicit source dimensions
+with unrelated frame contexts, contained full-frame/crop outlines, independent
+extents, DPR scaling and invalid/duplicate packet references. Client-OSD tests
+drive its event listeners through first miss, 99/100 ms expiry, independent
+discovery, style redraw, paused video, resets and unsupported frame-callback
+browsers. These Node DOM/canvas doubles verify dispatch and geometry, not actual
+browser rasterization or live WebRTC alignment.
+
+The **ROI editor** Playwright tests add real Chromium checks. The live test uses
+the existing native smoke pipeline, actual control sockets and RTP-matched
+WebRTC metadata; it covers pixel readback without startup writes, automatic numeric
+and gesture updates, immediate Reset, single-rectangle editing and paused frames,
+keyboard focus, collapsing/reopening, reconnect, Stop and reload. A separate controlled
+fixture checks non-square source/encoded bases, CSS reflection, cancellation,
+external reports, queued edits, per-stage colors, card reordering, independent
+model-stage targets, late replies after switching stages, stale revisions and server rejection.
+A controlled overlap test covers global enable/disable, all-region hit testing,
+keyboard selection, repeated moves after resizing an overlapping ROI, delayed
+readback, stale menus and mid-gesture cancellation. It is not live-stream
+evidence. Run the existing owner inside the development container:
+
+```sh
+npm --prefix .github/scripts/quick-start-smoke ci --ignore-scripts --no-audit --no-fund
+.github/scripts/quick-start-smoke/node_modules/.bin/playwright install --with-deps --only-shell chromium
+OPK_SMOKE_NATIVE=1 OPK_SMOKE_ROI='{"x":0.1,"y":0.2,"width":0.7,"height":0.6}' \
+  .github/scripts/quick-start-smoke/node_modules/.bin/playwright test \
+  --config .github/scripts/quick-start-smoke/playwright.config.js --grep 'ROI editor'
+```
+
+`OPK_SMOKE_ROI` modifies only a temporary copy of the checked-in smoke pipeline
+to exercise the existing `opkinfer.roi` startup property. The original pipeline
+and model artifacts are reused. The native-mode supervisor retains EOF-driven
+shutdown; host mode discovers the current checkout's container and published
+ports through the quick-start environment. Screenshots and traces stay in the smoke owner's ignored
+test-results directory.
+Host mode forwards `OPK_SMOKE_ROI` to the container when set. Both modes compare
+startup readback using canonical units and source-pixel endpoint rounding.
 
 The semantic feature tests cover zero/unknown IDs, palette stability, malformed
 maps, declared image-space geometry, source isolation, and cached colorization. The controlled

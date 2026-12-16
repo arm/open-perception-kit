@@ -32,5 +32,6 @@ import './runtime-log-ws.js';
 import './metadata-ws.js';
 import './client-osd.js';
 import {PromptPanels} from './prompt-panels.js';
+import './roi-editor.js';
 
 modelsManager.promptPanels = new PromptPanels(ctrlSendPrompt, () => modelsManager.repaint());

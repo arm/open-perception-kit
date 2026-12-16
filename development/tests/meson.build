@@ -140,6 +140,21 @@ frame_results_packet_tests = executable(
 )
 test('frame_results_packet_tests', frame_results_packet_tests, timeout : 30)
 
+pipeline_input_tests = executable(
+  'pipeline_input_tests', ['pipeline_input_test.cpp'],
+  include_directories : [common_include],
+  dependencies : [gtest_main_dep, gtest_dep, opk_deps, pipeline_input_dep],
+)
+test('pipeline_input_tests', pipeline_input_tests, timeout : 30)
+
+opkinfer_input_request_tests = executable(
+  'opkinfer_input_request_tests', ['opkinfer_input_request_test.cpp'],
+  cpp_args : ['-DOPKINFER_PLUGIN_PATH="' + gstopkinfer.full_path() + '"'],
+  dependencies : [gtest_main_dep, gtest_dep, gst_dep],
+)
+test('opkinfer_input_request_tests', opkinfer_input_request_tests,
+     depends : [gstopkinfer], env : ['G_DEBUG=fatal-criticals'], timeout : 30)
+
 opkcomm_serialize_results_tests = executable(
   'opkcomm_serialize_results_tests',
   ['opkcomm_serialize_results_test.cpp', '../elements/opkcomm/writer.cpp'],
@@ -822,6 +837,16 @@ test(
   timeout : 60,
 )
 test('opktracker_matching_tests', opktracker_matching_tests)
+test(
+  'opkinfer_input_request_pipeline_tests',
+  test_python,
+  args : [files('opkinfer_input_request_pipeline_test.py'), qos_delay_op.full_path(),
+          gstopkinfer.full_path(), gstopktracker.full_path(), opkcomm.full_path()],
+  env : python_guest_script_test_env,
+  depends : [qos_delay_op, gstopkinfer, gstopktracker, opkcomm, stdops] +
+            (python_ops_enabled ? [python_ops] : []),
+  timeout : 60,
+)
 test('opktracker_tracking_output_tests', opktracker_tracking_output_tests)
 opktracker_pipeline_tests = executable(
   'opktracker_pipeline_tests', ['opktracker_pipeline_test.cpp'],
@@ -832,6 +857,15 @@ opktracker_pipeline_tests = executable(
 )
 test('opktracker_pipeline_tests', opktracker_pipeline_tests, depends : [gstopktracker])
 test('webrtc_session_tests', webrtc_session_tests)
+test(
+  'pipeline_input_websocket_tests', gst_python,
+  args : [files('pipeline_input_websocket_test.py'), opkinferpre.full_path(),
+          gstopkinfer.full_path(), qos_delay_op.full_path()],
+  depends : [opkinferpre, gstopkinfer, qos_delay_op, stdops],
+  env : ['G_DEBUG=fatal-criticals'],
+  timeout : 90,
+  is_parallel : false,
+)
 test(
   'opksrc_audio',
   gst_python,

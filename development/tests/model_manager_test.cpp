@@ -29,6 +29,26 @@
 #include "op/OpChainDescriptor.h"
 #include "opk/ModelDescriptor.h"
 
+TEST(ModelManager, ExactInputPathsExcludeRootAndRejectForeignOrDetachedElements) {
+    gst_init(nullptr, nullptr);
+    g_autoptr(GstElement) pipeline = gst_pipeline_new("owner");
+    g_autoptr(GstElement) foreign = gst_pipeline_new("foreign");
+    for (const auto *const name : {"left", "right"}) {
+        GstElement *const bin = gst_bin_new(name);
+        ASSERT_TRUE(gst_bin_add(GST_BIN(pipeline), bin));
+        GstElement *const element = gst_element_factory_make("identity", "same");
+        ASSERT_TRUE(gst_bin_add(GST_BIN(bin), element));
+        const Model model({GST_ELEMENT(gst_object_ref(element)), gst_object_unref}, {});
+        EXPECT_EQ(model.getElementPath(pipeline),
+                  (std::optional(std::vector<std::string>{name, "same"})));
+        EXPECT_FALSE(model.getElementPath(foreign));
+        ASSERT_TRUE(gst_bin_remove(GST_BIN(bin), element));
+        EXPECT_FALSE(model.getElementPath(pipeline));
+    }
+    const Model registered(ModelData{.m_elementName = "same", .m_metadata = {}, .m_interface = {}});
+    EXPECT_FALSE(registered.getElementPath(pipeline));
+}
+
 TEST(ModelManager, ReportsOptionalDisplayMetadata) {
     gst_init(nullptr, nullptr);
     g_autoptr(GstElement) sink = gst_element_factory_make("fakesink", nullptr);

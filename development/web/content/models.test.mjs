@@ -62,7 +62,7 @@ class FakeElement {
     this.attributes = new Map();
     this.listeners = new Map();
     this.classList = new FakeClassList(this);
-    this.style = {};
+    this.style = {setProperty(name, value) { this[name] = value; }};
     this.dataset = {};
     this.textContent = "";
     this.title = "";
@@ -212,12 +212,14 @@ globalThis.CustomEvent = function CustomEvent(type, init) {
 };
 
 const sentMessages = [];
+const controlSockets = [];
 globalThis.WebSocket = class {
   static CONNECTING = 0;
   static OPEN = 1;
 
   constructor() {
     this.readyState = WebSocket.OPEN;
+    controlSockets.push(this);
   }
 
   send(payload) {
@@ -226,6 +228,106 @@ globalThis.WebSocket = class {
 };
 
 const {modelsManager} = await import("../src/models.js");
+
+test('control client routes input results before legacy reports and ignores callbacks from retired sockets', async () => {
+  const {requestPipelineInput, roiInputsAvailable} = await import('../src/ctrlws.js');
+  const socket = controlSockets.at(-1);
+  const dispatched = [];
+  const dispatch = window.dispatchEvent;
+  const timer = globalThis.setTimeout;
+  let reconnect;
+  window.dispatchEvent = event => dispatched.push(event);
+  globalThis.setTimeout = callback => { reconnect = callback; return 1; };
+  const target = {port: 'roi', elementPath: ['nested', 'infer']};
+  const port = {port: 'roi', supported: true, version: '1.0.0', target, configurationId: 1,
+    value: null, source: {available: false}, outputIdentity: {producerId: 'infer', inferId: 'stage'}};
+  const report = {pipeline_state: {state: 'READY', playing: false, pending: '', busy: false},
+    models: [{name: 'Stage', element_name: 'infer', elementPath: 'nested/infer', inputPorts: [port]}], model_editor: {modelGroups: [], configurationId: 1},
+    inputFilterTargets: [{path: 'nested/infer', element: 'infer'}, {path: 'tracker', element: 'tracker'}],
+    control: {pipelineInputVersion: '1.0.0'}};
+  const message = data => ({data: JSON.stringify(data)});
+  const promptMessages = [], inventories = [];
+  modelsManager.promptPanels = {receive: data => promptMessages.push(data),
+    inventory: targets => inventories.push(targets), mount() {}, refresh() {}, disconnect() {}};
+  try {
+    socket.onmessage(message({...report, prompt_targets: [{target: 'prompts'}]}));
+    assert.deepEqual(inventories.at(-1), [{target: 'prompts'}]);
+    assert.equal(roiInputsAvailable(), true);
+    assert.deepEqual(modelsManager.inputFilterTargets, report.inputFilterTargets);
+    assert.ok(modelsContainer.children[0].querySelector('.model-input-filter'));
+    assert.ok(modelsContainer.children[1].querySelector('.model-input-filter'), 'standalone tracker filters survive ROI card rendering');
+    const disclosure = modelsContainer.querySelector('.model-roi');
+    assert.ok(disclosure, 'READY still permits opening a read-only snapshot');
+    disclosure.open = true;
+    disclosure.dispatchEvent({type: 'toggle'});
+    assert.deepEqual(dispatched.at(-1).detail.target, target);
+    const pending = requestPipelineInput({operation: 'get', configurationId: 1, target});
+    const sent = sentMessages.at(-1);
+    socket.onmessage(message({type: 'prompt_ack', version: 1, command_id: 'prompt-1'}));
+    assert.equal(promptMessages.at(-1).command_id, 'prompt-1');
+    assert.equal(roiInputsAvailable(), true, 'prompt replies do not reset ROI capabilities');
+    socket.onmessage(message({type: 'list_detection_filters', scripts: []}));
+    assert.equal(dispatched.at(-1).type, 'detection-filter-reply');
+    assert.equal(roiInputsAvailable(), true, 'filter replies do not reset ROI capabilities');
+    socket.onmessage(message({type: 'control_error', error: 'Legacy control error'}));
+    const count = dispatched.length;
+    const currentModels = modelsManager.serverModels;
+    socket.onmessage(message({type: 'pipeline_input_result', version: '1.0.0', requestId: sent.requestId,
+      operation: 'get', configurationId: 1, target, status: 'snapshot', value: null,
+      source: {available: false}, outputIdentity: port.outputIdentity}));
+    assert.equal((await pending).status, 'snapshot');
+    assert.equal(modelsManager.serverModels, currentModels);
+    assert.equal(dispatched.length, count);
+    socket.onmessage(message({type: 'unknown-event'}));
+    socket.onmessage({data: '{'});
+    assert.equal(dispatched.length, count);
+    const lost = requestPipelineInput({operation: 'get', configurationId: 1, target});
+    const rejected = assert.rejects(lost, error => error.code === 'disconnected');
+    socket.readyState = 3;
+    socket.onclose();
+    await rejected;
+    reconnect();
+    const replacement = controlSockets.at(-1);
+    replacement.onmessage(message(report));
+    const afterReconnect = dispatched.length;
+    socket.onmessage(message({...report, models: []}));
+    socket.onmessage(message({type: 'prompt_ack', version: 1, command_id: 'retired'}));
+    assert.equal(promptMessages.length, 1);
+    socket.onclose();
+    assert.equal(dispatched.length, afterReconnect);
+    assert.equal(modelsManager.serverModels.length, 1);
+    replacement.onmessage(message({...report, control: {}}));
+    await assert.rejects(requestPipelineInput({operation: 'get', configurationId: 1, target}), error => error.code === 'unavailable');
+  } finally {
+    modelsManager.promptPanels = null;
+    window.dispatchEvent = dispatch;
+    globalThis.setTimeout = timer;
+  }
+});
+
+test('ROI sections belong to exact stages and preserve nodes and colors across reports and reordering', () => {
+  const stages = ['left', 'right'].map(side => ({name: 'Same model', element_name: 'same', inputPorts: [{
+    port: 'roi', supported: true, version: '1.0.0', configurationId: 1, value: null,
+    target: {port: 'roi', elementPath: [side, 'same']}, source: {available: true, width: 320, height: 240},
+    outputIdentity: {producerId: 'same', inferId: side},
+  }]}));
+  const playing = {state: 'PLAYING', pending: '', busy: false};
+  modelsManager.render(stages, null, playing);
+  const first = modelsContainer.children[0].querySelector('.model-roi');
+  const second = modelsContainer.children[1].querySelector('.model-roi');
+  const colors = [first.style['--roi-color'], second.style['--roi-color']];
+  assert.notEqual(colors[0], colors[1]);
+  first.open = true;
+  modelsManager.render([...stages].reverse(), null, playing);
+  assert.equal(modelsContainer.children[0].querySelector('.model-roi'), second);
+  assert.equal(modelsContainer.children[1].querySelector('.model-roi'), first);
+  assert.equal(first.open, true);
+  assert.deepEqual([first.style['--roi-color'], second.style['--roi-color']], colors);
+  assert.match(first.querySelector('summary').getAttribute('aria-label'), /left.*same/);
+  modelsManager.render([stages[1]], null, playing);
+  assert.equal(first.open, false);
+  assert.equal(modelsManager.roiPanels.size, 1);
+});
 
 test("selector preserves the reported pipeline order", () => {
   const models = [

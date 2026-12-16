@@ -94,10 +94,11 @@ serves the same non-blocking role as the video path.
 - an HTTP server for static browser content
 - a model registry exposed through the control channel
 
-Control messages with malformed JSON, an invalid `type`, or an invalid
-`model_toggle` name are dropped with a debug log. The connection stays open and
-subsequent commands remain usable. Invalid WebRTC message fields remove only the
-affected session.
+Malformed control JSON, duplicate keys, excessive nesting, and invalid or unknown
+message types receive a bounded, sender-only `control_error` with `code` and
+`error` text. The connection stays open and subsequent commands remain usable
+within the transport and delivery limits below. Invalid legacy `model_toggle`
+names remain ignored. Invalid WebRTC message fields remove only the affected session.
 Browser diagnostics insert message text as DOM text, preserving HTML-like input literally.
 
 The WebUI **Debug log** can show native logger records and WebRTC
@@ -270,6 +271,10 @@ A later FrameResults association identifies the revision observed during
 inference. It may refer to an older buffer even after a replacement or clear.
 For runnable examples see [MobileSAM box prompts](../../public/how-to/box-prompts.md)
 and [YOLO-E text and visual prompts](../../public/how-to/query-prompts.md).
+Enabling **Edit ROIs** suspends live-video prompt drawing so the gestures cannot
+overlap. It does not cancel accepted prompts; numeric prompt controls and visual
+reference editing retain their existing behavior. Turn off **Edit ROIs** to restore
+live drawing; collapsing a stage's ROI coordinate panel does not restore it.
 
 ### Browser Metadata Configuration
 
@@ -294,6 +299,140 @@ server starts. Change ports while the pipeline is in `NULL`, restart it, and
 reload the browser page to load the new configuration. Pausing and resuming
 does not retarget the browser. `ws-port=0` is not supported by `opkcomm` or
 `opksink`; only `metadata-port=0` requests automatic discovery.
+
+## Pipeline input control
+
+The standalone `pipeline_input` helpers define the executable request/result
+contract in `schemas/control/v1/pipeline-input.schema.json`. The existing control
+WebSocket admits these requests to the same FIFO worker as playback and model
+edits. Legacy valid commands retain their semantics, subject to the shared
+queue limits below. No additional ingress server or FrameResults publisher is used.
+The schema is embedded at build time and compiled/validated once, without file
+or remote-reference access at runtime. This is control protocol version `1.0.0`,
+not a configuration descriptor version or a FrameResults SDK payload.
+
+A request has `type: "pipeline_input"`, `version: "1.0.0"`, `requestId`,
+`operation` (`get`/`set`), `configurationId`, and
+`target: {elementPath: ["bin", "infer"], port: "roi"}`. The path consists of
+name segments relative to the owning pipeline, excluding its root. The
+configuration ID is the existing ModelManager unsigned 64-bit revision number.
+Request IDs correlate operations; they do not provide exactly-once execution.
+GET forbids `value` and `expectedSource`. SET requires `value` (ROI object or
+JSON null); pixel SET requires positive uint32 `expectedSource.width`/`height`.
+Normalized SET may supply the same guard. Null resets may carry a well-typed
+guard but do not depend on it. Media validation belongs exclusively to
+[opkinfer's native action](opkinfer.md#native-input-action).
+
+Requests are limited to 8192 bytes and 32 container nesting levels. Raw duplicate
+keys are rejected per object before reaching the DOM decoder; depth/syntax
+errors stop parsing. This validation runs before type dispatch on the original
+text message, including legacy messages; duplicate `type` keys cannot redirect a
+request into a legacy handler. The legacy text transport limit remains 1 MiB.
+Prompt text commands retain their smaller prompt-specific bound; binary visual
+prompt packets bypass the ROI JSON parser and retain their larger bounded
+transport limit and separate prompt worker.
+Request IDs and path segments are nonempty strings of at
+most 128 characters without control characters; paths contain at most 16 segments.
+Unknown fields, ports, types, and versions are rejected. The compact ROI passed
+to the native action is limited to 4096 bytes. Parsing failures return typed
+code/message errors, not an unvalidated correlation target or raw input text.
+Malformed pipeline-input envelopes therefore receive the existing uncorrelated
+`{"type":"control_error","code":"...","error":"..."}` shape. They do not
+receive invented request IDs or targets. Once the entire request is validated,
+admission and execution failures use the correlated result shape below.
+
+`pipeline_input_result` echoes version, request ID, operation, configuration ID
+and target. A `snapshot` (GET) or `accepted` (SET) carries canonical `value`,
+`source: {available: false}` or `{available: true, width, height}`, and
+`outputIdentity: {producerId, inferId}`. `rejected` carries `error: {code, message}`
+instead. Target identity is not IREG output identity. Acceptance is configuration
+readback, not evidence that any frame applied or executed the selection.
+`producerId` matches IREG's URI-escaped, slash-separated path below the pipeline,
+including enclosing bins; for example, target `["right", "shared"]` has producer
+`right/shared`. `inferId` is the effective inference ID, independent of that path.
+
+Results are sent only to the requesting connection. The worker resolves the
+current ModelManager snapshot at execution, rechecks `configurationId`, and
+matches the complete, case-sensitive path against exactly one pinned configured
+element. It does not search by the first local name or model group, and cannot
+address a foreign pipeline, detached element, or registration-only record.
+Target resolution and native action execution are serialized with graph edits
+and use nonblocking state-lock acquisition against stop/restart. Errors include
+`stale-configuration`, `target-unavailable`, `ambiguous-target`, `pipeline-busy`,
+`editing`, and the native action errors. Both GET and SET are rejected during an
+edit session, including requests from its owner, until Save/Discard releases it.
+
+Every model row has an additive `inputPorts` array. The ROI entry reports:
+
+- `port: "roi"`, `supported`, and a `reason` when unsupported;
+- for a configured target, `target` and the snapshot's `configurationId`;
+- when supported, `version`, current canonical `value`, `source`, and
+  `outputIdentity`, read through the native GET action rather than a second cache.
+
+The same snapshot revision appears in `model_editor.configurationId`.
+Configured stages remain addressable even in non-editable groups. A missing
+element reports `supported: false, reason: "element-unavailable"`, without a
+fabricated target. Port support is distinct from `source.available`: an
+unnegotiated or audio source has no usable video dimensions even though GET and
+null reset are supported. Nested bins may have duplicate local names but distinct
+control paths. Their IREG producer names are not rewritten; clients must not
+mistake a unique control path for unambiguous frame metadata.
+
+### Admission, backpressure and shutdown
+
+The playback/model/ROI worker admits ordinary commands only while fewer than 64
+commands are outstanding globally, including the executing command and queued
+release barriers. Each connection may have at most 8
+outstanding pipeline-input requests. Overflow is rejected with `busy` before
+allocating a queue job. Completion, exceptions, disconnect-discard and shutdown
+release admission counts and pinned owner references. Each server generation
+owns its counters; retired jobs cannot execute against or decrement a new one.
+GLib enqueue failure returns `enqueue-failed`, increments `enqueueFailures`,
+discards queued work, and disables admission until a service restart rather than
+retaining an unserviceable queue. The worker is created eagerly at startup.
+Filter commands and model-edit acquisition retain their original command type in
+admission and execution error replies, allowing their dialogs to recover. These
+sender-only errors do not overwrite another client's shared pipeline error state.
+Model-edit release is admitted as a FIFO barrier even when ordinary admission is
+full. It runs after earlier admitted commands, including acquisition and graph
+edits, but skips the pipeline state lock because it only clears session bookkeeping.
+Repeated releases coalesce until another ordinary command is admitted on that
+socket; rejected commands do not reset coalescing. A non-owner with no pending
+work needs no release job, and every executing release rechecks ownership.
+These rules bound total outstanding jobs to 129, including the executing job:
+64 ordinary-budget jobs plus at most one extra release per pending session and
+the current owner. `pendingCommands` includes these barriers. Missing or nonboolean
+`active` values receive a typed `model_edit_session` error with `active: false`.
+
+The additive `control` report contains `pipelineInputVersion`, `connectedClients`,
+`pendingCommands`, `enqueueFailures`, and `backpressureCloses` for the current
+server generation. `pipeline_state.busy` continues to reflect outstanding work.
+Periodic authoritative snapshots expose successful input changes to all clients;
+input rejections do not overwrite the pipeline's shared error status.
+
+The outbound transport queue starts with a 1 MiB per-client byte budget. If an
+authoritative inventory exceeds that size, the budget grows to 1 MiB plus the
+largest serialized inventory sent during that connection. This
+allows a complete initial inventory larger than 1 MiB without changing its wire
+format or discarding models. Only server-owned inventory reports can enlarge the
+budget; replies cannot. Reply messages waiting for the I/O thread retain their
+separate 1 MiB budget. Connections with oversized inventories coalesce reports
+into one latest pending snapshot, retried by the report timer when transport
+space is available. Thus a burst of state changes cannot queue repeated large
+catalogs. Ordinary small-inventory connections retain FIFO report delivery.
+Buffered-amount checks run on the I/O thread, not on the command worker.
+A client whose reply traffic exceeds either byte budget is
+closed, with a one-second close-handshake deadline; shutdown does not wait for
+that client to consume queued data. No I/O locks are held while joining threads.
+Prompt notifications retain their own bounded admission and delivery policy.
+The two queue budgets are separate, and the transport can also own an active
+write. This bounds queued growth relative to the configured inventory, rather
+than promising a fixed 1 MiB total process-memory ceiling.
+
+A disconnect may discard a queued request or lose the reply to a completed SET.
+The latter has an unknown outcome for the client: the server does not roll back
+accepted configuration. Reconnect and query fresh state; do not automatically
+replay writes. Request IDs provide neither durable delivery nor deduplication.
 
 ## Lifecycle
 
