@@ -47,9 +47,9 @@ inline GstEvent *create(const OutputReference &output,
 }
 inline bool matches(const GstEvent *const event) {
     return GST_EVENT_TYPE(event) == GST_EVENT_CUSTOM_DOWNSTREAM_STICKY &&
-           g_str_has_prefix(
-               gst_structure_get_name(gst_event_get_structure(const_cast<GstEvent *>(event))),
-               slotPrefix.data());
+           std::string_view(
+               gst_structure_get_name(gst_event_get_structure(const_cast<GstEvent *>(event))))
+               .starts_with(slotPrefix);
 }
 
 inline FilterSourceMap readFilterSources(const GstStructure *const structure) {

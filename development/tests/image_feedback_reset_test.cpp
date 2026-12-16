@@ -365,8 +365,8 @@ TEST(ImageStateInvalidation, IndependentBoundImageWriterDoesNotInheritPreviousMo
     OpChainContext context;
     context.frameResults = &results;
     context.inferenceInfo.inferElementId = "infer";
-    context.videoFrames["pipelineVideoFrame"] =
-        opk::mediaio::PixelBufferVideoFrame::take(std::vector<uint8_t>(16 * 16 * 3), 16, 16);
+    context.videoFrames["pipelineVideoFrame"] = opk::mediaio::PixelBufferVideoFrame::take(
+        std::vector<uint8_t>(size_t{16} * 16 * 3), 16, 16);
     context.videoFrames["b-video"] = context.videoFrames["pipelineVideoFrame"];
     ASSERT_TRUE(chain.execute(context));
     for (const bool rebind : {false, true}) {

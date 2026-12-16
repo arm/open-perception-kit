@@ -530,7 +530,11 @@ test.describe('ROI editor', () => {
         }
       };
       window.addEventListener('video-frame-results', event => {
-        const layer = event.detail?.layers.find(layer => layer.payloadType === 'InferenceRegion' && layer.producer?.instanceId === 'opkinfer0');
+        const identity = window.roiReport?.models?.flatMap(model => model.inputPorts || [])
+          .find(port => port.supported && port.port === 'roi')?.outputIdentity;
+        if (!identity) return;
+        const layer = event.detail?.layers.find(layer => layer.payloadType === 'InferenceRegion'
+          && layer.producer?.instanceId === identity.producerId && layer.inferElementId === identity.inferId);
         const region = layer?.detections[0]?.data;
         if (region?.spatialValid) { window.roiFrameCount++; window.roiFrame = region; }
       });
