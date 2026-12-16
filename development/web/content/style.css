@@ -400,26 +400,77 @@ input:disabled::file-selector-button { background: var(--wfr-bg-interactive-seco
 .model-input-binding select { width: 100%; min-width: 0; }
 .model-task, .model-details { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .model-details { color: var(--wfr-txt-secondary); }
-.model-adaptive {
+.model-frequency {
   grid-column: 1 / -1;
-  display: grid;
-  gap: var(--wfr-margin-sm);
   min-width: 0;
-  margin: 0;
-  padding: var(--wfr-padding-md);
   border: 1px solid var(--wfr-bdr-bounds);
   border-radius: var(--wfr-rounded-md);
 }
-.model-adaptive-switch-row { display: flex; align-items: center; justify-content: space-between; gap: var(--wfr-margin-sm); }
-.model-adaptive-heading, .model-adaptive-label { display: flex; align-items: center; flex-wrap: wrap; gap: var(--wfr-margin-xs) var(--wfr-margin-sm); min-width: 0; }
-.model-adaptive-heading .model-adaptive-feedback { flex-basis: 100%; }
+.model-frequency summary {
+  position: relative; isolation: isolate;
+  display: flex; align-items: center; gap: var(--wfr-margin-sm);
+  min-height: var(--wfr-element-lg); padding: var(--wfr-padding-xs) var(--wfr-padding-md);
+  border-radius: var(--wfr-rounded-md); list-style: none; cursor: pointer;
+}
+.model-frequency summary::-webkit-details-marker { display: none; }
+.model-frequency summary::before {
+  content: ""; position: absolute; inset: var(--wfr-padding-xs); z-index: -1;
+  border-radius: var(--wfr-rounded-md); pointer-events: none;
+}
+.model-frequency summary:hover::before { background: var(--wfr-bg-interactive-secondary-hover); }
+.model-frequency summary:active::before { background: var(--wfr-bg-interactive-secondary-active); }
+.model-frequency-value {
+  margin-inline-start: auto; color: var(--wfr-txt-secondary);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.model-frequency[open] .model-frequency-value { visibility: hidden; }
+.model-frequency[open] summary .icon { transform: rotate(180deg); }
+.model-adaptive {
+  display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--wfr-margin-sm);
+  min-width: 0; margin: 0; border: 0; padding: 0 var(--wfr-padding-md) var(--wfr-padding-md);
+}
+/* Both modes size the same grid cell, including when the longer labels wrap. */
+.model-frequency-fields { display: grid; grid-template-columns: minmax(0, 1fr); }
+.model-frequency-fields > div { grid-area: 1 / 1; }
+.model-frequency-fields > [inert] { visibility: hidden; }
+.model-adaptive > .model-adaptive-hint:not([role]) {
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.model-adaptive > .model-adaptive-hint:empty::before { content: '\00a0'; }
+.model-frequency-modes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.model-frequency-modes label { position: relative; display: grid; min-width: 0; }
+.model-frequency-modes input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.model-frequency-modes span {
+  display: grid; place-items: center; text-align: center;
+  padding: var(--wfr-padding-xs) var(--wfr-padding-sm); min-height: var(--wfr-element-lg);
+  background: var(--wfr-bg-interactive-secondary-default); color: var(--wfr-txt-interactive-default);
+  border: 1px solid var(--wfr-bdr-bounds);
+}
+.model-frequency-modes label:first-child span { border-start-start-radius: var(--wfr-rounded-md); border-end-start-radius: var(--wfr-rounded-md); }
+.model-frequency-modes label:last-child span { border-start-end-radius: var(--wfr-rounded-md); border-end-end-radius: var(--wfr-rounded-md); }
+.model-frequency-modes input:checked + span { font-weight: bold; }
+.model-frequency-modes input:enabled:hover + span { background: var(--wfr-bg-interactive-secondary-hover); }
+.model-frequency-modes input:enabled:active + span { background: var(--wfr-bg-interactive-secondary-active); }
+.model-frequency-modes input:enabled:checked + span {
+  background: var(--wfr-bg-interactive-primary-default); color: var(--wfr-txt-interactive-accent-default);
+  border-color: var(--wfr-bdr-input-selected-default);
+}
+.model-frequency-modes input:enabled:checked:hover + span { background: var(--wfr-bg-interactive-primary-hover); }
+.model-frequency-modes input:enabled:checked:active + span { background: var(--wfr-bg-interactive-primary-active); }
+.model-frequency-modes input:focus-visible + span { outline: 2px solid var(--wfr-bdr-focus); outline-offset: 2px; z-index: 1; pointer-events: none; }
+.model-frequency-modes input:disabled { cursor: default; }
+.model-adaptive[aria-busy="true"] input { cursor: progress; }
+.model-frequency-modes input:disabled + span {
+  background: var(--wfr-bg-interactive-secondary-disabled); color: var(--wfr-txt-disabled); border-color: var(--wfr-bdr-disabled);
+}
+.model-adaptive-label { min-height: var(--wfr-element-md); display: flex; align-items: center; flex-wrap: wrap; gap: var(--wfr-margin-xs); min-width: 0; }
 .model-adaptive-feedback[role="alert"] { color: var(--wfr-txt-system-danger); }
-.model-adaptive-notice, .model-adaptive-runtime-notice { color: var(--wfr-txt-secondary); overflow-wrap: anywhere; }
+.model-adaptive-runtime-notice { color: var(--wfr-txt-secondary); overflow-wrap: anywhere; }
 .model-adaptive-runtime-notice { margin-block: var(--wfr-margin-sm) 0; }
 .model-adaptive-cadence-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: end; gap: var(--wfr-margin-sm); }
+.model-adaptive-field:only-child { grid-column: 1 / -1; }
 .model-adaptive-field { display: grid; gap: var(--wfr-margin-xs); min-width: 0; }
 .model-adaptive-field input { width: 100%; min-width: 0; }
-.model-adaptive-measurement { display: flex; align-items: center; gap: var(--wfr-margin-xs); }
 .model-adaptive-hint { color: var(--wfr-txt-secondary); margin: 0; overflow-wrap: anywhere; }
 .models-empty, .models-loading { padding-block: var(--wfr-padding-lg); color: var(--wfr-txt-secondary); }
 .models-loading { display: flex; align-items: center; gap: var(--wfr-margin-sm); }
@@ -462,7 +513,9 @@ input:disabled::file-selector-button { background: var(--wfr-bg-interactive-seco
 .model-toggle-switch[data-tooltip]:hover::after, .model-toggle-switch[data-tooltip]:focus-within::after,
 :is(.model-dependency-info, .model-adaptive-help):is(:hover, :focus-visible) .model-dependency-popup { opacity: 1; }
 .model-dependency-popup ul { margin: var(--wfr-margin-xs) 0 0; padding-left: var(--wfr-padding-xl); }
-.model-adaptive-cadence-row > :first-child .model-dependency-popup { left: 0; right: auto; }
+.model-adaptive-field:only-child .model-adaptive-label { position: relative; }
+.model-adaptive-field:only-child .model-adaptive-help { position: static; }
+.model-adaptive-field:only-child .model-dependency-popup { left: 0; right: auto; max-width: 100%; }
 .status-line { display: flex; align-items: center; gap: var(--wfr-margin-sm); color: var(--wfr-txt-secondary); }
 .status-line-dot { flex: 0 0 var(--wfr-icon-2xs); width: var(--wfr-icon-2xs); height: var(--wfr-icon-2xs); border-radius: var(--wfr-rounded-circle); background: var(--wfr-bg-accent-info); }
 .status-line.connected .status-line-dot { background: var(--wfr-bg-accent-success); }

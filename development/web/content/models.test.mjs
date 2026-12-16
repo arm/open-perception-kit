@@ -317,10 +317,10 @@ test("selector renders task and model details from descriptor metadata", () => {
   });
 });
 
-test('adaptive inference controls are grouped in three rows with per-model values', () => {
+test('inference frequency shows only the controls for the selected mode', () => {
   const configured = [
     {name: 'Detector', element_name: 'detector', active: true,
-      adaptiveInference: {eligible: true, enabled: false, targetFps: 24.5, n: 0, maxN: 4}},
+      adaptiveInference: {eligible: true, enabled: true, targetFps: 24.5, n: 0, maxN: 4}},
     {name: 'Classifier', element_name: 'classifier', active: true,
       adaptiveInference: {eligible: true, enabled: false, targetFps: 18, n: 3, maxN: 7}},
     {name: 'Audio inference', element_name: 'audio', active: true,
@@ -330,100 +330,156 @@ test('adaptive inference controls are grouped in three rows with per-model value
   const cards = () => modelsContainer.children.map(item => {
     const group = item.querySelector('.model-adaptive');
     if (!group) return null;
-    const [switchRow, targetRow, cadenceRow] = group.children;
     assert.equal(group.tagName, 'FIELDSET');
-    assert.equal(group.children.length, 3);
-    assert.equal(switchRow.className, 'model-adaptive-switch-row');
-    assert.equal(switchRow.children[0].children[0].textContent, 'Adaptive inference');
-    assert.equal(targetRow.querySelector('label').textContent, 'Target FPS');
-    assert.equal(cadenceRow.className, 'model-adaptive-cadence-row');
-    assert.deepEqual(cadenceRow.children.map(field => field.querySelector('label').textContent),
-      ['Inference interval', 'Max automatic interval']);
-    for (const field of cadenceRow.children) {
+    const details = item.querySelector('details');
+    assert.equal(details.querySelector('summary').children[0].textContent, 'Inference frequency');
+    const modes = group.querySelector('.model-frequency-modes');
+    assert.equal(modes.getAttribute('role'), 'radiogroup');
+    assert.deepEqual(modes.children.map(label => label.querySelector('span').textContent),
+      ['Target FPS', 'Fixed Interval']);
+    const [target, fixed] = modes.querySelectorAll('input');
+    assert.ok(target.name && target.name === fixed.name);
+    assert.ok(target.type === 'radio' && fixed.type === 'radio');
+    assert.notEqual(target.checked, fixed.checked);
+    const rows = group.querySelector('.model-frequency-fields').children;
+    assert.deepEqual(rows.map(row => row.inert), [!target.checked, target.checked]);
+    const fields = rows.find(row => !row.inert).children;
+    assert.deepEqual(fields.map(field => field.querySelector('label').textContent),
+      target.checked ? ['Target FPS', 'Max frame interval'] : ['Inference frames interval']);
+    for (const field of fields) {
       const input = field.querySelector('input');
-      const unit = field.querySelector('.model-adaptive-measurement').querySelector('span');
-      assert.equal(unit.textContent, 'frames');
-      assert.equal(input.getAttribute('aria-describedby'), unit.id);
       assert.equal(field.querySelector('label').htmlFor, input.id);
+      assert.equal(field.children.length, 2);
+      assert.equal(field.children[1], input);
     }
-    return {toggle: switchRow.querySelector('input'), fps: targetRow.querySelector('input'),
-      n: cadenceRow.children[0].querySelector('input'), maxN: cadenceRow.children[1].querySelector('input'),
-      notice: switchRow.querySelector('.model-adaptive-notice')?.textContent,
-      lock: targetRow.querySelector('.model-adaptive-lock')?.textContent,
-      help: cadenceRow.children.map(field => field.querySelector('.model-adaptive-help'))};
+    const help = rows.find(row => !row.inert).querySelector('.model-adaptive-help');
+    const tooltip = help.querySelector('.model-dependency-popup');
+    assert.equal(help.getAttribute('tabindex'), '0');
+    assert.equal(help.getAttribute('aria-describedby'), tooltip.id);
+    assert.equal(tooltip.getAttribute('role'), 'tooltip');
+    return {target, fixed, inputs: fields.map(field => field.querySelector('input')),
+      hint: group.querySelector('.model-adaptive-hint').textContent};
   });
   const render = (state, models = configured, extraState = {}) =>
     modelsManager.render(models, editor, {state, ...extraState});
   render('READY');
   let [detector, classifier, audio] = cards();
-  assert.deepEqual([detector.fps.value, detector.n.value, detector.maxN.value], ['24.5', '0', '4']);
-  assert.deepEqual([classifier.fps.value, classifier.n.value, classifier.maxN.value], ['18', '3', '7']);
-  assert.ok([detector.toggle, detector.fps, detector.n, detector.maxN].every(input => !input.disabled));
-  assert.ok([audio.toggle, audio.fps, audio.n, audio.maxN].every(input => input.disabled));
-  assert.equal(audio.notice, 'Outside the video feedback path');
+  assert.deepEqual(detector.inputs.map(input => input.value), ['24.5', '4']);
+  assert.deepEqual(classifier.inputs.map(input => input.value), ['3']);
+  assert.ok(detector.inputs.every(input => !input.disabled));
+  assert.ok([audio.target, audio.fixed, ...audio.inputs].every(input => input.disabled));
+  assert.equal(audio.hint, 'Outside the video feedback path');
   assert.equal(adaptiveRuntimeNotice.hidden, true);
-  render('READY', [{...configured[0], adaptiveInference: {...configured[0].adaptiveInference, currentN: 1}},
+  render('READY', [{...configured[0], adaptiveInference: {...configured[0].adaptiveInference, currentN: 2}},
     ...configured.slice(1)]);
-  assert.equal(cards()[0].n, detector.n);
-
-  const withOwner = [{...configured[0],
-    adaptiveInference: {...configured[0].adaptiveInference, enabled: true, targetFps: 29.75, n: 6}},
-    ...configured.slice(1)];
-  const lock = 'Stop the pipeline to edit Target FPS and Max automatic interval.';
+  assert.equal(cards()[0].inputs[0], detector.inputs[0]);
   for (const [state, extra] of [['PLAYING', {}], ['PAUSED', {}], ['READY', {pending: 'PLAYING'}]]) {
-    render(state, withOwner, extra);
+    render(state, configured, extra);
     [detector, classifier] = cards();
-    assert.equal(detector.toggle.checked, true);
-    assert.equal(detector.toggle.disabled, Boolean(extra.pending));
-    assert.equal(detector.n.disabled, Boolean(extra.pending));
-    for (const card of [detector, classifier]) {
-      assert.equal(card.fps.disabled, true);
-      assert.equal(card.maxN.disabled, true);
-      assert.equal(card.lock, lock);
-    }
-    assert.equal(classifier.toggle.disabled, true);
-    assert.equal(classifier.n.disabled, Boolean(extra.pending));
-    assert.equal(classifier.notice, 'Enabled for Detector');
-    assert.equal(detector.n.value, '6');
-    assert.equal(classifier.n.value, '3');
+    assert.equal(detector.target.checked, true);
+    assert.equal(detector.fixed.disabled, Boolean(extra.pending));
+    assert.ok(detector.inputs.every(input => input.disabled));
+    assert.equal(detector.hint, 'Stop the pipeline to edit these values.');
+    assert.equal(classifier.target.disabled, true);
+    assert.equal(classifier.inputs[0].disabled, Boolean(extra.pending));
+    assert.equal(classifier.hint, 'Target FPS is in use by Detector.');
   }
-  render('PAUSED', withOwner);
-  [detector] = cards();
-  for (const [help, text] of [
-    [detector.help[0], '0 adjusts the interval automatically. 3 runs inference every third frame. With Adaptive inference off, 0 clears the fixed interval.'],
-    [detector.help[1], 'The largest interval automatic mode can select.'],
-  ]) {
-    const tooltip = help.querySelector('.model-dependency-popup');
-    assert.equal(help.getAttribute('tabindex'), '0');
-    assert.equal(help.getAttribute('aria-describedby'), tooltip.id);
-    assert.equal(tooltip.getAttribute('role'), 'tooltip');
-    assert.equal(tooltip.textContent, text);
-  }
-  assert.equal(detector.maxN.disabled, true);
-  const styles = readFileSync(new URL('./style.css', import.meta.url), 'utf8');
-  assert.match(styles, /\.model-adaptive\s*\{[^}]*border: 1px solid/);
-  assert.match(styles, /\.model-adaptive-help\):is\(:hover, :focus-visible\) \.model-dependency-popup \{ opacity: 1; \}/);
-
-  const released = [{...withOwner[0], active: false,
-    adaptiveInference: {...withOwner[0].adaptiveInference, enabled: false, n: 9}}, ...configured.slice(1)];
-  render('READY', released);
-  [detector, classifier] = cards();
-  assert.equal(detector, null);
-  assert.equal(classifier.toggle.disabled, false);
+  render('READY', [{...configured[0], active: false}, ...configured.slice(1)]);
+  assert.equal(cards()[0], null);
+  assert.equal(cards()[1].target.disabled, false);
   const activation = modelsContainer.children[0].querySelector('.model-actions').querySelector('input');
-  assert.equal(activation.checked, false);
   activation.checked = true;
   activation.dispatchEvent({type: 'change'});
   assert.deepEqual(sentMessages.at(-1), {type: 'model_toggle', name: 'detector'});
   assert.equal(cards()[0], null);
-  render('READY', [{...released[0], active: true}, ...released.slice(1)]);
-  [detector] = cards();
-  assert.deepEqual([detector.fps.value, detector.n.value, detector.maxN.value], ['29.75', '9', '4']);
-  assert.equal(detector.fps.disabled, false);
-  assert.equal(detector.maxN.disabled, false);
-  assert.equal(detector.lock, undefined);
-  render('READY');
-  assert.equal(cards()[0].toggle.disabled, false);
+  render('READY', [{...configured[0], adaptiveInference: {...configured[0].adaptiveInference, n: 6}}]);
+  assert.equal(cards()[0].fixed.checked, true);
+  assert.equal(cards()[0].inputs[0].value, '6');
+});
+
+test('pipeline editing hides frequency controls and preserves each dropdown on exit', () => {
+  const models = ['first-stage', 'second-stage'].map(name => ({
+    name, element_name: name, modelGroup: 'video', active: true,
+    adaptiveInference: {eligible: true, enabled: false, n: 3, targetFps: 24, maxN: 4},
+  }));
+  const editor = {configurationId: 32, modelGroups: [{id: 'video'}]};
+  const stopped = {state: 'READY'};
+  modelsManager.render(models, editor, stopped);
+  const first = modelsContainer.querySelector('details');
+  first.open = true;
+  first.dispatchEvent({type: 'toggle'});
+  for (const exit of ['discardEdits', 'saveEdits']) {
+    modelsManager.beginEditing();
+    modelsManager.acceptEditSession({active: true});
+    assert.equal(modelsManager.editMode, true);
+    assert.equal(modelsContainer.querySelector('.model-frequency'), null);
+    modelsManager.render(models, {...editor, editing: true}, stopped);
+    assert.equal(modelsContainer.querySelector('.model-frequency'), null);
+    modelsManager[exit]();
+    const panels = modelsContainer.querySelectorAll('details');
+    assert.deepEqual(panels.map(panel => panel.open), [true, false]);
+    assert.equal(panels[0].querySelector('.model-frequency-value').textContent, 'Every 3 frames');
+    modelsManager.render(models, editor, stopped);
+  }
+});
+
+test('changing frequency clears and restores the last fixed interval after acknowledgement', async () => {
+  const render = (enabled, n) => modelsManager.render([{name: 'Camera', element_name: 'camera', active: true,
+    modelGroup: 'main', adaptiveInference: {eligible: true, enabled, n, targetFps: 24, maxN: 4}}],
+    {configurationId: 33, modelGroups: [{id: 'main'}]}, {state: 'PLAYING'});
+  const choose = index => {
+    const option = modelsContainer.querySelector('.model-frequency-modes').querySelectorAll('input')[index];
+    option.checked = true;
+    option.dispatchEvent({type: 'change'});
+  };
+  const confirm = async (setting, value, enabled, n) => {
+    const command = sentMessages.at(-1);
+    assert.deepEqual([command.setting, command.value], [setting, value]);
+    render(enabled, n);
+    await controlSocket.onmessage({data: JSON.stringify({
+      type: 'model_adaptive_inference_result', requestId: command.requestId})});
+  };
+  render(true, 0);
+  const details = modelsContainer.querySelector('details');
+  const rows = details.querySelector('.model-frequency-fields').children;
+  const radios = details.querySelector('.model-frequency-modes');
+  const summary = details.querySelector('.model-frequency-value');
+  assert.equal(details.open, false);
+  assert.equal(summary.textContent, 'Target 24 FPS');
+  details.open = true;
+  details.dispatchEvent({type: 'toggle'});
+  const stable = (target, expected) => {
+    assert.equal(modelsContainer.querySelector('details'), details);
+    assert.equal(details.open, true);
+    assert.equal(details.querySelector('.model-frequency-modes'), radios);
+    assert.equal(details.querySelector('.model-frequency-fields').children, rows);
+    assert.deepEqual(rows.map(row => row.inert), [!target, target]);
+    assert.equal(summary.textContent, expected);
+    assert.equal(details.querySelector('.model-adaptive-feedback').hidden, true);
+  };
+  choose(1);
+  stable(false, 'Every frame');
+  await confirm('enabled', false, false, 0);
+  stable(false, 'Every frame');
+  await confirm('n', 1, false, 1);
+  stable(false, 'Every frame');
+  render(false, 3);
+  choose(0);
+  stable(true, 'Target 24 FPS');
+  await confirm('enabled', true, true, 3);
+  stable(true, 'Target 24 FPS');
+  await confirm('n', 0, true, 0);
+  stable(true, 'Target 24 FPS');
+  choose(1);
+  stable(false, 'Every 3 frames');
+  await confirm('enabled', false, false, 0);
+  stable(false, 'Every 3 frames');
+  await confirm('n', 3, false, 3);
+  stable(false, 'Every 3 frames');
+  const interval = modelsContainer.querySelector('.model-frequency-fields').children[1].querySelector('input');
+  interval.valueAsNumber = 0;
+  interval.dispatchEvent({type: 'change'});
+  await confirm('n', 0, false, 0);
 });
 
 test('a connected legacy runtime gets one notice for the model list', () => {
@@ -433,7 +489,7 @@ test('a connected legacy runtime gets one notice for the model list', () => {
   const index = readFileSync(new URL('./index.html', import.meta.url), 'utf8');
   assert.match(index, /id="modelAdaptiveRuntimeNotice"[^>]*>This OPK runtime doesn’t support adaptive inference controls\.<\/p>\s*<div id="models-container"/);
   assert.equal(modelsContainer.children.length, 2);
-  assert.ok(modelsContainer.children.every(card => !card.querySelector('.model-adaptive-notice')));
+  assert.ok(modelsContainer.children.every(card => !card.querySelector('details')));
   modelsManager.render([{...legacy[0], adaptiveInference: {eligible: false}}, legacy[1]], null, {state: 'READY'});
   assert.equal(adaptiveRuntimeNotice.hidden, true);
   modelsManager.render(legacy);
@@ -448,11 +504,15 @@ test('adaptive request feedback follows the current card and the authoritative r
   const render = (models = [first, second], pipeline = {state: 'PLAYING'}, configurationId = 8) =>
     modelsManager.render(models, {configurationId, modelGroups: [{id: 'main'}]}, pipeline);
   const card = name => modelsContainer.children.find(item => item.getAttribute('data-model-element-name') === name);
-  const feedback = (name = 'first') => card(name).querySelector('.model-adaptive-feedback')?.textContent;
-  const toggle = () => card('first').querySelector('.model-adaptive-switch-row').querySelector('input');
+  const feedback = (name = 'first') => {
+    const group = card(name).querySelector('.model-adaptive');
+    return group?.getAttribute('aria-busy') === 'true' ? 'pending'
+      : group?.querySelector('.model-adaptive-feedback').textContent || undefined;
+  };
+  const toggle = (target = true) => card('first').querySelector('.model-frequency-modes').querySelectorAll('input')[target ? 0 : 1];
   const requestToggle = checked => {
-    const control = toggle();
-    control.checked = checked;
+    const control = toggle(checked);
+    control.checked = true;
     control.dispatchEvent({type: 'change'});
     return sentMessages.at(-1);
   };
@@ -466,12 +526,13 @@ test('adaptive request feedback follows the current card and the authoritative r
   assert.deepEqual(firstRequest, {type: 'model_adaptive_inference', name: 'first', modelGroup: 'main',
     configurationId: 8, setting: 'enabled', value: true, requestId: firstRequest.requestId});
   assert.ok(firstRequest.requestId);
-  assert.equal(feedback(), 'Applying…');
+  assert.equal(feedback(), 'pending');
   assert.equal(feedback('second'), undefined);
-  assert.equal(toggle().checked, false);
-  assert.equal(toggle().disabled, true);
+  assert.equal(toggle().checked, true);
+  assert.equal(toggle().getAttribute('aria-disabled'), 'true');
+  assert.equal(card('first').querySelector('.model-adaptive-feedback').hidden, true);
   await receive('other-request', 'Unrelated error');
-  assert.equal(feedback(), 'Applying…');
+  assert.equal(feedback(), 'pending');
   render([enabled, second]);
   await receive(firstRequest.requestId);
   assert.equal(feedback(), undefined);
@@ -486,7 +547,7 @@ test('adaptive request feedback follows the current card and the authoritative r
 
   const timedOut = requestToggle(false);
   mock.timers.tick(4999);
-  assert.equal(feedback(), 'Applying…');
+  assert.equal(feedback(), 'pending');
   mock.timers.tick(1);
   assert.match(feedback(), /Timed out/);
   await receive(timedOut.requestId, 'Late reply');
@@ -504,7 +565,7 @@ test('adaptive request feedback follows the current card and the authoritative r
   assert.equal(feedback(), undefined);
   const replaced = requestToggle(false);
   render([second, enabled], {state: 'PLAYING'}, 9);
-  assert.equal(feedback(), 'Applying…');
+  assert.equal(feedback(), 'pending');
   const revised = {...enabled, modelRevision: 1};
   render([revised, second], {state: 'READY'}, 10);
   await receive(replaced.requestId, 'Old revision');

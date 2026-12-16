@@ -25,7 +25,7 @@ import { ctrlSend, MODEL_ADAPTIVE_INFERENCE, MODEL_EDIT_SESSION } from "./ctrlws
 const MODEL_EDIT_ACK_TIMEOUT_MS = 15000;
 const ADAPTIVE_ACK_TIMEOUT_MS = 5000;
 const MAX_INFERENCE_N = 0xffffffff;
-const ADAPTIVE_LOCK_MESSAGE = 'Stop the pipeline to edit Target FPS and Max automatic interval.';
+const ADAPTIVE_LOCK_MESSAGE = 'Stop the pipeline to edit these values.';
 
 function readableText(value) {
     return String(value ?? '').trim();
@@ -124,6 +124,9 @@ class ModelsManager {
         this.models = [];
         this.serverModels = [];
         this.adaptiveFeedback = new Map();
+        this.fixedIntervals = new Map();
+        this.frequencyPanels = new Map();
+        this.expandedFrequencies = new Set();
         this.nextAdaptiveRequestId = 0;
         this.adaptiveRuntimeNotice = document.getElementById('modelAdaptiveRuntimeNotice');
         this.saveInProgress = false;
@@ -167,6 +170,9 @@ class ModelsManager {
         if (this.adaptiveRuntimeNotice) {
             this.adaptiveRuntimeNotice.hidden = !(pipelineState && models.length && models.every(model => !model.adaptiveInference));
         }
+        for (const model of models) {
+            if (model.adaptiveInference?.n > 0) this.fixedIntervals.set(adaptiveModelKey(model), model.adaptiveInference.n);
+        }
         this.reconcileAdaptiveFeedback(models, pipelineState);
         if (!pipelineState) this.editRequested = false;
         if (this.saveInProgress) {
@@ -186,14 +192,18 @@ class ModelsManager {
     repaint() {
         this.updatePicker();
         this.updateEditorControls();
-        // Cadence reports can change while a user is editing an interval.
+        // Frequency changes have their own update path. Keep the model rows mounted
+        // across both acknowledgements of a mode switch.
         const nextSignature = JSON.stringify([
             this.models, this.editor?.modelGroups, this.editDisabledReason(), this.editMode,
             this.editor?.configurationId, this.liveControlsDisabledReason(), this.pipelineState?.state,
             this.promptPanels?.generation, this.inputFilterTargets,
-            [...this.adaptiveFeedback].map(([key, {requestId, error}]) => [key, requestId, error])
-        ], (key, value) => key === 'currentN' ? undefined : value);
-        if (nextSignature === this._lastModelsSignature) return;
+        ], (key, value) => key === 'adaptiveInference' ? Boolean(value) : value);
+        if (nextSignature === this._lastModelsSignature) {
+            this.updateFrequencyPanels();
+            return;
+        }
+        this.frequencyPanels.clear();
         this._lastModelsSignature = nextSignature;
         this.clearDragPreview();
         this.clearDropTarget();
@@ -206,6 +216,7 @@ class ModelsManager {
             this.container.innerHTML = '<div class="models-empty">No models in this pipeline.</div>';
         }
         this.appendModelGroups();
+        this.updateFrequencyPanels();
         this.promptPanels?.refresh();
         for (const target of this.inputFilterTargets) {
             if (this.editMode || this.models.some(model => model.elementPath === target.path)) continue;
@@ -478,7 +489,10 @@ class ModelsManager {
         for (const button of this.insertionButtons) {
             button.disabled = Boolean(reason);
         }
-        if (this.editHint) {
+        // A short-lived busy report for a frequency change must not insert a row
+        // above the model list. The editor remains disabled during the request.
+        if (this.editHint && !(this.pipelineState?.busy && !this.pipelineState.pending &&
+            [...this.adaptiveFeedback.values()].some(feedback => feedback.requestId))) {
             this.editHint.textContent = reason || this.editNotice || '';
             this.editHint.hidden = !this.editHint.textContent;
         }
@@ -804,9 +818,9 @@ class ModelsManager {
         }
         modelActions.appendChild(this.createModelToggle(model, item));
         item.append(modelInfo, modelActions);
-        const activeOnServer = model.active && (!this.editMode || this.serverModels.some(serverModel =>
-            serverModel.active && adaptiveModelKey(serverModel) === adaptiveModelKey(model)));
-        if (activeOnServer) item.appendChild(this.createAdaptiveInferenceGroup(model, models));
+        if (!this.editMode && model.active && model.adaptiveInference) {
+            item.appendChild(this.createAdaptiveInferenceGroup(model));
+        }
         this.appendEditControls(item, model, models);
         this.promptPanels?.mount(item, model, this.liveControlsDisabledReason());
         return item;
@@ -939,46 +953,79 @@ class ModelsManager {
         return label;
     }
 
-    createAdaptiveInferenceGroup(model, models) {
-        const settings = model.adaptiveInference ?? {};
-        const modelKey = adaptiveModelKey(model);
-        const feedback = this.adaptiveFeedback.get(modelKey);
-        const owner = models.find(candidate => candidate.active && candidate.adaptiveInference?.eligible &&
-            candidate.adaptiveInference.enabled);
-        const modelLabel = resolveModelLabels(model).fullLabel;
-        const ownedElsewhere = owner && owner !== model;
-        const ownerName = owner && (readableText(owner.displayName) || readableText(owner.name) || owner.element_name);
-        const switchNotice = settings.eligible === false ? 'Outside the video feedback path'
-            : settings.eligible && ownedElsewhere ? `Enabled for ${ownerName}` : '';
-        const liveDisabled = this.liveControlsDisabledReason() || (feedback?.requestId ? 'Applying…' : '');
-        const fullyStopped = this.pipelineState?.state === 'READY' && !this.pipelineState.pending;
+    updateFrequencyPanels() {
+        if (!this.frequencyPanels.size) return;
+        const eligible = this.models.filter(model => model.active && model.adaptiveInference?.eligible);
+        const owner = eligible.find(model => model.adaptiveInference.enabled);
+        for (const model of this.models) {
+            if (!model.active || !model.adaptiveInference) continue;
+            const key = adaptiveModelKey(model);
+            this.frequencyPanels.get(key)?.(model.adaptiveInference, this.adaptiveFeedback.get(key),
+                owner !== model ? owner : null, eligible.length > 1);
+        }
+    }
 
-        const group = document.createElement('fieldset');
-        group.className = 'model-adaptive';
-        group.setAttribute('aria-label', `Adaptive inference for ${modelLabel}`);
-        const switchRow = document.createElement('div');
-        switchRow.className = 'model-adaptive-switch-row';
-        const heading = document.createElement('div');
-        heading.className = 'model-adaptive-heading';
+    createAdaptiveInferenceGroup(model) {
+        const modelKey = adaptiveModelKey(model);
+        const modelLabel = resolveModelLabels(model).fullLabel;
+        const details = document.createElement('details');
+        details.className = 'model-frequency';
+        details.open = this.expandedFrequencies.has(modelKey);
+        details.addEventListener('toggle', () => {
+            if (!this.container.contains(details)) return;
+            if (details.open) this.expandedFrequencies.add(modelKey);
+            else this.expandedFrequencies.delete(modelKey);
+        });
+        const summary = document.createElement('summary');
         const title = document.createElement('span');
         title.className = 'wfr-txt-label';
-        title.textContent = 'Adaptive inference';
-        heading.appendChild(title);
-        if (switchNotice) {
-            const notice = document.createElement('span');
-            notice.className = 'model-adaptive-notice wfr-txt-caption';
-            notice.textContent = switchNotice;
-            heading.appendChild(notice);
-        }
-        switchRow.appendChild(heading);
-        const {label, input} = createSwitch(Boolean(settings.enabled), `Adaptive inference for ${modelLabel}`,
-            liveDisabled || switchNotice || (!settings.eligible ? 'Adaptive inference unavailable' : ''));
-        switchRow.appendChild(label);
-        input.addEventListener('change', () => {
-            if (!input.disabled) this.sendAdaptiveSetting(model, 'enabled', input.checked);
-        });
+        title.textContent = 'Inference frequency';
+        const value = document.createElement('span');
+        value.className = 'model-frequency-value wfr-txt-caption';
+        const icon = document.createElement('span');
+        icon.className = 'icon';
+        icon.setAttribute('data-icon', 'chevron-down');
+        icon.setAttribute('aria-hidden', 'true');
+        summary.append(title, value, icon);
+        const group = document.createElement('fieldset');
+        group.className = 'model-adaptive';
+        group.setAttribute('aria-label', `Inference frequency for ${modelLabel}`);
+        details.append(summary, group);
 
-        const numericField = (setting, caption, min, {stoppedOnly = false, help = ''} = {}) => {
+        const modes = document.createElement('div');
+        modes.className = 'model-frequency-modes';
+        modes.setAttribute('role', 'radiogroup');
+        modes.setAttribute('aria-label', 'Inference frequency');
+        const radios = [];
+        let settings = model.adaptiveInference;
+        let targetMode;
+        for (const [target, caption] of [[true, 'Target FPS'], [false, 'Fixed Interval']]) {
+            const option = document.createElement('label');
+            const input = document.createElement('input');
+            input.type = 'radio';
+            input.name = `frequency-${encodeURIComponent(modelKey)}`;
+            input.addEventListener('change', () => {
+                if (input.disabled || !input.checked || target === targetMode) return;
+                if (this.adaptiveFeedback.get(modelKey)?.requestId) {
+                    radios[0].checked = targetMode;
+                    radios[1].checked = !targetMode;
+                    return;
+                }
+                const interval = target ? 0 : this.fixedIntervals.get(modelKey) ?? 1;
+                if (settings.enabled === target) {
+                    this.sendAdaptiveSetting(model, 'n', interval);
+                } else {
+                    this.sendAdaptiveSetting(model, 'enabled', target, interval);
+                }
+            });
+            radios.push(input);
+            const text = document.createElement('span');
+            text.textContent = caption;
+            option.append(input, text);
+            modes.appendChild(option);
+        }
+        const controls = new Map();
+        const numericField = (setting, caption, min, help = '') => {
             const field = document.createElement('div');
             field.className = 'model-adaptive-field wfr-txt-caption';
             const fieldHeading = document.createElement('div');
@@ -995,13 +1042,12 @@ class ModelsManager {
             control.min = String(min);
             control.step = setting === 'targetFps' ? 'any' : '1';
             if (setting !== 'targetFps') control.max = String(MAX_INFERENCE_N);
-            control.value = String(settings[setting] ?? '');
-            control.disabled = Boolean(!settings.eligible || liveDisabled || (stoppedOnly && !fullyStopped));
+            controls.set(setting, control);
             control.addEventListener('keydown', event => {
                 if (event.key === 'Enter') control.blur();
             });
             control.addEventListener('change', () => {
-                if (control.disabled) return;
+                if (control.disabled || control.readOnly) return;
                 const value = control.valueAsNumber;
                 const valid = setting === 'targetFps' ? Number.isFinite(value) && value > 0
                     : Number.isInteger(value) && value >= min && value <= MAX_INFERENCE_N;
@@ -1009,60 +1055,88 @@ class ModelsManager {
                     control.value = String(settings[setting] ?? '');
                     return;
                 }
-                if (value !== settings[setting]) this.sendAdaptiveSetting(model, setting, value);
+                if (value === settings[setting]) return;
+                if (setting === 'n' && settings.enabled && !value) {
+                    this.sendAdaptiveSetting(model, 'enabled', false, 0);
+                } else {
+                    this.sendAdaptiveSetting(model, setting, value);
+                }
             });
-            field.appendChild(fieldHeading);
-            if (setting === 'targetFps') {
-                field.appendChild(control);
-            } else {
-                const measurement = document.createElement('div');
-                measurement.className = 'model-adaptive-measurement';
-                const unit = document.createElement('span');
-                unit.id = `${id}-unit`;
-                unit.textContent = 'frames';
-                control.setAttribute('aria-describedby', unit.id);
-                measurement.append(control, unit);
-                field.appendChild(measurement);
-            }
+            field.append(fieldHeading, control);
             return field;
         };
-        const targetRow = numericField('targetFps', 'Target FPS', 0, {stoppedOnly: true});
-        if (settings.eligible && this.pipelineState && !fullyStopped) {
-            const lock = document.createElement('p');
-            lock.className = 'model-adaptive-lock model-adaptive-hint';
-            lock.textContent = ADAPTIVE_LOCK_MESSAGE;
-            targetRow.appendChild(lock);
-        }
-        const cadenceRow = document.createElement('div');
-        cadenceRow.className = 'model-adaptive-cadence-row';
-        cadenceRow.append(
-            numericField('n', 'Inference interval', 0, {
-                help: '0 adjusts the interval automatically. 3 runs inference every third frame. With Adaptive inference off, 0 clears the fixed interval.',
-            }),
-            numericField('maxN', 'Max automatic interval', 1, {
-                stoppedOnly: true, help: 'The largest interval automatic mode can select.',
-            })
+        const fields = document.createElement('div');
+        fields.className = 'model-frequency-fields';
+        const targetFields = document.createElement('div');
+        const fixedFields = document.createElement('div');
+        targetFields.className = fixedFields.className = 'model-adaptive-cadence-row';
+        targetFields.append(
+            numericField('targetFps', 'Target FPS', 0),
+            numericField('maxN', 'Max frame interval', 1,
+                'The largest interval OPK can use to reach the target frame rate.')
         );
-        group.append(switchRow, targetRow, cadenceRow);
-        const feedbackText = feedback?.error || (feedback?.setting === 'enabled' ? 'Applying…' : '');
-        if (feedbackText) {
-            const status = document.createElement('p');
-            status.className = 'model-adaptive-feedback model-adaptive-hint wfr-txt-caption';
-            status.setAttribute('role', feedback.error ? 'alert' : 'status');
-            status.textContent = feedbackText;
-            heading.appendChild(status);
-        }
-        return group;
+        fixedFields.appendChild(numericField('n', 'Inference frames interval', 0,
+            '3 runs inference every third frame. 0 clears the fixed interval and uses the pipeline default.'));
+        fields.append(targetFields, fixedFields);
+        const hint = document.createElement('p');
+        hint.className = 'model-adaptive-hint wfr-txt-caption';
+        const status = document.createElement('p');
+        status.className = 'model-adaptive-feedback model-adaptive-hint wfr-txt-caption';
+        status.setAttribute('role', 'alert');
+        group.append(modes, fields, hint, status);
+
+        this.frequencyPanels.set(modelKey, (reported, feedback, otherOwner, multiple) => {
+            const pending = Boolean(feedback?.requestId);
+            // Show the requested mode immediately, including between the enabled
+            // and interval reports. A rejection falls back to the reported values.
+            settings = pending ? {...reported, [feedback.setting]: feedback.value} : reported;
+            if (pending && feedback.interval !== undefined) settings.n = feedback.interval;
+            targetMode = Boolean(settings.enabled && !settings.n);
+            const disabled = !settings.eligible || Boolean(this.liveControlsDisabledReason());
+            const locked = this.pipelineState?.state !== 'READY' || Boolean(this.pipelineState.pending);
+            const ownerName = otherOwner && (readableText(otherOwner.displayName) ||
+                readableText(otherOwner.name) || otherOwner.element_name);
+            const notice = !settings.eligible ? 'Outside the video feedback path'
+                : otherOwner ? `Target FPS is in use by ${ownerName}.` : '';
+            const frequency = !settings.eligible ? 'Unavailable' : targetMode ? `Target ${settings.targetFps} FPS`
+                : !settings.n ? 'Default' : settings.n === 1 ? 'Every frame' : `Every ${settings.n} frames`;
+            if (value.textContent !== frequency) value.textContent = frequency;
+            group.setAttribute('aria-busy', String(pending));
+            radios[0].checked = targetMode;
+            radios[1].checked = !targetMode;
+            radios[0].disabled = disabled || Boolean(otherOwner);
+            radios[1].disabled = disabled;
+            for (const radio of radios) radio.setAttribute('aria-disabled', String(pending || radio.disabled));
+            targetFields.inert = !targetMode;
+            fixedFields.inert = targetMode;
+            for (const [key, control] of controls) {
+                control.disabled = disabled || (key !== 'n' && locked);
+                control.readOnly = pending;
+                const next = String(settings[key] ?? '');
+                if (control.defaultValue !== next || feedback?.error) {
+                    control.defaultValue = next;
+                    control.value = next;
+                }
+            }
+            hint.hidden = !(notice || multiple || (locked && this.pipelineState));
+            hint.textContent = notice || (targetMode && locked ? ADAPTIVE_LOCK_MESSAGE : '');
+            hint.title = hint.textContent;
+            status.hidden = !feedback?.error;
+            if (status.textContent !== (feedback?.error || '')) status.textContent = feedback?.error || '';
+            if (feedback?.error) details.open = true;
+        });
+        return details;
     }
 
-    sendAdaptiveSetting(model, setting, value) {
+    sendAdaptiveSetting(model, setting, value, interval) {
         const key = adaptiveModelKey(model);
         if (this.adaptiveFeedback.get(key)?.requestId) return;
         const requestId = ++this.nextAdaptiveRequestId;
         const timeout = setTimeout(() => this.acceptAdaptiveResult({
             requestId, error: 'Timed out waiting for the adaptive inference update.',
         }), ADAPTIVE_ACK_TIMEOUT_MS);
-        this.adaptiveFeedback.set(key, {requestId, setting, timeout});
+        this.adaptiveFeedback.set(key, {requestId, setting, timeout, interval, value,
+            configurationId: this.editor?.configurationId});
         try {
             ctrlSend({type: MODEL_ADAPTIVE_INFERENCE, requestId, name: model.element_name, modelGroup: model.modelGroup,
                 configurationId: this.editor?.configurationId, setting, value});
@@ -1090,6 +1164,15 @@ class ModelsManager {
         for (const [key, feedback] of this.adaptiveFeedback) {
             if (feedback.requestId === requestId) {
                 this.finishAdaptiveRequest(key, feedback, error);
+                // OPK confirms one property at a time, after reporting the updated model.
+                const model = this.serverModels.find(candidate => adaptiveModelKey(candidate) === key);
+                if (!error && feedback.interval !== undefined && model?.active &&
+                    feedback.configurationId === this.editor?.configurationId &&
+                    model.adaptiveInference?.enabled === feedback.value &&
+                    model.adaptiveInference.n !== feedback.interval) {
+                    this.sendAdaptiveSetting(model, 'n', feedback.interval);
+                    return;
+                }
                 this.repaint();
                 return;
             }
