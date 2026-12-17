@@ -95,6 +95,10 @@ ONNX selection presets:
 
 Focused detector and cascade presets:
 
+- [mug-confidence-demo](mug-confidence-demo.json) — prompted mugs on a left-half
+  video crop, an injected confidence filter, and adaptive inference targeting
+  30 FPS. Requires locally exported YOLO-E models. See the
+  [demo guide](../../development/examples/mug-confidence-demo/README.md).
 - [retinaface-gaze-onnx](retinaface-gaze-onnx.json) — switch between RetinaFace/Gaze combinations in the web UI; enable one detector and one gaze model at a time.
 - [retinaface-1080x1080-gaze-resnet34](retinaface-1080x1080-gaze-resnet34.json) — 1080×1080 RetinaFace with Gaze ResNet34 on every face.
 - [filter-demo](filter-demo.json) — 1080×1080 RetinaFace with Gaze ResNet34 on the highest-confidence face. See the [filter example](../../development/examples/detection-filter/README.md).

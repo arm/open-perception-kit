@@ -1,0 +1,18 @@
+{
+  "version": "1.0.0",
+  "description": "Text-prompted mugs on a left-half video crop, with an injected confidence filter and adaptive inference targeting 30 FPS.",
+  "sourceInfo": "bundled 30 FPS video; requires locally exported YOLO-E models",
+  "loop": true,
+  "pipeline": [
+    "filesrc location=\"${OPK_PROJECT_ROOT:-/work}/data/videos/GettyImages-2220092613.mov\" !",
+    "decodebin ! videoconvert qos=false ! videoscale qos=false !",
+    "video/x-raw,format=BGRA,width=960,height=540,framerate=30/1 !",
+    "videocrop name=inference_roi left=0 top=0 right=480 bottom=0 !",
+    "opkprompt name=prompts destination-element=mugs inference-instance=yoloe formats=TPRM !",
+    "opkinfer name=mugs opchain-path=\"${OPK_PROJECT_ROOT:-/work}/config/models/yoloe-v8s-onnx/opchain.json\" active=true adaptive-enabled=true target-fps=30 max-inference-n=8 manual-inference-n=0 !",
+    "opktracker name=confident_mugs input-producers=\"[\\\"mugs/results\\\"]\" filter-script=\"${OPK_PROJECT_ROOT:-/work}/config/filters/filter_by_confidence.py\" filter-params=\"{\\\"min_confidence\\\":0.7}\" !",
+    "opkperformance show-all-metrics=true update-interval=1 !",
+    "opkcomm method=websocket endpoint=/ws !",
+    "opksink name=sink qos-enabled=true"
+  ]
+}
