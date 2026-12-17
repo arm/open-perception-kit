@@ -691,7 +691,7 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
   base_python="$(readlink -f /opt/python/env/bin/python)"; \
   system_site="$("$base_python" -c 'import sysconfig; print(sysconfig.get_path("platlib"))')"; \
   mkdir -p "$system_site"; \
-  ln -s "$bindings"/gi "$bindings"/cairo "$bindings"/pygtkcompat \
+  ln -s "$bindings"/gi "$bindings"/cairo \
     "$bindings"/pygobject-*.dist-info "$bindings"/pycairo-*.dist-info "$system_site/"; \
   ldconfig; \
   update-ca-certificates; \
