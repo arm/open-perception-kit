@@ -17,19 +17,16 @@
 
 #include "DebugOverlayRenderer.h"
 #include "mediaio/PixelBufferVideoFrame.h"
-#include "opk/Tools.h"
 #include "raster/BitmapFont.h"
 #include "raster/SegmentationMask.h"
 #include "raster/SurfacePainter.h"
 
 #include <algorithm>
 #include <array>
-#include <chrono>
 #include <cstdint>
 #include <memory>
 #include <span>
 #include <string_view>
-#include <thread>
 #include <utility>
 #include <vector>
 
@@ -453,7 +450,7 @@ makeClassificationCandidate(const std::uint32_t classId, const char *text, float
     return candidate;
 }
 
-open_perception_kit::FrameResults makeImageClassificationFrameResults() {
+open_perception_kit::FrameResults makePersonAndImageClassificationFrameResults() {
     open_perception_kit::metadata::ClassificationsT leftPayload;
     auto leftProducer = open_perception_kit::makeProducerInfo("left", "test", "cpp-classifier");
     open_perception_kit::LayerInfoDescriptor leftLayerDescriptor;
@@ -479,7 +476,7 @@ open_perception_kit::FrameResults makeImageClassificationFrameResults() {
     rightClassification->candidates.push_back(makeClassificationCandidate(2, "street", 0.7f));
     rightPayload.classifications.push_back(std::move(rightClassification));
 
-    open_perception_kit::FrameResults frameResults;
+    auto frameResults = makePersonClassificationFrameResults();
     frameResults.add(std::move(leftPayload));
     frameResults.add(std::move(rightPayload));
     return frameResults;
@@ -500,13 +497,6 @@ open_perception_kit::FrameResults makePerformanceOverlayFrameResults(
     open_perception_kit::FrameResults frameResults;
     frameResults.add(std::move(measurements));
     return frameResults;
-}
-
-void waitForPersonClassificationBlinkOn() {
-    const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(300);
-    while (opk::Time::utcMs() % 1000U >= 800U && std::chrono::steady_clock::now() < deadline) {
-        std::this_thread::sleep_for(std::chrono::milliseconds(1));
-    }
 }
 
 } // namespace
@@ -998,7 +988,10 @@ TEST(DebugOverlayRendererTest, DrawsPersonClassificationInAllSupportedFormats) {
         request.surface.planes = planeSpan(surface);
         request.frameResults = &frameResults;
 
-        waitForPersonClassificationBlinkOn();
+        request.renderTimeMs = 1800U;
+        EXPECT_EQ(opk::osd::drawDebugOverlay(request), opk::osd::DebugOverlayStatus::Drawn);
+        EXPECT_FALSE(activeAreaChanged(surface)) << static_cast<int>(format);
+        request.renderTimeMs = 1799U;
         EXPECT_EQ(opk::osd::drawDebugOverlay(request), opk::osd::DebugOverlayStatus::Drawn)
             << static_cast<int>(format);
         EXPECT_TRUE(activeAreaChanged(surface)) << static_cast<int>(format);
@@ -1095,7 +1088,7 @@ TEST(DebugOverlayRendererTest, PersonPresenceUsesExplicitCoverageNotRegionProven
                            .planes = planeSpan(surface)};
         request.frameResults = &results;
         request.options.boxProducers.emplace();
-        waitForPersonClassificationBlinkOn();
+        request.renderTimeMs = 799U;
         ASSERT_EQ(opk::osd::drawDebugOverlay(request), opk::osd::DebugOverlayStatus::Drawn);
         EXPECT_EQ(activeAreaChanged(surface),
                   variant <= 4 || variant == 9 || variant == 10 || variant >= 12);
@@ -1225,7 +1218,7 @@ TEST(DebugOverlayRendererTest, CascadePersonPresenceKeepsActualObservedImageInde
                            .planes = planeSpan(surface)};
         request.frameResults = &results;
         request.options.boxProducers.emplace();
-        waitForPersonClassificationBlinkOn();
+        request.renderTimeMs = 799U;
         ASSERT_EQ(opk::osd::drawDebugOverlay(request), opk::osd::DebugOverlayStatus::Drawn);
         const bool valid =
             variant <= 2 || variant == 4 || variant == 5 || (variant >= 9 && variant != 15);
@@ -1247,7 +1240,7 @@ TEST(DebugOverlayRendererTest, CascadePersonPresenceKeepsActualObservedImageInde
     }
 }
 
-TEST(DebugOverlayRendererTest, DrawsClassificationListsLeftAndRightInAllSupportedFormats) {
+TEST(DebugOverlayRendererTest, ImageLabelsStayVisibleWhilePersonBadgeBlinksInAllSupportedFormats) {
     constexpr std::array formats{
         RawImagePixelFormat::Bgra,
         RawImagePixelFormat::Rgb,
@@ -1255,22 +1248,40 @@ TEST(DebugOverlayRendererTest, DrawsClassificationListsLeftAndRightInAllSupporte
         RawImagePixelFormat::Nv12,
         RawImagePixelFormat::Yuy2,
     };
-    const auto frameResults = makeImageClassificationFrameResults();
+    const auto frameResults = makePersonAndImageClassificationFrameResults();
 
     for (const auto format : formats) {
-        auto surface = makeSurface(format, 320, 180);
+        for (const auto timeMs : {1799U, 1800U}) {
+            SCOPED_TRACE(::testing::Message() << static_cast<int>(format) << " at " << timeMs);
+            auto surface = makeSurface(format, 320, 180);
+            opk::osd::DebugOverlayRequest request;
+            request.surface.format = format;
+            request.surface.width = surface.width;
+            request.surface.height = surface.height;
+            request.surface.planes = planeSpan(surface);
+            request.frameResults = &frameResults;
+            request.renderTimeMs = timeMs;
 
-        opk::osd::DebugOverlayRequest request;
-        request.surface.format = format;
-        request.surface.width = surface.width;
-        request.surface.height = surface.height;
-        request.surface.planes = planeSpan(surface);
-        request.frameResults = &frameResults;
-
-        EXPECT_EQ(opk::osd::drawDebugOverlay(request), opk::osd::DebugOverlayStatus::Drawn)
-            << static_cast<int>(format);
-        EXPECT_TRUE(activeAreaChanged(surface)) << static_cast<int>(format);
-        expectPaddingUnchanged(surface);
+            ASSERT_EQ(opk::osd::drawDebugOverlay(request), opk::osd::DebugOverlayStatus::Drawn);
+            // The person badge is centered. The image labels occupy the bottom third.
+            const auto &plane = surface.storage[0];
+            const auto firstLabelRow = surface.height * 2 / 3;
+            const auto *labelsBegin = planeRow(surface, 0, firstLabelRow);
+            const auto changed = [](std::uint8_t byte) { return byte != Sentinel; };
+            EXPECT_EQ(std::any_of(plane.bytes.data(), labelsBegin, changed), timeMs == 1799U);
+            const auto labelChanged = [&](std::uint32_t offset) {
+                for (auto y = firstLabelRow; y < surface.height; ++y) {
+                    const auto *begin = planeRow(surface, 0, y) + offset;
+                    if (std::any_of(begin, begin + plane.rowBytes / 4, changed)) {
+                        return true;
+                    }
+                }
+                return false;
+            };
+            EXPECT_TRUE(labelChanged(0)) << "left image label";
+            EXPECT_TRUE(labelChanged(plane.rowBytes * 3 / 4)) << "right image label";
+            expectPaddingUnchanged(surface);
+        }
     }
 }
 
@@ -1676,7 +1687,7 @@ TEST(DebugOverlayRendererTest, InvalidPresenceScoresDoNotDrawANegativeOrPositive
     request.surface.height = surface.height;
     request.surface.planes = planeSpan(surface);
     request.frameResults = &frameResults;
-    waitForPersonClassificationBlinkOn();
+    request.renderTimeMs = 799U;
     ASSERT_EQ(opk::osd::drawDebugOverlay(request), opk::osd::DebugOverlayStatus::Drawn);
     EXPECT_FALSE(activeAreaChanged(surface));
 }
