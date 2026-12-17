@@ -55,7 +55,8 @@ def reserve_ports(reservations, count):
     # Keep them out of the client auto-bind range so outgoing connections cannot
     # steal a reserved server port between closing its reservation and binding it.
     low, high = map(int, Path("/proc/sys/net/ipv4/ip_local_port_range").read_text().split())
-    candidates = list(range(1024, low)) + list(range(max(1024, high + 1), 65536))
+    first = max(1024, int(Path("/proc/sys/net/ipv4/ip_unprivileged_port_start").read_text()))
+    candidates = list(range(first, low)) + list(range(max(first, high + 1), 65536))
     random.shuffle(candidates)
     sockets = [reservations.enter_context(socket.socket()) for _ in range(count)]
     for listener in sockets:
