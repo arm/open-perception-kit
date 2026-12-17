@@ -100,14 +100,15 @@ void OpkSinkWebRtcSession::cleanup() noexcept {
 
     disconnect_signals();
 
-    set_state_elements_many(
-        GST_STATE_NULL, {webrtcbin, queue, v_pay, v_capsfilter, audio_queue, a_pay, a_capsfilter});
-
+    // A flushing client queue must never feed GST_FLOW_FLUSHING back into the live tees.
     unlink_peer(tee_src_pad);
     release_request_pad_and_unref(video_tee, &tee_src_pad);
 
     unlink_peer(audio_tee_src_pad);
     release_request_pad_and_unref(audio_tee, &audio_tee_src_pad);
+
+    set_state_elements_many(
+        GST_STATE_NULL, {webrtcbin, queue, v_pay, v_capsfilter, audio_queue, a_pay, a_capsfilter});
 
     unlink_peer(webrtc_sink_pad);
     release_request_pad_and_unref(webrtcbin, &webrtc_sink_pad);

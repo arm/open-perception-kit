@@ -185,6 +185,67 @@ TEST(WebRtcSessionCleanupTest, ReleasesVideoAndAudioTeeRequestPads) {
     EXPECT_EQ(session->active_resource_count(), 0u);
 }
 
+TEST(WebRtcSessionCleanupTest, DisconnectingAClientKeepsTheSharedTeeFlowing) {
+    ensure_gstreamer();
+    for (const bool audio : {false, true}) {
+        SCOPED_TRACE(audio ? "audio" : "video");
+        g_autoptr(GstElement) pipeline =
+            gst_parse_launch("tee name=t ! fakesink sync=false async=false "
+                             "t. ! queue name=client ! fakesink sync=false async=false",
+                             nullptr);
+        ASSERT_NE(pipeline, nullptr);
+        g_autoptr(GstElement) tee = gst_bin_get_by_name(GST_BIN(pipeline), "t");
+        g_autoptr(GstElement) queue = gst_bin_get_by_name(GST_BIN(pipeline), "client");
+        g_autoptr(GstPad) input = gst_element_get_static_pad(tee, "sink");
+        g_autoptr(GstPad) queueSink = gst_element_get_static_pad(queue, "sink");
+        g_autoptr(GstBus) bus = gst_element_get_bus(pipeline);
+        GstPad *const clientPad = gst_pad_get_peer(queueSink);
+        ASSERT_NE(clientPad, nullptr);
+        OpkSinkWebRtcSession session(pipeline, nullptr, nullptr);
+        if (audio) {
+            session.audio_tee = tee;
+            session.audio_queue = queue;
+            session.audio_tee_src_pad = clientPad;
+        } else {
+            session.video_tee = tee;
+            session.queue = queue;
+            session.tee_src_pad = clientPad;
+        }
+        ASSERT_NE(gst_element_set_state(pipeline, GST_STATE_PLAYING), GST_STATE_CHANGE_FAILURE);
+
+        GstSegment segment;
+        gst_segment_init(&segment, GST_FORMAT_TIME);
+        EXPECT_TRUE(gst_pad_send_event(input, gst_event_new_stream_start("test")));
+        EXPECT_TRUE(gst_pad_send_event(input, gst_event_new_segment(&segment)));
+        EXPECT_EQ(gst_pad_chain(input, gst_buffer_new()), GST_FLOW_OK);
+
+        struct Probe {
+            GstElement *queue;
+            GstPad *input;
+            GstFlowReturn flow = GST_FLOW_CUSTOM_ERROR;
+        } probe{queue, input};
+        // Inject a buffer at the exact state change that used to flush the shared tee.
+        const auto onStateChange = +[](GstBus *, GstMessage *message, gpointer data) {
+            auto &observation = *static_cast<Probe *>(data);
+            GstState state;
+            gst_message_parse_state_changed(message, nullptr, &state, nullptr);
+            if (GST_MESSAGE_SRC(message) == GST_OBJECT(observation.queue) &&
+                state == GST_STATE_READY) {
+                observation.flow = gst_pad_chain(observation.input, gst_buffer_new());
+            }
+        };
+        gst_bus_enable_sync_message_emission(bus);
+        const auto handler =
+            g_signal_connect(bus, "sync-message::state-changed", G_CALLBACK(onStateChange), &probe);
+        session.cleanup();
+        g_signal_handler_disconnect(bus, handler);
+        gst_bus_disable_sync_message_emission(bus);
+        EXPECT_EQ(probe.flow, GST_FLOW_OK);
+        EXPECT_EQ(gst_pad_chain(input, gst_buffer_new()), GST_FLOW_OK);
+        gst_element_set_state(pipeline, GST_STATE_NULL);
+    }
+}
+
 TEST(WebRtcSessionCleanupTest, RemovesPerClientElementsFromBin) {
     SessionFixture fixture;
     ASSERT_TRUE(fixture.valid());

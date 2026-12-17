@@ -16,6 +16,44 @@
  */
 
 const { expect, test } = require('@playwright/test');
+const { spawn } = require('node:child_process');
+const { once } = require('node:events');
+
+// A replacement worker starts a fresh pipeline after a test failure.
+let stopPipeline;
+test.beforeAll(async ({}, testInfo) => {
+  testInfo.setTimeout(65000); // Allow the initial port probe and 60 seconds for startup.
+  const url = new URL('/opk-config.js', testInfo.project.use.baseURL);
+  const status = async () => {
+    let response;
+    try {
+      response = await fetch(url, {redirect: 'manual', signal: AbortSignal.timeout(2000)});
+    } catch (error) {
+      // A published Docker port can reset the connection until OPK is listening.
+      return ['ECONNREFUSED', 'ECONNRESET', 'UND_ERR_SOCKET'].includes(error.cause?.code) ? 0 : null;
+    }
+    await response.body?.cancel();
+    return response.status;
+  };
+  expect(await status(), 'Smoke port unavailable or already in use').toBe(0);
+  const pipeline = spawn('python3', ['server.py'], {
+    cwd: __dirname,
+    env: {...process.env, OPK_CONTAINER_NAME: testInfo.project.metadata.container || ''},
+    detached: true, // Let stdin EOF drive shutdown even when Ctrl+C reaches the worker.
+    stdio: ['pipe', 'inherit', 'inherit'],
+  });
+  const closed = once(pipeline, 'close');
+  stopPipeline = async () => {
+    pipeline.stdin.end();
+    await closed;
+  };
+  await Promise.race([
+    expect.poll(status, {timeout: 60000}).toBe(200),
+    closed.then(([code, signal]) => { throw new Error(`Smoke pipeline exited (${code ?? signal})`); }),
+  ]);
+});
+
+test.afterAll(async () => { await stopPipeline?.(); });
 
 const MIN_OBSERVED_FRAMES = 3;
 const MIN_FRAMES_DURING_ICE_SETUP = 10;
@@ -530,13 +568,14 @@ test.describe('ROI editor', () => {
         }
       };
       window.addEventListener('video-frame-results', event => {
+        window.roiLastFrameTime = performance.now();
         const identity = window.roiReport?.models?.flatMap(model => model.inputPorts || [])
           .find(port => port.supported && port.port === 'roi')?.outputIdentity;
-        if (!identity) return;
-        const layer = event.detail?.layers.find(layer => layer.payloadType === 'InferenceRegion'
+        const layer = identity && event.detail?.layers.find(layer => layer.payloadType === 'InferenceRegion'
           && layer.producer?.instanceId === identity.producerId && layer.inferElementId === identity.inferId);
         const region = layer?.detections[0]?.data;
-        if (region?.spatialValid) { window.roiFrameCount++; window.roiFrame = region; }
+        window.roiLastFrameMatched = Boolean(region?.spatialValid);
+        if (window.roiLastFrameMatched) { window.roiFrameCount++; window.roiFrame = region; }
       });
     });
     await page.goto('/', {waitUntil: 'domcontentloaded'});
@@ -637,13 +676,28 @@ test.describe('ROI editor', () => {
       .toEqual({width: 320, height: 320});
 
     // Pausing keeps the actual last decoded image, not a hidden video behind an older screenshot.
-    await page.getByRole('button', {name: 'Pause pipeline', exact: true}).click();
-    await expect(page.locator('#pipelineStatus')).toHaveText('Paused');
+    const canvas = page.locator('#roiEditCanvas');
+    const status = page.locator('#pipelineStatus');
+    for (let attempt = 1; attempt <= 3; attempt++) {
+      await page.getByRole('button', {name: 'Pause pipeline', exact: true}).click();
+      await expect(status).toHaveText('Paused');
+      // Chromium can present buffered frames after the server acknowledges Pause.
+      const frame = await page.waitForFunction(lastAttempt => {
+        if (performance.now() - window.roiLastFrameTime <= 500) return false;
+        if (window.roiLastFrameMatched) return 'matched';
+        return lastAttempt ? false : 'unmatched';
+      }, attempt === 3, {timeout: 30000});
+      if (await frame.jsonValue() === 'matched') break;
+      // A final video frame without matching metadata is intentionally not editable.
+      await page.getByRole('button', {name: 'Play pipeline', exact: true}).click();
+      await expect(status).toHaveText('Running');
+      await expect.poll(() => page.evaluate(() => window.roiLastFrameMatched)).toBe(true);
+    }
+    await expect(canvas).toBeVisible();
     await expect(panel.locator('#roiReset')).toBeEnabled();
-    await expect(page.locator('#roiEditCanvas')).toBeVisible();
     expect(await page.locator('.video-wrapper').evaluate(element => getComputedStyle(element, '::before').opacity)).toBe('0');
     const draw = async (from, to) => {
-      const box = await page.locator('#roiEditCanvas').boundingBox();
+      const box = await canvas.boundingBox();
       const fit = Math.min(box.width, box.height);
       const x = box.x + (box.width - fit) / 2, y = box.y + (box.height - fit) / 2;
       await page.mouse.move(x + from[0] * fit, y + from[1] * fit);
