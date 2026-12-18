@@ -779,7 +779,7 @@ void drawPersonPresence(opk::raster::SurfacePainter &painter,
                         const open_perception_kit::ClassificationSubjectIndex &subjects,
                         const VideoFrameIndex &frames,
                         const open_perception_kit::metadata::PersonPresenceT &presence) {
-    if (surface.width == 0U || surface.height == 0U || opk::Time::utcMs() % 1000U >= 800U) {
+    if (surface.width == 0U || surface.height == 0U) {
         return;
     }
 
@@ -1014,8 +1014,10 @@ DebugOverlayStatus drawDebugOverlay(const DebugOverlayRequest &request) noexcept
     drawLabelledBoxes(painter, request.surface, *request.frameResults, request.options);
     drawGazeVectors(painter, request.surface, *request.frameResults);
     drawCameraContactMarkers(painter, request.surface, *request.frameResults);
-    if (request.frameResults->count<open_perception_kit::metadata::PersonPresencesT>() ||
-        request.frameResults->count<open_perception_kit::metadata::ScopedPersonPresencesT>() ||
+    const bool hasPersonPresences =
+        request.frameResults->count<open_perception_kit::metadata::PersonPresencesT>() ||
+        request.frameResults->count<open_perception_kit::metadata::ScopedPersonPresencesT>();
+    if (hasPersonPresences ||
         request.frameResults->count<open_perception_kit::metadata::ClassificationsT>()) {
         const auto subjects =
             open_perception_kit::indexClassificationSubjects(*request.frameResults);
@@ -1029,8 +1031,14 @@ DebugOverlayStatus drawDebugOverlay(const DebugOverlayRequest &request) noexcept
                         entry->second = nullptr;
                 }
             });
-        drawPersonClassifications(
-            painter, request.surface, *request.frameResults, subjects, frames);
+        if (hasPersonPresences) {
+            const auto renderTimeMs =
+                request.renderTimeMs ? *request.renderTimeMs : opk::Time::utcMs();
+            if (renderTimeMs % 1000U < 800U) {
+                drawPersonClassifications(
+                    painter, request.surface, *request.frameResults, subjects, frames);
+            }
+        }
         drawImageClassifications(painter, request.surface, *request.frameResults, subjects, frames);
     }
     if (request.options.performanceOverlayEnabled) {

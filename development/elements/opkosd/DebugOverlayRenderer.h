@@ -85,6 +85,9 @@ struct DebugOverlayRequest {
 
     /** @brief Debug overlay rendering options. */
     DebugOverlayOptions options{};
+
+    /** @brief UTC time (ms) for blinking the badge and observed-area outline. Defaults to now. */
+    std::optional<std::uint64_t> renderTimeMs{};
 };
 
 /**
