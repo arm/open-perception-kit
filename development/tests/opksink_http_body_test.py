@@ -21,6 +21,7 @@ from pathlib import Path
 import socket
 import sys
 
+from opksink_configured_ports_test import PORT_PROPERTIES, reserve_ports
 from pipeline_test_utils import load_gstreamer_plugins, release_pipeline
 
 
@@ -37,34 +38,33 @@ def request(port: int, target: str, headers: tuple[str, ...] = ()) -> bytes:
 
 def main() -> None:
     gst = load_gstreamer_plugins([Path(sys.argv[1])])
+    pipeline = gst.parse_launch(
+        "videotestsrc is-live=true ! "
+        "video/x-raw,format=I420,width=160,height=120,framerate=5/1 ! "
+        "opksink name=sink host=127.0.0.1"
+    )
+    sink = pipeline.get_by_name("sink")
     with ExitStack() as reservations:
-        sockets = [reservations.enter_context(socket.socket()) for _ in range(4)]
-        for listener in sockets:
-            listener.bind(("127.0.0.1", 0))
-        ports = [listener.getsockname()[1] for listener in sockets]
-
-        pipeline = gst.parse_launch(
-            "videotestsrc is-live=true ! "
-            "video/x-raw,format=I420,width=160,height=120,framerate=5/1 ! "
-            f"opksink host=127.0.0.1 http-port={ports[0]} "
-            f"ws-port={ports[1]} ctrl-port={ports[2]} runtime-log-port={ports[3]}"
-        )
+        ports, _ = reserve_ports(reservations, len(PORT_PROPERTIES))
+        for name, port in zip(PORT_PROPERTIES, ports):
+            sink.set_property(name, port)
+    http_port = sink.get_property("http-port")
     try:
         assert pipeline.set_state(gst.State.PLAYING) != gst.StateChangeReturn.FAILURE
         assert pipeline.get_state(5 * gst.SECOND)[1] == gst.State.PLAYING
 
-        assert request(ports[0], "/opk-config.js").startswith(b"HTTP/1.1 200 ")
-        assert request(ports[0], "/").startswith(b"HTTP/1.1 200 ")
+        assert request(http_port, "/opk-config.js").startswith(b"HTTP/1.1 200 ")
+        assert request(http_port, "/").startswith(b"HTTP/1.1 200 ")
 
         for target in ("/opk-config.js", "/"):
             for header in ("Content-Length: 104857600", "Transfer-Encoding: chunked"):
                 # No body bytes are sent: a prompt response proves rejection happened
                 # before cpp-httplib tried to read or buffer the advertised body.
-                response = request(ports[0], target, (header,))
+                response = request(http_port, target, (header,))
                 assert response.startswith(b"HTTP/1.1 400 "), response
-                assert request(ports[0], target).startswith(b"HTTP/1.1 200 ")
+                assert request(http_port, target).startswith(b"HTTP/1.1 200 ")
 
-        assert request(ports[0], "/opk-config.js", ("Content-Length: 0",)).startswith(
+        assert request(http_port, "/opk-config.js", ("Content-Length: 0",)).startswith(
             b"HTTP/1.1 200 "
         )
     finally:

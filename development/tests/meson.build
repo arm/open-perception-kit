@@ -934,6 +934,7 @@ test(
   args : [files('opksink_microphone_status_test.py'), opkinferpre.full_path(), opksrc.full_path()],
   depends : [opkinferpre, opksrc],
   env : ['G_DEBUG=fatal-criticals'],
+  is_parallel : false,
   timeout : 20,
 )
 test(
