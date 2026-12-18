@@ -17,11 +17,12 @@
 
 """Report microphone availability through the control WebSocket."""
 
+from contextlib import ExitStack
 import json
 from pathlib import Path
-import socket
 import sys
 
+from opksink_configured_ports_test import PORT_PROPERTIES, reserve_ports
 from opksrc_signaling_test import connect, wait_for
 from pipeline_test_utils import load_gstreamer_plugins, release_pipeline
 from gi.repository import Soup
@@ -30,20 +31,17 @@ from gi.repository import Soup
 def main():
     gst = load_gstreamer_plugins([Path(path) for path in sys.argv[1:]])
     session = Soup.Session()
-    reservations = [socket.socket() for _ in range(4)]
-    for reservation in reservations:
-        reservation.bind(("127.0.0.1", 0))
-    http_port, ws_port, ctrl_port, runtime_log_port = [item.getsockname()[1] for item in reservations]
     pipeline = gst.parse_launch(
-        f"videotestsrc is-live=true ! video/x-raw,format=BGRA ! "
-        f"opksink name=sink http-port={http_port} ws-port={ws_port} ctrl-port={ctrl_port} "
-        f"runtime-log-port={runtime_log_port}"
+        "videotestsrc is-live=true ! video/x-raw,format=BGRA ! opksink name=sink"
     )
-    for reservation in reservations:
-        reservation.close()
     nested = gst.Bin.new("nested")
     pipeline.add(nested)
     microphone = gst.ElementFactory.make("opksrc", "arbitrary-name")
+    sink = pipeline.get_by_name("sink")
+    with ExitStack() as reservations:
+        ports, _ = reserve_ports(reservations, len(PORT_PROPERTIES))
+        for name, port in zip(PORT_PROPERTIES, ports):
+            sink.set_property(name, port)
     try:
         assert pipeline.set_state(gst.State.READY) != gst.StateChangeReturn.FAILURE
         for present in (False, True, False):
@@ -52,7 +50,7 @@ def main():
             elif microphone.get_parent() is not None:
                 nested.remove(microphone)
             messages = []
-            websocket = connect(session, ctrl_port)
+            websocket = connect(session, sink.get_property("ctrl-port"))
 
             def receive_status(_socket, _kind, data):
                 message = json.loads(data.get_data())
