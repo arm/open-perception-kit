@@ -31,7 +31,7 @@ const baseURL = `http://127.0.0.1:${port}`;
 module.exports = defineConfig({
   testDir: __dirname,
   testMatch: 'smoke.spec.js',
-  workers: 1,
+  projects: [{workers: 1}], // Workers share one set of OPK ports.
   retries: 0,
   timeout: 60000,
   expect: { timeout: 30000 },
@@ -42,15 +42,5 @@ module.exports = defineConfig({
     screenshot: 'only-on-failure',
     trace: 'retain-on-failure',
   },
-  webServer: {
-    command: 'python3 server.py',
-    cwd: __dirname,
-    gracefulShutdown: {signal: 'SIGTERM', timeout: 10000},
-    env: native ? {} : {OPK_CONTAINER_NAME: container},
-    url: `${baseURL}/opk-config.js`,
-    timeout: 60000,
-    reuseExistingServer: false,
-    stdout: 'pipe',
-    stderr: 'pipe',
-  },
+  metadata: {container},
 });

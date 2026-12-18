@@ -62,23 +62,17 @@ def supervise_pipeline(descriptor: Path) -> int:
 
 
 def main() -> int:
-    if sys.argv[1:] == ["--pipeline"]:
+    if sys.argv[1:] == ["--pipeline"] or os.environ.get("OPK_SMOKE_NATIVE") == "1":
         return run_pipeline()
     # docker exec does not forward host signals. EOF is the shutdown signal to
     # the container supervisor, including when the host runner exits unexpectedly.
-    command = [sys.executable, str(Path(__file__).resolve()), "--pipeline"] if os.environ.get("OPK_SMOKE_NATIVE") == "1" else [
+    command = [
         "docker", "exec", "-i", "--user", "dev", "--workdir", "/work",
         *(["--env", "OPK_SMOKE_ROI"] if "OPK_SMOKE_ROI" in os.environ else []),
         os.environ["OPK_CONTAINER_NAME"], "python3",
         ".github/scripts/quick-start-smoke/server.py", "--pipeline"]
-    with subprocess.Popen(
-        command, cwd=ROOT,
-        stdin=subprocess.PIPE,
-        start_new_session=True,
-    ) as worker:
-        signal.signal(signal.SIGTERM, lambda *_: worker.stdin.close())
-        signal.signal(signal.SIGINT, lambda *_: worker.stdin.close())
-        return worker.wait()
+    os.chdir(ROOT)
+    os.execvp(command[0], command)
 
 
 if __name__ == "__main__":
