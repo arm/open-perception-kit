@@ -28,7 +28,7 @@ dependencies = [
     "requests==2.34.2",
     "argcomplete==3.9.1",
     "cmake-format==0.6.13",
-    "clang-format==23.1.5",
+    "clang-format==23.1.8",
     "clang-tidy==23.1.6",
     "pyflakes==4.0.3",
 ]
