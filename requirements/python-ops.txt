@@ -16,7 +16,7 @@
 # PythonScript host packages for the interpreter in development/ops-python/runtime.json on x86_64 or aarch64.
 # The Open Perception Kit SDK wheel is supplied separately in the SDK ZIP.
 numpy==2.5.5
-flatbuffers==25.12.19
+flatbuffers==26.12.11
 # Manual installs need the same tokenizer packages as the runtime setup script.
 ftfy==6.3.1
 regex==2026.12.10
